@@ -1,5 +1,11 @@
 # create-adminigloo-app
 
+## 0.44.2
+
+### Patch Changes
+
+- d8d1ae0: A generated project installs `@adminigloo/feedback-widget` 0.4.1, whose screenshot keeps the page's own background and whose shortcut also answers Cmd+Shift+B and Print Screen.
+
 ## 0.44.1
 
 ### Patch Changes
