@@ -270,7 +270,9 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.4.0 (Tenancy 2b-2a): a company's public feedback page sends no key,
   // takes no screenshot and asks for the reporter's email — the emitted
   // CompanyFeedbackForm passes all three, and FeedbackLauncher is new.
-  "feedback-widget": "0.4.0",
+  // 0.4.1: the screenshot keeps the page's own background, and Cmd+Shift+B or
+  // Print Screen opens the form (from Riddler Go's copy of the widget).
+  "feedback-widget": "0.4.1",
   // A devDependency of every generated project rather than a dependency, and
   // it belongs here all the same. `renderPackageJson` spelled `^0.1.1` out
   // inline, which put a fourteenth version in a place no drift test looked at —
