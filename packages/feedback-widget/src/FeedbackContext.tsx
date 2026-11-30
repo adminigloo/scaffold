@@ -112,6 +112,23 @@ export interface FeedbackContextValue {
   submit: () => Promise<void>;
 }
 
+/**
+ * The keyboard-shortcut combo that opens feedback: Ctrl/Cmd+Shift+B, or
+ * Print Screen alone. Pulled out as a pure predicate (no window, no React)
+ * so it is unit-testable without a DOM.
+ *
+ * macOS intercepts Cmd+Shift+3/4 before the browser ever sees the keydown
+ * (the OS's own screenshot shortcuts), so Cmd+Shift+B needs the Cmd modifier
+ * specifically — Ctrl+Shift+B alone would leave Mac reporters with no
+ * keyboard trigger at all. Print Screen fires on Windows Chromium/Firefox
+ * and is left in as a second, modifier-free path.
+ */
+export function isFeedbackShortcut(event: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "key">): boolean {
+  const isCtrlShiftB = (event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "b";
+  const isPrintScreen = event.key === "PrintScreen";
+  return isCtrlShiftB || isPrintScreen;
+}
+
 const FeedbackContext = createContext<FeedbackContextValue | null>(null);
 
 export function useFeedback(): FeedbackContextValue {
@@ -427,12 +444,11 @@ export function FeedbackProvider({
     buildClientMetadata,
   ]);
 
-  // Ctrl+Shift+B, the muscle-memory trigger.
   const enableShortcut = config.enableShortcut ?? true;
   useEffect(() => {
     if (!enableShortcut) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "b") {
+      if (isFeedbackShortcut(event)) {
         event.preventDefault();
         void openFeedback();
       }

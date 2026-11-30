@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   captureElement,
   captureOverlays,
+  captureScreenshot,
   DEFAULT_OVERLAY_SELECTORS,
   isUsableScreenshot,
+  pageBackground,
   stitchOverlays,
 } from "../screenshot.js";
 import type { ScreenshotData } from "../types.js";
@@ -72,5 +74,19 @@ describe("screenshot capture contracts", () => {
     expect(isUsableScreenshot("data:image/jpeg;base64,short")).toBe(false);
     expect(isUsableScreenshot(`data:image/jpeg;base64,${"A".repeat(200)}`)).toBe(true);
     expect(isUsableScreenshot(`${"A".repeat(200)}`)).toBe(false);
+  });
+
+  it("captureScreenshot throws outside a browser (SSR / node)", async () => {
+    await expect(captureScreenshot()).rejects.toThrow(/browser/);
+  });
+
+  it("pageBackground falls back to white without a document (SSR / node)", () => {
+    // Pins the fix from the sibling project (Riddler Go, FB-2026-001): the
+    // capture's canvas color must match what the page actually painted, not
+    // a hardcoded white — a dark page captured onto a white canvas showed
+    // dark cards floating on white. The paint logic itself (reading
+    // getComputedStyle on body/documentElement) needs a real DOM, pinned in
+    // scaffold/e2e; this only pins the no-document guard.
+    expect(pageBackground()).toBe("#ffffff");
   });
 });

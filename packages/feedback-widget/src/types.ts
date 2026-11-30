@@ -127,7 +127,7 @@ export interface FeedbackConfig {
    * `reporter` already says who they are. Default false.
    */
   askContact?: boolean;
-  /** Register Ctrl+Shift+B (default true). */
+  /** Register Ctrl/Cmd+Shift+B and Print Screen (default true). */
   enableShortcut?: boolean;
   /**
    * Extra markers for on-screen overlays to capture and stitch onto the

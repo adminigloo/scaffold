@@ -44,6 +44,46 @@ export interface ScreenshotOptions {
    * opaque panel, visibly doubled for a see-through one (a backdrop dims twice).
    */
   excludeElements?: ReadonlySet<Element>;
+  /**
+   * The canvas color behind the capture. Defaults to `pageBackground()` — the
+   * page's own painted color — rather than white, so a dark host (a game
+   * screen, a dark-themed dashboard) comes back as a dark screenshot instead
+   * of dark cards floating on a white canvas a reporter never saw.
+   */
+  backgroundColor?: string;
+}
+
+/** A computed `background-color` that actually paints something. */
+function isPaint(bg: string | null | undefined): bg is string {
+  return !!bg && bg !== "transparent" && !/^rgba?\(\s*0,\s*0,\s*0,\s*0\s*\)$/.test(bg);
+}
+
+/**
+ * The color the page is ACTUALLY painted, for the canvas behind the capture.
+ *
+ * A capture canvas filled with white behind a dark page draws every
+ * transparent or rounded corner, and every region `domToCanvas` leaves
+ * unpainted, as a white mismatch — on a dark host this reads as a visibly
+ * wrong screenshot, not a subtle one. Checks `body` then `documentElement`
+ * (a host may paint either one) and falls back to white only when neither
+ * paints anything, matching how the browser itself paints the canvas.
+ *
+ * Takes the document (default the top one) so a same-origin iframe gets its
+ * OWN page's color rather than the host's — `getComputedStyle` must run
+ * against the element's own window, since a frame can be zoomed or themed
+ * independently of its host.
+ */
+export function pageBackground(doc?: Document): string {
+  const d = doc ?? (typeof document === "undefined" ? undefined : document);
+  if (!d) return "#ffffff";
+  const win = d.defaultView ?? (typeof window === "undefined" ? undefined : window);
+  if (!win) return "#ffffff";
+  for (const el of [d.body, d.documentElement]) {
+    if (!el) continue;
+    const bg = win.getComputedStyle(el).backgroundColor;
+    if (isPaint(bg)) return bg;
+  }
+  return "#ffffff";
 }
 
 /**
@@ -151,7 +191,7 @@ export async function captureScreenshot(options: ScreenshotOptions = {}): Promis
     scale,
     width: window.innerWidth,
     height: window.innerHeight,
-    backgroundColor: "#ffffff",
+    backgroundColor: options.backgroundColor ?? pageBackground(),
     // How long an image still loading is waited on. The library waits on every
     // image in the document — the excluded layers' too — and the reporter is
     // watching a spinner; a picture that has not loaded in 3s is shown blank.
@@ -248,6 +288,8 @@ export async function captureElement(
     transparent?: boolean;
     exclude?: ReadonlySet<Element>;
     resourceTimeoutMs?: number;
+    /** Canvas color behind a non-transparent capture. Defaults to `pageBackground()`. */
+    backgroundColor?: string;
   } = {},
 ): Promise<ScreenshotData | null> {
   if (typeof window === "undefined") return null;
@@ -283,7 +325,7 @@ export async function captureElement(
     const { width, height } = layoutSize(element);
     const canvas = await domToCanvas(element, {
       scale,
-      backgroundColor: transparent ? null : "#ffffff",
+      backgroundColor: transparent ? null : options.backgroundColor ?? pageBackground(element.ownerDocument),
       timeout: options.resourceTimeoutMs ?? 8000,
       features: { restoreScrollPosition: true },
       ...(width > 0 && height > 0 ? { width, height } : {}),
