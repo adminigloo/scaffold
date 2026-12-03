@@ -82,7 +82,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0 rather than 0.1.x because `requireTenant(...).input(...)` did not
   // compile before it. `^0.1.0` would resolve to a build a generated project
   // cannot typecheck against.
-  trpc: "0.3.2",
+  trpc: "0.3.3",
   // The same, and the one that was actually broken: `createErrorReporter` ships
   // in 0.2.0 and `src/server/error-reporter.ts` imports it unconditionally, so
   // a project resolving 0.1.x fails to compile on a file every project gets.
