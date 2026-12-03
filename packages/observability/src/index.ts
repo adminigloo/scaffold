@@ -1,4 +1,4 @@
-export { createLogger, redactValue, REDACT_PATHS, REDACTED } from "./logger.js";
+export { createLogger, redactSecretProperties, redactValue, REDACT_PATHS, REDACTED } from "./logger.js";
 export type { CreateLoggerOptions, LogLevel, LogSink } from "./logger.js";
 
 export {
@@ -14,7 +14,17 @@ export type {
   ErrorReport,
   ErrorReporter,
   ErrorReporterDb,
+  ErrorSource,
+  NewErrorEvent,
 } from "./reporter.js";
+
+export { listErrors, getError, setErrorResolved, errorCounts } from "./queries.js";
+export type {
+  ErrorCounts,
+  ErrorStatus,
+  ListErrorsOptions,
+  ListErrorsResult,
+} from "./queries.js";
 
 export {
   createRateLimiter,

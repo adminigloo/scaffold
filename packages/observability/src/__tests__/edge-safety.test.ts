@@ -59,10 +59,15 @@ describe("the edge-safe request subpath", () => {
       await readFile(join(dirname(REQUEST_MODULE), "..", "package.json"), "utf8"),
     ) as {
       exports: Record<string, { import?: string; types?: string }>;
-      scripts: Record<string, string>;
     };
     expect(pkg.exports["./request"]?.import).toBe("./dist/request.js");
     expect(pkg.exports["./request"]?.types).toBe("./dist/request.d.ts");
-    expect(pkg.scripts["build"]).toContain("src/request.ts");
+
+    // The entry list moved from the package.json build script into
+    // tsup.config.ts (0.3.0, once there were enough entries to need two
+    // build groups); this is now where "is tsup actually told to build it"
+    // has to be asked.
+    const config = await readFile(join(dirname(REQUEST_MODULE), "..", "tsup.config.ts"), "utf8");
+    expect(config).toContain("src/request.ts");
   });
 });

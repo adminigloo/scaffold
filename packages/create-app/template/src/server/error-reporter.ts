@@ -21,8 +21,14 @@ import { log } from "./logger";
  * reporter, and with no DATABASE_URL configured that is not hypothetical: the
  * write simply does not happen, and the request it was reporting on still
  * finishes.
+ *
+ * `reporter` ITSELF IS EXPORTED, alongside the wrapped `reportError` below.
+ * `app/api/error-report/route.ts` needs the object, not a detached method —
+ * `createErrorReportHandler({ reporter })` calls `reporter.report(...)` with
+ * the right receiver — while every other producer in this app keeps calling
+ * `reportError({...})` exactly as before.
  */
-const reporter = createErrorReporter(db, {
+export const reporter = createErrorReporter(db, {
   // Where the reporter complains when it CANNOT write. Defaults to
   // `console.error`, which on a serverless platform is a line with no service
   // name, no environment and no request id on it — so the one message telling

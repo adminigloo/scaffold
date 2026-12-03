@@ -198,6 +198,34 @@ describe("the context column", () => {
     expect(note).not.toContain("sk_live_abcdefgh12345678");
   });
 
+  it("redacts a secret that is named rather than shaped — e.g. straight off the public report endpoint's `extra`", async () => {
+    // `redactValue` is value-shaped only (a Stripe key, a JWT, …); a plain
+    // string like "hunter2" or an app's own internal token under a key named
+    // `password`/`apiKey` looks like nothing special to it. This is what
+    // `createErrorReportHandler`'s `ReportBody.extra` — `z.unknown()`, no
+    // shape constraint, reachable from the public, unauthenticated endpoint —
+    // could otherwise land verbatim in `error_log.context` forever.
+    const { db, calls } = recordingDb();
+    await createErrorReporter(db).report({
+      ...baseReport,
+      context: {
+        extra: {
+          password: "hunter2",
+          apiKey: "some-internal-token-shaped-nothing-like-stripe-or-clerk",
+          nested: { token: "also-a-secret-by-name-only" },
+        },
+        userTier: "pro",
+      },
+    });
+    const ctx = context(only(calls));
+    const extra = ctx["extra"] as Record<string, unknown>;
+    expect(extra["password"]).toBe(REDACTED);
+    expect(extra["apiKey"]).toBe(REDACTED);
+    expect((extra["nested"] as Record<string, unknown>)["token"]).toBe(REDACTED);
+    // Nothing else in the payload was touched.
+    expect(ctx["userTier"]).toBe("pro");
+  });
+
   it("survives a value JSON cannot serialise", async () => {
     const { db, calls } = recordingDb();
     await createErrorReporter(db).report({
@@ -319,6 +347,80 @@ describe("it never throws", () => {
     });
     const message = only(calls).params[1];
     expect(message).toBe("[object Object]");
+  });
+});
+
+describe("ErrorSource widened for action/cron call sites", () => {
+  it.each(["action", "cron"] as const)("writes %s through as the source, same as the original four", async (source) => {
+    const { db, calls } = recordingDb();
+    await createErrorReporter(db).report({ error: new Error("boom"), source });
+    // `source` is the fourth bind parameter: fingerprint, message, stack, source.
+    expect(only(calls).params[3]).toBe(source);
+  });
+});
+
+describe("concurrent report() calls for the same fingerprint", () => {
+  /** Several microtask turns, so a promise chain set up with `.then()` has had a chance to run. */
+  async function flush(turns = 10): Promise<void> {
+    for (let i = 0; i < turns; i += 1) await Promise.resolve();
+  }
+
+  it("never lets a second statement for one fingerprint start before the first one finishes", async () => {
+    const started: number[] = [];
+    let releaseFirst: (() => void) | undefined;
+    let nextIndex = 0;
+    const db: ErrorReporterDb = {
+      execute: () => {
+        const index = nextIndex;
+        nextIndex += 1;
+        started.push(index);
+        if (index === 0) {
+          return new Promise((resolve) => {
+            releaseFirst = () => resolve(undefined);
+          });
+        }
+        return Promise.resolve(undefined);
+      },
+    };
+    const reporter = createErrorReporter(db);
+    // The SAME error object both times, so both calls compute the identical
+    // fingerprint and land in the same queue.
+    const error = new Error("boom");
+
+    const p1 = reporter.report({ error, source: "route" });
+    await flush();
+    expect(started).toEqual([0]);
+
+    const p2 = reporter.report({ error, source: "route" });
+    await flush();
+    // The second call's statement must NOT have been issued yet — the first
+    // one's `db.execute()` promise is still pending.
+    expect(started).toEqual([0]);
+
+    releaseFirst?.();
+    await Promise.all([p1, p2]);
+    expect(started).toEqual([0, 1]);
+  });
+
+  it("does not serialise calls for different fingerprints", async () => {
+    const releases: Array<() => void> = [];
+    const db: ErrorReporterDb = {
+      execute: () =>
+        new Promise((resolve) => {
+          releases.push(() => resolve(undefined));
+        }),
+    };
+    const reporter = createErrorReporter(db);
+
+    const p1 = reporter.report({ error: new Error("alpha"), source: "route" });
+    const p2 = reporter.report({ error: new RangeError("a completely different bug"), source: "route" });
+    await flush();
+
+    // Both statements were issued — one busy bug's write in flight does not
+    // block an unrelated one from starting.
+    expect(releases).toHaveLength(2);
+    for (const release of releases) release();
+    await Promise.all([p1, p2]);
   });
 });
 

@@ -1,9 +1,9 @@
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { users } from "__SCOPE__/auth/schema";
-import { auditEntry } from "__SCOPE__/observability";
-import { auditLog, errorLog } from "__SCOPE__/observability/schema";
+import { auditEntry, listErrors, setErrorResolved } from "__SCOPE__/observability";
+import { auditLog } from "__SCOPE__/observability/schema";
 import {
   explainPermission,
   FIRM_WIDE,
@@ -684,36 +684,48 @@ export const adminRouter = createTRPCRouter({
     }),
 
   /**
-   * Distinct bugs, unresolved first.
-   *
-   * One row per fingerprint, not per occurrence, so `occurrences` is the triage
-   * signal — "this happened 40,000 times since Tuesday" is what decides what
-   * gets fixed, and it is only available because writes upsert.
+   * Distinct bugs, unresolved first by default — `@adminigloo/observability`'s
+   * own `listErrors`, rather than a copy of its query. One row per
+   * fingerprint, not per occurrence, so `occurrences` is the triage signal —
+   * "this happened 40,000 times since Tuesday" is what decides what gets
+   * fixed, and it is only available because writes upsert.
    */
   recentErrors: requireStaff("staff.audit.view")
     .meta({ scope: "staff" })
-    .input(z.object({ limit: z.number().int().min(1).max(200).default(50) }))
+    .input(
+      z.object({
+        status: z.enum(["open", "resolved", "all"]).default("open"),
+        limit: z.number().int().min(1).max(200).default(50),
+        search: z.string().trim().max(200).optional(),
+      }),
+    )
     .query(async ({ input }) => {
-      const errors = await db
-        .select({
-          id: errorLog.id,
-          fingerprint: errorLog.fingerprint,
-          message: errorLog.message,
-          source: errorLog.source,
-          occurrences: errorLog.occurrences,
-          firstSeenAt: errorLog.firstSeenAt,
-          lastSeenAt: errorLog.lastSeenAt,
-          resolvedAt: errorLog.resolvedAt,
-        })
-        .from(errorLog)
-        // Unresolved first, then most recent. Ordering by `last_seen_at` alone
-        // buries a live incident under a resolved error that fired an hour ago.
-        .orderBy(
-          sql`${errorLog.resolvedAt} is null desc`,
-          desc(errorLog.lastSeenAt),
-        )
-        .limit(input.limit);
+      const { rows, total } = await listErrors(db, {
+        status: input.status,
+        limit: input.limit,
+        search: input.search,
+      });
+      return { errors: rows, total };
+    }),
 
-      return { errors };
+  /**
+   * Resolve or reopen one bug, by fingerprint — the Errors page's
+   * Resolve/Reopen button. `setErrorResolved` is the same function
+   * `createErrorReporter`'s own upsert effectively runs when a resolved bug
+   * fires again, so a bug marked fixed here and a bug that regresses on its
+   * own land in the identical state.
+   */
+  setErrorResolved: requireStaff("staff.audit.view")
+    .meta({ scope: "staff" })
+    .input(z.object({ fingerprint: z.string().min(1), resolved: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const error = await setErrorResolved(db, input.fingerprint, input.resolved);
+      if (!error) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "No error with that fingerprint.",
+        });
+      }
+      return { error };
     }),
 });

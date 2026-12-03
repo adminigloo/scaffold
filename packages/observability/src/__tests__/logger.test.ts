@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DestinationStream } from "pino";
 import {
   createLogger,
+  redactSecretProperties,
   redactValue,
   REDACTED,
   REDACT_PATHS,
@@ -324,6 +325,70 @@ describe("redactValue — structures", () => {
     const set = new Set([1]);
     const buffer = Buffer.from("abc");
     expect(redactValue({ map, set, buffer })).toEqual({ map, set, buffer });
+  });
+});
+
+describe("redactSecretProperties — named rather than shaped", () => {
+  it("blanks a value by its property name alone, however plain the value looks", () => {
+    // `redactValue` would leave "hunter2" alone — nothing about the STRING
+    // looks like a credential. This is the half that catches it by the KEY.
+    expect(redactSecretProperties({ password: "hunter2" })).toEqual({
+      password: REDACTED,
+    });
+  });
+
+  it("matches at any depth, not just one level down", () => {
+    expect(
+      redactSecretProperties({ a: { b: { c: { apiKey: "whatever-shape" } } } }),
+    ).toEqual({ a: { b: { c: { apiKey: REDACTED } } } });
+  });
+
+  it("is case-sensitive, matching how SECRET_PROPERTY_NAMES lists both cases separately", () => {
+    expect(redactSecretProperties({ Authorization: "x", authorization: "y" })).toEqual({
+      Authorization: REDACTED,
+      authorization: REDACTED,
+    });
+    expect(redactSecretProperties({ APIKEY: "not matched by exact-name" })).toEqual({
+      APIKEY: "not matched by exact-name",
+    });
+  });
+
+  it("leaves a key it does not recognise alone", () => {
+    expect(redactSecretProperties({ userTier: "pro", note: "hello" })).toEqual({
+      userTier: "pro",
+      note: "hello",
+    });
+  });
+
+  it("recurses into arrays", () => {
+    expect(redactSecretProperties([{ token: "t1" }, { token: "t2" }])).toEqual([
+      { token: REDACTED },
+      { token: REDACTED },
+    ]);
+  });
+
+  it("never mutates its argument", () => {
+    const input = { password: "hunter2" };
+    redactSecretProperties(input);
+    expect(input.password).toBe("hunter2");
+  });
+
+  it("survives a cycle instead of overflowing the stack", () => {
+    const node: Record<string, unknown> = { password: "hunter2" };
+    node.self = node;
+    expect(redactSecretProperties(node)).toEqual({ password: REDACTED, self: "[circular]" });
+  });
+
+  it("leaves a Date, Map and Set alone rather than flattening them", () => {
+    const date = new Date("2026-08-28T10:00:00Z");
+    const map = new Map([["a", 1]]);
+    expect(redactSecretProperties({ at: date, map })).toEqual({ at: date, map });
+  });
+
+  it("passes non-objects through unchanged", () => {
+    expect(redactSecretProperties("password")).toBe("password");
+    expect(redactSecretProperties(42)).toBe(42);
+    expect(redactSecretProperties(null)).toBeNull();
   });
 });
 

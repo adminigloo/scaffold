@@ -86,7 +86,12 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // The same, and the one that was actually broken: `createErrorReporter` ships
   // in 0.2.0 and `src/server/error-reporter.ts` imports it unconditionally, so
   // a project resolving 0.1.x fails to compile on a file every project gets.
-  observability: "0.2.2",
+  // 0.3.0: the emitted `report-error.ts`, the error-report route and the admin
+  // router's `recentErrors`/`setErrorResolved` import `createErrorReportHandler`,
+  // `createOnRequestError`, `./client`'s `reportClientError`, `listErrors` and
+  // `setErrorResolved` — none of which exist in 0.2.x, so a project resolving
+  // the old line fails to compile on files the generator wrote.
+  observability: "0.3.0",
   // 0.2.0 for the subscription mirror. The generated webhook route imports
   // `subscriptionSnapshot`, `subscriptionIdFromInvoice` and
   // `SUBSCRIPTION_EVENT_TYPES`, and the billing router imports

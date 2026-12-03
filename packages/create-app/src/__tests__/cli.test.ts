@@ -2918,28 +2918,30 @@ describe("nothing reported before this", () => {
     expect(plan.files.get(join("src", "components", "ErrorScreen.tsx"))).toContain(
       "error.digest",
     );
+    // The route no longer reads `body.digest` itself — `createErrorReportHandler`
+    // (@adminigloo/observability/next) parses the body and folds the digest in;
+    // that behaviour is that package's own test's job, not this one's.
     const route = plan.files.get(join("app", "api", "error-report", "route.ts")) ?? "";
-    expect(route).toContain("digest: body.digest");
+    expect(route).toContain('from "@adminigloo/observability/next"');
+    expect(route).toContain("createErrorReportHandler(");
   });
 
   it("keeps the report endpoint rate limited and closed to other origins", async () => {
     // It is an unauthenticated write, deliberately — the errors worth having are
     // on public pages, and on a page whose render failed the auth path is one of
-    // the suspects. So it is bounded instead.
+    // the suspects. So it is bounded instead: same-origin and the body itself are
+    // `createErrorReportHandler`'s job (sameOriginOnly defaults on), and how hard
+    // to rate-limit is this route's own `allow` hook, over the package's own
+    // limiter rather than a second one assembled here.
     const plan = await planEmit(TEMPLATE_DIR, "/out", answers());
     const route = plan.files.get(join("app", "api", "error-report", "route.ts")) ?? "";
-    // Through the package's limiter, not a second one assembled here. This route
-    // called `checkRateLimit` against a store that `src/server/rate-limit.ts`
-    // built itself — an entire Upstash adapter written out beside the one
-    // already published in `createRateLimiter`.
+    expect(route).toContain("createErrorReportHandler(");
+    expect(route).toContain("allow:");
     expect(route).toContain("failClosedLimiter");
-    expect(route).toContain("rateLimitHeaders");
-    expect(route).toContain("status: 429");
-    expect(route).toContain("status: 403");
-    // Fail closed is the LIMITER'S construction argument now rather than a
-    // try/catch here, so an unreachable store and an over-budget caller get the
-    // same 429 — deliberate: nothing the client could do differs between them,
-    // and the distinction is in the warning the limiter logs.
+    // Fail closed is the LIMITER'S construction argument, so an unreachable
+    // store and an over-budget caller get the same refusal — deliberate:
+    // nothing the client could do differs between them, and the distinction
+    // is in the warning the limiter logs.
     expect(plan.files.get(join("src", "server", "rate-limit.ts")) ?? "").toContain(
       'onStoreFailure: "deny"',
     );
@@ -3034,12 +3036,19 @@ describe("nothing reported before this", () => {
     for (const path of [
       join("app", "api", "webhooks", "clerk", "route.ts"),
       join("app", "api", "webhooks", "stripe", "route.ts"),
-      join("app", "api", "error-report", "route.ts"),
     ]) {
       expect(plan.files.get(path), `${path} reports without a request id`).toContain(
         "resolveRequestId(req.headers)",
       );
     }
+    // The error-report route no longer resolves it itself:
+    // `createErrorReportHandler` (@adminigloo/observability/next) does, from
+    // the same `Request` it is already handling — proven in that package's
+    // own tests, not re-proven on a string here.
+    expect(
+      plan.files.get(join("app", "api", "error-report", "route.ts")),
+    ).toContain("createErrorReportHandler(");
+
     // The tRPC handler takes it off the CONTEXT the middleware ran under rather
     // than re-deriving it — that is the whole purpose of `ctx.requestId`, and
     // no emitted file read it before.

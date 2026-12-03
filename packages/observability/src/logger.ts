@@ -165,6 +165,9 @@ const ENV_SECRET_NAMES: readonly string[] = [
   "GSC_PRIVATE_KEY",
 ];
 
+/** `SECRET_PROPERTY_NAMES`, as a `Set`, for `redactSecretProperties`'s exact-name lookups below. */
+const SECRET_PROPERTY_SET = new Set<string>(SECRET_PROPERTY_NAMES);
+
 /**
  * The default redaction paths, exported so an app can EXTEND them:
  *
@@ -381,4 +384,60 @@ function redactString(value: string): string {
     CONNECTION_STRING,
     (_match: string, scheme: string) => `${scheme}://${REDACTED}@`,
   );
+}
+
+/**
+ * Mask any value whose PROPERTY NAME is a known secret — `password`,
+ * `apiKey`, `token`, the rest of `SECRET_PROPERTY_NAMES` — at ANY depth.
+ *
+ * `redactValue` above is explicitly, by its own comment, value-shaped only:
+ * "the complement of `REDACT_PATHS`, not a replacement for it". This is the
+ * property-named half `REDACT_PATHS` was meant to cover, usable on a value
+ * that is never piped through `createLogger`'s pino `redact` option — a
+ * caller-supplied object about to be written straight into a database
+ * column, rather than logged. `REDACT_PATHS` itself is not reused directly:
+ * its bare/`*.`-prefixed pairs are fast-redact PATHS, matching one exact
+ * depth (0) or one wildcard level (1) at a time, which is the right shape
+ * for the fixed, known-depth request/header objects pino logs. A
+ * caller-supplied `context` is neither fixed nor known-depth, so this walks
+ * every level instead of enumerating paths for each one.
+ *
+ * Exact name, case-sensitive — matching how `SECRET_PROPERTY_NAMES` already
+ * lists `authorization` AND `Authorization` as two separate entries rather
+ * than one case-insensitive rule.
+ *
+ * Pure, like `redactValue`: never mutates its argument, survives a cycle,
+ * and leaves a Date/Map/Set/Buffer/etc. alone rather than flattening it.
+ */
+export function redactSecretProperties(value: unknown): unknown {
+  return walkPropertyNames(value, new Set<object>());
+}
+
+function walkPropertyNames(value: unknown, ancestors: Set<object>): unknown {
+  if (value === null || typeof value !== "object") return value;
+  if (ancestors.has(value)) return "[circular]";
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item) => walkPropertyNames(item, ancestors));
+    }
+    if (value instanceof Error) {
+      // Mirrors `walk`'s own Error handling: `message`/`stack` are
+      // non-enumerable, so the generic branch below would see `{}`. Neither
+      // is a secret BY NAME, so both pass through for `redactValue` (the
+      // value-shaped pass) to judge.
+      return { name: value.name, message: value.message, stack: value.stack };
+    }
+    if (isOpaque(value)) return value;
+
+    const out: Record<string, unknown> = {};
+    for (const [key, nested] of Object.entries(value)) {
+      out[key] = SECRET_PROPERTY_SET.has(key)
+        ? REDACTED
+        : walkPropertyNames(nested, ancestors);
+    }
+    return out;
+  } finally {
+    ancestors.delete(value);
+  }
 }
