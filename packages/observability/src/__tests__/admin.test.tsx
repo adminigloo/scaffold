@@ -59,6 +59,16 @@ describe("ErrorList", () => {
     expect(text(paged.container.querySelector(".aob-count"))).toBe("1,234 errors");
   });
 
+  it("puts the table in a focusable, labeled scroll region so a phone page never scrolls sideways", async () => {
+    const { container } = await mount(<ErrorList rows={ROWS} status="all" onStatusChange={() => {}} />);
+    const region = container.querySelector(".aob-table-scroll");
+    expect(region?.getAttribute("role")).toBe("region");
+    expect(region?.getAttribute("tabindex")).toBe("0");
+    const caption = container.querySelector("caption");
+    expect(region?.getAttribute("aria-labelledby")).toBe(caption?.id);
+    expect(region?.querySelector("table")).not.toBeNull();
+  });
+
   it("shows the empty state when there are no rows", async () => {
     const { container } = await mount(
       <ErrorList rows={[]} status="open" onStatusChange={() => {}} />,

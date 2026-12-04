@@ -40,6 +40,7 @@ ${TOKEN_SCOPE} { color: var(--aob-ink);
 .aob-select:focus-visible { outline: 2px solid var(--aob-accent); outline-offset: 1px; }
 .aob-count { font-size: 12px; color: var(--aob-ink-muted); margin-left: auto; }
 
+.aob-table-scroll { max-width: 100%; overflow-x: auto; }
 .aob-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .aob-table th { text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
   color: var(--aob-ink-muted); background: var(--aob-surface-2); padding: 8px 10px; border-bottom: 1px solid var(--aob-line); }

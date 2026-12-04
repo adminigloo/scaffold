@@ -1,5 +1,11 @@
 # @adminigloo/observability
 
+## 0.3.2
+
+### Patch Changes
+
+- `ErrorList`'s table scrolls inside its own focusable, labeled region, so a phone page never scrolls sideways. Found by Riddler Go's RG Ops -> Errors phone check (717px wide at 390px).
+
 ## 0.3.1
 
 ### Patch Changes

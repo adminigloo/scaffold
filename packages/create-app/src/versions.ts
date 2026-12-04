@@ -91,7 +91,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // `createOnRequestError`, `./client`'s `reportClientError`, `listErrors` and
   // `setErrorResolved` — none of which exist in 0.2.x, so a project resolving
   // the old line fails to compile on files the generator wrote.
-  observability: "0.3.1",
+  observability: "0.3.2",
   // 0.2.0 for the subscription mirror. The generated webhook route imports
   // `subscriptionSnapshot`, `subscriptionIdFromInvoice` and
   // `SUBSCRIPTION_EVENT_TYPES`, and the billing router imports

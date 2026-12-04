@@ -115,6 +115,10 @@ export function ErrorList(props: ErrorListProps): ReactElement {
       {props.rows.length === 0 ? (
         <p className="aob-empty">{props.emptyState ?? "No errors to show."}</p>
       ) : (
+        // Seven columns never fit a phone: the table scrolls inside this
+        // region instead of widening the page. Focusable, so a keyboard user
+        // can scroll it too.
+        <div className="aob-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table className="aob-table">
           <caption id={captionId} className="aob-sr">
             Application errors, {props.status}
@@ -147,6 +151,7 @@ export function ErrorList(props: ErrorListProps): ReactElement {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

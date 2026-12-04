@@ -1,5 +1,11 @@
 # create-adminigloo-app
 
+## 0.44.5
+
+### Patch Changes
+
+- New apps pin `@adminigloo/observability` 0.3.2 (the errors table scrolls on phones).
+
 ## 0.44.4
 
 ### Patch Changes
