@@ -1,5 +1,11 @@
 # @adminigloo/observability
 
+## 0.3.3
+
+### Patch Changes
+
+- The errors table's scroll region is positioned, so the table's screen-reader-only labels (absolutely positioned) stay inside it instead of widening a phone page.
+
 ## 0.3.2
 
 ### Patch Changes

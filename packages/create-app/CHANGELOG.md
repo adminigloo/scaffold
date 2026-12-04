@@ -1,5 +1,11 @@
 # create-adminigloo-app
 
+## 0.44.6
+
+### Patch Changes
+
+- New apps pin `@adminigloo/observability` 0.3.3.
+
 ## 0.44.5
 
 ### Patch Changes
