@@ -1,5 +1,11 @@
 # create-adminigloo-app
 
+## 0.44.4
+
+### Patch Changes
+
+- New apps pin `@adminigloo/observability` 0.3.1 (`ErrorList` takes a `total`).
+
 ## 0.44.3
 
 ### Patch Changes

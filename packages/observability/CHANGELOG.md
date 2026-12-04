@@ -1,5 +1,11 @@
 # @adminigloo/observability
 
+## 0.3.1
+
+### Patch Changes
+
+- `ErrorList` takes an optional `total`: the count shows how many errors match across every page (what `listErrors` returns as `total`) instead of only the rows on this page. Found in Riddler Go's RG Ops -> Errors, which pages its list.
+
 ## 0.3.0
 
 ### Minor Changes

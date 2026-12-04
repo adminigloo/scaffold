@@ -48,6 +48,17 @@ describe("ErrorList", () => {
     expect(text(rows[1] ?? null)).toContain("Resolved");
   });
 
+  it("counts the rows it was given, or the host's total across every page", async () => {
+    const one = await mount(<ErrorList rows={ROWS} status="all" onStatusChange={() => {}} />);
+    expect(text(one.container.querySelector(".aob-count"))).toBe("2 errors");
+    document.body.innerHTML = "";
+
+    const paged = await mount(
+      <ErrorList rows={ROWS} total={1234} status="all" onStatusChange={() => {}} />,
+    );
+    expect(text(paged.container.querySelector(".aob-count"))).toBe("1,234 errors");
+  });
+
   it("shows the empty state when there are no rows", async () => {
     const { container } = await mount(
       <ErrorList rows={[]} status="open" onStatusChange={() => {}} />,

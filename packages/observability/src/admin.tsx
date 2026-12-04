@@ -67,6 +67,12 @@ export interface ErrorListProps {
   readonly theme?: "auto" | "light" | "dark";
   /** Shown in place of the table when `rows` is empty. Default: a plain sentence. */
   readonly emptyState?: ReactNode;
+  /**
+   * How many errors match across every page, when `rows` is one page of them
+   * (`listErrors` returns it as `total`). The count shows this instead of
+   * `rows.length`. Default: `rows.length`.
+   */
+  readonly total?: number;
 }
 
 /**
@@ -82,6 +88,7 @@ export function ErrorList(props: ErrorListProps): ReactElement {
   const formatTime = props.formatTime ?? defaultFormatTime;
   const statusId = useId();
   const captionId = useId();
+  const total = props.total ?? props.rows.length;
 
   return (
     <div className="aob-root" data-aob-theme={props.theme ?? "auto"}>
@@ -101,7 +108,7 @@ export function ErrorList(props: ErrorListProps): ReactElement {
           <option value="all">All</option>
         </select>
         <span className="aob-count" aria-live="polite">
-          {props.rows.length.toLocaleString()} {props.rows.length === 1 ? "error" : "errors"}
+          {total.toLocaleString("en-US")} {total === 1 ? "error" : "errors"}
         </span>
       </div>
 
