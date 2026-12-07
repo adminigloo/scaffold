@@ -38,6 +38,24 @@ export function generateId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+/**
+ * Half of an emoji (a lone UTF-16 surrogate) becomes a broken character once it
+ * travels through JSON. Ported from Ask Lou's `browserErrors.ts`: a captured
+ * error's message or stack is sliced to a length limit (below), and a plain
+ * `.slice()` can land inside a surrogate pair — the browser's own text still
+ * renders fine locally, but the lone half serialises to an unpaired code unit
+ * that a strict JSON/UTF-8 encoder downstream can reject, failing the whole
+ * report over one emoji in a console.error. Call this AFTER slicing.
+ */
+export function wellFormed(text: string): string {
+  return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "�");
+}
+
+/** Cut to `max` characters and repair any surrogate pair the cut split. */
+export function clip(text: string, max: number): string {
+  return wellFormed(text.length <= max ? text : text.slice(0, max));
+}
+
 /** Trim, collapse whitespace, cap length. */
 function tidy(text: string | null | undefined, max = 60): string {
   if (!text) return "";

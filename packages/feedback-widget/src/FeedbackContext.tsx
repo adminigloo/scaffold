@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import {
+  CAPTURE_TIME_LIMIT_MS,
+  CaptureAbortedError,
   captureOverlays,
   captureScreenshot,
   isUsableScreenshot,
@@ -70,6 +72,21 @@ export interface FeedbackContextValue {
    * moment; the button shows this so the click never looks dead.
    */
   isCapturing: boolean;
+  /**
+   * Why there is no screenshot on the "describe" step, when it is not that
+   * the reporter never had one: the time limit, or a capture that genuinely
+   * failed. Distinct messages — "took too long" never reads as "broken" — and
+   * null once there is nothing to say (no capture ran, or it succeeded).
+   */
+  captureIssue: "timeout" | "failed" | null;
+  /** Escape, or the × / backdrop, while a capture is still running. */
+  cancelCapture: () => void;
+  /** "Discard this feedback?" is up, because closing now would lose it. */
+  isDiscardPromptOpen: boolean;
+  /** Closes the form anyway, discarding the draft. */
+  confirmDiscard: () => void;
+  /** Backs out of the discard prompt; the draft stays. */
+  keepEditing: () => void;
   submitError: string | null;
   ticketNumber: string | null;
   /** Reports this browser has sent, newest first — the "My reports" list. */
@@ -165,6 +182,8 @@ export function FeedbackProvider({
   const [categories, setCategories] = useState<FeedbackCategoryOption[]>(FALLBACK_CATEGORIES);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
+  const [captureIssue, setCaptureIssue] = useState<"timeout" | "failed" | null>(null);
+  const [isDiscardPromptOpen, setIsDiscardPromptOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [ticketNumber, setTicketNumber] = useState<string | null>(null);
   const [reports, setReports] = useState<StoredReport[]>([]);
@@ -178,6 +197,15 @@ export function FeedbackProvider({
   const [reporterEmail, setReporterEmail] = useState("");
   const [website, setWebsite] = useState("");
   const capturingRef = useRef(false);
+  /** The in-flight capture's controller, so a close or a time limit can abort it. */
+  const captureControllerRef = useRef<AbortController | null>(null);
+  /**
+   * True once the REPORTER cancelled (Escape, or closing the window) — as
+   * opposed to the time limit firing `controller.abort()` on its own. Both
+   * surface as the same `CaptureAbortedError`; this is how `openFeedback`'s
+   * catch tells "say nothing, it's already closed" from "say 'timed out'".
+   */
+  const captureCancelledRef = useRef(false);
 
   useEffect(() => {
     injectStyles();
@@ -201,10 +229,37 @@ export function FeedbackProvider({
     setClosedMessage(fetched.closed);
   }, [transport]);
 
+  /**
+   * The one place that actually resets and hides the form — called whether
+   * the reporter finished, cancelled a capture, or discarded a draft. A
+   * capture still running is aborted HERE (not left for `openFeedback`'s own
+   * cleanup to get around to): skipping that step was the ask-lou bug where
+   * closing mid-capture and reopening immediately did nothing, because
+   * `capturingRef` was still true when the new `openFeedback` checked it.
+   */
+  const performClose = useCallback(() => {
+    if (capturingRef.current) {
+      captureCancelledRef.current = true;
+      captureControllerRef.current?.abort();
+    }
+    capturingRef.current = false;
+    setIsCapturing(false);
+    setIsOpen(false);
+    setDescription("");
+    setPriority("medium");
+    setSubmitError(null);
+    setActiveReport(null);
+    setThread(null);
+    setThreadError(null);
+    setIsDiscardPromptOpen(false);
+    setCaptureIssue(null);
+  }, []);
+
   const openFeedback = useCallback(async () => {
     if (capturingRef.current || isOpen) return;
     capturingRef.current = true;
     setIsCapturing(true);
+    setCaptureIssue(null);
     void loadCategories();
 
     setStep("capture");
@@ -223,27 +278,42 @@ export function FeedbackProvider({
       return;
     }
 
-    // STEP 1 — capture the reporter's open overlays BEFORE our own UI opens.
-    // A `position: fixed` modal, AI panel or toast does not survive a full-page
-    // capture (domToCanvas drops fixed positioning), and once our modal is up
-    // theirs is covered — so if we waited, the one thing they were looking at
-    // would be gone from the shot. We capture them individually now, while
-    // they are still on screen, and stitch them back on in step 3.
-    let overlays: OverlayShot[] = [];
-    try {
-      overlays = await captureOverlays(config.overlaySelectors);
-    } catch {
-      /* an overlay we could not capture is not a reason to fail the report */
-    }
+    const controller = new AbortController();
+    captureControllerRef.current = controller;
+    captureCancelledRef.current = false;
+    // The reporter's own time limit, not theirs: a heavy page must not leave
+    // them looking at a spinner forever. `performClose` (Escape, the × button)
+    // sets `captureCancelledRef` itself, so this timer firing is always the
+    // OTHER case — the catch below tells them apart by that flag alone.
+    const timer = setTimeout(() => controller.abort(), CAPTURE_TIME_LIMIT_MS);
 
-    // STEP 2 — now open our modal (with its spinner) and photograph the page.
-    // The filter excludes `[data-aif-modal]`, so our own UI never lands in it,
-    // and the layers step 1 captured, so none is drawn twice.
-    setIsOpen(true);
-    await new Promise((resolve) => setTimeout(resolve, 100));
     try {
+      // STEP 1 — capture the reporter's open overlays BEFORE our own UI opens.
+      // A `position: fixed` modal, AI panel or toast does not survive a full-page
+      // capture (domToCanvas drops fixed positioning), and once our modal is up
+      // theirs is covered — so if we waited, the one thing they were looking at
+      // would be gone from the shot. We capture them individually now, while
+      // they are still on screen, and stitch them back on in step 3.
+      let overlays: OverlayShot[] = [];
+      try {
+        overlays = await captureOverlays(config.overlaySelectors, { signal: controller.signal });
+      } catch (error) {
+        if (error instanceof CaptureAbortedError) throw error;
+        /* an overlay we could not capture is not a reason to fail the report */
+      }
+
+      // Cancelled between step 1 finishing and here: `performClose` already
+      // reset everything (and there is nothing on screen yet to show).
+      if (captureCancelledRef.current) return;
+
+      // STEP 2 — now open our modal (with its spinner) and photograph the page.
+      // The filter excludes `[data-aif-modal]`, so our own UI never lands in it,
+      // and the layers step 1 captured, so none is drawn twice.
+      setIsOpen(true);
+      await new Promise((resolve) => setTimeout(resolve, 100));
       const page = await captureScreenshot({
         excludeElements: new Set(overlays.map((overlay) => overlay.element)),
+        signal: controller.signal,
       });
       // STEP 3 — composite the overlays back on at their viewport rects.
       const shot = await stitchOverlays(page, overlays);
@@ -252,25 +322,82 @@ export function FeedbackProvider({
         setStep("annotate");
       } else {
         setStep("describe");
+        setCaptureIssue("failed");
       }
-    } catch {
-      // No screenshot is a degraded report, not a failed one.
-      setStep("describe");
+    } catch (error) {
+      if (error instanceof CaptureAbortedError) {
+        if (captureCancelledRef.current) {
+          // The reporter cancelled (Escape) — `performClose` already closed
+          // and reset the form; there is nothing left to do here.
+          return;
+        }
+        // The time limit, not the reporter: open straight to the words, and
+        // say "took too long" rather than "failed" — a slow page is not a bug.
+        setIsOpen(true);
+        setStep("describe");
+        setCaptureIssue("timeout");
+      } else {
+        // No screenshot is a degraded report, not a failed one.
+        setIsOpen(true);
+        setStep("describe");
+        setCaptureIssue("failed");
+      }
     } finally {
+      clearTimeout(timer);
+      captureControllerRef.current = null;
       capturingRef.current = false;
       setIsCapturing(false);
     }
   }, [isOpen, loadCategories, config.overlaySelectors, takeScreenshot]);
 
+  /** Escape while a capture is running, or the caller's own cancel button. */
+  const cancelCapture = useCallback(() => {
+    performClose();
+  }, [performClose]);
+
   const closeFeedback = useCallback(() => {
-    setIsOpen(false);
-    setDescription("");
-    setPriority("medium");
-    setSubmitError(null);
-    setActiveReport(null);
-    setThread(null);
-    setThreadError(null);
+    // Nothing has been written yet; closing during a capture just cancels it.
+    if (isCapturing) {
+      performClose();
+      return;
+    }
+    // "Discard this feedback?" only when there is something TO discard: a
+    // description, or marks on the screenshot, mid-flow. Reports/thread/
+    // success have nothing of the reporter's own to lose.
+    const hasUnsavedWork =
+      (description.trim().length > 0 || annotatedDataUrl !== null) &&
+      (step === "annotate" || step === "describe");
+    if (hasUnsavedWork) {
+      setIsDiscardPromptOpen(true);
+      return;
+    }
+    performClose();
+  }, [isCapturing, description, annotatedDataUrl, step, performClose]);
+
+  const confirmDiscard = useCallback(() => {
+    performClose();
+  }, [performClose]);
+
+  const keepEditing = useCallback(() => {
+    setIsDiscardPromptOpen(false);
   }, []);
+
+  // Escape while a capture is in flight. The feedback dialog is not mounted
+  // yet during step 1 (it opens only once the overlay capture finishes), so
+  // this listens on `window` directly rather than relying on the modal's own
+  // Escape handling — and claims the key itself (stopPropagation) so a
+  // dialog that *is* already open (step 2) does not also run its own close.
+  useEffect(() => {
+    if (!isCapturing) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelCapture();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [isCapturing, cancelCapture]);
 
   const openReports = useCallback(() => {
     // No screenshot, no capture guard: this path photographs nothing. A fresh
@@ -468,6 +595,11 @@ export function FeedbackProvider({
     categories,
     isSubmitting,
     isCapturing,
+    captureIssue,
+    cancelCapture,
+    isDiscardPromptOpen,
+    confirmDiscard,
+    keepEditing,
     submitError,
     ticketNumber,
     reports,

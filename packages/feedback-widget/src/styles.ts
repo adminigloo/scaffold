@@ -160,6 +160,19 @@ const CSS_TEXT = `
 }
 @keyframes aif-spin { to { transform: rotate(360deg); } }
 
+/* The step-1 stand-in (FeedbackModal's CapturingBadge), up before the dialog
+   itself has anywhere to render. Its own fixed position (not the overlay's
+   centred flex box) and pointer-events: none, so it never takes a click meant
+   for the page underneath it. */
+.aif-capturing-badge {
+  position: fixed; top: 16px; right: 16px; z-index: 2147483001;
+  pointer-events: none;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--aif-ink); color: var(--aif-surface);
+  box-shadow: var(--aif-shadow-raised);
+}
+
 /* Annotation workspace */
 .aif-toolbar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;

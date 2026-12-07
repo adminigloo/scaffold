@@ -51,6 +51,95 @@ export interface ScreenshotOptions {
    * of dark cards floating on a white canvas a reporter never saw.
    */
   backgroundColor?: string;
+  /**
+   * Cancels the capture (Escape, or the caller's own time limit). Checked
+   * before the capture starts and again periodically while the DOM is cloned,
+   * and races the whole capture call too — so an abort lands promptly even if
+   * the library's own clone walk does not notice it. Throws
+   * `CaptureAbortedError`.
+   */
+  signal?: AbortSignal;
+}
+
+/**
+ * Thrown when a capture is cancelled — by the reporter (Escape) or by the
+ * caller's own time limit (`CAPTURE_TIME_LIMIT_MS`). The caller tells the two
+ * apart (it is the one holding the `AbortController`, and knows which of
+ * `abort()` or the timer fired), so this carries no reason of its own.
+ */
+export class CaptureAbortedError extends Error {
+  constructor(message = "screenshot capture was cancelled") {
+    super(message);
+    this.name = "CaptureAbortedError";
+  }
+}
+
+/**
+ * How long a capture may run before the caller should abort it. A heavy page
+ * (a huge table, hundreds of images) can otherwise leave the reporter looking
+ * at a spinner that never resolves; past this, open the feedback window
+ * without a screenshot rather than make them wait indefinitely.
+ */
+export const CAPTURE_TIME_LIMIT_MS = 12_000;
+
+/**
+ * Make `promise` reject with `CaptureAbortedError` the moment `signal` fires,
+ * even if `promise` itself never notices the abort. Capture libraries clone
+ * the DOM in their own loop; without this race, an Escape press or a time
+ * limit would have to wait for that loop to finish on its own.
+ */
+function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new CaptureAbortedError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new CaptureAbortedError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+/**
+ * Elements visited between cooperative yields during the clone walk. Without
+ * a break, a page with thousands of nodes (a big table) clones in one
+ * uninterrupted pass and the tab stops responding to anything — including the
+ * Escape press meant to cancel it — until it finishes.
+ */
+const YIELD_EVERY = 80;
+
+/** Resolves on the next tick, so a long clone walk gives the tab a turn. */
+const nextTick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * `<select>` shows the CHOSEN option in the copy. `modern-screenshot` copies a
+ * form control's live value onto the clone as a `value` CONTENT ATTRIBUTE
+ * (its `It()`, called just before `onCloneEachNode`) — which `<input>` and
+ * `<textarea>` render from, but a `<select>` has no such attribute at all, so
+ * every copy showed whichever `<option>` the markup marks `selected` (the
+ * first one, usually). The clone's own `value` attribute still carries the
+ * right string, though, so it is read back here and used to select the
+ * matching cloned `<option>` directly — no reference to the live element
+ * needed, and the live page is never touched.
+ */
+export function applySelectFix(node: Node): void {
+  if (!(node instanceof Element) || node.tagName !== "SELECT") return;
+  const select = node as HTMLSelectElement;
+  const chosen = select.getAttribute("value");
+  if (chosen === null) return;
+  let matched = false;
+  for (const option of Array.from(select.options)) {
+    const isChosen = !matched && option.value === chosen;
+    option.selected = isChosen;
+    if (isChosen) matched = true;
+  }
 }
 
 /** A computed `background-color` that actually paints something. */
@@ -112,6 +201,15 @@ const NEVER_CAPTURE =
  */
 const TRANSIENT = "[role='tooltip']";
 
+/**
+ * A `<picture>`'s `<source>`s. The capture inlines each `<img>`'s chosen file
+ * (`currentSrc`) and clears its srcset, but a `<source>` left in the clone wins
+ * the pick again inside the SVG image, points at a URL that image may not
+ * load, and the picture comes out blank. The `<img>` already holds what the
+ * reporter saw, so the sources stay out of every shot.
+ */
+const PICTURE_SOURCES = "picture > source";
+
 /** A page can carry any number of layers; capture the topmost this many. */
 const MAX_LAYERS = 12;
 
@@ -169,10 +267,40 @@ export interface OverlayShot {
  * white near the bottom), and an app shell whose `<html>` has no height of its
  * own (a fixed inset-0 root) threw outright and lost the screenshot.
  */
+/**
+ * `position: sticky` always counts as a layer the page capture cannot
+ * trust — the clone is never scrolled, so nothing in it is ever "stuck",
+ * and a scrolled page would lose its sticky header or column. Exported
+ * as its own predicate so the rule is pinned by a plain unit test rather
+ * than only by the pixel-level e2e specs that exercise it end to end.
+ */
+export function isStickyPosition(position: string): boolean {
+  return position === "sticky";
+}
+
+/**
+ * Builds the `onCloneEachNode` callback shared by every capture: redaction,
+ * the `<select>` fix, and — since this runs once per node in the clone — the
+ * cooperative yield that keeps a big page's capture cancellable instead of
+ * freezing the tab for its whole duration.
+ */
+function makeCloneHandler(options: { redact: boolean; signal?: AbortSignal }): (node: Node) => void | Promise<void> {
+  let visited = 0;
+  return (node: Node) => {
+    if (options.redact) redactClone(node);
+    applySelectFix(node);
+    visited += 1;
+    if (visited % YIELD_EVERY !== 0) return;
+    if (options.signal?.aborted) throw new CaptureAbortedError();
+    return nextTick();
+  };
+}
+
 export async function captureScreenshot(options: ScreenshotOptions = {}): Promise<ScreenshotData> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new Error("screenshot capture only runs in the browser");
   }
+  if (options.signal?.aborted) throw new CaptureAbortedError();
   const scale = options.scale ?? Math.min(window.devicePixelRatio || 1, 2);
   const quality = options.quality ?? 0.92;
   const redact = options.redactSensitiveFields ?? true;
@@ -180,6 +308,7 @@ export async function captureScreenshot(options: ScreenshotOptions = {}): Promis
   const excludeSelectors = [
     NEVER_CAPTURE,
     TRANSIENT,
+    PICTURE_SOURCES,
     // Radix (and libraries that follow its shape) portal popovers/menus into
     // this wrapper; it is fixed and positioned by a transform, so the page
     // capture would draw it in the wrong place. `captureOverlays` takes it.
@@ -187,30 +316,33 @@ export async function captureScreenshot(options: ScreenshotOptions = {}): Promis
     ...(options.excludeSelectors ?? []),
   ];
 
-  const canvas = await domToCanvas(document.documentElement, {
-    scale,
-    width: window.innerWidth,
-    height: window.innerHeight,
-    backgroundColor: options.backgroundColor ?? pageBackground(),
-    // How long an image still loading is waited on. The library waits on every
-    // image in the document — the excluded layers' too — and the reporter is
-    // watching a spinner; a picture that has not loaded in 3s is shown blank.
-    timeout: 3000,
-    features: { restoreScrollPosition: true },
-    onCloneEachNode: redact ? redactClone : undefined,
-    filter: (node: Node) => {
-      if (!(node instanceof Element)) return true;
-      if (excludeElements?.has(node)) return false;
-      for (const selector of excludeSelectors) {
-        try {
-          if (node.matches(selector)) return false;
-        } catch {
-          /* invalid caller selector — skip it, never the capture */
+  const canvas = await raceSignal(
+    domToCanvas(document.documentElement, {
+      scale,
+      width: window.innerWidth,
+      height: window.innerHeight,
+      backgroundColor: options.backgroundColor ?? pageBackground(),
+      // How long an image still loading is waited on. The library waits on every
+      // image in the document — the excluded layers' too — and the reporter is
+      // watching a spinner; a picture that has not loaded in 3s is shown blank.
+      timeout: 3000,
+      features: { restoreScrollPosition: true },
+      onCloneEachNode: makeCloneHandler({ redact, signal: options.signal }),
+      filter: (node: Node) => {
+        if (!(node instanceof Element)) return true;
+        if (excludeElements?.has(node)) return false;
+        for (const selector of excludeSelectors) {
+          try {
+            if (node.matches(selector)) return false;
+          } catch {
+            /* invalid caller selector — skip it, never the capture */
+          }
         }
-      }
-      return true;
-    },
-  });
+        return true;
+      },
+    }),
+    options.signal,
+  );
 
   return {
     dataUrl: canvas.toDataURL("image/jpeg", quality),
@@ -290,9 +422,11 @@ export async function captureElement(
     resourceTimeoutMs?: number;
     /** Canvas color behind a non-transparent capture. Defaults to `pageBackground()`. */
     backgroundColor?: string;
+    signal?: AbortSignal;
   } = {},
 ): Promise<ScreenshotData | null> {
   if (typeof window === "undefined") return null;
+  if (options.signal?.aborted) throw new CaptureAbortedError();
   // The capture library renders an <svg> ROOT as an empty image (it draws the
   // same svg fine as a child), so an SVG layer is captured through a wrapper of
   // our own: a copy of it, pinned in place, in a throwaway container. The host's
@@ -323,26 +457,31 @@ export async function captureElement(
   const exclude = options.exclude;
   try {
     const { width, height } = layoutSize(element);
-    const canvas = await domToCanvas(element, {
-      scale,
-      backgroundColor: transparent ? null : options.backgroundColor ?? pageBackground(element.ownerDocument),
-      timeout: options.resourceTimeoutMs ?? 8000,
-      features: { restoreScrollPosition: true },
-      ...(width > 0 && height > 0 ? { width, height } : {}),
-      style: OVERLAY_CLONE_STYLE,
-      onCloneEachNode: redactClone,
-      filter: (node: Node) => {
-        if (!(node instanceof Element) || node === element) return true;
-        if (exclude?.has(node)) return false;
-        return !(node.matches(NEVER_CAPTURE) || node.matches(TRANSIENT));
-      },
-    });
+    const canvas = await raceSignal(
+      domToCanvas(element, {
+        scale,
+        backgroundColor: transparent ? null : options.backgroundColor ?? pageBackground(element.ownerDocument),
+        timeout: options.resourceTimeoutMs ?? 8000,
+        features: { restoreScrollPosition: true },
+        ...(width > 0 && height > 0 ? { width, height } : {}),
+        style: OVERLAY_CLONE_STYLE,
+        onCloneEachNode: makeCloneHandler({ redact: true, signal: options.signal }),
+        filter: (node: Node) => {
+          if (!(node instanceof Element) || node === element) return true;
+          if (exclude?.has(node)) return false;
+          return !(node.matches(NEVER_CAPTURE) || node.matches(TRANSIENT) || node.matches(PICTURE_SOURCES));
+        },
+      }),
+      options.signal,
+    );
     const dataUrl = transparent
       ? canvas.toDataURL("image/png")
       : canvas.toDataURL("image/jpeg", quality);
     if (!dataUrl || dataUrl.length < 100) return null;
     return { dataUrl, width: canvas.width, height: canvas.height, capturedAt: Date.now() };
-  } catch {
+  } catch (error) {
+    // A cancel must stop the whole report, not just this one layer.
+    if (error instanceof CaptureAbortedError) throw error;
     return null;
   }
 }
@@ -441,7 +580,7 @@ function collectLayers(
 
     const topLayer = isTopLayer(child);
     const fixed = style.position === "fixed" && !state.containing;
-    const sticky = style.position === "sticky";
+    const sticky = isStickyPosition(style.position);
     const isLayer = topLayer || fixed || sticky || state.inDropped;
 
     if (isLayer) {
@@ -625,9 +764,10 @@ const timeout = (ms: number) => new Promise<null>((resolve) => setTimeout(() => 
  */
 export async function captureOverlays(
   selectors: string[] = DEFAULT_OVERLAY_SELECTORS,
-  options: { scale?: number } = {},
+  options: { scale?: number; signal?: AbortSignal } = {},
 ): Promise<OverlayShot[]> {
   if (typeof document === "undefined" || typeof window === "undefined") return [];
+  if (options.signal?.aborted) throw new CaptureAbortedError();
 
   const found: FoundLayer[] = [];
   collectLayers(document.body, found, { containing: false, inDropped: false, within: null });
@@ -707,6 +847,7 @@ export async function captureOverlays(
           transparent: true,
           exclude: nested,
           resourceTimeoutMs: LAYER_RESOURCE_TIMEOUT_MS,
+          signal: options.signal,
         }),
         timeout(LAYER_BUDGET_MS),
       ]);

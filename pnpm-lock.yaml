@@ -664,6 +664,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.2.4
         version: 19.2.5(@types/react@19.2.18)
+      happy-dom:
+        specifier: ^20.0.0
+        version: 20.14.6
       react:
         specifier: ^19.2.4
         version: 19.2.4
