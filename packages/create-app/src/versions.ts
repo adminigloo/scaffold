@@ -275,7 +275,8 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0: "Capturing your screen… Esc to cancel", a 12s cap, a <select>
   // shows its chosen option, "Discard this feedback?" (from Ask Lou), and
   // screenshots keep the image a <picture> shows (from the Igloo).
-  "feedback-widget": "0.5.0",
+  // 0.5.1: screenshots work on real pages again (0.5.0's sandbox race).
+  "feedback-widget": "0.5.1",
   // A devDependency of every generated project rather than a dependency, and
   // it belongs here all the same. `renderPackageJson` spelled `^0.1.1` out
   // inline, which put a fourteenth version in a place no drift test looked at —

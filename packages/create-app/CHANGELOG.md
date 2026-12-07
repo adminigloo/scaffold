@@ -1,5 +1,11 @@
 # create-adminigloo-app
 
+## 0.44.4
+
+### Patch Changes
+
+- A generated project installs `@adminigloo/feedback-widget` 0.5.1, whose screenshots work on real pages again.
+
 ## 0.44.3
 
 ### Patch Changes
