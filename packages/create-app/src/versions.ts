@@ -272,7 +272,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // CompanyFeedbackForm passes all three, and FeedbackLauncher is new.
   // 0.4.1: the screenshot keeps the page's own background, and Cmd+Shift+B or
   // Print Screen opens the form (from Riddler Go's copy of the widget).
-  "feedback-widget": "0.4.1",
+  // 0.5.0: "Capturing your screen… Esc to cancel", a 12s cap, a <select>
+  // shows its chosen option, "Discard this feedback?" (from Ask Lou), and
+  // screenshots keep the image a <picture> shows (from the Igloo).
+  "feedback-widget": "0.5.0",
   // A devDependency of every generated project rather than a dependency, and
   // it belongs here all the same. `renderPackageJson` spelled `^0.1.1` out
   // inline, which put a fourteenth version in a place no drift test looked at —

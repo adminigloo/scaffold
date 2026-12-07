@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  CAPTURE_TIME_LIMIT_MS,
+  CaptureAbortedError,
   captureElement,
   captureOverlays,
   captureScreenshot,
   DEFAULT_OVERLAY_SELECTORS,
+  isStickyPosition,
   isUsableScreenshot,
   pageBackground,
   stitchOverlays,
@@ -88,5 +91,45 @@ describe("screenshot capture contracts", () => {
     // getComputedStyle on body/documentElement) needs a real DOM, pinned in
     // scaffold/e2e; this only pins the no-document guard.
     expect(pageBackground()).toBe("#ffffff");
+  });
+
+  it("isStickyPosition — the one computed-style check that makes a sticky header a layer", () => {
+    // Pixel-level proof that a sticky header/column survives a scrolled
+    // capture lives in the e2e specs; this pins the plain contract
+    // `collectLayers` is built on, without a browser.
+    expect(isStickyPosition("sticky")).toBe(true);
+    expect(isStickyPosition("fixed")).toBe(false);
+    expect(isStickyPosition("static")).toBe(false);
+    expect(isStickyPosition("relative")).toBe(false);
+  });
+
+  it("CaptureAbortedError carries a sensible default message and name", () => {
+    const error = new CaptureAbortedError();
+    expect(error.name).toBe("CaptureAbortedError");
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message.length).toBeGreaterThan(0);
+  });
+
+  it("CAPTURE_TIME_LIMIT_MS is a real, finite budget", () => {
+    expect(CAPTURE_TIME_LIMIT_MS).toBe(12_000);
+  });
+
+  it("captureElement returns null (not an abort) for an aborted signal when there is no window at all (SSR / node)", async () => {
+    // The SSR guard wins here — there is no window to abort against. The
+    // browser-environment "abort beats everything else" behaviour (a cancel
+    // must stop the whole report, not just this one layer) is proven in
+    // screenshot-capture.test.ts, where `window` is real.
+    const controller = new AbortController();
+    controller.abort();
+    await expect(captureElement({} as Element, { signal: controller.signal })).resolves.toBeNull();
+  });
+
+  it("captureOverlays still takes the SSR no-op path even with an aborted signal (no document to abort against)", async () => {
+    // The SSR guard (`return []`) runs before the abort check, so a signal
+    // aborted before the call makes no difference here; the browser-
+    // environment abort behaviour is proven in screenshot-capture.test.ts.
+    const controller = new AbortController();
+    controller.abort();
+    await expect(captureOverlays(DEFAULT_OVERLAY_SELECTORS, { signal: controller.signal })).resolves.toEqual([]);
   });
 });

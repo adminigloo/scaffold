@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBrowserInfo, parseOSInfo, RingBuffer } from "../recorder.js";
+import { clip, parseBrowserInfo, parseOSInfo, RingBuffer, wellFormed } from "../recorder.js";
 
 describe("RingBuffer", () => {
   it("keeps the newest entries once past capacity, in order", () => {
@@ -38,5 +38,48 @@ describe("user agent parsing", () => {
   it("reads OS names", () => {
     expect(parseOSInfo(chromeOnWindows)).toBe("Windows");
     expect(parseOSInfo(safariOnMac)).toBe("macOS");
+  });
+});
+
+describe("wellFormed — repairing a surrogate pair a slice split (ask-lou cb11e5b6)", () => {
+  it("leaves ordinary text, including a whole emoji, untouched", () => {
+    expect(wellFormed("plain text")).toBe("plain text");
+    expect(wellFormed("rocket 🚀 ship")).toBe("rocket 🚀 ship");
+  });
+
+  it("replaces a lone leading (high) surrogate with the replacement character", () => {
+    const broken = "rocket \uD83D"; // half of 🚀, the other half sliced off
+    expect(wellFormed(broken)).toBe("rocket �");
+  });
+
+  it("replaces a lone trailing (low) surrogate with the replacement character", () => {
+    const broken = "\uDE80 ship"; // the other half of the same pair
+    expect(wellFormed(broken)).toBe("� ship");
+  });
+});
+
+describe("clip — cut to a length limit, then repair the cut", () => {
+  it("returns the text unchanged when it is already within the limit", () => {
+    expect(clip("short", 100)).toBe("short");
+  });
+
+  it("cuts to exactly `max` characters when the text is longer", () => {
+    expect(clip("a".repeat(50), 10)).toBe("a".repeat(10));
+    expect(clip("a".repeat(50), 10).length).toBe(10);
+  });
+
+  it("repairs a surrogate pair the cut itself split, instead of emitting a broken character", () => {
+    const text = `${"x".repeat(9)}🚀${"y".repeat(9)}`; // emoji straddles index 9/10
+    const cut = clip(text, 10); // slice(0, 10) lands inside the pair
+    expect(cut).toHaveLength(10);
+    expect(cut.endsWith("�")).toBe(true);
+    // The repaired string must itself be well-formed (no lone surrogate left).
+    expect(cut).toBe(wellFormed(cut));
+  });
+
+  it("a report-sized console.error dump never exceeds the limit a strict schema enforces", () => {
+    const huge = "x".repeat(50_000);
+    const clipped = clip(huge, 2000);
+    expect(clipped.length).toBeLessThanOrEqual(2000);
   });
 });

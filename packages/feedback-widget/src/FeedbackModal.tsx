@@ -36,7 +36,16 @@ function ageOf(value: number | string): string {
  */
 export function FeedbackModal() {
   const feedback = useFeedback();
-  if (!feedback.isOpen) return null;
+  if (!feedback.isOpen) {
+    // Step 1 (capturing the reporter's own open overlays) runs BEFORE the
+    // dialog opens, by design — opening first would close the very hover
+    // menus and tooltips the report is about. The reporter still needs to
+    // know the click landed and how to back out, so this tiny badge stands
+    // in for the dialog during that window. `data-aif-modal` keeps it out of
+    // the screenshot itself, and `pointer-events: none` keeps it from ever
+    // taking a click of its own.
+    return feedback.isCapturing ? <CapturingBadge /> : null;
+  }
 
   const stepTitle =
     feedback.step === "annotate"
@@ -96,31 +105,53 @@ export function FeedbackModal() {
         </div>
 
         <div className="aif-modal-body">
-          {feedback.step === "capture" ? (
+          {feedback.isDiscardPromptOpen ? <DiscardPrompt /> : null}
+
+          {!feedback.isDiscardPromptOpen && feedback.step === "capture" ? (
             <div className="aif-capture">
               <div className="aif-spinner" aria-hidden />
               <div>Taking a screenshot of what you see…</div>
+              <div className="aif-context-note">Esc to cancel</div>
             </div>
           ) : null}
 
           {feedback.step === "annotate" && feedback.screenshot ? (
-            <AnnotationStage
-              screenshot={feedback.screenshot}
-              onDone={feedback.finishAnnotating}
-              onSkip={() => feedback.finishAnnotating(null)}
-            />
+            // Stays MOUNTED behind the discard prompt rather than unmounting
+            // (hidden with CSS instead): the marks drawn so far live only in
+            // this component's own canvas state — nowhere that survives an
+            // unmount — so "Keep editing" would otherwise reopen to a blank
+            // canvas even though it promised to keep the draft.
+            <div style={feedback.isDiscardPromptOpen ? { display: "none" } : undefined}>
+              <AnnotationStage
+                screenshot={feedback.screenshot}
+                onDone={feedback.finishAnnotating}
+                onSkip={() => feedback.finishAnnotating(null)}
+                onMarksChange={feedback.reportAnnotationMarks}
+              />
+            </div>
           ) : null}
 
-          {feedback.step === "describe" ? <DescribeStep /> : null}
+          {!feedback.isDiscardPromptOpen && feedback.step === "describe" ? <DescribeStep /> : null}
 
-          {feedback.step === "success" ? <SuccessStep /> : null}
+          {!feedback.isDiscardPromptOpen && feedback.step === "success" ? <SuccessStep /> : null}
 
-          {feedback.step === "reports" ? <ReportsStep /> : null}
+          {!feedback.isDiscardPromptOpen && feedback.step === "reports" ? <ReportsStep /> : null}
 
-          {feedback.step === "thread" ? <ThreadStep /> : null}
+          {!feedback.isDiscardPromptOpen && feedback.step === "thread" ? <ThreadStep /> : null}
         </div>
       </div>
     </ModalSurface>
+  );
+}
+
+/** Stands in for the dialog while step 1's overlay capture is still running. */
+function CapturingBadge() {
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div data-aif-modal aria-live="polite" className="aif-root aif-capturing-badge">
+      Capturing your screen… Esc to cancel
+    </div>,
+    document.body,
   );
 }
 
@@ -321,6 +352,29 @@ function TopLayerDialog({
 }
 
 
+/**
+ * Closing with a description, or marks on the screenshot, still unsent asks
+ * first — a stray Escape or an accidental backdrop click must not throw away
+ * writing someone cared enough to start.
+ */
+function DiscardPrompt() {
+  const feedback = useFeedback();
+  return (
+    <div className="aif-form">
+      <div>Discard this feedback?</div>
+      <div className="aif-context-note">What you've written and marked up will be lost.</div>
+      <div className="aif-modal-footer" style={{ padding: "4px 0 0", borderTop: "none" }}>
+        <button type="button" className="aif-btn aif-btn-ghost" onClick={feedback.keepEditing}>
+          Keep editing
+        </button>
+        <button type="button" className="aif-btn aif-btn-primary" onClick={feedback.confirmDiscard}>
+          Discard
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function DescribeStep() {
   const feedback = useFeedback();
   const preview = feedback.annotatedDataUrl ?? feedback.screenshot?.dataUrl ?? null;
@@ -330,6 +384,16 @@ function DescribeStep() {
     <div className="aif-form">
       {feedback.submitError ? <div className="aif-error">{feedback.submitError}</div> : null}
       {feedback.closedMessage && !feedback.submitError ? <div className="aif-error">{feedback.closedMessage}</div> : null}
+      {!feedback.submitError && !feedback.closedMessage && feedback.captureIssue === "timeout" ? (
+        <div className="aif-context-note">
+          Taking a screenshot took too long, so this report has none — the words below still send.
+        </div>
+      ) : null}
+      {!feedback.submitError && !feedback.closedMessage && feedback.captureIssue === "failed" ? (
+        <div className="aif-context-note">
+          Taking a screenshot didn't work this time, so this report has none — the words below still send.
+        </div>
+      ) : null}
 
       <div className="aif-field">
         <label className="aif-label" htmlFor="aif-description">

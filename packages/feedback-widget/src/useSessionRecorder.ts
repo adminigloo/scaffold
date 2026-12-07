@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useRef } from "react";
-import { describeElement, generateId, RingBuffer } from "./recorder.js";
+import { clip, describeElement, generateId, RingBuffer } from "./recorder.js";
 import { isSensitive } from "./redaction.js";
 import type { CapturedError, SessionEvent } from "./types.js";
+
+/**
+ * Size limits for a captured error's text, applied here — at capture time,
+ * before the report is ever assembled — so one verbose `console.error` (a
+ * JSON dump, a long stack) never costs the WHOLE report. Mirrors the
+ * platform's own stored-ticket limits (`@adminigloo/feedback`'s
+ * `capturedError` schema: message 2000, stack 8000, url 2000); kept as local
+ * constants rather than an import, since the widget has no runtime
+ * dependency on the platform package. A platform that validates with
+ * `.max()` REJECTS the whole submission over one long field — clip() keeps
+ * every report under that ceiling instead of gambling on it.
+ */
+const ERROR_MESSAGE_MAX = 2000;
+const ERROR_STACK_MAX = 8000;
+const ERROR_URL_MAX = 2000;
 
 export interface UseSessionRecorderReturn {
   getSessionId: () => string;
@@ -71,8 +86,15 @@ export function useSessionRecorder(
       }
       addEvent({ type: "click", target: describeElement(target).slice(0, 200) });
     };
-    document.addEventListener("click", handleClick, { passive: true });
-    return () => document.removeEventListener("click", handleClick);
+    // Capture phase, so this runs BEFORE React's own onClick handlers. In the
+    // bubble phase, React ran first — a step change or a closed dropdown can
+    // unmount `event.target` before this listener sees it, and `.closest()`
+    // on an already-detached node never finds `[data-aif-modal]`, so the
+    // feedback window's OWN clicks ("Skip annotation", a priority option)
+    // landed in the trail as if they were page clicks (Ask Lou, cb11e5b6).
+    // Removal must pass the same `capture` flag or the listener never comes off.
+    document.addEventListener("click", handleClick, { capture: true, passive: true });
+    return () => document.removeEventListener("click", handleClick, { capture: true });
   }, [addEvent]);
 
   // Navigation
@@ -108,24 +130,25 @@ export function useSessionRecorder(
     const handleError = (event: ErrorEvent) => {
       addError({
         type: "error",
-        message: event.message || "Unknown error",
-        stack: event.error instanceof Error ? event.error.stack : undefined,
-        url: event.filename || undefined,
+        message: clip(event.message || "Unknown error", ERROR_MESSAGE_MAX),
+        stack: event.error instanceof Error && event.error.stack ? clip(event.error.stack, ERROR_STACK_MAX) : undefined,
+        url: event.filename ? clip(event.filename, ERROR_URL_MAX) : undefined,
         lineNumber: event.lineno || undefined,
         columnNumber: event.colno || undefined,
       });
     };
     const handleRejection = (event: PromiseRejectionEvent) => {
       const reason: unknown = event.reason;
+      const message =
+        reason instanceof Error
+          ? reason.message
+          : typeof reason === "string"
+            ? reason
+            : "Unhandled promise rejection";
       addError({
         type: "unhandledRejection",
-        message:
-          reason instanceof Error
-            ? reason.message
-            : typeof reason === "string"
-              ? reason
-              : "Unhandled promise rejection",
-        stack: reason instanceof Error ? reason.stack : undefined,
+        message: clip(message, ERROR_MESSAGE_MAX),
+        stack: reason instanceof Error && reason.stack ? clip(reason.stack, ERROR_STACK_MAX) : undefined,
       });
     };
 
@@ -145,7 +168,11 @@ export function useSessionRecorder(
           })
           .join(" ");
         const errorArg = args.find((arg): arg is Error => arg instanceof Error);
-        addError({ type: "consoleError", message: message.slice(0, 500), stack: errorArg?.stack });
+        addError({
+          type: "consoleError",
+          message: clip(message, ERROR_MESSAGE_MAX),
+          stack: errorArg?.stack ? clip(errorArg.stack, ERROR_STACK_MAX) : undefined,
+        });
         capturingRef.current = false;
       }
       originalConsoleError.apply(console, args);
@@ -180,8 +207,8 @@ export function useSessionRecorder(
       if (!where) return;
       addError({
         type: "failedRequest",
-        message: `${method.toUpperCase()} ${where.label} → ${outcome}`.slice(0, 500),
-        url: where.label,
+        message: clip(`${method.toUpperCase()} ${where.label} → ${outcome}`, ERROR_MESSAGE_MAX),
+        url: clip(where.label, ERROR_URL_MAX),
       });
     };
 
