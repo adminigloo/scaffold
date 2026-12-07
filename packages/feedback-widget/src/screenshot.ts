@@ -137,6 +137,12 @@ export function applySelectFix(node: Node): void {
   let matched = false;
   for (const option of Array.from(select.options)) {
     const isChosen = !matched && option.value === chosen;
+    // The copy is drawn from its MARKUP (serialized into an SVG image), so
+    // the `selected` ATTRIBUTE is what reaches the picture; the `selected`
+    // property alone is lost in serialization, and the copy showed the first
+    // option (caught in a real browser, e2e feedback-capture-cancel-discard).
+    if (isChosen) option.setAttribute("selected", "");
+    else option.removeAttribute("selected");
     option.selected = isChosen;
     if (isChosen) matched = true;
   }

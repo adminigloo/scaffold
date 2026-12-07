@@ -65,6 +65,18 @@ describe("applySelectFix — the <select> fix", () => {
     expect(clone.options[2]!.selected).toBe(true);
   });
 
+  it("marks the choice in the MARKUP: the copy is serialized into an SVG image, and a property alone never reaches it", () => {
+    // Setting only `option.selected` passed the test above and still drew the
+    // first option in a real browser (e2e feedback-capture-cancel-discard).
+    const clone = cloneOf(["january", "february", "december"], "december");
+    clone.options[0]!.setAttribute("selected", "");
+    applySelectFix(clone);
+    const markup = new XMLSerializer().serializeToString(clone);
+    expect(clone.options[2]!.hasAttribute("selected")).toBe(true);
+    expect(clone.options[0]!.hasAttribute("selected")).toBe(false);
+    expect(markup).toMatch(/<option[^>]*value="december"[^>]*selected|<option[^>]*selected[^>]*value="december"/);
+  });
+
   it("does nothing when there is no value attribute at all (nothing for the library to have copied)", () => {
     const clone = cloneOf(["a", "b"], null);
     clone.options[0]!.selected = true;
