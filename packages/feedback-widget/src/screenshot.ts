@@ -1,4 +1,4 @@
-import { domToCanvas } from "modern-screenshot";
+import { createContext, destroyContext, domToCanvas, type Options } from "modern-screenshot";
 import { redactClone } from "./redaction.js";
 import type { ScreenshotData } from "./types.js";
 
@@ -105,6 +105,72 @@ function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
       },
     );
   });
+}
+
+/**
+ * THE LIBRARY'S STYLE SANDBOX, READY BEFORE THE CLONE STARTS. modern-screenshot
+ * reads each tag's default styles from a hidden iframe it makes lazily, the
+ * first time it needs one, with `srcdoc` — which loads ASYNCHRONOUSLY, and as
+ * that navigation commits the frame's document has, for a moment, no <body>.
+ * The clone walk yields to the event loop every YIELD_EVERY nodes, which lets
+ * that commit land mid-clone, and the library then throws on
+ * `body.appendChild`: in 0.5.0 every capture of a page that takes more than a
+ * moment to copy failed ("Taking a screenshot didn't work"; Stonelight's
+ * /feedback page, 2026-12-07 — the e2e pages were all quick ones). So the
+ * frame is made here, and its document is WRITTEN synchronously (open, write,
+ * close: no navigation, so nothing can swap it later) before the clone
+ * starts; the library uses it instead of making its own (`Context.sandbox`).
+ * Waiting for a `srcdoc` frame's load event is not enough: the first load
+ * can be the initial about:blank's, with the srcdoc commit still to come.
+ */
+let sandboxCount = 0;
+function readySandbox(ownerDocument: Document): HTMLIFrameElement | undefined {
+  const body = ownerDocument.body;
+  if (!body) return undefined;
+  const frame = ownerDocument.createElement("iframe");
+  sandboxCount += 1;
+  frame.id = `__SANDBOX__aif-${sandboxCount}`;
+  frame.width = "0";
+  frame.height = "0";
+  frame.style.visibility = "hidden";
+  frame.style.position = "fixed";
+  frame.setAttribute("aria-hidden", "true");
+  frame.setAttribute("data-feedback-ignore", "");
+  body.appendChild(frame);
+  const doc = frame.contentDocument;
+  if (doc) {
+    doc.open();
+    doc.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title></title></head><body></body></html>');
+    doc.close();
+  }
+  if (!frame.contentDocument?.body) {
+    // Not ours to fix: let the library make its own, as 0.4 did.
+    frame.remove();
+    return undefined;
+  }
+  return frame;
+}
+
+/**
+ * `domToCanvas`, with the sandbox made ready first (above) and the whole run
+ * raced against `signal`. A cancel settles the reporter's side at once; the
+ * library's own walk stops at its next yield (`makeCloneHandler` throws), and
+ * the context — sandbox included — is destroyed when it does.
+ */
+function rasterize(node: Node, options: Options, signal?: AbortSignal): Promise<HTMLCanvasElement> {
+  const work = (async () => {
+    const context = await createContext(node, options);
+    try {
+      const sandbox = readySandbox(node.ownerDocument ?? document);
+      if (sandbox) context.sandbox = sandbox;
+      return await domToCanvas(context);
+    } finally {
+      destroyContext(context);
+    }
+  })();
+  // Raced below; once the race has settled, a later rejection is nobody's.
+  work.catch(() => {});
+  return raceSignal(work, signal);
 }
 
 /**
@@ -322,8 +388,9 @@ export async function captureScreenshot(options: ScreenshotOptions = {}): Promis
     ...(options.excludeSelectors ?? []),
   ];
 
-  const canvas = await raceSignal(
-    domToCanvas(document.documentElement, {
+  const canvas = await rasterize(
+    document.documentElement,
+    {
       scale,
       width: window.innerWidth,
       height: window.innerHeight,
@@ -346,7 +413,7 @@ export async function captureScreenshot(options: ScreenshotOptions = {}): Promis
         }
         return true;
       },
-    }),
+    },
     options.signal,
   );
 
@@ -463,8 +530,9 @@ export async function captureElement(
   const exclude = options.exclude;
   try {
     const { width, height } = layoutSize(element);
-    const canvas = await raceSignal(
-      domToCanvas(element, {
+    const canvas = await rasterize(
+      element,
+      {
         scale,
         backgroundColor: transparent ? null : options.backgroundColor ?? pageBackground(element.ownerDocument),
         timeout: options.resourceTimeoutMs ?? 8000,
@@ -477,7 +545,7 @@ export async function captureElement(
           if (exclude?.has(node)) return false;
           return !(node.matches(NEVER_CAPTURE) || node.matches(TRANSIENT) || node.matches(PICTURE_SOURCES));
         },
-      }),
+      },
       options.signal,
     );
     const dataUrl = transparent

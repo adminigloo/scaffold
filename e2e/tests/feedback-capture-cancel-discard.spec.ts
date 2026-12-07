@@ -186,3 +186,35 @@ test("an image inside a <picture> is drawn in the shot, not blank", async ({ pag
   expect(px.g).toBeLessThan(60);
   expect(px.b).toBeLessThan(60);
 });
+
+test("a big page captures: the style sandbox can't swap its document mid-copy (0.5.0's 'didn't work this time')", async ({ page }) => {
+  // 0.5.0 yielded to the event loop during the copy, and the library's lazily
+  // made srcdoc sandbox committed its navigation mid-copy: its document had no
+  // <body> for a moment, and every capture of a page big enough to yield
+  // failed with "Cannot read properties of null (reading 'appendChild')".
+  await page.setViewportSize({ width: 1200, height: 800 });
+  // A plain grid of one tag never shows it: the library looks a tag's default
+  // style up once, so the sandbox is only touched when a NEW tag appears.
+  // Here new tags keep appearing after every 80-node pause, as on a real page.
+  const TAGS = ["section", "article", "aside", "nav", "header", "footer", "figure", "h2", "h3", "p", "em", "strong", "small", "mark", "code", "pre", "blockquote", "ul", "li", "table", "tr", "td", "label", "button", "details", "summary", "time", "abbr", "cite", "address"];
+  let html = "";
+  for (let i = 0; i < 60; i++) {
+    html += Array.from({ length: 80 }, (_, j) => `<span>s${i}-${j}</span>`).join("");
+    const tag = TAGS[i % TAGS.length]!;
+    html += `<${tag}>${tag} ${i}</${tag}>`;
+  }
+  await page.setContent(`<!doctype html><html><body style="margin:0;font:14px sans-serif">${html}</body></html>`);
+  await page.addScriptTag({ path: CAPTURE_BUNDLE });
+  const r = await page.evaluate(async () => {
+    const cap = (window as unknown as { FeedbackCapture: { captureScreenshot: (o?: object) => Promise<{ dataUrl: string }>; isUsableScreenshot: (d: string) => boolean } }).FeedbackCapture;
+    try {
+      const shot = await cap.captureScreenshot({ scale: 1 });
+      return { ok: true, usable: cap.isUsableScreenshot(shot.dataUrl), sandboxes: document.querySelectorAll("iframe[id^='__SANDBOX__']").length };
+    } catch (error) {
+      return { ok: false, message: String((error as Error)?.message ?? error) };
+    }
+  });
+  expect(r, JSON.stringify(r)).toMatchObject({ ok: true, usable: true });
+  // and the sandbox is cleaned up after
+  expect((r as { sandboxes?: number }).sandboxes).toBe(0);
+});
