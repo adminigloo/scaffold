@@ -69,7 +69,11 @@ jobs:
         id: build
       - run: pnpm typecheck
         id: typecheck
-      - run: pnpm test
+      # ONE PACKAGE AT A TIME, as CI runs them (see the note there): every
+      # suite at once on a two-core runner starves the clock, and on
+      # 2026-12-07 feedback's upgrade test timed out at 30 s here twice in a
+      # row while passing in CI, so nothing published.
+      - run: pnpm -r --workspace-concurrency=1 test
         id: test
 
       - name: What would publish
