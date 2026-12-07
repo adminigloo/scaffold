@@ -1,4 +1,4 @@
-import { useCallback, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
+import { useCallback, useEffect, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import { useAnnotationCanvas } from "./useAnnotationCanvas.js";
 import {
   IconArrow,
@@ -26,13 +26,20 @@ export function AnnotationStage({
   screenshot,
   onDone,
   onSkip,
+  onMarksChange,
 }: {
   screenshot: ScreenshotData;
   /** annotated JPEG data URL, or null when nothing was drawn */
   onDone: (annotated: string | null) => void;
   onSkip: () => void;
+  /** Reported on every change, so closing mid-annotation can ask first. */
+  onMarksChange?: (hasMarks: boolean) => void;
 }) {
   const annotation = useAnnotationCanvas(screenshot.width, screenshot.height);
+
+  useEffect(() => {
+    onMarksChange?.(annotation.annotations.length > 0);
+  }, [annotation.annotations.length, onMarksChange]);
 
   const handleDone = useCallback(async () => {
     if (annotation.annotations.length === 0) {

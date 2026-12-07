@@ -87,6 +87,12 @@ export interface FeedbackContextValue {
   confirmDiscard: () => void;
   /** Backs out of the discard prompt; the draft stays. */
   keepEditing: () => void;
+  /**
+   * `AnnotationStage` calls this on every change to the marks drawn on the
+   * screenshot, so closing mid-annotation (before "Done"/"Skip") still gets
+   * a "Discard this feedback?" prompt instead of silently losing them.
+   */
+  reportAnnotationMarks: (hasMarks: boolean) => void;
   submitError: string | null;
   ticketNumber: string | null;
   /** Reports this browser has sent, newest first — the "My reports" list. */
@@ -184,6 +190,15 @@ export function FeedbackProvider({
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureIssue, setCaptureIssue] = useState<"timeout" | "failed" | null>(null);
   const [isDiscardPromptOpen, setIsDiscardPromptOpen] = useState(false);
+  /**
+   * Marks drawn on the screenshot DURING the "annotate" step, before "Done"
+   * (or "Skip") commits them to `annotatedDataUrl`. Without this, closing
+   * mid-annotation found nothing to protect — `annotatedDataUrl` is still
+   * null and `description` is still empty at that point — so a reporter who
+   * drew several marks and then hit Escape lost them with no "Discard this
+   * feedback?" prompt at all. Reported by `AnnotationStage` on every change.
+   */
+  const [hasAnnotationMarks, setHasAnnotationMarks] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [ticketNumber, setTicketNumber] = useState<string | null>(null);
   const [reports, setReports] = useState<StoredReport[]>([]);
@@ -253,6 +268,12 @@ export function FeedbackProvider({
     setThreadError(null);
     setIsDiscardPromptOpen(false);
     setCaptureIssue(null);
+    setHasAnnotationMarks(false);
+  }, []);
+
+  /** Stable across renders: `AnnotationStage` depends on this in a `useEffect`. */
+  const reportAnnotationMarks = useCallback((hasMarks: boolean) => {
+    setHasAnnotationMarks(hasMarks);
   }, []);
 
   const openFeedback = useCallback(async () => {
@@ -364,15 +385,20 @@ export function FeedbackProvider({
     // "Discard this feedback?" only when there is something TO discard: a
     // description, or marks on the screenshot, mid-flow. Reports/thread/
     // success have nothing of the reporter's own to lose.
+    //
+    // Marks drawn DURING "annotate" are not yet in `annotatedDataUrl` — that
+    // is only set once "Done"/"Skip" commits them — so that step is judged by
+    // `hasAnnotationMarks` (live, from `AnnotationStage`) instead, or closing
+    // mid-annotation would silently throw drawn marks away with no prompt.
     const hasUnsavedWork =
-      (description.trim().length > 0 || annotatedDataUrl !== null) &&
-      (step === "annotate" || step === "describe");
+      (step === "annotate" && hasAnnotationMarks) ||
+      (step === "describe" && (description.trim().length > 0 || annotatedDataUrl !== null));
     if (hasUnsavedWork) {
       setIsDiscardPromptOpen(true);
       return;
     }
     performClose();
-  }, [isCapturing, description, annotatedDataUrl, step, performClose]);
+  }, [isCapturing, description, annotatedDataUrl, step, hasAnnotationMarks, performClose]);
 
   const confirmDiscard = useCallback(() => {
     performClose();
@@ -483,6 +509,9 @@ export function FeedbackProvider({
   const finishAnnotating = useCallback((annotated: string | null) => {
     setAnnotatedDataUrl(annotated);
     setStep("describe");
+    // The marks are now in `annotatedDataUrl` (or deliberately skipped); the
+    // "describe" step judges unsaved work from that, not this flag.
+    setHasAnnotationMarks(false);
   }, []);
 
   const buildClientMetadata = useCallback((): ClientMetadata => {
@@ -600,6 +629,7 @@ export function FeedbackProvider({
     isDiscardPromptOpen,
     confirmDiscard,
     keepEditing,
+    reportAnnotationMarks,
     submitError,
     ticketNumber,
     reports,

@@ -73,6 +73,13 @@ async function mount(config: FeedbackConfig = DEFAULT_CONFIG): Promise<void> {
   });
 }
 
+/** Resolves once the current microtask queue (and any zero-delay timers) drain. */
+async function tick(ms = 0): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
 function pressEscape(): void {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 }
@@ -263,6 +270,79 @@ describe("'Discard this feedback?'", () => {
       await latest!.openFeedback();
     });
     expect(latest!.description).toBe("");
+
+    await act(async () => {
+      latest!.closeFeedback();
+    });
+    expect(latest!.isDiscardPromptOpen).toBe(false);
+    expect(latest!.isOpen).toBe(false);
+  });
+
+  it("also asks when closing mid-ANNOTATION — marks drawn, 'Done' not yet clicked", async () => {
+    // `annotatedDataUrl` (what the old check relied on) is only set once
+    // "Done"/"Skip" commits the drawing; before that, the marks exist only
+    // as `AnnotationStage`'s own canvas state. `reportAnnotationMarks` is
+    // the context hook it calls on every change — exercised directly here,
+    // the same way the real component calls it.
+    await mount();
+    await act(async () => {
+      void latest!.openFeedback();
+      await Promise.resolve();
+      await tick(150);
+    });
+    expect(latest!.step).toBe("annotate");
+    expect(latest!.description).toBe(""); // nothing in the old check would have caught this
+
+    await act(async () => {
+      latest!.reportAnnotationMarks(true); // a rectangle (or any mark) drawn on the canvas
+    });
+
+    await act(async () => {
+      latest!.closeFeedback();
+    });
+    expect(latest!.isDiscardPromptOpen).toBe(true);
+    expect(latest!.isOpen).toBe(true); // still open — the mark is not lost yet
+
+    // "Keep editing" must not lose what was drawn: the canvas (AnnotationStage)
+    // stays mounted — hidden, not unmounted — behind the prompt, so its own
+    // state (the marks) was never destroyed. Proved here by identity: the
+    // same toolbar DOM node is still there afterwards, never recreated.
+    const toolbarBefore = document.querySelector('[role="toolbar"]');
+    expect(toolbarBefore).not.toBeNull();
+
+    await act(async () => {
+      latest!.keepEditing();
+    });
+    expect(latest!.isDiscardPromptOpen).toBe(false);
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.step).toBe("annotate");
+    expect(document.querySelector('[role="toolbar"]')).toBe(toolbarBefore);
+
+    // Closing again still asks — "Keep editing" really kept the draft's mark.
+    await act(async () => {
+      latest!.closeFeedback();
+    });
+    expect(latest!.isDiscardPromptOpen).toBe(true);
+  });
+
+  it("finishing annotation (Done/Skip) hands off to the 'describe' step's own check — no stale prompt", async () => {
+    await mount();
+    await act(async () => {
+      void latest!.openFeedback();
+      await Promise.resolve();
+      await tick(150);
+    });
+    expect(latest!.step).toBe("annotate");
+
+    await act(async () => {
+      latest!.reportAnnotationMarks(true);
+    });
+    // "Done" (skip, here) commits the drawing and moves on — nothing left
+    // for the "annotate" branch of the check to fire on.
+    await act(async () => {
+      latest!.finishAnnotating(null);
+    });
+    expect(latest!.step).toBe("describe");
 
     await act(async () => {
       latest!.closeFeedback();

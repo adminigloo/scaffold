@@ -115,12 +115,20 @@ export function FeedbackModal() {
             </div>
           ) : null}
 
-          {!feedback.isDiscardPromptOpen && feedback.step === "annotate" && feedback.screenshot ? (
-            <AnnotationStage
-              screenshot={feedback.screenshot}
-              onDone={feedback.finishAnnotating}
-              onSkip={() => feedback.finishAnnotating(null)}
-            />
+          {feedback.step === "annotate" && feedback.screenshot ? (
+            // Stays MOUNTED behind the discard prompt rather than unmounting
+            // (hidden with CSS instead): the marks drawn so far live only in
+            // this component's own canvas state — nowhere that survives an
+            // unmount — so "Keep editing" would otherwise reopen to a blank
+            // canvas even though it promised to keep the draft.
+            <div style={feedback.isDiscardPromptOpen ? { display: "none" } : undefined}>
+              <AnnotationStage
+                screenshot={feedback.screenshot}
+                onDone={feedback.finishAnnotating}
+                onSkip={() => feedback.finishAnnotating(null)}
+                onMarksChange={feedback.reportAnnotationMarks}
+              />
+            </div>
           ) : null}
 
           {!feedback.isDiscardPromptOpen && feedback.step === "describe" ? <DescribeStep /> : null}
