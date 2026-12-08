@@ -47,6 +47,28 @@ describe("formatConsoleArguments", () => {
     expect(line).toContain("… 99992 more");
   });
 
+  it("previews binary data by its size, without listing its keys (a 5 MB typed array took 400 ms)", () => {
+    const bytes = new Uint8Array(5_000_000);
+    bytes.set([1, 2, 3]);
+    const started = performance.now();
+    expect(formatConsoleArguments(["upload failed", bytes])).toBe("upload failed Uint8Array(5000000) [1, 2, 3, 0, 0, 0, 0, 0, … 4999992 more]");
+    expect(performance.now() - started).toBeLessThan(50);
+    expect(previewValue(new ArrayBuffer(1024))).toBe("ArrayBuffer(1024)");
+    expect(previewValue(new DataView(new ArrayBuffer(16)))).toBe("DataView(16)");
+    expect(previewValue(new BigInt64Array([5n]))).toBe("BigInt64Array(1) [5n]");
+    expect(previewValue({ buf: new Float32Array(2) })).toBe("{buf: Float32Array(2) [0, 0]}");
+  });
+
+  it("previews a Map's and a Set's first entries (they read as empty before), and cycles through them", () => {
+    const cache = new Map<unknown, unknown>(Array.from({ length: 1_000 }, (_, i) => [`k${i}`, i]));
+    expect(previewValue(cache)).toBe('Map(1000) {"k0" => 0, "k1" => 1, "k2" => 2, "k3" => 3, "k4" => 4, "k5" => 5, "k6" => 6, "k7" => 7, … 992 more}');
+    expect(previewValue(new Set(["a", 1]))).toBe('Set(2) {"a", 1}');
+    const loop = new Map<string, unknown>();
+    loop.set("self", loop);
+    expect(previewValue(loop)).toBe('Map(1) {"self" => [Circular]}');
+    expect(previewValue({ a: { b: new Set([1, 2, 3]) } })).toBe("{a: {b: Set(3)}}");
+  });
+
   it("previews odd values without throwing", () => {
     const throwing = Object.defineProperty({}, "boom", {
       enumerable: true,
