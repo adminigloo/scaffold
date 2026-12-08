@@ -52,7 +52,7 @@
     "@adminigloo/observability": ">=0.2.2",
     "@adminigloo/tenancy": ">=0.9.0",
     "@adminigloo/auth": ">=0.2.1",
-    "@adminigloo/feedback": ">=0.13.0",
+    "@adminigloo/feedback": ">=0.14.0",
     "@adminigloo/analytics": ">=0.5.0",
     "@adminigloo/booking": ">=0.3.1",
     "@adminigloo/seo-reports": ">=0.3.0",
