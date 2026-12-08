@@ -27,7 +27,7 @@ vi.mock("../screenshot.js", async () => {
   };
 });
 
-import { CaptureAbortedError, captureOverlays } from "../screenshot.js";
+import { CaptureAbortedError, captureOverlays, captureScreenshot } from "../screenshot.js";
 import { FeedbackProvider, useFeedback, type FeedbackContextValue } from "../FeedbackContext.js";
 import { FeedbackModal } from "../FeedbackModal.js";
 import type { FeedbackConfig } from "../types.js";
@@ -112,12 +112,52 @@ describe("capture happens BEFORE the feedback window opens", () => {
 
     await act(async () => {
       resolveOverlays([]);
-      await new Promise((r) => setTimeout(r, 150)); // the 100ms gap before the page screenshot, plus settle
+      await new Promise((r) => setTimeout(r, 150)); // the page screenshot and the stitch, plus settle
       await new Promise((r) => setTimeout(r, 0));
     });
 
     expect(openDone).toBe(true);
     expect(latest!.isOpen).toBe(true);
+  });
+
+  it("the PAGE is photographed before the window opens too (0.6.0), and the window opens straight onto the shot", async () => {
+    captureOverlaysMock.mockImplementation(async () => []);
+    const openAtPageShot: boolean[] = [];
+    vi.mocked(captureScreenshot).mockImplementationOnce(async () => {
+      openAtPageShot.push(latest!.isOpen);
+      // The badge, not the dialog, is what the reporter sees meanwhile.
+      openAtPageShot.push(document.querySelector("dialog[data-aif-modal]") !== null);
+      return { dataUrl: `data:image/jpeg;base64,${"A".repeat(200)}`, width: 10, height: 10, capturedAt: 0 };
+    });
+    await mount();
+    await act(async () => {
+      await latest!.openFeedback();
+    });
+    expect(openAtPageShot).toEqual([false, false]);
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.step).toBe("annotate");
+  });
+
+  it("Escape during the PAGE capture cancels it, and the window never opens", async () => {
+    captureOverlaysMock.mockImplementation(async () => []);
+    vi.mocked(captureScreenshot).mockImplementationOnce(
+      (options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener("abort", () => reject(new CaptureAbortedError()));
+        }),
+    );
+    await mount();
+    let done = false;
+    await act(async () => {
+      void latest!.openFeedback().then(() => (done = true));
+      await tick(10);
+    });
+    expect(latest!.isCapturing).toBe(true);
+    await act(async () => pressEscape());
+    await tick(10);
+    expect(done).toBe(true);
+    expect(latest!.isOpen).toBe(false);
+    expect(latest!.captureIssue).toBeNull();
   });
 });
 
@@ -161,7 +201,11 @@ describe("Escape cancels an in-flight capture", () => {
       void latest!.openFeedback();
       await Promise.resolve();
     });
-    expect(latest!.isCapturing).toBe(true);
+    // The reopen really ran (a stale capturingRef returns early and nothing
+    // opens): since 0.6.0 the whole capture finishes before the window opens.
+    await tick(10);
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.step).toBe("annotate");
   });
 });
 
@@ -210,7 +254,11 @@ describe("closing mid-capture is a safe reset", () => {
       void latest!.openFeedback();
       await Promise.resolve();
     });
-    expect(latest!.isCapturing).toBe(true);
+    // The reopen really ran (a stale capturingRef returns early and nothing
+    // opens): since 0.6.0 the whole capture finishes before the window opens.
+    await tick(10);
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.step).toBe("annotate");
   });
 });
 
