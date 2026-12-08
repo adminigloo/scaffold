@@ -326,7 +326,9 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0 (getting paid, part 1): `depositHref`, the accepted quote's "Pay the deposit".
   // 0.6.0: the setup card, title={false}, estimatePageUrl, showTechnical and on/off switch help (create-app 0.36).
   // 0.7.0 (polish 3): `<EstimatesQueueActions>` — New estimate in the page header.
-  "estimator-widget": "0.7.0",
+  // 0.7.1: the fill-time floor is met by the clock, not one timer, so a fast
+  // customer isn't refused as spam by a millisecond (399 against a floor of 400).
+  "estimator-widget": "0.7.1",
   // 0.3.0: the emitted public procedures call findPublicSlots (PublicSlots only —
   // 0.2's slots route returned the previous customer's street address) and
   // requestPublicBooking with a requesterKey (server-derived times and crew,
