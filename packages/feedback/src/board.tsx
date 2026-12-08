@@ -34,6 +34,7 @@ import {
 import { NewTicketDialog } from "./ticket-dialog";
 import { EPIC_STATUS_LABELS, takesTickets, type EpicStatus } from "./epic-core";
 import { EpicBadge } from "./epic-parts";
+import { BrowserErrorList, type TicketErrorView } from "./browser-error-list";
 
 export * from "./board-client";
 export * from "./board-filters";
@@ -41,6 +42,7 @@ export * from "./board-toolbar";
 export * from "./epic-core";
 export { EpicBadge, EpicProgressBar, EpicStatusPill, type EpicBadgeProps, type EpicProgressBarProps } from "./epic-parts";
 export { NewTicketDialog, type NewTicketDialogProps } from "./ticket-dialog";
+export { BrowserErrorList, type BrowserErrorListProps } from "./browser-error-list";
 
 /**
  * The Kanban board — the `./board` entry, and the only client code in this
@@ -125,14 +127,7 @@ export interface TicketContextView {
   }> | null;
 }
 
-/** A browser error captured with the report — the widget's recentErrors. */
-export interface TicketErrorView {
-  type?: string | null;
-  message?: string | null;
-  url?: string | null;
-  lineNumber?: number | null;
-  columnNumber?: number | null;
-}
+export type { TicketErrorView } from "./browser-error-list";
 
 /**
  * The heavy half of a ticket — the report body and the captured context — kept
@@ -1062,13 +1057,7 @@ function TicketReport({
       {errors.length > 0 ? (
         <div>
           <h3 className="aib-detail-h">Browser errors</h3>
-          <ul className="aib-errs">
-            {errors.map((error, index) => (
-              <li key={index} className="aib-err">
-                <b>{error.type ?? "Error"}</b> {error.message ?? ""}
-              </li>
-            ))}
-          </ul>
+          <BrowserErrorList errors={errors} />
         </div>
       ) : null}
     </div>

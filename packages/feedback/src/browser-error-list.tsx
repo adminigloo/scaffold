@@ -1,0 +1,118 @@
+import type { ReactElement } from "react";
+
+/**
+ * A browser error captured with the report — the widget's recentErrors, as
+ * the ticket stores them (0.14.0: newest first, with their time and stack).
+ * Every field is optional so a row from an older widget, or a host's own
+ * capture, still renders.
+ */
+export interface TicketErrorView {
+  id?: string | null;
+  /** `error`, `unhandledRejection`, `consoleError`, `failedRequest`, or a client's own. */
+  type?: string | null;
+  message?: string | null;
+  stack?: string | null;
+  /** When it happened, in milliseconds since 1970. */
+  timestamp?: number | null;
+  url?: string | null;
+  lineNumber?: number | null;
+  columnNumber?: number | null;
+  /** A failed request's id (its `x-request-id`), to find the server's side of it. */
+  requestId?: string | null;
+}
+
+/** Plain labels, not the wire's camelCase. */
+const TYPE_LABELS: Record<string, string> = {
+  error: "Script error",
+  unhandledRejection: "Unhandled promise",
+  consoleError: "Console error",
+  failedRequest: "Failed request",
+};
+
+/**
+ * Something that broke (an uncaught error, a request that failed) in the
+ * danger colour; a console.error the page logged itself in the warning one.
+ */
+const TYPE_TONES: Record<string, "danger" | "warn"> = {
+  error: "danger",
+  unhandledRejection: "danger",
+  failedRequest: "danger",
+  consoleError: "warn",
+};
+
+/** Where it was raised: the script (or request path), with its line and column when known. */
+function sourceLine(error: TicketErrorView): string | null {
+  if (!error.url) return null;
+  const position = [error.lineNumber, error.columnNumber].filter((n): n is number => typeof n === "number").join(":");
+  return position ? `${error.url}:${position}` : error.url;
+}
+
+function dateOf(timestamp: number | null | undefined): Date | null {
+  if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || timestamp <= 0) return null;
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** To the second: errors a moment apart are told apart by it. */
+function defaultFormatErrorTime(date: Date): string {
+  return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+}
+
+export interface BrowserErrorListProps {
+  errors: ReadonlyArray<TicketErrorView>;
+  /** The time on each row. Default: the viewer's own clock, to the second; the full date is its tooltip. */
+  formatTime?: (date: Date) => string;
+}
+
+/**
+ * The browser errors a ticket carries, as a readable list: newest first, each
+ * with its time, a plain label for what kind it was, the message, a failed
+ * request's id, and the stack (with the source line on top) folded away.
+ * The ticket panel shows it under "Browser errors"; a host with its own
+ * ticket page can render it too. Ported from Ask Lou's BrowserErrorList
+ * (dallin-humphrey, cb11e5b6) onto the board's own tokens.
+ */
+export function BrowserErrorList({ errors, formatTime = defaultFormatErrorTime }: BrowserErrorListProps): ReactElement {
+  if (errors.length === 0) return <p className="aib-errs-none">None recorded</p>;
+
+  // A stable sort: rows with the same time (or none, from an older widget)
+  // keep the order they were stored in.
+  const newestFirst = [...errors].sort((a, b) => (dateOf(b.timestamp)?.getTime() ?? 0) - (dateOf(a.timestamp)?.getTime() ?? 0));
+
+  return (
+    <ul className="aib-errs">
+      {newestFirst.map((error, index) => {
+        const type = error.type ?? "error";
+        const label = TYPE_LABELS[type] ?? type;
+        const tone = TYPE_TONES[type] ?? "danger";
+        const source = sourceLine(error);
+        const when = dateOf(error.timestamp);
+        const folded = [source ? `at ${source}` : null, error.stack ?? null].filter(Boolean).join("\n");
+        return (
+          <li key={error.id ?? `${error.timestamp ?? 0}-${index}`} className="aib-err" data-testid="browser-error">
+            <div className="aib-err-head">
+              {when ? (
+                <time className="aib-err-time" dateTime={when.toISOString()} title={when.toLocaleString("en-US")}>
+                  {formatTime(when)}
+                </time>
+              ) : null}
+              <span className={`aib-err-kind aib-err-${tone}`}>{label}</span>
+            </div>
+            <p className="aib-err-msg">{error.message || "(no message)"}</p>
+            {error.requestId ? (
+              <p className="aib-err-meta">
+                Request ID <code>{error.requestId}</code>
+              </p>
+            ) : null}
+            {folded ? (
+              <details className="aib-err-more">
+                <summary>{error.stack ? "Stack" : "Source"}</summary>
+                <pre>{folded}</pre>
+              </details>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

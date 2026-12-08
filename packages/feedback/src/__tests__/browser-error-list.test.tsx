@@ -1,0 +1,95 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import { BrowserErrorList, TicketPanel, type FeedbackColumnWire } from "../board.js";
+import { mount, text } from "./dom.js";
+
+/**
+ * 0.14.0: a ticket's browser errors read as a list a person can use — newest
+ * first, a time and a plain label, the message, and the stack folded away —
+ * instead of "consoleError {raw message}" lines with no time and no stack.
+ */
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+const AT = Date.UTC(2026, 11, 7, 17, 30, 5);
+
+const ERRORS = [
+  { id: "old", type: "consoleError", message: "Warning: each child needs a key", timestamp: AT - 60_000 },
+  {
+    id: "new",
+    type: "error",
+    message: "TypeError: Cannot read properties of undefined (reading 'rows')",
+    stack: "TypeError: Cannot read properties of undefined (reading 'rows')\n    at renderTable (table.js:12:5)",
+    url: "https://app.test/_next/static/chunks/table.js",
+    lineNumber: 12,
+    columnNumber: 5,
+    timestamp: AT,
+  },
+  { id: "req", type: "failedRequest", message: "POST /api/export → 500 Internal Server Error", url: "/api/export", requestId: "4f6c2a1e-9d1b", timestamp: AT - 30_000 },
+];
+
+describe("BrowserErrorList", () => {
+  it("lists newest first, with plain labels, a time to the second, and the source and stack folded", async () => {
+    const { container } = await mount(<BrowserErrorList errors={ERRORS} formatTime={(date) => date.toISOString().slice(11, 19)} />);
+    const rows = [...container.querySelectorAll("[data-testid=browser-error]")];
+    expect(rows).toHaveLength(3);
+    expect(rows.map((row) => text(row.querySelector(".aib-err-kind")))).toEqual(["Script error", "Failed request", "Console error"]);
+    expect(text(rows[0]!.querySelector("time"))).toBe("17:30:05");
+    expect(rows[0]!.querySelector("time")!.getAttribute("datetime")).toBe(new Date(AT).toISOString());
+
+    const folded = rows[0]!.querySelector("details")!;
+    expect(folded.open).toBe(false);
+    expect(text(folded.querySelector("summary"))).toBe("Stack");
+    expect(folded.querySelector("pre")!.textContent).toBe(
+      "at https://app.test/_next/static/chunks/table.js:12:5\nTypeError: Cannot read properties of undefined (reading 'rows')\n    at renderTable (table.js:12:5)",
+    );
+
+    // A failed request: its id in plain sight (to search the server's logs), its path folded.
+    expect(text(rows[1]!.querySelector(".aib-err-meta"))).toBe("Request ID 4f6c2a1e-9d1b");
+    expect(text(rows[1]!.querySelector("summary"))).toBe("Source");
+    // A console.error: no stack, no source — nothing to fold.
+    expect(rows[2]!.querySelector("details")).toBeNull();
+    expect(rows[2]!.querySelector(".aib-err-warn")).not.toBeNull();
+  });
+
+  it("renders a row from an older widget (no time, no id) and an unknown kind as written", async () => {
+    const { container } = await mount(<BrowserErrorList errors={[{ type: "custom_kind", message: "" }]} />);
+    const row = container.querySelector("[data-testid=browser-error]")!;
+    expect(row.querySelector("time")).toBeNull();
+    expect(text(row.querySelector(".aib-err-kind"))).toBe("custom_kind");
+    expect(text(row.querySelector(".aib-err-msg"))).toBe("(no message)");
+  });
+
+  it("says so when there are none", async () => {
+    const { container } = await mount(<BrowserErrorList errors={[]} />);
+    expect(text(container)).toBe("None recorded");
+  });
+});
+
+describe("the ticket panel shows them under Browser errors", () => {
+  const COLUMNS: FeedbackColumnWire[] = [
+    { id: "c1", key: "open", label: "Open", color: null, sortOrder: 10, isTerminal: false, wipLimit: null, agingWarnHours: null, agingStaleHours: null, allowAiTransition: false, ticketCount: 1 },
+  ];
+
+  it("in the panel's detail, newest first", async () => {
+    const { container } = await mount(
+      <TicketPanel
+        ticket={{ id: "t1", ticketNumber: "FB-00001", title: "Export broken", priority: "high", category: null, status: "open", assignee: null, assigneeId: null, source: "widget", createdAt: new Date(AT).toISOString() }}
+        detail={{ description: "The export button does nothing.", context: null, errors: ERRORS }}
+        messages={[]}
+        statuses={COLUMNS}
+        currentUser="Ada"
+        onClose={() => undefined}
+        onSend={() => undefined}
+        onAssign={() => undefined}
+        onMove={() => undefined}
+      />,
+    );
+    const heading = [...container.querySelectorAll(".aib-detail-h")].find((h) => text(h) === "Browser errors");
+    expect(heading).toBeDefined();
+    const kinds = [...container.querySelectorAll("[data-testid=browser-error] .aib-err-kind")].map((el) => text(el));
+    expect(kinds).toEqual(["Script error", "Failed request", "Console error"]);
+  });
+});
