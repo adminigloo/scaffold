@@ -1,5 +1,11 @@
 # @adminigloo/estimator-widget
 
+## 0.7.1
+
+### Patch Changes
+
+- c5e5d7b: A customer who finishes the form faster than the server's fill-time floor is no longer refused as spam by a millisecond. The widget now waits until the clock says the floor has passed instead of for one timer, which can fire a millisecond early: it could send `fillMs` 399 against a floor of 400, and the server answers that with `spam_suspected`.
+
 ## 0.7.0
 
 ### Minor Changes
