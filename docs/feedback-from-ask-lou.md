@@ -2,7 +2,7 @@
 
 Branch `feat/feedback-from-ask-lou`, based on `origin/main` 138a68a (feedback 0.13.0, feedback-widget 0.5.1). Source: Ask Lou's `fix/submit-feedback-broken` (cb11e5b6, "Fix Submit Feedback screenshots and hangs; browser errors on tickets") and the ticket-to-server-error linking on Ask Lou's `dev`.
 
-Releases: **@adminigloo/feedback 0.14.0** and **@adminigloo/feedback-widget 0.6.0** (minor, additions only). See the two changesets in `.changeset/`.
+Releases: **@adminigloo/feedback 0.14.0** and **@adminigloo/feedback-widget 0.6.0** (minor, additions only), and **@adminigloo/create-app** (patch) pinning both, as the repo's release rule requires (`versions.test.ts`). See the three changesets in `.changeset/`.
 
 ## Bad news first
 
@@ -28,7 +28,7 @@ None required. Optional:
 - Pass `findServerErrors` to `createFeedbackAdminHandlers` (README has an example over @adminigloo/observability's `error_log`).
 - Call `recordFailedRequest` from a tRPC link or query client `onError`.
 - A screen of your own that reads `recentErrors` should sort by `timestamp`: they are stored newest first from 0.14.
-- After release: bump create-app's pins (`packages/create-app/src/versions.ts`) to feedback 0.14.0 / feedback-widget 0.6.0, as 138a68a did for 0.5.1. Wiring `findServerErrors` into generated projects is a create-app follow-up, not done here.
+- create-app's pins are already moved to feedback 0.14.0 / feedback-widget 0.6.0 on this branch (with its changeset), so generated projects get both once released. Wiring `findServerErrors` into generated projects (over observability's `error_log`) is a create-app follow-up, not done here.
 
 ## Authorship checks
 
@@ -50,7 +50,8 @@ Every igloo file this branch edits was, before it, authored by dallin-humphrey o
 
 ## Verification (2026-12-07)
 
-- `pnpm build`, `pnpm test`, `pnpm typecheck` at the repo root: see the PR notes / final report for the exact output.
+- `pnpm build` (root): exit 0. `pnpm typecheck` (root): exit 0, 0 `error TS`.
+- `pnpm test` (root, `pnpm -r test`, which stops at the first failing package): create-app first failed its release-consistency checks (`versions.test.ts`: the pins must admit the versions the changesets publish, and create-app must ship in the same release) — fixed on this branch by moving the pins, adding the create-app changeset and widening `feedback-epics.test.ts` from "the 0.13 line" to "0.13 or later". The run after that: 20 packages passed (create-app 2,337 tests), then `booking`'s two wall-clock assertions failed under parallel load (`feed-budget.test.ts`: 120 ms against a 100 ms budget; booking is untouched here, and the file passes on its own). The 27 packages after it, run one at a time as CI does (`pnpm -r --no-bail --workspace-concurrency=1 … test`, booking included): all pass, 0 failed. There is no `lint` or `break-check` script in the root package.json.
 - `packages/feedback`: 264 tests pass (237 before), `tsc --noEmit` clean.
-- `packages/feedback-widget`: 103 tests pass (67 before), `tsc --noEmit` clean.
-- Real browser (Chromium, Playwright, `cd e2e && node bundle.mjs && npx playwright test tests/feedback`): every widget spec passes, including the new `feedback-ask-lou-0.6.spec.ts` (checkbox state; Escape in a text label). Each of its two specs fails with its fix removed. The 10 `feedback-board.spec.ts` failures above predate this branch.
+- `packages/feedback-widget`: 104 tests pass (67 before), `tsc --noEmit` clean.
+- Real browser (Chromium, Playwright, `cd e2e && node bundle.mjs && npx playwright test tests/feedback`): 112 passed, 10 failed — the same 10 `feedback-board.spec.ts` specs that fail on 138a68a. Every widget spec passes, including the new `feedback-ask-lou-0.6.spec.ts` (checkbox state; Escape in a text label); each of its two specs fails with its fix removed.
