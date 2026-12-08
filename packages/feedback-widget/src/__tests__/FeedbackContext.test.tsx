@@ -408,3 +408,30 @@ describe("Escape and marks inside the annotation step, through the real stage", 
     vi.restoreAllMocks();
   });
 });
+
+describe("a report carries the failed requests the app recorded", () => {
+  it("sends recordFailedRequest's entries, with their request id, in recentErrors", async () => {
+    const { recordFailedRequest, clearRecordedFailedRequests } = await import("../failedRequests.js");
+    clearRecordedFailedRequests();
+    await mount({ ...DEFAULT_CONFIG, screenshot: false });
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.body) bodies.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ ticketNumber: "FB-00001", ticketToken: null }), { status: 201 });
+      }),
+    );
+    recordFailedRequest({ requestId: "req-77", method: "POST", url: "/api/trpc/export.run", status: 500 });
+    await act(async () => {
+      await latest!.openFeedback();
+    });
+    await act(async () => latest!.setDescription("The export button does nothing at all."));
+    await act(async () => {
+      await latest!.submit();
+    });
+    const sent = bodies.find((body) => typeof body === "object" && body !== null && "recentErrors" in body) as { recentErrors: Array<{ requestId?: string; type: string }> };
+    expect(sent.recentErrors).toContainEqual(expect.objectContaining({ type: "failedRequest", requestId: "req-77" }));
+    clearRecordedFailedRequests();
+  });
+});

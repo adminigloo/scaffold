@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { clip, describeElement, firstLines, generateId, RingBuffer } from "./recorder.js";
 import { isSensitive } from "./redaction.js";
+import { interceptConsoleErrors } from "./consoleCapture.js";
+import { safeRequestId } from "./failedRequests.js";
 import type { CapturedError, SessionEvent } from "./types.js";
 
 /**
@@ -23,6 +25,16 @@ const ERROR_URL_MAX = 300;
  * link — so this stays at 200 for a pre-0.14 platform's sake).
  */
 const TRAIL_TEXT_MAX = 200;
+/** The header an igloo app's proxy answers every request with (@adminigloo/observability). */
+const REQUEST_ID_HEADER = "x-request-id";
+
+function isSameOrigin(raw: string): boolean {
+  try {
+    return new URL(raw, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
 
 export interface UseSessionRecorderReturn {
   getSessionId: () => string;
@@ -61,7 +73,6 @@ export function useSessionRecorder(
   const eventsRef = useRef<RingBuffer<SessionEvent> | null>(null);
   const errorsRef = useRef<RingBuffer<CapturedError> | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const capturingRef = useRef(false);
 
   const events = () => (eventsRef.current ??= new RingBuffer<SessionEvent>(50));
   const errors = () => (errorsRef.current ??= new RingBuffer<CapturedError>(20));
@@ -158,36 +169,21 @@ export function useSessionRecorder(
       });
     };
 
-    const originalConsoleError = console.error;
-    console.error = (...args: unknown[]) => {
-      if (!capturingRef.current) {
-        capturingRef.current = true;
-        const message = args
-          .map((arg) => {
-            if (arg instanceof Error) return arg.message;
-            if (typeof arg === "string") return arg;
-            try {
-              return JSON.stringify(arg);
-            } catch {
-              return String(arg);
-            }
-          })
-          .join(" ");
-        const errorArg = args.find((arg): arg is Error => arg instanceof Error);
-        addError({
-          type: "consoleError",
-          message: clip(message, ERROR_MESSAGE_MAX),
-          stack: errorArg?.stack ? clip(errorArg.stack, ERROR_STACK_MAX) : undefined,
-        });
-        capturingRef.current = false;
-      }
-      originalConsoleError.apply(console, args);
-    };
+    // console.error (0.6.0, consoleCapture.ts): the page's own log line goes
+    // out first and unchanged; the recorded copy reads the way devtools
+    // prints it.
+    const stopConsoleCapture = interceptConsoleErrors((entry) => {
+      addError({
+        type: "consoleError",
+        message: clip(entry.message || "console.error()", ERROR_MESSAGE_MAX),
+        stack: entry.stack ? firstLines(entry.stack, ERROR_STACK_MAX) : undefined,
+      });
+    });
 
     window.addEventListener("error", handleError);
     window.addEventListener("unhandledrejection", handleRejection);
     return () => {
-      console.error = originalConsoleError;
+      stopConsoleCapture();
       window.removeEventListener("error", handleError);
       window.removeEventListener("unhandledrejection", handleRejection);
     };
@@ -208,13 +204,17 @@ export function useSessionRecorder(
       const label = url.origin === window.location.origin ? url.pathname : `${url.origin}${url.pathname}`;
       return { label: label.slice(0, 300), full };
     };
-    const record = (method: string, raw: string, outcome: string) => {
+    const record = (method: string, raw: string, outcome: string, requestId?: string) => {
       const where = describeUrl(raw);
       if (!where) return;
       addError({
         type: "failedRequest",
         message: clip(`${method.toUpperCase()} ${where.label} → ${outcome}`, ERROR_MESSAGE_MAX),
         url: clip(where.label, ERROR_URL_MAX),
+        // The server's id for this request (0.6.0): what links the ticket to
+        // the server's own error. An igloo app's proxy sets it on every
+        // response; a cross-origin one usually doesn't expose it.
+        ...(requestId ? { requestId } : {}),
       });
     };
 
@@ -227,7 +227,12 @@ export function useSessionRecorder(
       try {
         const response = await originalFetch.call(this as typeof window, input, init);
         if (!response.ok && response.type !== "opaque") {
-          record(method, raw, `${response.status}${response.statusText ? ` ${response.statusText}` : ""}`);
+          record(
+            method,
+            raw,
+            `${response.status}${response.statusText ? ` ${response.statusText}` : ""}`,
+            safeRequestId(response.headers.get(REQUEST_ID_HEADER)),
+          );
         }
         return response;
       } catch (err) {
@@ -259,7 +264,13 @@ export function useSessionRecorder(
           });
           this.addEventListener("loadend", () => {
             if (aborted) return;
-            if (this.status >= 400) record(info.method, info.url, `${this.status}${this.statusText ? ` ${this.statusText}` : ""}`);
+            if (this.status >= 400) {
+              // Same-origin only: reading a header a cross-origin answer
+              // didn't expose makes the browser log "Refused to get unsafe
+              // header" on the reporter's console.
+              const requestId = isSameOrigin(info.url) ? safeRequestId(this.getResponseHeader(REQUEST_ID_HEADER)) : undefined;
+              record(info.method, info.url, `${this.status}${this.statusText ? ` ${this.statusText}` : ""}`, requestId);
+            }
             else if (this.status === 0) record(info.method, info.url, "network error");
           });
         }

@@ -19,6 +19,7 @@ import {
 } from "./screenshot.js";
 import { parseBrowserInfo, parseOSInfo } from "./recorder.js";
 import { useSessionRecorder } from "./useSessionRecorder.js";
+import { newestErrors, recordedFailedRequests } from "./failedRequests.js";
 import {
   FeedbackTransport,
   type ThreadMessage,
@@ -555,7 +556,9 @@ export function FeedbackProvider({
               }
             : undefined),
         clientMetadata: buildClientMetadata(),
-        recentErrors: recorder.getErrors(),
+        // The recorder's own and what the app reported (recordFailedRequest),
+        // the 20 newest.
+        recentErrors: newestErrors(recorder.getErrors(), recordedFailedRequests()),
         website,
       });
 

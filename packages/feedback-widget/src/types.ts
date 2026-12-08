@@ -17,6 +17,12 @@ export interface CapturedError {
   url?: string;
   lineNumber?: number;
   columnNumber?: number;
+  /**
+   * A failed request's id (0.6.0): its `x-request-id` answer header, or the
+   * id the app passed to `recordFailedRequest`. Links the ticket to the
+   * server's own error.
+   */
+  requestId?: string;
 }
 
 export interface ClientMetadata {

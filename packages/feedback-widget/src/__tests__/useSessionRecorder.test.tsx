@@ -133,3 +133,35 @@ describe("useSessionRecorder clips on capture, so the report always fits", () =>
     expect(error.stack.charAt(captured!.stack!.length)).toBe("\n");
   });
 });
+
+describe("useSessionRecorder records console.error the way devtools prints it", () => {
+  it("applies React's format string and keeps the Error's stack, while the log still goes out", async () => {
+    const logged: unknown[][] = [];
+    const before = console.error;
+    console.error = (...args: unknown[]) => void logged.push(args);
+    try {
+      const recorder = await mountRecorder();
+      const error = new Error("render failed");
+      console.error("The above error occurred in the <%s> component.", "InvoiceTable", error);
+      const entry = recorder.getErrors().find((captured) => captured.message.startsWith("The above error"));
+      expect(entry?.type).toBe("consoleError");
+      expect(entry?.message).toBe("The above error occurred in the <InvoiceTable> component. Error: render failed");
+      expect(entry?.stack?.split("\n")[0]).toBe("Error: render failed");
+      // The page's own log line went out, exactly as written.
+      expect(logged).toContainEqual(["The above error occurred in the <%s> component.", "InvoiceTable", error]);
+    } finally {
+      if (root) await act(async () => root!.unmount());
+      root = undefined;
+      console.error = before;
+    }
+  });
+
+  it("puts console.error back on unmount", async () => {
+    const before = console.error;
+    await mountRecorder();
+    expect(console.error).not.toBe(before);
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(console.error).toBe(before);
+  });
+});
