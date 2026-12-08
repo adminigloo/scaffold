@@ -351,3 +351,60 @@ describe("'Discard this feedback?'", () => {
     expect(latest!.isOpen).toBe(false);
   });
 });
+
+describe("Escape and marks inside the annotation step, through the real stage", () => {
+  async function openOnAnnotate(): Promise<void> {
+    vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect);
+    await mount();
+    await act(async () => {
+      void latest!.openFeedback();
+      await Promise.resolve();
+      await tick(150);
+    });
+    expect(latest!.step).toBe("annotate");
+  }
+
+  function drawLayer(): HTMLCanvasElement {
+    return document.querySelector<HTMLCanvasElement>("canvas.aif-draw-layer")!;
+  }
+
+  async function pointer(type: string, x: number, y: number): Promise<void> {
+    await act(async () => {
+      drawLayer().dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1 }));
+    });
+  }
+
+  it("Escape while typing a text label cancels the label, not the whole feedback window", async () => {
+    await openOnAnnotate();
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Text"]')!.click());
+    await pointer("pointerdown", 5, 5);
+    const input = document.querySelector<HTMLInputElement>("input.aif-text-input")!;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Wrong total");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector("input.aif-text-input")).toBeNull();
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.isDiscardPromptOpen).toBe(false);
+    expect(latest!.step).toBe("annotate");
+    expect(latest!.screenshot).not.toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("a shape still being dragged out counts as unsaved work: Escape asks first", async () => {
+    await openOnAnnotate();
+    await pointer("pointerdown", 1, 1);
+    await pointer("pointermove", 8, 8);
+    await act(async () => pressEscape());
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.isDiscardPromptOpen).toBe(true);
+    vi.restoreAllMocks();
+  });
+});

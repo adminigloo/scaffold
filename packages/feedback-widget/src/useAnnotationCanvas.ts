@@ -124,6 +124,14 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
   const [undone, setUndone] = useState<Annotation[]>([]);
 
   const [textInput, setTextInput] = useState<{ position: Point; value: string } | null>(null);
+  /**
+   * A shape is being dragged out right now (pointer down, not yet up). It is
+   * not in `annotations` until the pointer lifts, but it is the reporter's
+   * work all the same: closing mid-drag must still ask "Discard this
+   * feedback?" (ported from Ask Lou, cb11e5b6). State, not only the ref, so
+   * the stage re-reports when it flips.
+   */
+  const [isDrawing, setIsDrawing] = useState(false);
 
   const drawingRef = useRef<DrawingState>({
     isDrawing: false,
@@ -185,6 +193,7 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
         currentPoint: point,
         points: [point],
       };
+      setIsDrawing(true);
     },
     [activeTool, toCanvasPoint],
   );
@@ -192,15 +201,19 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
   const handlePointerMove = useCallback(
     (event: { clientX: number; clientY: number }) => {
       const state = drawingRef.current;
-      const canvas = overlayRef.current;
-      const ctx = canvas?.getContext("2d");
-      if (!state.isDrawing || !state.startPoint || !canvas || !ctx) return;
+      if (!state.isDrawing || !state.startPoint) return;
+      // Where the pointer is goes into the mark whether or not the live
+      // preview can be drawn: a canvas with no 2D context (out of memory, a
+      // test DOM) used to drop every move, so the mark came out zero-sized.
       const point = toCanvasPoint(event);
       state.currentPoint = point;
+      if (state.tool === "freehand") state.points.push(point);
+      const canvas = overlayRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) return;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       switch (state.tool) {
         case "freehand":
-          state.points.push(point);
           drawFreehand(ctx, state.points, strokeColor, strokeWidth);
           break;
         case "circle":
@@ -236,6 +249,7 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
 
   const handlePointerUp = useCallback(() => {
     const state = drawingRef.current;
+    setIsDrawing(false);
     if (!state.isDrawing || !state.startPoint || !state.currentPoint) {
       state.isDrawing = false;
       return;
@@ -371,6 +385,12 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
     setStrokeWidth,
     annotations,
     canUndo: annotations.length > 0,
+    /**
+     * Work not yet in `annotations`: a shape still being dragged out, or a
+     * text label with something typed in it. Counts as unsaved for the
+     * "Discard this feedback?" check.
+     */
+    hasPendingMark: isDrawing || (textInput !== null && textInput.value.trim().length > 0),
     canRedo: undone.length > 0,
     undo,
     redo,
