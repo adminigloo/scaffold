@@ -30,6 +30,7 @@ export interface FeedbackRoute<K extends string = string> {
 export type FeedbackAdminRouteKind =
   | "board"
   | "ticket-get"
+  | "ticket-server-errors"
   | "ticket-create"
   | "ticket-update"
   | "events"
@@ -70,6 +71,9 @@ export type FeedbackPublicRouteKind = "config" | "upload" | "submit" | "thread" 
 export const FEEDBACK_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<FeedbackAdminRouteKind, FeedbackPermission>> = Object.freeze({
   board: "feedback.view",
   "ticket-get": "feedback.view",
+  // The server errors behind a report (0.14.0) are part of the ticket: what
+  // the host's findServerErrors returns, everyone who opens it sees.
+  "ticket-server-errors": "feedback.view",
   // Filing a ticket and editing one are working the board, like moving one.
   "ticket-create": "feedback.manage",
   "ticket-update": "feedback.manage",
@@ -144,6 +148,7 @@ export const FEEDBACK_ADMIN_ROUTES: readonly FeedbackRoute<FeedbackAdminRouteKin
     query: { archived: "1", q: "{ticket-number}", category: "{category-key}", assignee: "{assignee}", epic: "{epic}" },
   },
   { kind: "ticket-get", method: "GET", path: "v1/admin/tickets/{ticket}", permission: "feedback.view" },
+  { kind: "ticket-server-errors", method: "GET", path: "v1/admin/tickets/{ticket}/server-errors", permission: "feedback.view" },
   {
     kind: "ticket-create",
     method: "POST",

@@ -145,11 +145,13 @@ export interface CreateFeedbackAdminHandlersOptions {
   onError?: (error: unknown, context: { tenantId: string | null; route: string }) => void;
   /**
    * The host's server error log, for the ticket panel's "Server errors"
-   * (0.14.0). Asked, when a ticket is opened, for the errors logged under
-   * the report's failed requests' ids or in the 15 minutes before it; the
+   * (0.14.0). Asked, by the ticket's own `server-errors` route (the panel
+   * loads it after the ticket, on its own), for the errors logged under the
+   * report's failed requests' ids or in the 15 minutes before it; the
    * package links by request id first, else by time (server-errors.ts).
-   * Absent: the ticket has no `serverErrors`. A lookup that throws or takes
-   * longer than 4 seconds costs that section, never the ticket.
+   * With it, the ticket route says `serverErrorLog: true`. A lookup that
+   * throws or takes longer than 4 seconds answers `{ serverErrors: null,
+   * unavailable: true }` and the panel says it couldn't reach the log.
    */
   findServerErrors?: FindServerErrors;
   now?: () => Date;
@@ -207,6 +209,7 @@ function route(method: string, pathname: string): Matched | null {
       if (parts.length !== 3) return null;
       if (third === "messages") return get ? { kind: "messages", id } : post ? { kind: "reply", id } : null;
       if (third === "events") return get ? { kind: "events", id } : null;
+      if (third === "server-errors") return get ? { kind: "ticket-server-errors", id } : null;
       if (!post) return null;
       const kinds: Record<string, FeedbackAdminRouteKind> = {
         assign: "assign",
@@ -322,10 +325,17 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
       /* a broken reporter must not turn an answer into a crash */
     }
   };
-  /** The ticket's server errors, from the host's log: [] when it fails or is slow. */
-  async function serverErrorsFor(ticket: TicketDetail, tenantId: string, req: Request): Promise<LinkedServerError[]> {
-    const find = options.findServerErrors;
-    if (!find) return [];
+  /**
+   * The ticket's server errors, from the host's log. null when the lookup
+   * threw or took longer than 4 seconds: the panel says it couldn't reach
+   * the log, never "none found" (a false all-clear in a monitoring tool).
+   */
+  async function serverErrorsFor(
+    find: FindServerErrors,
+    ticket: TicketDetail,
+    tenantId: string,
+    req: Request,
+  ): Promise<LinkedServerError[] | null> {
     const reportedAt = new Date(ticket.createdAt);
     const { from, to } = serverErrorWindow(Number.isNaN(reportedAt.getTime()) ? clock() : reportedAt);
     const requestIds = requestIdsOf(ticket.recentErrors);
@@ -346,10 +356,12 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
           timer = setTimeout(() => reject(new Error("findServerErrors took longer than 4 seconds")), SERVER_ERROR_LOOKUP_MS);
         }),
       ]);
-      return linkServerErrors(Array.isArray(candidates) ? candidates : [], query);
+      // Something other than a list is the adapter failing, not an empty log.
+      if (!Array.isArray(candidates)) throw new Error("findServerErrors answered something other than a list");
+      return linkServerErrors(candidates, query);
     } catch (error) {
       report(error, tenantId, "ticket-server-errors");
-      return [];
+      return null;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -540,9 +552,18 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
       case "ticket-get": {
         const ticket = await getTicket(db, tenantId, ticketId);
         if (!ticket) throw notFound();
-        if (!options.findServerErrors) return json({ ticket: ticketWire(ticket) });
-        const serverErrors = await serverErrorsFor(ticket, tenantId, req);
-        return json({ ticket: { ...ticketWire(ticket), serverErrors } });
+        // The server errors are their own route (below), so a slow error log
+        // never holds up the report, the thread or an edit's re-read; this
+        // only says there is a log to ask.
+        return json({ ticket: options.findServerErrors ? { ...ticketWire(ticket), serverErrorLog: true } : ticketWire(ticket) });
+      }
+      case "ticket-server-errors": {
+        const ticket = await getTicket(db, tenantId, ticketId);
+        if (!ticket) throw notFound();
+        // No error log wired: nothing to show (and the ticket never said there was).
+        if (!options.findServerErrors) return json({ serverErrors: null });
+        const serverErrors = await serverErrorsFor(options.findServerErrors, ticket, tenantId, req);
+        return json(serverErrors ? { serverErrors } : { serverErrors: null, unavailable: true });
       }
       case "messages": {
         const ticket = await getTicket(db, tenantId, ticketId);

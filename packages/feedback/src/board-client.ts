@@ -194,8 +194,34 @@ export interface FeedbackTicketDetailWire extends FeedbackTicketWire {
   description: string;
   context: Record<string, unknown> | null;
   errors: Array<Record<string, unknown>>;
-  /** The host's server errors linked to the ticket (0.14.0); absent when the host has no `findServerErrors`. */
-  serverErrors?: Array<Record<string, unknown>>;
+  /**
+   * The host wired its server error log (`findServerErrors`, 0.14.0): ask
+   * `serverErrors(id)` for the ones behind this report. Absent otherwise.
+   */
+  serverErrorLog?: boolean;
+}
+
+/** A server error linked to a ticket (0.14.0): see `linkServerErrors`. */
+export interface FeedbackServerErrorWire {
+  id: string;
+  message: string;
+  /** ISO time it was logged. */
+  occurredAt: string;
+  requestId: string | null;
+  where: string | null;
+  href: string | null;
+  matchedBy: "requestId" | "time";
+}
+
+/**
+ * A ticket's server errors (0.14.0). `serverErrors` null: none to show —
+ * because the host wired no error log, or (`unavailable: true`) because its
+ * lookup failed or took longer than 4 seconds. Never `[]` for a failure:
+ * `[]` means the log was asked and had nothing.
+ */
+export interface FeedbackServerErrorsWire {
+  serverErrors: FeedbackServerErrorWire[] | null;
+  unavailable?: true;
 }
 
 export interface FeedbackMessageWire {
@@ -330,6 +356,10 @@ export class FeedbackAdminClient implements FeedbackSettingsTransport {
   }
   async ticket(id: string): Promise<FeedbackTicketDetailWire> {
     return (await this.call<{ ticket: FeedbackTicketDetailWire }>("GET", `tickets/${encodeURIComponent(id)}`)).ticket;
+  }
+  /** The server errors behind a report (0.14.0): ask only when the ticket says `serverErrorLog`. */
+  serverErrors(id: string): Promise<FeedbackServerErrorsWire> {
+    return this.call("GET", `tickets/${encodeURIComponent(id)}/server-errors`);
   }
   async messages(id: string): Promise<FeedbackMessageWire[]> {
     return (await this.call<{ messages: FeedbackMessageWire[] }>("GET", `tickets/${encodeURIComponent(id)}/messages`)).messages;

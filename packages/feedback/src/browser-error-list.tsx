@@ -137,7 +137,12 @@ export interface ServerErrorView {
 }
 
 export interface ServerErrorListProps {
-  errors: ReadonlyArray<ServerErrorView>;
+  /**
+   * The linked errors ([] when the log had none), "loading" while the log is
+   * asked, or "unavailable" when it couldn't be reached — which must never
+   * read as "none found".
+   */
+  errors: ReadonlyArray<ServerErrorView> | "loading" | "unavailable";
   /** The time on each row. Default: the viewer's own clock, to the second. */
   formatTime?: (date: Date) => string;
 }
@@ -147,9 +152,25 @@ export interface ServerErrorListProps {
  * of its failed requests ("Same request" — the failure the person hit), or,
  * when none matched, the ones logged in the 15 minutes before it ("Around
  * the time" — a lead, not a cause). Each opens in the host's own error page
- * when it gave an address.
+ * when it gave an address. While the log is asked, and when it couldn't be
+ * reached, it says so: an error log that is down is not an all-clear.
  */
 export function ServerErrorList({ errors, formatTime = defaultFormatErrorTime }: ServerErrorListProps): ReactElement {
+  if (errors === "loading") {
+    return (
+      <p className="aib-errs-none" role="status">
+        Looking in the server's error log…
+      </p>
+    );
+  }
+  if (errors === "unavailable") {
+    return (
+      <p className="aib-errs-none" role="status" data-testid="server-errors-unavailable">
+        <span className="aib-err-kind aib-err-warn">Not checked</span> Couldn't reach the server's error log, so its errors for this report
+        aren't shown. Open the ticket again to retry.
+      </p>
+    );
+  }
   if (errors.length === 0) return <p className="aib-errs-none">None found in the server's error log</p>;
   return (
     <ul className="aib-errs">

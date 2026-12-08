@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createFeedbackAdminHandlers,
   createTicket,
@@ -6,6 +6,7 @@ import {
   requestIdsOf,
   serverErrorWindow,
   submitPayloadSchema,
+  type FindServerErrors,
   type ServerErrorQuery,
   type ServerErrorRecord,
 } from "../index.js";
@@ -103,21 +104,27 @@ describe("the admin ticket route asks the host's log", () => {
     });
   }
 
-  function get(tenantId: string, ticketId: string): Request {
-    return new Request(`http://localhost/api/app/${tenantId}/feedback/v1/admin/tickets/${ticketId}`, { headers: { "sec-fetch-site": "same-origin" } });
+  function get(tenantId: string, path: string): Request {
+    return new Request(`http://localhost/api/app/${tenantId}/feedback/v1/admin/tickets/${path}`, { headers: { "sec-fetch-site": "same-origin" } });
   }
 
-  function handlers(findServerErrors?: (query: ServerErrorQuery) => ServerErrorRecord[] | Promise<ServerErrorRecord[]>, errors: unknown[] = []) {
+  type Find = (query: ServerErrorQuery) => unknown;
+
+  function handlers(findServerErrors?: Find, errors: unknown[] = []) {
     return createFeedbackAdminHandlers({
       db: t.db,
       resolveTenant: (req) => /\/api\/app\/([^/]+)\/feedback\//.exec(new URL(req.url).pathname)?.[1] ?? null,
       authorize: () => ({ userId: "u1" }),
       onError: (error) => void errors.push(error),
-      ...(findServerErrors ? { findServerErrors } : {}),
+      ...(findServerErrors ? { findServerErrors: findServerErrors as FindServerErrors } : {}),
     });
   }
 
-  it("passes the report's request ids and window, and answers the linked errors", async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("the ticket only says a log is wired; its own route passes the report's ids and window and answers the links", async () => {
     const a = tenant();
     const ticket = await fileTicket(a);
     const asked: ServerErrorQuery[] = [];
@@ -128,34 +135,108 @@ describe("the admin ticket route asks the host's log", () => {
         { id: "log-2", message: "something else", occurredAt: new Date() },
       ];
     });
-    const res = await handle(get(a, ticket.id));
+    const opened = (await (await handle(get(a, ticket.id))).json()) as { ticket: Record<string, unknown> };
+    expect(opened.ticket.serverErrorLog).toBe(true);
+    expect("serverErrors" in opened.ticket).toBe(false);
+    expect(asked).toHaveLength(0);
+
+    const res = await handle(get(a, `${ticket.id}/server-errors`));
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ticket: { serverErrors: Array<{ id: string; matchedBy: string; href: string }> } };
-    expect(body.ticket.serverErrors).toEqual([expect.objectContaining({ id: "log-1", matchedBy: "requestId", href: "/admin/errors/log-1" })]);
+    const body = (await res.json()) as { serverErrors: Array<{ id: string; matchedBy: string; href: string }>; unavailable?: boolean };
+    expect(body.serverErrors).toEqual([expect.objectContaining({ id: "log-1", matchedBy: "requestId", href: "/admin/errors/log-1" })]);
+    expect(body.unavailable).toBeUndefined();
     expect(asked[0]).toMatchObject({ tenantId: a, ticketId: ticket.id, requestIds: ["req-abc"], pathname: "/reports" });
     expect(asked[0]!.to.getTime() - asked[0]!.from.getTime()).toBe(16 * 60_000);
   });
 
-  it("a lookup that throws costs the section, never the ticket", async () => {
+  it("a slow error log never holds up the ticket: opening it doesn't ask the log", async () => {
+    const a = tenant();
+    const ticket = await fileTicket(a);
+    let asked = 0;
+    const { handle } = handlers(() => {
+      asked += 1;
+      return new Promise(() => undefined); // never answers
+    });
+    const res = await handle(get(a, ticket.id));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { ticket: { description: string } }).ticket.description).toContain("export button");
+    expect(asked).toBe(0);
+  });
+
+  it("a lookup that throws answers unavailable, never an empty list (a false all-clear)", async () => {
     const a = tenant();
     const ticket = await fileTicket(a);
     const errors: unknown[] = [];
     const { handle } = handlers(() => {
       throw new Error("error log is down");
     }, errors);
-    const res = await handle(get(a, ticket.id));
+    const res = await handle(get(a, `${ticket.id}/server-errors`));
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ticket: { serverErrors: unknown[]; description: string } };
-    expect(body.ticket.serverErrors).toEqual([]);
-    expect(body.ticket.description).toContain("export button");
+    expect(await res.json()).toEqual({ serverErrors: null, unavailable: true });
     expect(errors).toHaveLength(1);
   });
 
-  it("without findServerErrors the ticket has no serverErrors at all (as before)", async () => {
+  it("a lookup that takes longer than 4 seconds answers unavailable, and is reported", async () => {
     const a = tenant();
     const ticket = await fileTicket(a);
-    const res = await handlers().handle(get(a, ticket.id));
-    const body = (await res.json()) as { ticket: Record<string, unknown> };
+    const errors: unknown[] = [];
+    let called!: () => void;
+    const asked = new Promise<void>((resolve) => (called = resolve));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { handle } = handlers(() => {
+      called();
+      return new Promise(() => undefined); // the log never answers
+    }, errors);
+    const pending = handle(get(a, `${ticket.id}/server-errors`));
+    await asked;
+    // Not a moment before the limit.
+    await vi.advanceTimersByTimeAsync(3999);
+    let settled = false;
+    void pending.then(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const res = await pending;
+    expect(await res.json()).toEqual({ serverErrors: null, unavailable: true });
+    expect(String(errors[0])).toContain("longer than 4 seconds");
+  });
+
+  it("an answer that isn't a list is the adapter failing: unavailable, not none", async () => {
+    const a = tenant();
+    const ticket = await fileTicket(a);
+    const errors: unknown[] = [];
+    const { handle } = handlers(() => ({ rows: [] }), errors);
+    expect(await (await handle(get(a, `${ticket.id}/server-errors`))).json()).toEqual({ serverErrors: null, unavailable: true });
+    expect(errors).toHaveLength(1);
+  });
+
+  it("an empty list from the log is 'none found': the log was asked and had nothing", async () => {
+    const a = tenant();
+    const ticket = await fileTicket(a);
+    const { handle } = handlers(() => []);
+    expect(await (await handle(get(a, `${ticket.id}/server-errors`))).json()).toEqual({ serverErrors: [] });
+  });
+
+  it("without findServerErrors the ticket says nothing new, and the route has nothing to show", async () => {
+    const a = tenant();
+    const ticket = await fileTicket(a);
+    const { handle } = handlers();
+    const body = (await (await handle(get(a, ticket.id))).json()) as { ticket: Record<string, unknown> };
+    expect("serverErrorLog" in body.ticket).toBe(false);
     expect("serverErrors" in body.ticket).toBe(false);
+    expect(await (await handle(get(a, `${ticket.id}/server-errors`))).json()).toEqual({ serverErrors: null });
+  });
+
+  it("another company's ticket is not found, and its log is never asked", async () => {
+    const a = tenant();
+    const b = tenant();
+    const ticket = await fileTicket(a);
+    let asked = 0;
+    const res = await handlers(() => {
+      asked += 1;
+      return [];
+    }).handle(get(b, `${ticket.id}/server-errors`));
+    expect(res.status).toBe(404);
+    expect(asked).toBe(0);
   });
 });

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { BrowserErrorList, ServerErrorList, TicketPanel, type FeedbackColumnWire } from "../board.js";
+import { BrowserErrorList, FeedbackWorkspace, ServerErrorList, TicketPanel, type FeedbackAdminClient, type FeedbackColumnWire } from "../board.js";
 import { trimBrowserErrors } from "../browser-errors.js";
-import { mount, text } from "./dom.js";
+import { fake, mount, settle, text } from "./dom.js";
 
 /**
  * 0.14.0: a ticket's browser errors read as a list a person can use — newest
@@ -125,5 +125,73 @@ describe("ServerErrorList", () => {
     expect(container.querySelector("a")).toBeNull();
     const empty = await mount(<ServerErrorList errors={[]} />);
     expect(text(empty.container)).toBe("None found in the server's error log");
+  });
+
+  it("says it is looking, and says plainly when the log couldn't be reached (never 'none found')", async () => {
+    const looking = await mount(<ServerErrorList errors="loading" />);
+    expect(text(looking.container)).toBe("Looking in the server's error log…");
+    const down = await mount(<ServerErrorList errors="unavailable" />);
+    expect(text(down.container)).toContain("Couldn't reach the server's error log");
+    expect(text(down.container)).not.toContain("None found");
+  });
+});
+
+describe("the workspace loads a ticket's server errors on their own", () => {
+  const COLUMNS: FeedbackColumnWire[] = [
+    { id: "c1", key: "open", label: "Open", color: null, sortOrder: 10, isTerminal: false, wipLimit: null, agingWarnHours: null, agingStaleHours: null, allowAiTransition: false, ticketCount: 1 },
+  ];
+  const CARD = { id: "t1", ticketNumber: "FB-00001", title: "Export broken", priority: "high", category: null, status: "open", assignee: null, assigneeId: null, source: "widget", createdAt: new Date(AT).toISOString() };
+  const BOARD = { statuses: COLUMNS, tickets: [CARD], archivableCount: 0, totalCount: 1, matchCount: 1, truncated: false, facets: { status: {}, priority: {}, category: {}, assignee: {}, source: {} } };
+
+  function workspace(ticket: Record<string, unknown>, serverErrors: () => unknown) {
+    const client = fake<FeedbackAdminClient>({
+      board: () => BOARD,
+      categories: () => [],
+      people: () => ({ people: [], me: null }),
+      ticket: () => ({ ...CARD, description: "The export button does nothing.", context: null, errors: [], ...ticket }),
+      messages: () => [],
+      events: () => [],
+      markRead: () => undefined,
+      serverErrors,
+    });
+    return { client, element: <FeedbackWorkspace baseUrl="/x" client={client.target} filterUrl={false} rememberFiltersAs={false} initialTicketId="t1" /> };
+  }
+
+  function section(container: Element): string | null {
+    const heading = [...container.querySelectorAll(".aib-detail-h")].find((h) => text(h) === "Server errors");
+    return heading ? text(heading.parentElement) : null;
+  }
+
+  it("shows the report while the log is asked, then 'couldn't reach' when it fails", async () => {
+    let answer!: (value: unknown) => void;
+    const { element } = workspace({ serverErrorLog: true }, () => new Promise((resolve) => (answer = resolve)));
+    const { container } = await mount(element);
+    expect(text(container)).toContain("The export button does nothing.");
+    expect(section(container)).toContain("Looking in the server's error log…");
+    answer({ serverErrors: null, unavailable: true });
+    await settle();
+    expect(section(container)).toContain("Couldn't reach the server's error log");
+    expect(section(container)).not.toContain("None found");
+  });
+
+  it("a request that fails outright is 'couldn't reach' too; an empty answer is 'none found'", async () => {
+    const failing = workspace({ serverErrorLog: true }, () => {
+      throw new Error("offline");
+    });
+    const first = await mount(failing.element);
+    expect(section(first.container)).toContain("Couldn't reach the server's error log");
+    await first.unmount();
+
+    const empty = workspace({ serverErrorLog: true }, () => ({ serverErrors: [] }));
+    const second = await mount(empty.element);
+    expect(section(second.container)).toContain("None found in the server's error log");
+  });
+
+  it("with no error log wired, it never asks and shows no section", async () => {
+    const { client, element } = workspace({}, () => ({ serverErrors: [] }));
+    const { container } = await mount(element);
+    expect(text(container)).toContain("The export button does nothing.");
+    expect(client.of("serverErrors")).toHaveLength(0);
+    expect(section(container)).toBeNull();
   });
 });
