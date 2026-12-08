@@ -56,6 +56,17 @@ export function clip(text: string, max: number): string {
   return wellFormed(text.length <= max ? text : text.slice(0, max));
 }
 
+/**
+ * The first WHOLE lines of a stack that fit in `max` characters (Ask Lou's
+ * browserErrors.ts): the top frames say where it broke, and a frame cut in
+ * half points nowhere. A first line longer than `max` is cut.
+ */
+export function firstLines(stack: string, max: number): string {
+  if (stack.length <= max) return wellFormed(stack);
+  const lastBreak = stack.slice(0, max).lastIndexOf("\n");
+  return lastBreak > 0 ? wellFormed(stack.slice(0, lastBreak).trimEnd()) : clip(stack, max);
+}
+
 /** Trim, collapse whitespace, cap length. */
 function tidy(text: string | null | undefined, max = 60): string {
   if (!text) return "";

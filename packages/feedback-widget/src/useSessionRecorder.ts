@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useRef } from "react";
-import { clip, describeElement, generateId, RingBuffer } from "./recorder.js";
+import { clip, describeElement, firstLines, generateId, RingBuffer } from "./recorder.js";
 import { isSensitive } from "./redaction.js";
 import type { CapturedError, SessionEvent } from "./types.js";
 
 /**
  * Size limits for a captured error's text, applied here — at capture time,
  * before the report is ever assembled — so one verbose `console.error` (a
- * JSON dump, a long stack) never costs the WHOLE report. Mirrors the
- * platform's own stored-ticket limits (`@adminigloo/feedback`'s
- * `capturedError` schema: message 2000, stack 8000, url 2000); kept as local
- * constants rather than an import, since the widget has no runtime
- * dependency on the platform package. A platform that validates with
- * `.max()` REJECTS the whole submission over one long field — clip() keeps
- * every report under that ceiling instead of gambling on it.
+ * JSON dump, a long stack) never costs the WHOLE report. The same limits
+ * `@adminigloo/feedback` 0.14 stores a ticket's errors at (its
+ * browser-errors.ts, from Ask Lou's browserErrors.ts): message 500, the
+ * stack's first whole lines up to 1000, source 300. Sending more would only
+ * be cut on arrival, and an older platform that validates with a hard
+ * `.max()` (message 2000, stack 8000) is comfortably above them. Kept as
+ * local constants: the widget has no runtime dependency on the platform.
  */
-const ERROR_MESSAGE_MAX = 2000;
-const ERROR_STACK_MAX = 8000;
-const ERROR_URL_MAX = 2000;
+const ERROR_MESSAGE_MAX = 500;
+const ERROR_STACK_MAX = 1000;
+const ERROR_URL_MAX = 300;
+/**
+ * A page address in the trail (a navigation's from/to). The platform keeps
+ * 500 (0.14; 200 before, which refused the whole report over one long deep
+ * link — so this stays at 200 for a pre-0.14 platform's sake).
+ */
+const TRAIL_TEXT_MAX = 200;
 
 export interface UseSessionRecorderReturn {
   getSessionId: () => string;
@@ -84,7 +90,7 @@ export function useSessionRecorder(
         addEvent({ type: "click", target: `${target.tagName.toLowerCase()} (sensitive)` });
         return;
       }
-      addEvent({ type: "click", target: describeElement(target).slice(0, 200) });
+      addEvent({ type: "click", target: clip(describeElement(target), TRAIL_TEXT_MAX) });
     };
     // Capture phase, so this runs BEFORE React's own onClick handlers. In the
     // bubble phase, React ran first — a step change or a closed dropdown can
@@ -103,7 +109,7 @@ export function useSessionRecorder(
     const record = () => {
       const next = window.location.pathname;
       if (next !== last) {
-        addEvent({ type: "navigation", value: next, target: last });
+        addEvent({ type: "navigation", value: clip(next, TRAIL_TEXT_MAX), target: clip(last, TRAIL_TEXT_MAX) });
         last = next;
       }
     };
@@ -131,7 +137,7 @@ export function useSessionRecorder(
       addError({
         type: "error",
         message: clip(event.message || "Unknown error", ERROR_MESSAGE_MAX),
-        stack: event.error instanceof Error && event.error.stack ? clip(event.error.stack, ERROR_STACK_MAX) : undefined,
+        stack: event.error instanceof Error && event.error.stack ? firstLines(event.error.stack, ERROR_STACK_MAX) : undefined,
         url: event.filename ? clip(event.filename, ERROR_URL_MAX) : undefined,
         lineNumber: event.lineno || undefined,
         columnNumber: event.colno || undefined,
@@ -148,7 +154,7 @@ export function useSessionRecorder(
       addError({
         type: "unhandledRejection",
         message: clip(message, ERROR_MESSAGE_MAX),
-        stack: reason instanceof Error && reason.stack ? clip(reason.stack, ERROR_STACK_MAX) : undefined,
+        stack: reason instanceof Error && reason.stack ? firstLines(reason.stack, ERROR_STACK_MAX) : undefined,
       });
     };
 

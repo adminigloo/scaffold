@@ -107,3 +107,29 @@ describe("useSessionRecorder's click trail", () => {
     button.remove();
   });
 });
+
+describe("useSessionRecorder clips on capture, so the report always fits", () => {
+  it("cuts a long page address in the trail to 200 characters (a pre-0.14 platform refused the whole report over it)", async () => {
+    const recorder = await mountRecorder();
+    const deep = `/reports/${"segment/".repeat(80)}end`;
+    await act(async () => history.pushState(null, "", deep));
+    const nav = recorder.getEvents().find((event) => event.type === "navigation");
+    expect(nav?.value?.length).toBe(200);
+    expect(deep.startsWith(nav!.value!)).toBe(true);
+    await act(async () => history.pushState(null, "", "/"));
+  });
+
+  it("keeps a script error's message to 500 characters and its stack to whole lines within 1000", async () => {
+    const recorder = await mountRecorder();
+    const error = new Error("m".repeat(3000));
+    error.stack = ["Error: boom", ...Array.from({ length: 100 }, (_, i) => `    at f${i} (https://app.test/a.js:${i}:1)`)].join("\n");
+    await act(async () => {
+      window.dispatchEvent(new ErrorEvent("error", { message: error.message, error, filename: `https://app.test/${"x".repeat(900)}.js` }));
+    });
+    const [captured] = recorder.getErrors();
+    expect(captured?.message.length).toBe(500);
+    expect(captured?.url?.length).toBe(300);
+    expect(captured!.stack!.length).toBeLessThanOrEqual(1000);
+    expect(error.stack.charAt(captured!.stack!.length)).toBe("\n");
+  });
+});
