@@ -548,8 +548,12 @@ export function EstimateFlow(props: EstimateFlowProps) {
     setSubmitError(null);
     const shownAt = formShownAt.current ?? Date.now();
     const floor = config.minFillMs;
-    const elapsed = Date.now() - shownAt;
-    if (!retry && floor > 0 && elapsed < floor) await wait(floor - elapsed);
+    // Until the CLOCK says the floor has passed, not until one timer fires: a
+    // timer can fire a millisecond early by Date.now(), and the server refuses
+    // fillMs 399 against a floor of 400 as spam, the answer this wait prevents.
+    if (!retry && floor > 0) {
+      for (let elapsed = Date.now() - shownAt; elapsed < floor; elapsed = Date.now() - shownAt) await wait(floor - elapsed);
+    }
     const item: SubmitItem = product.isEstimatable
       ? {
           productId: product.id,
