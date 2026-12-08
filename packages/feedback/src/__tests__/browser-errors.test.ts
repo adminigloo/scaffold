@@ -120,7 +120,24 @@ describe("trimBrowserErrors", () => {
     const [stored] = trimBrowserErrors([
       { id: "e1", type: "consoleError", message: '%c << query #4 invoice.list {"input":{"customer":"Ada"},"result":{"total":1200}}', timestamp: 1 },
     ]);
-    expect(stored!.message).toBe("%c << query #4 invoice.list (request details left out)");
+    expect(stored!.message).toBe("<< query #4 invoice.list (request details left out)");
+  });
+
+  it("leaves them out of every widget's format: 0.6's applied directives, and 0.5's raw one with %c before the path", () => {
+    const sent = [
+      // feedback-widget 0.6: directives applied, as devtools prints it.
+      { id: "new", message: '<< mutation #7 invoice.send {input: {customer: "Ada"}, result: {total: 1200}}', timestamp: 3 },
+      // 0.5 and earlier: tRPC's format string as it was logged, then its CSS and the object.
+      { id: "old", message: '%c << query #3 %cinvoice.list%c %O color: white; {"input":{"customer":"Ada"},"result":{"total":1200}}', timestamp: 2 },
+      { id: "up", message: '%c >> query #9 %cuser-settings.get%c %O {"input":{"email":"ada@example.test"}}', timestamp: 1 },
+    ].map((row) => ({ ...row, type: "consoleError" }));
+    const stored = trimBrowserErrors(sent);
+    expect(stored.map((error) => error.message)).toEqual([
+      "<< mutation #7 invoice.send (request details left out)",
+      "<< query #3 invoice.list (request details left out)",
+      ">> query #9 user-settings.get (request details left out)",
+    ]);
+    expect(JSON.stringify(stored)).not.toMatch(/Ada|1200|ada@/);
   });
 
   it("keeps a failed request's id only when it looks like a real one", () => {
@@ -135,6 +152,20 @@ describe("trimBrowserErrors", () => {
   it("is idempotent: trimming a trimmed list changes nothing", () => {
     const once = trimBrowserErrors([{ id: "e1", type: "error", message: "m".repeat(900), stack: longStack(5000), timestamp: 5 }]);
     expect(trimBrowserErrors(once)).toEqual(once);
+  });
+
+  it("keeps errors from the same millisecond newest first when a stored list is trimmed again (ties: keep-order)", () => {
+    // A failed fetch and the console.error it caused, in the order they happened.
+    const sent = [
+      { id: "fetch", type: "failedRequest", message: "POST /api/export → 500", timestamp: 7 },
+      { id: "logged", type: "consoleError", message: "Export failed", timestamp: 7 },
+      { id: "earlier", type: "error", message: "x", timestamp: 6 },
+    ];
+    const once = trimBrowserErrors(sent);
+    expect(once.map((error) => error.id)).toEqual(["logged", "fetch", "earlier"]);
+    expect(trimBrowserErrors(once, { ties: "keep-order" })).toEqual(once);
+    // The default reads a list as oldest first, so it would swap them back.
+    expect(trimBrowserErrors(once).map((error) => error.id)).toEqual(["fetch", "logged", "earlier"]);
   });
 });
 
@@ -242,6 +273,23 @@ describe("through the intake, into the database", () => {
     expect(errors[0]!.stack!.length).toBeLessThanOrEqual(BROWSER_ERROR_STACK_MAX);
     const trail = (ticket!.clientMetadata as { clickTrail: Array<{ value: string }> }).clickTrail;
     expect(trail[0]!.value.length).toBe(CLICK_TRAIL_TEXT_MAX);
+  });
+
+  it("stores errors from the same millisecond newest first (the schema's trim and createTicket's agree)", async () => {
+    const a = tenant();
+    const created = await createTicket(t.db, {
+      tenantId: a,
+      payload: submitPayloadSchema.parse(
+        report(undefined, {
+          recentErrors: [
+            { id: "fetch", type: "failedRequest", message: "POST /api/export → 500", timestamp: 7 },
+            { id: "logged", type: "consoleError", message: "Export failed", timestamp: 7 },
+          ],
+        }),
+      ),
+    });
+    const ticket = await getTicket(t.db, a, created.id);
+    expect((ticket!.recentErrors as Array<{ id: string }>).map((error) => error.id)).toEqual(["logged", "fetch"]);
   });
 
   it("files a report with a NUL in an error, the click trail or the page details (it used to fail the insert)", async () => {

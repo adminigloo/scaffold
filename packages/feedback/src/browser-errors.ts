@@ -92,11 +92,16 @@ function clip(text: string, max: number): string {
  * tRPC's loggerLink logs a request to the console with its inputs and result,
  * which can hold the customer's own figures. Keep only which request it was;
  * the server's side is linked by its request id instead.
+ *
+ * Its format string is `%c << query #3 %cinvoice.list%c %O`. feedback-widget
+ * 0.6 applies the directives (`<< query #3 invoice.list {…}`); 0.5 and
+ * earlier send it raw, `%c` before the path and all, so the path may follow
+ * a `%c`. Either way the kept part loses its `%c`s.
  */
-const REQUEST_LOG = /^(?:%c\s*)?(?:<<|>>)\s+(?:query|mutation|subscription)\s+#\d+\s+[\w.]+/;
+const REQUEST_LOG = /^(?:%c\s*)?(?:<<|>>)\s+(?:query|mutation|subscription)\s+#\d+\s+(?:%c)?[^\s%]+/;
 export function withoutRequestDetails(message: string): string {
   const request = REQUEST_LOG.exec(message);
-  return request ? `${request[0]} (request details left out)` : message;
+  return request ? `${request[0].replace(/%c/g, "").trim()} (request details left out)` : message;
 }
 
 /**
@@ -121,14 +126,26 @@ function nonEmpty(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+export interface TrimBrowserErrorsOptions {
+  /**
+   * Which of two errors from the same millisecond (a failed fetch and its
+   * console.error) is the newer. `"later-is-newer"`, the default: the list
+   * is in the order they happened, as the widget sends it. `"keep-order"`:
+   * keep them as given — for a list already stored newest first, so that
+   * trimming it again changes nothing (createTicket's second trim).
+   */
+  ties?: "later-is-newer" | "keep-order";
+}
+
 /**
  * The browser errors to store on a ticket: the 20 newest, newest first, each
  * cut to the limits above, field by field (nothing else the client sent is
  * kept). Anything that is not a list gives []; a row without a message or a
  * time is dropped rather than refusing the report.
  */
-export function trimBrowserErrors(raw: unknown): StoredBrowserError[] {
+export function trimBrowserErrors(raw: unknown, options: TrimBrowserErrorsOptions = {}): StoredBrowserError[] {
   if (!Array.isArray(raw)) return [];
+  const tieSign = options.ties === "keep-order" ? -1 : 1;
 
   const rows: { row: Record<string, unknown>; message: string; timestamp: number; order: number }[] = [];
   raw.forEach((row: unknown, order) => {
@@ -140,8 +157,8 @@ export function trimBrowserErrors(raw: unknown): StoredBrowserError[] {
   });
 
   // Newest first. The widget sends oldest first, so on a tie the later one in
-  // the list is the newer.
-  rows.sort((a, b) => b.timestamp - a.timestamp || b.order - a.order);
+  // the list is the newer — unless the list is already newest first.
+  rows.sort((a, b) => b.timestamp - a.timestamp || tieSign * (b.order - a.order));
 
   return rows.slice(0, BROWSER_ERRORS_KEPT).map(({ row, message, timestamp, order }) => {
     const id = nonEmpty(row.id);

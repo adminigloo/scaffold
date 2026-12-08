@@ -138,7 +138,7 @@ export const submitPayloadSchema = z.object({
     }),
   ),
   /** Newest first once trimmed (0.14.0): the widget sends them oldest first. */
-  recentErrors: z.preprocess(trimBrowserErrors, z.array(capturedError).max(BROWSER_ERRORS_KEPT)).optional(),
+  recentErrors: z.preprocess((raw) => trimBrowserErrors(raw), z.array(capturedError).max(BROWSER_ERRORS_KEPT)).optional(),
   /**
    * A field a person never sees (0.10.0): the form renders it off screen, so
    * only something filling in every field it finds puts a value here. A

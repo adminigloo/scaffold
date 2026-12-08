@@ -1072,7 +1072,10 @@ export async function createTicket(
     reporterTokenHash,
     pagePathname: clientMetadata.pathname,
     clientMetadata,
-    recentErrors: trimBrowserErrors(payload.recentErrors),
+    // Already newest first when it came through the submit schema: errors
+    // from the same millisecond keep that order (trimming again changes
+    // nothing).
+    recentErrors: trimBrowserErrors(payload.recentErrors, { ties: "keep-order" }),
   });
   // The reporter's own words as the first message, so "My reports → thread"
   // shows their submission rather than an empty conversation; and the first

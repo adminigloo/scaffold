@@ -39,6 +39,7 @@ export {
   trimBrowserErrors,
   trimClickTrail,
   type StoredBrowserError,
+  type TrimBrowserErrorsOptions,
   type StoredSessionEvent,
 } from "./browser-errors.js";
 export {
