@@ -209,7 +209,7 @@ Half of an emoji left by a cut becomes `U+FFFD` (Postgres's JSON refuses the hal
 
 The panel shows them under **Browser errors** as a list: newest first, the time to the second, a plain label (Script error, Unhandled promise, Console error, Failed request), the message, a failed request's id, and the source line and stack folded away. `BrowserErrorList` is exported from `./board` for a ticket page of your own.
 
-**Server errors.** Give `createFeedbackAdminHandlers` your error log and an opened ticket shows the server errors behind the report under **Server errors**: the ones logged under the report's failed requests' ids first ("Same request"), else the ones logged in the 15 minutes before it ("Around the time"), newest first, at most 10. Nothing is stored on the ticket, and a lookup that throws or takes over 4 seconds costs the section, never the ticket.
+**Server errors.** Give `createFeedbackAdminHandlers` your error log and an opened ticket shows the server errors behind the report under **Server errors**: the ones logged under the report's failed requests' ids first ("Same request"), else the ones logged in the 15 minutes before it ("Around the time"), newest first, at most 10. Nothing is stored on the ticket, and a lookup that throws or takes over 4 seconds costs the section, never the ticket. Everyone who can open the ticket (`feedback.view`) sees what you return, so return only what they may see: filter by the company, and leave out what your error page keeps for admins.
 
 ```ts
 createFeedbackAdminHandlers({
