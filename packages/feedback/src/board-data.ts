@@ -37,6 +37,7 @@ import {
   type FeedbackTicketSource,
 } from "./schema.js";
 import { isUniqueViolation, noNul, NUL_MESSAGE, recordEventsQuietly, sameName, type EventDraft } from "./board-shared.js";
+import { trimBrowserErrors, trimClickTrail } from "./browser-errors.js";
 import {
   autoStartEpics,
   autoStartEpicsOfTickets,
@@ -1066,8 +1067,11 @@ export async function createTicket(
     reporterEmail,
     reporterTokenHash,
     pagePathname: payload.clientMetadata.pathname,
-    clientMetadata: payload.clientMetadata,
-    recentErrors: payload.recentErrors ?? [],
+    // Trimmed again here (0.14.0), not only by the submit schema: a host that
+    // files a ticket straight through createTicket gets the same limits, and
+    // a report is never refused or bloated by its context. Idempotent.
+    clientMetadata: { ...payload.clientMetadata, clickTrail: trimClickTrail(payload.clientMetadata.clickTrail) },
+    recentErrors: trimBrowserErrors(payload.recentErrors),
   });
   // The reporter's own words as the first message, so "My reports → thread"
   // shows their submission rather than an empty conversation; and the first
