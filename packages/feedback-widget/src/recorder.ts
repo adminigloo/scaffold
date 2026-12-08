@@ -46,12 +46,16 @@ export function generateId(prefix: string): string {
  * renders fine locally, but the lone half serialises to an unpaired code unit
  * that a strict JSON/UTF-8 encoder downstream can reject, failing the whole
  * report over one emoji in a console.error. Call this AFTER slicing.
+ *
+ * The NUL character becomes U+FFFD too: Postgres refuses it in JSON and in
+ * text, so one `console.error("bad byte \0")`, or a click on an element whose
+ * text holds a NUL, failed the platform's insert and lost the report.
  */
 export function wellFormed(text: string): string {
-  return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "�");
+  return text.replace(/\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "�");
 }
 
-/** Cut to `max` characters and repair any surrogate pair the cut split. */
+/** Cut to `max` characters, then repair any surrogate pair the cut split (and any NUL). */
 export function clip(text: string, max: number): string {
   return wellFormed(text.length <= max ? text : text.slice(0, max));
 }

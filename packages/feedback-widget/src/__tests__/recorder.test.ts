@@ -58,6 +58,17 @@ describe("wellFormed — repairing a surrogate pair a slice split (ask-lou cb11e
   });
 });
 
+describe("wellFormed — the NUL character (Postgres refuses it in JSON and text)", () => {
+  const NUL = String.fromCharCode(0);
+  const REPLACEMENT = String.fromCharCode(0xfffd);
+
+  it("replaces every NUL with the replacement character, directly and through clip", () => {
+    expect(wellFormed(`bad byte ${NUL} here ${NUL}`)).toBe(`bad byte ${REPLACEMENT} here ${REPLACEMENT}`);
+    expect(clip(`<td>a${NUL}b</td>`, 500)).toBe(`<td>a${REPLACEMENT}b</td>`);
+    expect(clip(NUL.repeat(20), 10)).toBe(REPLACEMENT.repeat(10));
+  });
+});
+
 describe("clip — cut to a length limit, then repair the cut", () => {
   it("returns the text unchanged when it is already within the limit", () => {
     expect(clip("short", 100)).toBe("short");

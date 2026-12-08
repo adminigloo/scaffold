@@ -156,6 +156,24 @@ describe("useSessionRecorder records console.error the way devtools prints it", 
     }
   });
 
+  it("records a console.error with a NUL in it as U+FFFD, so the platform can store it", async () => {
+    const NUL = String.fromCharCode(0);
+    const REPLACEMENT = String.fromCharCode(0xfffd);
+    const before = console.error;
+    console.error = () => undefined;
+    try {
+      const recorder = await mountRecorder();
+      console.error(`bad byte ${NUL} in the export`, new Error(`parse${NUL}failed`));
+      const entry = recorder.getErrors().find((captured) => captured.message.startsWith("bad byte"));
+      expect(entry?.message).toBe(`bad byte ${REPLACEMENT} in the export Error: parse${REPLACEMENT}failed`);
+      expect(entry?.stack ?? "").not.toContain(NUL);
+    } finally {
+      if (root) await act(async () => root!.unmount());
+      root = undefined;
+      console.error = before;
+    }
+  });
+
   it("puts console.error back on unmount", async () => {
     const before = console.error;
     await mountRecorder();
