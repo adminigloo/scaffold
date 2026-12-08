@@ -61,6 +61,9 @@ let recorded: CapturedError[] = [];
 
 /** Record a failed request the app saw, to go with the next report. */
 export function recordFailedRequest(report: FailedRequestReport): void {
+  // Only in the browser: on a server render this module is shared by every
+  // request, and nothing recorded there could ever reach a report.
+  if (typeof window === "undefined") return;
   const path = typeof report.url === "string" && report.url ? clip(requestPath(report.url), URL_MAX) : undefined;
   const requestId = safeRequestId(report.requestId);
   const what = [report.method?.toUpperCase(), path].filter(Boolean).join(" ");
@@ -110,10 +113,18 @@ export function requestIdFromError(error: unknown): string | undefined {
 /**
  * The errors to send with a report: the recorder's and the app's, oldest
  * first, the 20 newest. A platform before 0.14 refuses a list longer than 20.
+ * A failed request both saw (same request id) is sent once: the first list's.
  */
 export function newestErrors(...lists: ReadonlyArray<readonly CapturedError[]>): CapturedError[] {
+  const seenRequests = new Set<string>();
   return lists
     .flat()
+    .filter((entry) => {
+      if (entry.type !== "failedRequest" || !entry.requestId) return true;
+      if (seenRequests.has(entry.requestId)) return false;
+      seenRequests.add(entry.requestId);
+      return true;
+    })
     .map((entry, order) => ({ entry, order }))
     .sort((a, b) => a.entry.timestamp - b.entry.timestamp || a.order - b.order)
     .slice(-KEPT)

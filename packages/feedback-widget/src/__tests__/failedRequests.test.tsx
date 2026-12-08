@@ -131,4 +131,11 @@ describe("newestErrors — what goes with a report", () => {
     expect(merged.at(-1)!.id).toBe("rec14");
     expect(merged.every((entry, i) => i === 0 || entry.timestamp >= merged[i - 1]!.timestamp)).toBe(true);
   });
+
+  it("sends a failed request both the watch and the app saw once (the watch's, with its status)", () => {
+    const watched: CapturedError = { id: "w", type: "failedRequest", message: "POST /api/x → 500", timestamp: 5, requestId: "req-1" };
+    const reported: CapturedError = { id: "r", type: "failedRequest", message: "INTERNAL_SERVER_ERROR", timestamp: 6, requestId: "req-1" };
+    const other: CapturedError = { id: "o", type: "failedRequest", message: "GET /api/y → 502", timestamp: 7, requestId: "req-2" };
+    expect(newestErrors([watched], [reported, other]).map((entry) => entry.id)).toEqual(["w", "o"]);
+  });
 });
