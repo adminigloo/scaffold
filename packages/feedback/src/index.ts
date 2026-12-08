@@ -44,6 +44,7 @@ export {
 export {
   linkServerErrors,
   requestIdsOf,
+  safeErrorHref,
   serverErrorWindow,
   SERVER_ERROR_GRACE_MS,
   SERVER_ERROR_WINDOW_MS,

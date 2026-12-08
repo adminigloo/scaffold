@@ -127,6 +127,31 @@ describe("ServerErrorList", () => {
     expect(text(empty.container)).toBe("None found in the server's error log");
   });
 
+  it("never links a backslash path, renders repeated ids without a key clash, and says since when a recurring error was seen", async () => {
+    const logged: unknown[][] = [];
+    const before = console.error;
+    console.error = (...args: unknown[]) => void logged.push(args);
+    try {
+      const first = new Date(AT - 21 * 86_400_000).toISOString();
+      const { container } = await mount(
+        <ServerErrorList
+          errors={[
+            { id: "same", message: "Export failed", occurredAt: new Date(AT).toISOString(), firstSeenAt: first, matchedBy: "time", href: `/${String.fromCharCode(92)}evil.test` },
+            { id: "same", message: "Export failed", occurredAt: new Date(AT).toISOString(), matchedBy: "time", href: "/admin/errors/1" },
+          ]}
+        />,
+      );
+      const rows = [...container.querySelectorAll("[data-testid=server-error]")];
+      expect(rows).toHaveLength(2);
+      expect(rows[0]!.querySelector("a")).toBeNull();
+      expect(rows[1]!.querySelector("a")!.getAttribute("href")).toBe("/admin/errors/1");
+      expect(text(rows[0]!.querySelector(".aib-err-meta"))).toBe(`First seen ${new Date(first).toLocaleString("en-US")}`);
+      expect(logged.filter((args) => String(args[0]).includes("same key"))).toEqual([]);
+    } finally {
+      console.error = before;
+    }
+  });
+
   it("says it is looking, and says plainly when the log couldn't be reached (never 'none found')", async () => {
     const looking = await mount(<ServerErrorList errors="loading" />);
     expect(text(looking.container)).toBe("Looking in the server's error log…");

@@ -4,6 +4,7 @@ import {
   createTicket,
   linkServerErrors,
   requestIdsOf,
+  safeErrorHref,
   serverErrorWindow,
   submitPayloadSchema,
   type FindServerErrors,
@@ -67,6 +68,65 @@ describe("linkServerErrors", () => {
       "https://errors.example.test/e/1",
     ].map((href) => linkServerErrors([{ id: "x", message: "m", occurredAt: at(1), href }], { requestIds: [], ...window })[0]!.href);
     expect([script, path, offsite, http]).toEqual([null, "/admin/errors/42", null, "https://errors.example.test/e/1"]);
+  });
+
+  it("never links a path a browser reads as another site: a backslash, or a control character", () => {
+    const backslash = String.fromCharCode(92);
+    const hrefs = [
+      `/${backslash}evil.test/x`, // a browser reads /\ as //
+      `/${String.fromCharCode(9)}/evil.test`, // a browser drops the tab: //evil.test
+      `/admin/errors/1${String.fromCharCode(10)}`,
+      `/admin/errors/1${String.fromCharCode(127)}`,
+      ` /admin/errors/1`,
+    ];
+    for (const href of hrefs) {
+      expect(linkServerErrors([{ id: "x", message: "m", occurredAt: at(1), href }], { requestIds: [], ...window })[0]!.href, JSON.stringify(href)).toBeNull();
+    }
+    expect(safeErrorHref("/admin/errors/1?tab=stack#top")).toBe("/admin/errors/1?tab=stack#top");
+    expect(safeErrorHref(`https://errors.example.test/a${backslash}b`)).toBe(`https://errors.example.test/a${backslash}b`);
+  });
+
+  it("shows each id once, even when the host's lookup repeats a row", () => {
+    const linked = linkServerErrors(
+      [
+        { id: "a", message: "m", occurredAt: at(2), requestId: "req-1" },
+        { id: "a", message: "m", occurredAt: at(1), requestId: "req-1" },
+        { id: "b", message: "m", occurredAt: at(3), requestId: "req-1" },
+      ],
+      { requestIds: ["req-1"], ...window },
+    );
+    expect(linked.map((error) => error.id)).toEqual(["a", "b"]);
+    const byTime = linkServerErrors(
+      [
+        { id: "t", message: "m", occurredAt: at(4) },
+        { id: "t", message: "m", occurredAt: at(5) },
+      ],
+      { requestIds: [], ...window },
+    );
+    expect(byTime.map((error) => error.id)).toEqual(["t"]);
+  });
+
+  it("a one-row-per-error log: an error that happened again after the report is still found, by its life overlapping the window", () => {
+    const days = (n: number) => new Date(REPORTED.getTime() + n * 86_400_000);
+    const linked = linkServerErrors(
+      [
+        // First seen weeks ago, seen again a day after the report: the row's
+        // request id and last-seen time are the later occurrence's now.
+        { id: "recurring", message: "Export failed", firstSeenAt: days(-21), occurredAt: days(1), requestId: "req-later" },
+        // Over before the window began.
+        { id: "ended", message: "x", firstSeenAt: days(-21), occurredAt: at(20) },
+        // Began after the window closed.
+        { id: "later", message: "x", firstSeenAt: at(-5), occurredAt: days(1) },
+        // A first-seen that can't be read is no first-seen: only occurredAt counts.
+        { id: "bad-first", message: "x", firstSeenAt: "not a date", occurredAt: days(1) },
+      ],
+      { requestIds: ["req-abc"], ...window },
+    );
+    expect(linked.map((error) => [error.id, error.matchedBy])).toEqual([["recurring", "time"]]);
+    expect(linked[0]!.firstSeenAt).toBe(days(-21).toISOString());
+    expect(linked[0]!.occurredAt).toBe(days(1).toISOString());
+    // A row from a log with a row per occurrence has no first-seen.
+    expect(linkServerErrors([{ id: "x", message: "m", occurredAt: at(1) }], { requestIds: [], ...window })[0]!.firstSeenAt).toBeNull();
   });
 });
 

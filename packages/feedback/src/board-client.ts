@@ -205,8 +205,10 @@ export interface FeedbackTicketDetailWire extends FeedbackTicketWire {
 export interface FeedbackServerErrorWire {
   id: string;
   message: string;
-  /** ISO time it was logged. */
+  /** ISO time it was logged (for a one-row-per-error log, last seen). */
   occurredAt: string;
+  /** ISO time a one-row-per-error log first saw it, when the host gives one. */
+  firstSeenAt: string | null;
   requestId: string | null;
   where: string | null;
   href: string | null;

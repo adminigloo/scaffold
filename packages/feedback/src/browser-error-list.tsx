@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { safeErrorHref } from "./server-errors";
 
 /**
  * A browser error captured with the report — the widget's recentErrors, as
@@ -58,6 +59,12 @@ function dateOf(timestamp: number | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function dateOfIso(value: string | null | undefined): Date | null {
+  if (typeof value !== "string" || !value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 /** To the second: errors a moment apart are told apart by it. */
 function defaultFormatErrorTime(date: Date): string {
   return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" });
@@ -94,7 +101,8 @@ export function BrowserErrorList({ errors, formatTime = defaultFormatErrorTime }
         const when = dateOf(error.timestamp);
         const folded = [source ? `at ${source}` : null, error.stack ?? null].filter(Boolean).join("\n");
         return (
-          <li key={error.id ?? `${error.timestamp ?? 0}-${index}`} className="aib-err" data-testid="browser-error">
+          // Index first: ids come from the reporter's browser and may repeat.
+          <li key={`${index}:${error.id ?? ""}`} className="aib-err" data-testid="browser-error">
             <div className="aib-err-head">
               {when ? (
                 <time className="aib-err-time" dateTime={when.toISOString()} title={when.toLocaleString("en-US")}>
@@ -126,8 +134,10 @@ export function BrowserErrorList({ errors, formatTime = defaultFormatErrorTime }
 export interface ServerErrorView {
   id?: string | null;
   message?: string | null;
-  /** ISO time it was logged. */
+  /** ISO time it was logged (for a one-row-per-error log, last seen). */
   occurredAt?: string | null;
+  /** ISO time a one-row-per-error log first saw it: the error had been happening since then. */
+  firstSeenAt?: string | null;
   requestId?: string | null;
   where?: string | null;
   /** Where staff open it in the host's own error page. */
@@ -175,33 +185,36 @@ export function ServerErrorList({ errors, formatTime = defaultFormatErrorTime }:
   return (
     <ul className="aib-errs">
       {errors.map((error, index) => {
-        const when = error.occurredAt ? new Date(error.occurredAt) : null;
-        const valid = when && !Number.isNaN(when.getTime()) ? when : null;
+        const when = dateOfIso(error.occurredAt);
+        const since = dateOfIso(error.firstSeenAt);
         const exact = error.matchedBy === "requestId";
+        const href = safeErrorHref(error.href);
+        const meta = [
+          error.where,
+          error.requestId ? `Request ID ${error.requestId}` : null,
+          since && when && since < when ? `First seen ${since.toLocaleString("en-US")}` : null,
+        ].filter(Boolean);
         return (
-          <li key={error.id ?? index} className="aib-err" data-testid="server-error">
+          // Index first: ids come from the host's log and may repeat.
+          <li key={`${index}:${error.id ?? ""}`} className="aib-err" data-testid="server-error">
             <div className="aib-err-head">
-              {valid ? (
-                <time className="aib-err-time" dateTime={valid.toISOString()} title={valid.toLocaleString("en-US")}>
-                  {formatTime(valid)}
+              {when ? (
+                <time className="aib-err-time" dateTime={when.toISOString()} title={when.toLocaleString("en-US")}>
+                  {formatTime(when)}
                 </time>
               ) : null}
               <span className={`aib-err-kind ${exact ? "aib-err-danger" : "aib-err-warn"}`}>{exact ? "Same request" : "Around the time"}</span>
             </div>
             <p className="aib-err-msg">
-              {error.href && /^(\/(?!\/)|https?:\/\/)/i.test(error.href) ? (
-                <a href={error.href} target="_blank" rel="noreferrer">
+              {href ? (
+                <a href={href} target="_blank" rel="noreferrer">
                   {error.message || "(no message)"}
                 </a>
               ) : (
                 error.message || "(no message)"
               )}
             </p>
-            {error.where || error.requestId ? (
-              <p className="aib-err-meta">
-                {[error.where, error.requestId ? `Request ID ${error.requestId}` : null].filter(Boolean).join(" · ")}
-              </p>
-            ) : null}
+            {meta.length > 0 ? <p className="aib-err-meta">{meta.join(" · ")}</p> : null}
           </li>
         );
       })}
