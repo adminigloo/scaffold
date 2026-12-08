@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { BrowserErrorList, ServerErrorList, TicketPanel, type FeedbackColumnWire } from "../board.js";
+import { trimBrowserErrors } from "../browser-errors.js";
 import { mount, text } from "./dom.js";
 
 /**
@@ -60,6 +61,18 @@ describe("BrowserErrorList", () => {
     expect(row.querySelector("time")).toBeNull();
     expect(text(row.querySelector(".aib-err-kind"))).toBe("custom_kind");
     expect(text(row.querySelector(".aib-err-msg"))).toBe("(no message)");
+  });
+
+  it("shows a kind named like an Object member as written (it used to crash the panel)", async () => {
+    // The kind is whatever the reporter's browser sent; the intake keeps up to 30 characters of it.
+    const names = ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"];
+    const stored = trimBrowserErrors(names.map((type, i) => ({ id: type, type, message: `kind ${type}`, timestamp: AT + i })));
+    expect(stored.map((error) => error.type).sort()).toEqual([...names].sort());
+    const { container } = await mount(<BrowserErrorList errors={stored} />);
+    const rows = [...container.querySelectorAll("[data-testid=browser-error]")];
+    expect(rows.map((row) => text(row.querySelector(".aib-err-kind")))).toEqual([...names].reverse());
+    // Unknown kinds take the danger colour, like an uncaught error.
+    expect(rows.every((row) => row.querySelector(".aib-err-danger") !== null)).toBe(true);
   });
 
   it("says so when there are none", async () => {

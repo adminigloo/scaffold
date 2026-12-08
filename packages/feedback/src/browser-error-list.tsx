@@ -21,24 +21,29 @@ export interface TicketErrorView {
   requestId?: string | null;
 }
 
-/** Plain labels, not the wire's camelCase. */
-const TYPE_LABELS: Record<string, string> = {
-  error: "Script error",
-  unhandledRejection: "Unhandled promise",
-  consoleError: "Console error",
-  failedRequest: "Failed request",
-};
+/**
+ * Plain labels, not the wire's camelCase. A Map, not an object literal: the
+ * type is whatever the reporter's browser sent, and on a plain object
+ * `"__proto__"` or `"constructor"` looks up Object.prototype's own members
+ * (an object as a React child, which crashed the whole panel).
+ */
+const TYPE_LABELS: ReadonlyMap<string, string> = new Map([
+  ["error", "Script error"],
+  ["unhandledRejection", "Unhandled promise"],
+  ["consoleError", "Console error"],
+  ["failedRequest", "Failed request"],
+]);
 
 /**
  * Something that broke (an uncaught error, a request that failed) in the
  * danger colour; a console.error the page logged itself in the warning one.
  */
-const TYPE_TONES: Record<string, "danger" | "warn"> = {
-  error: "danger",
-  unhandledRejection: "danger",
-  failedRequest: "danger",
-  consoleError: "warn",
-};
+const TYPE_TONES: ReadonlyMap<string, "danger" | "warn"> = new Map([
+  ["error", "danger"],
+  ["unhandledRejection", "danger"],
+  ["failedRequest", "danger"],
+  ["consoleError", "warn"],
+]);
 
 /** Where it was raised: the script (or request path), with its line and column when known. */
 function sourceLine(error: TicketErrorView): string | null {
@@ -82,9 +87,9 @@ export function BrowserErrorList({ errors, formatTime = defaultFormatErrorTime }
   return (
     <ul className="aib-errs">
       {newestFirst.map((error, index) => {
-        const type = error.type ?? "error";
-        const label = TYPE_LABELS[type] ?? type;
-        const tone = TYPE_TONES[type] ?? "danger";
+        const type = typeof error.type === "string" && error.type ? error.type : "error";
+        const label = TYPE_LABELS.get(type) ?? type;
+        const tone = TYPE_TONES.get(type) ?? "danger";
         const source = sourceLine(error);
         const when = dateOf(error.timestamp);
         const folded = [source ? `at ${source}` : null, error.stack ?? null].filter(Boolean).join("\n");
