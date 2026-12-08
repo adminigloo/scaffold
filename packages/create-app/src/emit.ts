@@ -5166,7 +5166,13 @@ function buildTakeoff(): { takeoff: CreateEstimatorHandlersOptions["takeoff"]; o
             model: usage.model,
             inputTokens: usage.inputTokens,
             outputTokens: usage.outputTokens,
+            // A photo reading caches nothing and searches nothing: the
+            // estimator's usage reports neither, and src/server/ai.ts's
+            // ModelSpend requires both (they were missing, and every
+            // --estimator --ai project failed to typecheck here).
             cachedInputTokens: 0,
+            cachedWriteTokens: 0,
+            feesMicros: 0n,
             // A call that failed before the provider reported usage has an
             // unknown cost: written as null, never as zero.
             reported: !usage.costEstimated,

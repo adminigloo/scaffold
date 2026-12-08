@@ -83,11 +83,18 @@ jobs:
       #
       # Pull requests only. On a push to main there is no base to compare
       # against, and `--since` needs one.
+      #
+      # THE BASE WITH ITS HISTORY, not `--depth=1`. The checkout above already
+      # has every commit, and a depth-1 fetch is what broke this step: when main
+      # has moved on since the pull request's merge ref was built, its new tip
+      # arrives grafted with no parents, `changeset status` cannot find where
+      # HEAD diverged, and the run goes red over git rather than over a missing
+      # changeset (2026-12-07 and 12-08, on pull requests that had theirs).
       - name: Every changed package carries a changeset
         id: changesets
         if: github.event_name == 'pull_request'
         run: |
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          git fetch --no-tags origin "${{ github.base_ref }}"
           pnpm changeset status --since="origin/${{ github.base_ref }}" --verbose
 
       - name: Why this job is red
