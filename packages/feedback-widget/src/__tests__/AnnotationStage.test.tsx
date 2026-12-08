@@ -132,4 +132,32 @@ describe("AnnotationStage reports the reporter's marks", () => {
     expect(container!.querySelector("input.aif-text-input")).toBeNull();
     expect(last(onMarks)).toBe(false);
   });
+
+  it("keeps a typed label when the Text tool places another (it was thrown away without asking)", async () => {
+    const onMarks = vi.fn();
+    await mountStage(onMarks);
+    await press("Text");
+    await pointer("pointerdown", 50, 50);
+    const input = container!.querySelector<HTMLInputElement>("input.aif-text-input")!;
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setValue.call(input, "Wrong total");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    // Somewhere else, for a second label: no blur happens (the drawing layer moves no focus).
+    await pointer("pointerup", 50, 50);
+    await pointer("pointerdown", 200, 150);
+    const next = container!.querySelector<HTMLInputElement>("input.aif-text-input")!;
+    expect(next.value).toBe("");
+    // The first label is kept as a mark: there is work to lose.
+    expect(last(onMarks)).toBe(true);
+
+    // Exactly one mark was made of it: one Undo leaves nothing (the new box is empty).
+    await act(async () => next.blur());
+    await press("Undo");
+    expect(last(onMarks)).toBe(false);
+    await press("Redo");
+    expect(last(onMarks)).toBe(true);
+  });
 });

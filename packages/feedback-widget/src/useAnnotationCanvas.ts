@@ -179,10 +179,39 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
     setUndone([]);
   }, []);
 
+  /** The text box a commit already took, so a late blur of the same box can't add it twice. */
+  const committedText = useRef<{ position: Point; value: string } | null>(null);
+
+  /** A text box's words become a label (nothing, for an empty box). Once per box. */
+  const commitText = useCallback(
+    (input: { position: Point; value: string } | null) => {
+      if (!input || committedText.current === input) return;
+      committedText.current = input;
+      const text = input.value.trim();
+      if (!text) return;
+      const annotation: TextAnnotation = {
+        id: generateId("ann"),
+        type: "text",
+        color: strokeColor,
+        strokeWidth,
+        fontSize,
+        position: input.position,
+        text,
+        timestamp: Date.now(),
+      };
+      commit(annotation);
+    },
+    [strokeColor, strokeWidth, commit],
+  );
+
   const handlePointerDown = useCallback(
     (event: { clientX: number; clientY: number }) => {
       const point = toCanvasPoint(event);
       if (activeTool === "text") {
+        // A label still open with words in it is kept, not thrown away: the
+        // drawing layer's mousedown moves no focus (AnnotationStage), so no
+        // blur commits it before this box replaces it.
+        commitText(textInput);
         setTextInput({ position: point, value: "" });
         return;
       }
@@ -195,7 +224,7 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
       };
       setIsDrawing(true);
     },
-    [activeTool, toCanvasPoint],
+    [activeTool, toCanvasPoint, commitText, textInput],
   );
 
   const handlePointerMove = useCallback(
@@ -312,21 +341,9 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
   }, [strokeColor, strokeWidth, commit, clearOverlay]);
 
   const submitText = useCallback(() => {
-    if (textInput && textInput.value.trim()) {
-      const annotation: TextAnnotation = {
-        id: generateId("ann"),
-        type: "text",
-        color: strokeColor,
-        strokeWidth,
-        fontSize,
-        position: textInput.position,
-        text: textInput.value.trim(),
-        timestamp: Date.now(),
-      };
-      commit(annotation);
-    }
+    commitText(textInput);
     setTextInput(null);
-  }, [textInput, strokeColor, strokeWidth, commit]);
+  }, [textInput, commitText]);
 
   const undo = useCallback(() => {
     setAnnotations((prev) => {
