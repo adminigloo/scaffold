@@ -34,7 +34,7 @@ import {
 import { NewTicketDialog } from "./ticket-dialog";
 import { EPIC_STATUS_LABELS, takesTickets, type EpicStatus } from "./epic-core";
 import { EpicBadge } from "./epic-parts";
-import { BrowserErrorList, type TicketErrorView } from "./browser-error-list";
+import { BrowserErrorList, ServerErrorList, type ServerErrorView, type TicketErrorView } from "./browser-error-list";
 
 export * from "./board-client";
 export * from "./board-filters";
@@ -42,7 +42,7 @@ export * from "./board-toolbar";
 export * from "./epic-core";
 export { EpicBadge, EpicProgressBar, EpicStatusPill, type EpicBadgeProps, type EpicProgressBarProps } from "./epic-parts";
 export { NewTicketDialog, type NewTicketDialogProps } from "./ticket-dialog";
-export { BrowserErrorList, type BrowserErrorListProps } from "./browser-error-list";
+export { BrowserErrorList, ServerErrorList, type BrowserErrorListProps, type ServerErrorListProps } from "./browser-error-list";
 
 /**
  * The Kanban board — the `./board` entry, and the only client code in this
@@ -127,7 +127,7 @@ export interface TicketContextView {
   }> | null;
 }
 
-export type { TicketErrorView } from "./browser-error-list";
+export type { ServerErrorView, TicketErrorView } from "./browser-error-list";
 
 /**
  * The heavy half of a ticket — the report body and the captured context — kept
@@ -139,6 +139,12 @@ export interface TicketDetailView {
   description?: string | null;
   context?: TicketContextView | null;
   errors?: TicketErrorView[] | null;
+  /**
+   * The server errors behind the report (0.14.0): the admin ticket route's
+   * `serverErrors`, when the host passes `findServerErrors`. Shown under
+   * "Server errors"; absent or null, the section isn't shown.
+   */
+  serverErrors?: ServerErrorView[] | null;
 }
 
 /**
@@ -973,10 +979,11 @@ function TicketReport({
   const annotated = ticket.annotatedScreenshotUrl != null;
   const context = detail?.context ?? null;
   const errors = detail?.errors ?? [];
+  const serverErrors = detail?.serverErrors ?? null;
   const trail = Array.isArray(context?.clickTrail) ? context!.clickTrail! : [];
   const viewport = context?.viewport;
 
-  if (!detail?.description && !shot && !context && errors.length === 0) return null;
+  if (!detail?.description && !shot && !context && errors.length === 0 && !serverErrors) return null;
 
   return (
     <div className="aib-detail">
@@ -1058,6 +1065,13 @@ function TicketReport({
         <div>
           <h3 className="aib-detail-h">Browser errors</h3>
           <BrowserErrorList errors={errors} />
+        </div>
+      ) : null}
+
+      {serverErrors ? (
+        <div>
+          <h3 className="aib-detail-h">Server errors</h3>
+          <ServerErrorList errors={serverErrors} />
         </div>
       ) : null}
     </div>
@@ -1783,6 +1797,7 @@ function detailOf(ticket: FeedbackTicketDetailWire | null): TicketDetailView | n
     description: ticket.description,
     context: (ticket.context as TicketContextView | null) ?? null,
     errors: (ticket.errors as TicketErrorView[]) ?? [],
+    serverErrors: (ticket.serverErrors as ServerErrorView[] | undefined) ?? null,
   };
 }
 

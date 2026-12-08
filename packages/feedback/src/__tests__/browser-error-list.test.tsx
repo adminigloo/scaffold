@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { BrowserErrorList, TicketPanel, type FeedbackColumnWire } from "../board.js";
+import { BrowserErrorList, ServerErrorList, TicketPanel, type FeedbackColumnWire } from "../board.js";
 import { mount, text } from "./dom.js";
 
 /**
@@ -77,7 +77,12 @@ describe("the ticket panel shows them under Browser errors", () => {
     const { container } = await mount(
       <TicketPanel
         ticket={{ id: "t1", ticketNumber: "FB-00001", title: "Export broken", priority: "high", category: null, status: "open", assignee: null, assigneeId: null, source: "widget", createdAt: new Date(AT).toISOString() }}
-        detail={{ description: "The export button does nothing.", context: null, errors: ERRORS }}
+        detail={{
+          description: "The export button does nothing.",
+          context: null,
+          errors: ERRORS,
+          serverErrors: [{ id: "log-1", message: "TypeError in export.run", occurredAt: new Date(AT).toISOString(), requestId: "4f6c2a1e-9d1b", where: "export.run", href: "/admin/errors/log-1", matchedBy: "requestId" }],
+        }}
         messages={[]}
         statuses={COLUMNS}
         currentUser="Ada"
@@ -91,5 +96,21 @@ describe("the ticket panel shows them under Browser errors", () => {
     expect(heading).toBeDefined();
     const kinds = [...container.querySelectorAll("[data-testid=browser-error] .aib-err-kind")].map((el) => text(el));
     expect(kinds).toEqual(["Script error", "Failed request", "Console error"]);
+    const server = container.querySelector("[data-testid=server-error]")!;
+    expect(text(server.querySelector(".aib-err-kind"))).toBe("Same request");
+    expect(server.querySelector("a")!.getAttribute("href")).toBe("/admin/errors/log-1");
+    expect(text(server.querySelector(".aib-err-meta"))).toBe("export.run · Request ID 4f6c2a1e-9d1b");
+  });
+});
+
+describe("ServerErrorList", () => {
+  it("labels a time match as a lead, never links javascript:, and says when the log had nothing", async () => {
+    const { container } = await mount(
+      <ServerErrorList errors={[{ id: "x", message: "Timeout talking to Stripe", occurredAt: new Date(AT).toISOString(), matchedBy: "time", href: "javascript:alert(1)" }]} />,
+    );
+    expect(text(container.querySelector(".aib-err-kind"))).toBe("Around the time");
+    expect(container.querySelector("a")).toBeNull();
+    const empty = await mount(<ServerErrorList errors={[]} />);
+    expect(text(empty.container)).toBe("None found in the server's error log");
   });
 });

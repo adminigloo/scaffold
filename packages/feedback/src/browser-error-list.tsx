@@ -116,3 +116,69 @@ export function BrowserErrorList({ errors, formatTime = defaultFormatErrorTime }
     </ul>
   );
 }
+
+/** A server error linked to a ticket — the admin ticket route's `serverErrors` (0.14.0). */
+export interface ServerErrorView {
+  id?: string | null;
+  message?: string | null;
+  /** ISO time it was logged. */
+  occurredAt?: string | null;
+  requestId?: string | null;
+  where?: string | null;
+  /** Where staff open it in the host's own error page. */
+  href?: string | null;
+  /** `requestId`: the failure the person hit. `time`: logged around when they reported. */
+  matchedBy?: "requestId" | "time" | string | null;
+}
+
+export interface ServerErrorListProps {
+  errors: ReadonlyArray<ServerErrorView>;
+  /** The time on each row. Default: the viewer's own clock, to the second. */
+  formatTime?: (date: Date) => string;
+}
+
+/**
+ * The server errors behind a report: the ones logged under the request ids
+ * of its failed requests ("Same request" — the failure the person hit), or,
+ * when none matched, the ones logged in the 15 minutes before it ("Around
+ * the time" — a lead, not a cause). Each opens in the host's own error page
+ * when it gave an address.
+ */
+export function ServerErrorList({ errors, formatTime = defaultFormatErrorTime }: ServerErrorListProps): ReactElement {
+  if (errors.length === 0) return <p className="aib-errs-none">None found in the server's error log</p>;
+  return (
+    <ul className="aib-errs">
+      {errors.map((error, index) => {
+        const when = error.occurredAt ? new Date(error.occurredAt) : null;
+        const valid = when && !Number.isNaN(when.getTime()) ? when : null;
+        const exact = error.matchedBy === "requestId";
+        return (
+          <li key={error.id ?? index} className="aib-err" data-testid="server-error">
+            <div className="aib-err-head">
+              {valid ? (
+                <time className="aib-err-time" dateTime={valid.toISOString()} title={valid.toLocaleString("en-US")}>
+                  {formatTime(valid)}
+                </time>
+              ) : null}
+              <span className={`aib-err-kind ${exact ? "aib-err-danger" : "aib-err-warn"}`}>{exact ? "Same request" : "Around the time"}</span>
+            </div>
+            <p className="aib-err-msg">
+              {error.href && /^(\/(?!\/)|https?:\/\/)/i.test(error.href) ? (
+                <a href={error.href} target="_blank" rel="noreferrer">
+                  {error.message || "(no message)"}
+                </a>
+              ) : (
+                error.message || "(no message)"
+              )}
+            </p>
+            {error.where || error.requestId ? (
+              <p className="aib-err-meta">
+                {[error.where, error.requestId ? `Request ID ${error.requestId}` : null].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

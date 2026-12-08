@@ -194,6 +194,8 @@ export interface FeedbackTicketDetailWire extends FeedbackTicketWire {
   description: string;
   context: Record<string, unknown> | null;
   errors: Array<Record<string, unknown>>;
+  /** The host's server errors linked to the ticket (0.14.0); absent when the host has no `findServerErrors`. */
+  serverErrors?: Array<Record<string, unknown>>;
 }
 
 export interface FeedbackMessageWire {

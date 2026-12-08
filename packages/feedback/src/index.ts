@@ -41,6 +41,18 @@ export {
   type StoredBrowserError,
   type StoredSessionEvent,
 } from "./browser-errors.js";
+export {
+  linkServerErrors,
+  requestIdsOf,
+  serverErrorWindow,
+  SERVER_ERROR_GRACE_MS,
+  SERVER_ERROR_WINDOW_MS,
+  SERVER_ERRORS_SHOWN,
+  type FindServerErrors,
+  type LinkedServerError,
+  type ServerErrorQuery,
+  type ServerErrorRecord,
+} from "./server-errors.js";
 export { FEEDBACK_PLATFORM_BOARD } from "./schema.js";
 export type { FeedbackEpicStatus, FeedbackPriority, FeedbackTicketEventKind, FeedbackTicketSource, FeedbackTicketStatus } from "./schema.js";
 export * from "./board-data.js";

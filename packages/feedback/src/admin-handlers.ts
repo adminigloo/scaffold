@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { linkServerErrors, requestIdsOf, serverErrorWindow, type FindServerErrors, type LinkedServerError } from "./server-errors.js";
 import {
   addTicketMessage,
   archiveTerminalTickets,
@@ -101,6 +102,9 @@ import { FEEDBACK_ADMIN_ROUTE_PERMISSIONS, type FeedbackAdminRouteKind } from ".
 
 export type FeedbackAuthorizeResult = boolean | { userId?: string | number | null } | Response;
 
+/** How long a ticket waits on the host's server error lookup. */
+const SERVER_ERROR_LOOKUP_MS = 4000;
+
 export interface CreateFeedbackAdminHandlersOptions {
   db: FeedbackDb;
   /** The one board these handlers serve (the platform's own "*", or a single business's). */
@@ -139,6 +143,15 @@ export interface CreateFeedbackAdminHandlersOptions {
   onEvent?: FeedbackEventListener;
   /** Told about an unexpected error (the answer is still a plain 500) and a listener that threw. */
   onError?: (error: unknown, context: { tenantId: string | null; route: string }) => void;
+  /**
+   * The host's server error log, for the ticket panel's "Server errors"
+   * (0.14.0). Asked, when a ticket is opened, for the errors logged under
+   * the report's failed requests' ids or in the 15 minutes before it; the
+   * package links by request id first, else by time (server-errors.ts).
+   * Absent: the ticket has no `serverErrors`. A lookup that throws or takes
+   * longer than 4 seconds costs that section, never the ticket.
+   */
+  findServerErrors?: FindServerErrors;
   now?: () => Date;
 }
 
@@ -309,6 +322,39 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
       /* a broken reporter must not turn an answer into a crash */
     }
   };
+  /** The ticket's server errors, from the host's log: [] when it fails or is slow. */
+  async function serverErrorsFor(ticket: TicketDetail, tenantId: string, req: Request): Promise<LinkedServerError[]> {
+    const find = options.findServerErrors;
+    if (!find) return [];
+    const reportedAt = new Date(ticket.createdAt);
+    const { from, to } = serverErrorWindow(Number.isNaN(reportedAt.getTime()) ? clock() : reportedAt);
+    const requestIds = requestIdsOf(ticket.recentErrors);
+    const context = ticket.clientMetadata as { pathname?: unknown } | null;
+    const query = {
+      tenantId,
+      ticketId: ticket.id,
+      requestIds,
+      from,
+      to,
+      pathname: typeof context?.pathname === "string" ? context.pathname : null,
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const candidates = await Promise.race([
+        Promise.resolve().then(() => find(query, req)),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("findServerErrors took longer than 4 seconds")), SERVER_ERROR_LOOKUP_MS);
+        }),
+      ]);
+      return linkServerErrors(Array.isArray(candidates) ? candidates : [], query);
+    } catch (error) {
+      report(error, tenantId, "ticket-server-errors");
+      return [];
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   /** Each company's board gets its defaults once per process (and race-safely in the database). */
   const prepared = new Map<string, Promise<unknown>>();
   function prepare(tenantId: string): Promise<unknown> {
@@ -494,7 +540,9 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
       case "ticket-get": {
         const ticket = await getTicket(db, tenantId, ticketId);
         if (!ticket) throw notFound();
-        return json({ ticket: ticketWire(ticket) });
+        if (!options.findServerErrors) return json({ ticket: ticketWire(ticket) });
+        const serverErrors = await serverErrorsFor(ticket, tenantId, req);
+        return json({ ticket: { ...ticketWire(ticket), serverErrors } });
       }
       case "messages": {
         const ticket = await getTicket(db, tenantId, ticketId);

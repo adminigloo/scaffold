@@ -257,6 +257,7 @@ ${TOKEN_SCOPE}:where([data-aib-theme="dark"]) { ${paletteDeclarations(DARK_PALET
 .aib-err-danger { color: var(--aib-danger); border-color: var(--aib-danger); }
 .aib-err-warn { color: var(--aib-warn); border-color: var(--aib-warn); }
 .aib-err-msg { margin: 0; white-space: pre-wrap; line-height: 1.45; }
+.aib-err-msg a { color: var(--aib-accent); }
 .aib-err-meta { margin: 2px 0 0; font-size: 11px; color: var(--aib-ink-muted); }
 .aib-err-meta code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .aib-err-more { margin-top: 2px; }
