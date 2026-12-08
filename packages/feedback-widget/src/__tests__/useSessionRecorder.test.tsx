@@ -107,3 +107,79 @@ describe("useSessionRecorder's click trail", () => {
     button.remove();
   });
 });
+
+describe("useSessionRecorder clips on capture, so the report always fits", () => {
+  it("cuts a long page address in the trail to 200 characters (a pre-0.14 platform refused the whole report over it)", async () => {
+    const recorder = await mountRecorder();
+    const deep = `/reports/${"segment/".repeat(80)}end`;
+    await act(async () => history.pushState(null, "", deep));
+    const nav = recorder.getEvents().find((event) => event.type === "navigation");
+    expect(nav?.value?.length).toBe(200);
+    expect(deep.startsWith(nav!.value!)).toBe(true);
+    await act(async () => history.pushState(null, "", "/"));
+  });
+
+  it("keeps a script error's message to 500 characters and its stack to whole lines within 1000", async () => {
+    const recorder = await mountRecorder();
+    const error = new Error("m".repeat(3000));
+    error.stack = ["Error: boom", ...Array.from({ length: 100 }, (_, i) => `    at f${i} (https://app.test/a.js:${i}:1)`)].join("\n");
+    await act(async () => {
+      window.dispatchEvent(new ErrorEvent("error", { message: error.message, error, filename: `https://app.test/${"x".repeat(900)}.js` }));
+    });
+    const [captured] = recorder.getErrors();
+    expect(captured?.message.length).toBe(500);
+    expect(captured?.url?.length).toBe(300);
+    expect(captured!.stack!.length).toBeLessThanOrEqual(1000);
+    expect(error.stack.charAt(captured!.stack!.length)).toBe("\n");
+  });
+});
+
+describe("useSessionRecorder records console.error the way devtools prints it", () => {
+  it("applies React's format string and keeps the Error's stack, while the log still goes out", async () => {
+    const logged: unknown[][] = [];
+    const before = console.error;
+    console.error = (...args: unknown[]) => void logged.push(args);
+    try {
+      const recorder = await mountRecorder();
+      const error = new Error("render failed");
+      console.error("The above error occurred in the <%s> component.", "InvoiceTable", error);
+      const entry = recorder.getErrors().find((captured) => captured.message.startsWith("The above error"));
+      expect(entry?.type).toBe("consoleError");
+      expect(entry?.message).toBe("The above error occurred in the <InvoiceTable> component. Error: render failed");
+      expect(entry?.stack?.split("\n")[0]).toBe("Error: render failed");
+      // The page's own log line went out, exactly as written.
+      expect(logged).toContainEqual(["The above error occurred in the <%s> component.", "InvoiceTable", error]);
+    } finally {
+      if (root) await act(async () => root!.unmount());
+      root = undefined;
+      console.error = before;
+    }
+  });
+
+  it("records a console.error with a NUL in it as U+FFFD, so the platform can store it", async () => {
+    const NUL = String.fromCharCode(0);
+    const REPLACEMENT = String.fromCharCode(0xfffd);
+    const before = console.error;
+    console.error = () => undefined;
+    try {
+      const recorder = await mountRecorder();
+      console.error(`bad byte ${NUL} in the export`, new Error(`parse${NUL}failed`));
+      const entry = recorder.getErrors().find((captured) => captured.message.startsWith("bad byte"));
+      expect(entry?.message).toBe(`bad byte ${REPLACEMENT} in the export Error: parse${REPLACEMENT}failed`);
+      expect(entry?.stack ?? "").not.toContain(NUL);
+    } finally {
+      if (root) await act(async () => root!.unmount());
+      root = undefined;
+      console.error = before;
+    }
+  });
+
+  it("puts console.error back on unmount", async () => {
+    const before = console.error;
+    await mountRecorder();
+    expect(console.error).not.toBe(before);
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(console.error).toBe(before);
+  });
+});

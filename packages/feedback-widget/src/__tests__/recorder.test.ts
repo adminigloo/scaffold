@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clip, parseBrowserInfo, parseOSInfo, RingBuffer, wellFormed } from "../recorder.js";
+import { clip, firstLines, parseBrowserInfo, parseOSInfo, RingBuffer, wellFormed } from "../recorder.js";
 
 describe("RingBuffer", () => {
   it("keeps the newest entries once past capacity, in order", () => {
@@ -58,6 +58,17 @@ describe("wellFormed — repairing a surrogate pair a slice split (ask-lou cb11e
   });
 });
 
+describe("wellFormed — the NUL character (Postgres refuses it in JSON and text)", () => {
+  const NUL = String.fromCharCode(0);
+  const REPLACEMENT = String.fromCharCode(0xfffd);
+
+  it("replaces every NUL with the replacement character, directly and through clip", () => {
+    expect(wellFormed(`bad byte ${NUL} here ${NUL}`)).toBe(`bad byte ${REPLACEMENT} here ${REPLACEMENT}`);
+    expect(clip(`<td>a${NUL}b</td>`, 500)).toBe(`<td>a${REPLACEMENT}b</td>`);
+    expect(clip(NUL.repeat(20), 10)).toBe(REPLACEMENT.repeat(10));
+  });
+});
+
 describe("clip — cut to a length limit, then repair the cut", () => {
   it("returns the text unchanged when it is already within the limit", () => {
     expect(clip("short", 100)).toBe("short");
@@ -81,5 +92,25 @@ describe("clip — cut to a length limit, then repair the cut", () => {
     const huge = "x".repeat(50_000);
     const clipped = clip(huge, 2000);
     expect(clipped.length).toBeLessThanOrEqual(2000);
+  });
+});
+
+describe("firstLines — a stack's top frames, whole lines only", () => {
+  const frames = (n: number) =>
+    ["Error: boom", ...Array.from({ length: n }, (_, i) => `    at step${i} (https://app.test/chunk-${i}.js:${i + 1}:9)`)].join("\n");
+
+  it("keeps whole lines from the top of a 5,000-character stack, within the limit", () => {
+    const stack = frames(120);
+    expect(stack.length).toBeGreaterThan(5000);
+    const kept = firstLines(stack, 1000);
+    expect(kept.length).toBeLessThanOrEqual(1000);
+    expect(stack.startsWith(kept)).toBe(true);
+    expect(stack.charAt(kept.length)).toBe("\n");
+    expect(kept.split("\n")[0]).toBe("Error: boom");
+  });
+
+  it("returns a short stack as it is, and cuts a single over-long line", () => {
+    expect(firstLines(frames(2), 1000)).toBe(frames(2));
+    expect(firstLines("z".repeat(3000), 1000)).toHaveLength(1000);
   });
 });

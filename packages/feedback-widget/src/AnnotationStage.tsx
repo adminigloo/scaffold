@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
+import { useCallback, useEffect, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import { useAnnotationCanvas } from "./useAnnotationCanvas.js";
 import {
   IconArrow,
@@ -37,9 +37,14 @@ export function AnnotationStage({
 }) {
   const annotation = useAnnotationCanvas(screenshot.width, screenshot.height);
 
+  // Reported from the committed list in an effect, so each mark is counted
+  // once it is drawn — never one behind (Ask Lou's AnnotationCanvas reported
+  // the list from before its own update, so the first mark went unreported).
+  // A shape mid-drag and a typed-in text label count too.
+  const hasWork = annotation.annotations.length > 0 || annotation.hasPendingMark;
   useEffect(() => {
-    onMarksChange?.(annotation.annotations.length > 0);
-  }, [annotation.annotations.length, onMarksChange]);
+    onMarksChange?.(hasWork);
+  }, [hasWork, onMarksChange]);
 
   const handleDone = useCallback(async () => {
     if (annotation.annotations.length === 0) {
@@ -56,12 +61,25 @@ export function AnnotationStage({
 
   const pointer = {
     onPointerDown: (event: ReactPointerEvent<HTMLCanvasElement>) => {
-      event.currentTarget.setPointerCapture(event.pointerId);
+      // Keeps the drag ours when the pointer leaves the canvas. Best-effort:
+      // it throws for a pointer the browser no longer considers active.
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* the drag still works inside the canvas */
+      }
       annotation.handlePointerDown(event);
     },
     onPointerMove: annotation.handlePointerMove,
     onPointerUp: annotation.handlePointerUp,
     onPointerCancel: annotation.handlePointerUp,
+    // A press on the drawing layer moves no focus and selects no text. The
+    // browser's own mousedown default runs AFTER the pointerdown that opened
+    // a text label and focused it: it moved focus to the dialog, the label
+    // blurred, and an empty label closes on blur — so the Text tool opened
+    // and shut in the same click in Chromium (caught by
+    // e2e/tests/feedback-ask-lou-0.6.spec.ts).
+    onMouseDown: (event: ReactMouseEvent<HTMLCanvasElement>) => event.preventDefault(),
   };
 
   return (

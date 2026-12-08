@@ -214,6 +214,29 @@ export function applySelectFix(node: Node): void {
   }
 }
 
+/**
+ * A checkbox or radio button shows its CURRENT state in the copy. The copy is
+ * drawn from serialized markup, and markup only carries the `checked`
+ * ATTRIBUTE — the state the page was loaded with — so a box the reporter
+ * ticked (or a radio they moved) came out as it was on page load: exactly the
+ * wrong picture for "I ticked this and nothing happened". The clone itself
+ * knows better: `modern-screenshot` clones with `cloneNode`, and cloning an
+ * `<input>` copies its live checkedness. That is read back here and written
+ * as the attribute — on the clone only; the live page is never touched.
+ * (Ask Lou's capture rewrite keeps checkbox/radio state too, cb11e5b6.)
+ */
+export function applyCheckedFix(node: Node): void {
+  if (!(node instanceof Element) || node.tagName !== "INPUT") return;
+  const input = node as HTMLInputElement;
+  const type = (input.getAttribute("type") ?? "").toLowerCase();
+  if (type !== "checkbox" && type !== "radio") return;
+  // Read the state BEFORE touching the attribute: on a box nobody has
+  // clicked, changing the attribute changes the state too.
+  const checked = input.checked;
+  if (checked) input.setAttribute("checked", "");
+  else input.removeAttribute("checked");
+}
+
 /** A computed `background-color` that actually paints something. */
 function isPaint(bg: string | null | undefined): bg is string {
   return !!bg && bg !== "transparent" && !/^rgba?\(\s*0,\s*0,\s*0,\s*0\s*\)$/.test(bg);
@@ -352,7 +375,7 @@ export function isStickyPosition(position: string): boolean {
 
 /**
  * Builds the `onCloneEachNode` callback shared by every capture: redaction,
- * the `<select>` fix, and — since this runs once per node in the clone — the
+ * the `<select>` and checkbox/radio fixes, and — since this runs once per node in the clone — the
  * cooperative yield that keeps a big page's capture cancellable instead of
  * freezing the tab for its whole duration.
  */
@@ -361,6 +384,7 @@ function makeCloneHandler(options: { redact: boolean; signal?: AbortSignal }): (
   return (node: Node) => {
     if (options.redact) redactClone(node);
     applySelectFix(node);
+    applyCheckedFix(node);
     visited += 1;
     if (visited % YIELD_EVERY !== 0) return;
     if (options.signal?.aborted) throw new CaptureAbortedError();

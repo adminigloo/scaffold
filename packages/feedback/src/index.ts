@@ -29,6 +29,32 @@
  */
 
 export * from "./core.js";
+export {
+  BROWSER_ERRORS_KEPT,
+  BROWSER_ERROR_MESSAGE_MAX,
+  BROWSER_ERROR_STACK_MAX,
+  BROWSER_ERROR_URL_MAX,
+  CLICK_TRAIL_KEPT,
+  CLICK_TRAIL_TEXT_MAX,
+  trimBrowserErrors,
+  trimClickTrail,
+  type StoredBrowserError,
+  type TrimBrowserErrorsOptions,
+  type StoredSessionEvent,
+} from "./browser-errors.js";
+export {
+  linkServerErrors,
+  requestIdsOf,
+  safeErrorHref,
+  serverErrorWindow,
+  SERVER_ERROR_GRACE_MS,
+  SERVER_ERROR_WINDOW_MS,
+  SERVER_ERRORS_SHOWN,
+  type FindServerErrors,
+  type LinkedServerError,
+  type ServerErrorQuery,
+  type ServerErrorRecord,
+} from "./server-errors.js";
 export { FEEDBACK_PLATFORM_BOARD } from "./schema.js";
 export type { FeedbackEpicStatus, FeedbackPriority, FeedbackTicketEventKind, FeedbackTicketSource, FeedbackTicketStatus } from "./schema.js";
 export * from "./board-data.js";

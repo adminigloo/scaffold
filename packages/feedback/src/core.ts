@@ -1,5 +1,13 @@
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import {
+  BROWSER_ERRORS_KEPT,
+  CLICK_TRAIL_KEPT,
+  CLICK_TRAIL_TEXT_MAX,
+  trimBrowserErrors,
+  trimClickTrail,
+  trimClientMetadata,
+} from "./browser-errors.js";
 
 /**
  * The loosest drizzle handle that can run these queries. Naming the app's
@@ -76,11 +84,19 @@ export async function hashReporterToken(token: string): Promise<string> {
  */
 const uploadedUrl = z.string().min(1).max(500);
 
+/*
+ * The click trail and the browser errors are context for whoever fixes the
+ * bug, never a reason to lose the report (0.14.0). Each list is TRIMMED
+ * before it is validated (browser-errors.ts: long text cut, malformed rows
+ * dropped, the newest kept), so the limits below are a backstop the trimmed
+ * data always fits, not a gate a long stack trips. Before 0.14 one long
+ * stack, message or page address refused the whole report.
+ */
 const sessionEvent = z.object({
   type: z.string().max(20),
   timestamp: z.number(),
-  target: z.string().max(200).optional(),
-  value: z.string().max(200).optional(),
+  target: z.string().max(CLICK_TRAIL_TEXT_MAX).optional(),
+  value: z.string().max(CLICK_TRAIL_TEXT_MAX).optional(),
 });
 
 const capturedError = z.object({
@@ -92,6 +108,8 @@ const capturedError = z.object({
   url: z.string().max(2000).optional(),
   lineNumber: z.number().optional(),
   columnNumber: z.number().optional(),
+  /** A failed request's id (0.14.0), to find the server's side of it. */
+  requestId: z.string().max(128).optional(),
 });
 
 export const submitPayloadSchema = z.object({
@@ -106,17 +124,21 @@ export const submitPayloadSchema = z.object({
       email: z.string().max(255).optional(),
     })
     .optional(),
-  clientMetadata: z.object({
-    browser: z.string().max(60),
-    os: z.string().max(60),
-    viewport: z.object({ width: z.number(), height: z.number() }),
-    url: z.string().max(2000),
-    pathname: z.string().max(500),
-    clickTrail: z.array(sessionEvent).max(50).default([]),
-    sessionId: z.string().max(60),
-    capturedAt: z.number(),
-  }),
-  recentErrors: z.array(capturedError).max(20).optional(),
+  clientMetadata: z.preprocess(
+    trimClientMetadata,
+    z.object({
+      browser: z.string().max(60),
+      os: z.string().max(60),
+      viewport: z.object({ width: z.number(), height: z.number() }),
+      url: z.string().max(2000),
+      pathname: z.string().max(500),
+      clickTrail: z.preprocess(trimClickTrail, z.array(sessionEvent).max(CLICK_TRAIL_KEPT)).default([]),
+      sessionId: z.string().max(60),
+      capturedAt: z.number(),
+    }),
+  ),
+  /** Newest first once trimmed (0.14.0): the widget sends them oldest first. */
+  recentErrors: z.preprocess((raw) => trimBrowserErrors(raw), z.array(capturedError).max(BROWSER_ERRORS_KEPT)).optional(),
   /**
    * A field a person never sees (0.10.0): the form renders it off screen, so
    * only something filling in every field it finds puts a value here. A

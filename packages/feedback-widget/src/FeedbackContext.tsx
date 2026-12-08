@@ -19,6 +19,7 @@ import {
 } from "./screenshot.js";
 import { parseBrowserInfo, parseOSInfo } from "./recorder.js";
 import { useSessionRecorder } from "./useSessionRecorder.js";
+import { newestErrors, recordedFailedRequests } from "./failedRequests.js";
 import {
   FeedbackTransport,
   type ThreadMessage,
@@ -327,17 +328,22 @@ export function FeedbackProvider({
       // reset everything (and there is nothing on screen yet to show).
       if (captureCancelledRef.current) return;
 
-      // STEP 2 — now open our modal (with its spinner) and photograph the page.
-      // The filter excludes `[data-aif-modal]`, so our own UI never lands in it,
-      // and the layers step 1 captured, so none is drawn twice.
-      setIsOpen(true);
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // STEP 2 — photograph the page, STILL BEFORE our window opens (0.6.0;
+      // Ask Lou's cb11e5b6). Opening it first moved focus into the dialog,
+      // and a page reacts to losing focus: a field shows its "required"
+      // message, an autocomplete or a menu that closes on blur is gone — the
+      // shot showed a page the reporter never saw. The "Capturing your
+      // screen… Esc to cancel" badge is up meanwhile (it carries
+      // `data-aif-modal`, so the filter leaves it out of the shot, as it
+      // leaves out the layers step 1 captured, so none is drawn twice).
       const page = await captureScreenshot({
         excludeElements: new Set(overlays.map((overlay) => overlay.element)),
         signal: controller.signal,
       });
       // STEP 3 — composite the overlays back on at their viewport rects.
       const shot = await stitchOverlays(page, overlays);
+      if (captureCancelledRef.current) return;
+      setIsOpen(true);
       if (isUsableScreenshot(shot.dataUrl)) {
         setScreenshot(shot);
         setStep("annotate");
@@ -555,7 +561,9 @@ export function FeedbackProvider({
               }
             : undefined),
         clientMetadata: buildClientMetadata(),
-        recentErrors: recorder.getErrors(),
+        // The recorder's own and what the app reported (recordFailedRequest),
+        // the 20 newest.
+        recentErrors: newestErrors(recorder.getErrors(), recordedFailedRequests()),
         website,
       });
 

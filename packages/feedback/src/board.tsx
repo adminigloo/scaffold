@@ -34,6 +34,7 @@ import {
 import { NewTicketDialog } from "./ticket-dialog";
 import { EPIC_STATUS_LABELS, takesTickets, type EpicStatus } from "./epic-core";
 import { EpicBadge } from "./epic-parts";
+import { BrowserErrorList, ServerErrorList, type ServerErrorView, type TicketErrorView } from "./browser-error-list";
 
 export * from "./board-client";
 export * from "./board-filters";
@@ -41,6 +42,7 @@ export * from "./board-toolbar";
 export * from "./epic-core";
 export { EpicBadge, EpicProgressBar, EpicStatusPill, type EpicBadgeProps, type EpicProgressBarProps } from "./epic-parts";
 export { NewTicketDialog, type NewTicketDialogProps } from "./ticket-dialog";
+export { BrowserErrorList, ServerErrorList, type BrowserErrorListProps, type ServerErrorListProps } from "./browser-error-list";
 
 /**
  * The Kanban board — the `./board` entry, and the only client code in this
@@ -125,14 +127,7 @@ export interface TicketContextView {
   }> | null;
 }
 
-/** A browser error captured with the report — the widget's recentErrors. */
-export interface TicketErrorView {
-  type?: string | null;
-  message?: string | null;
-  url?: string | null;
-  lineNumber?: number | null;
-  columnNumber?: number | null;
-}
+export type { ServerErrorView, TicketErrorView } from "./browser-error-list";
 
 /**
  * The heavy half of a ticket — the report body and the captured context — kept
@@ -144,6 +139,15 @@ export interface TicketDetailView {
   description?: string | null;
   context?: TicketContextView | null;
   errors?: TicketErrorView[] | null;
+  /**
+   * The server errors behind the report (0.14.0), from the host's error log
+   * (`findServerErrors`, the ticket's `server-errors` route), shown under
+   * "Server errors": the list ([] says "None found in the server's error
+   * log"), "loading" while the log is asked, or "unavailable" when it
+   * couldn't be reached (the lookup failed or took over 4 seconds). Absent
+   * or null: no error log is wired, and the section isn't shown.
+   */
+  serverErrors?: ServerErrorView[] | "loading" | "unavailable" | null;
 }
 
 /**
@@ -978,10 +982,11 @@ function TicketReport({
   const annotated = ticket.annotatedScreenshotUrl != null;
   const context = detail?.context ?? null;
   const errors = detail?.errors ?? [];
+  const serverErrors = detail?.serverErrors ?? null;
   const trail = Array.isArray(context?.clickTrail) ? context!.clickTrail! : [];
   const viewport = context?.viewport;
 
-  if (!detail?.description && !shot && !context && errors.length === 0) return null;
+  if (!detail?.description && !shot && !context && errors.length === 0 && !serverErrors) return null;
 
   return (
     <div className="aib-detail">
@@ -1062,13 +1067,14 @@ function TicketReport({
       {errors.length > 0 ? (
         <div>
           <h3 className="aib-detail-h">Browser errors</h3>
-          <ul className="aib-errs">
-            {errors.map((error, index) => (
-              <li key={index} className="aib-err">
-                <b>{error.type ?? "Error"}</b> {error.message ?? ""}
-              </li>
-            ))}
-          </ul>
+          <BrowserErrorList errors={errors} />
+        </div>
+      ) : null}
+
+      {serverErrors ? (
+        <div>
+          <h3 className="aib-detail-h">Server errors</h3>
+          <ServerErrorList errors={serverErrors} />
         </div>
       ) : null}
     </div>
@@ -1787,13 +1793,20 @@ function messageOf(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
-/** The panel's detail, from the ticket route's answer. */
-function detailOf(ticket: FeedbackTicketDetailWire | null): TicketDetailView | null {
+/** A ticket's server errors as the panel has them: asked for (loading), answered, or out of reach. */
+interface ServerErrorsState {
+  ticketId: string;
+  value: ServerErrorView[] | "loading" | "unavailable" | null;
+}
+
+/** The panel's detail, from the ticket route's answer (and, on their own, its server errors). */
+function detailOf(ticket: FeedbackTicketDetailWire | null, serverErrors: ServerErrorsState | null = null): TicketDetailView | null {
   if (!ticket) return null;
   return {
     description: ticket.description,
     context: (ticket.context as TicketContextView | null) ?? null,
     errors: (ticket.errors as TicketErrorView[]) ?? [],
+    serverErrors: serverErrors && serverErrors.ticketId === ticket.id ? serverErrors.value : null,
   };
 }
 
@@ -1840,6 +1853,9 @@ export function FeedbackWorkspace({
   const [sweeping, setSweeping] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<FeedbackTicketDetailWire | null>(null);
+  const [serverErrors, setServerErrors] = useState<ServerErrorsState | null>(null);
+  /** The ticket the panel is on now, for answers that arrive after it moved on. */
+  const openRef = useRef<string | null>(null);
   const [messages, setMessages] = useState<FeedbackMessageWire[]>([]);
   const [events, setEvents] = useState<FeedbackEventWire[]>([]);
   const [categories, setCategories] = useState<FeedbackCategoryWire[]>([]);
@@ -1894,6 +1910,29 @@ export function FeedbackWorkspace({
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
 
+  /**
+   * The server errors behind the report (0.14.0), on their own: the host's
+   * error log can take up to 4 seconds, and the report, the thread and every
+   * edit's re-read must not wait on it. Asked once per opening, only when the
+   * ticket says a log is wired. A failure says so ("unavailable"), never
+   * "none found".
+   */
+  const loadServerErrors = useCallback(
+    async (ticketId: string) => {
+      if (typeof client.serverErrors !== "function") return;
+      setServerErrors({ ticketId, value: "loading" });
+      let value: ServerErrorsState["value"];
+      try {
+        const answer = await client.serverErrors(ticketId);
+        value = answer.serverErrors ?? (answer.unavailable ? "unavailable" : null);
+      } catch {
+        value = "unavailable";
+      }
+      if (openRef.current === ticketId) setServerErrors({ ticketId, value });
+    },
+    [client],
+  );
+
   const loadTicket = useCallback(
     async (ticketId: string) => {
       try {
@@ -1902,15 +1941,18 @@ export function FeedbackWorkspace({
           client.messages(ticketId),
           client.events(ticketId).catch(() => [] as FeedbackEventWire[]),
         ]);
+        if (openRef.current !== ticketId) return;
         setDetail(ticket);
         setMessages(thread);
         setEvents(trail);
+        if (ticket.serverErrorLog) void loadServerErrors(ticketId);
       } catch (error) {
+        if (openRef.current !== ticketId) return;
         setNotice(messageOf(error));
         setOpenId(null);
       }
     },
-    [client],
+    [client, loadServerErrors],
   );
 
   const reloadTrail = useCallback(
@@ -1924,9 +1966,11 @@ export function FeedbackWorkspace({
 
   const open = useCallback(
     (ticketId: string | null) => {
+      openRef.current = ticketId;
       setOpenId(ticketId);
       onOpenTicket?.(ticketId);
       setDetail(null);
+      setServerErrors(null);
       setMessages([]);
       setEvents([]);
       if (ticketId === null) return;
@@ -2096,7 +2140,7 @@ export function FeedbackWorkspace({
           ticket={openCard}
           messages={messages}
           statuses={statuses}
-          detail={detailOf(detail)}
+          detail={detailOf(detail, serverErrors)}
           currentUser={currentUser}
           theme={theme}
           categories={categories}

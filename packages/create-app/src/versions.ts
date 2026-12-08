@@ -256,7 +256,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // setEpicTickets) for the epic routes — none of which exist in 0.11.
   // 0.13.0 (polish 3): `<FeedbackEpicsActions>` — New epic in the epics page header.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  feedback: "0.13.0",
+  // 0.14.0: a report is never refused for long browser errors or click
+  // trails, the ticket panel lists browser errors readably, and the optional
+  // `findServerErrors` links a ticket to its server errors.
+  feedback: "0.14.0",
   // 0.2.1 — 0.2.0 brought the "My reports" view the thread endpoints exist
   // to serve; the patch is the glacier re-skin with the widget's own dark
   // theme, which a caret would cover anyway. Pinned at the workspace version
@@ -276,7 +279,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // shows its chosen option, "Discard this feedback?" (from Ask Lou), and
   // screenshots keep the image a <picture> shows (from the Igloo).
   // 0.5.1: screenshots work on real pages again (0.5.0's sandbox race).
-  "feedback-widget": "0.5.1",
+  // 0.6.0: the Text tool works in Chromium, ticked boxes show in the shot,
+  // the page is shot before the form opens, console.error is captured by
+  // new code, and failed requests keep their x-request-id.
+  "feedback-widget": "0.6.0",
   // A devDependency of every generated project rather than a dependency, and
   // it belongs here all the same. `renderPackageJson` spelled `^0.1.1` out
   // inline, which put a fourteenth version in a place no drift test looked at —

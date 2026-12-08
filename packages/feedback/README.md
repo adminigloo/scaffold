@@ -174,7 +174,7 @@ Toasts raised from the panel's callbacks render under its scrim at the default `
   ticket={ticket}
   messages={messages}
   statuses={statuses}
-  detail={detail}            // optional: description, context, errors — fetch on open
+  detail={detail}            // optional: description, context, errors, serverErrors — fetch on open
   currentUser="Dana"
   onClose={() => setOpenId(null)}
   onSend={async (body) => { await addMessage(body); }}
@@ -188,6 +188,81 @@ Toasts raised from the panel's callbacks render under its scrim at the default `
 ```
 
 Each callback may throw. The panel catches the error and passes it to `onError`, and a failed send keeps the draft so nothing typed is lost.
+
+### Browser errors and server errors (0.14.0)
+
+A report from [@adminigloo/feedback-widget](../feedback-widget) carries what the person's browser saw before they pressed the button: up to 20 browser errors (script errors, unhandled promises, `console.error` calls, and failed requests with their `x-request-id`) and the last 50 clicks and page changes.
+
+**A report is never refused for them.** Before 0.14 one long stack, message or page address failed the submit schema's limits and the whole report was lost. Now the lists are trimmed before validation (the submit schema's own first step) and again in `createTicket`, so a host that files tickets itself gets the same:
+
+| What | Kept |
+| --- | --- |
+| Browser errors | the 20 newest, newest first; a row without a message or a time is dropped |
+| Message | 500 characters |
+| Stack | the first whole lines, up to 1,000 characters |
+| Source (script or request path) | 300 characters |
+| Request id | kept only when it looks like one (letters, digits, `_.:-`, up to 128) |
+| Click trail | the 50 most recent, each description or address up to 500 characters |
+| Page address | 2,000 characters (path: 500) |
+
+Half of an emoji left by a cut, and a NUL character, become `U+FFFD` (Postgres refuses both), so neither in a browser error, the click trail or the page details fails the report; a NUL in what the person wrote is still refused with a sentence asking them to type it again. tRPC's logged request details (`<< query #4 invoice.list {…}`, and the raw `%c << query #4 %cinvoice.list%c %O …` older widgets send) are left out of a message. `trimBrowserErrors` and `trimClickTrail` are exported if you validate reports yourself; to trim a list already stored newest first again, pass `trimBrowserErrors(list, { ties: "keep-order" })` so errors from the same millisecond keep their order.
+
+The panel shows them under **Browser errors** as a list: newest first, the time to the second, a plain label (Script error, Unhandled promise, Console error, Failed request), the message, a failed request's id, and the source line and stack folded away. `BrowserErrorList` is exported from `./board` for a ticket page of your own.
+
+**Server errors.** Give `createFeedbackAdminHandlers` your error log and an opened ticket shows the server errors behind the report under **Server errors**: the ones logged under the report's failed requests' ids first ("Same request"), else the ones logged around the 15 minutes before it ("Around the time" — a lead, not a cause), newest first, each once, at most 10. Nothing is stored on the ticket.
+
+- **It never holds up the ticket.** The ticket route only says `serverErrorLog: true`; the panel then asks the ticket's own route, `GET v1/admin/tickets/{id}/server-errors` (`feedback.view`, `client.serverErrors(id)`), and shows "Looking in the server's error log…" meanwhile.
+- **A failure is never an all-clear.** A lookup that throws, answers something other than a list, or takes over 4 seconds answers `{ serverErrors: null, unavailable: true }` (and is passed to `onError`); the panel says "Couldn't reach the server's error log". `{ serverErrors: [] }` means the log was asked and had nothing: "None found in the server's error log".
+- **Everyone who can open the ticket (`feedback.view`) sees what you return.** On a company's board, return only that company's errors: `tenantId` is the board's company. Without that filter the time match hands every company's errors from those 15 minutes to anyone on any company's board. Leave out `href` where that company's staff can't open your error page.
+
+Over @adminigloo/observability's `error_log`:
+
+```ts
+import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { errorLog } from "@adminigloo/observability/schema";
+import { createFeedbackAdminHandlers, FEEDBACK_PLATFORM_BOARD } from "@adminigloo/feedback";
+
+createFeedbackAdminHandlers({
+  // …
+  // Candidates by those request ids OR around that window; the package picks.
+  findServerErrors: async ({ tenantId, requestIds, from, to }) => {
+    const platform = tenantId === FEEDBACK_PLATFORM_BOARD; // your own board sees every company's errors
+    const rows = await db
+      .select()
+      .from(errorLog)
+      .where(
+        and(
+          platform ? undefined : eq(errorLog.tenantId, tenantId),
+          or(
+            requestIds.length > 0 ? inArray(sql`${errorLog.context}->>'requestId'`, requestIds) : undefined,
+            // One row per error: any row whose life (first seen to last seen) overlaps the window.
+            and(lte(errorLog.firstSeenAt, to), gte(errorLog.lastSeenAt, from)),
+          ),
+        ),
+      )
+      .orderBy(desc(errorLog.lastSeenAt))
+      .limit(50);
+    return rows.map((row) => ({
+      id: String(row.id),
+      message: row.message,
+      occurredAt: row.lastSeenAt,
+      firstSeenAt: row.firstSeenAt,
+      requestId: (row.context as { requestId?: string } | null)?.requestId ?? null,
+      where: row.source,
+      // Your own error page, for your own staff only. Only a path on your site or http(s) is linked.
+      href: platform ? `/admin/errors/${row.id}` : null,
+    }));
+  },
+});
+```
+
+**What `error_log` can and can't link.** It keeps one row per error, not per occurrence, and each new occurrence overwrites the row's request id, company, person and message with its own. So:
+
+- An error that happened again after the report no longer matches its request id. It is still found "Around the time" because its life overlaps the window (pass `firstSeenAt`, as above; the panel says when it was first seen). That is a lead, not proof that this person hit it.
+- On a company's board, an error shows only while its latest occurrence was that company's. What it shows is then that company's own occurrence, but an error another company hit since is missing from it. The count and the first-seen time span every company.
+- For exact links (every occurrence, each with its own company and request id), keep a log with a row per occurrence and return its rows without `firstSeenAt`.
+
+The rule on its own is `linkServerErrors(candidates, { requestIds, from, to })`, for a ticket page that doesn't use the staff routes; `safeErrorHref` is the check an error page's address must pass to be linked (a path on your site that a browser can't read as another site, or http(s)).
 
 ## Filters, search and New ticket (0.11.0)
 
@@ -342,6 +417,16 @@ With [@adminigloo/storage](../storage), keep a company's screenshots private: re
 `feedbackAlertKinds` is a fragment for [@adminigloo/notifications](../notifications)' registry: "A customer sends feedback" and "A customer answers on their feedback", to everyone holding `feedback.view`, in the app by default. `feedbackAlertsFor(event, { hrefs: { ticket: "/app/feedback?ticket={id}" } })` turns an intake event into its drafts.
 
 `feedbackReporterEmailFor(event, { businessName, feedbackUrl })` turns a staff event into the reporter's email (the team replied; the ticket moved), or null when the reporter left no address — hand it to [@adminigloo/comms](../comms)' `sendNow` so it goes out in the company's name, with `FEEDBACK_EMAIL_TEMPLATES` added to the company's templates once.
+
+## Upgrading from 0.13
+
+Additions only, and no table changes: every 0.13 call keeps working.
+
+1. **Reports with long browser errors or click trails are accepted** (see "Browser errors and server errors"). Nothing to do.
+2. **Stored browser errors are newest first** from 0.14 (0.13 stored them oldest first). The panel sorts by time either way; a screen of your own that reads `recentErrors` should do the same.
+3. **`TicketErrorView` and the ticket route's `errors`** carry `stack`, `timestamp`, `id` and `requestId` when the report had them. The panel shows them; nothing else changes.
+4. **Optional:** pass `findServerErrors` to `createFeedbackAdminHandlers` to show a ticket's server errors. Without it the ticket route answers exactly as before (no `serverErrorLog` key). A new staff route, `ticket-server-errors` (`GET v1/admin/tickets/{ticket}/server-errors`, `feedback.view`), is in `FEEDBACK_ADMIN_ROUTES`; it reads the ticket's row (another company's → not found), so an isolation proof driven from the table covers it with the `{ticket}` row it already plants.
+5. **Optional:** upgrade the site's widget to @adminigloo/feedback-widget 0.6 so failed requests carry their request ids, which is what links a ticket to the exact server error.
 
 ## Upgrading from 0.11
 

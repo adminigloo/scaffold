@@ -246,9 +246,28 @@ ${TOKEN_SCOPE}:where([data-aib-theme="dark"]) { ${paletteDeclarations(DARK_PALET
 .aib-trail { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px;
   color: var(--aib-ink-muted); overflow-wrap: anywhere; }
-.aib-errs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.aib-err { font-size: 12px; color: var(--aib-danger); overflow-wrap: anywhere; }
-.aib-err b { color: var(--aib-ink); }
+/* Browser errors (0.14.0): newest first, a time and a plain label, the
+   message, and the stack folded away. */
+.aib-errs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.aib-errs-none { margin: 0; font-size: 12px; font-style: italic; color: var(--aib-ink-faint); }
+.aib-err { font-size: 12px; color: var(--aib-ink); overflow-wrap: anywhere; }
+.aib-err-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.aib-err-time { font-size: 11px; color: var(--aib-ink-faint); font-variant-numeric: tabular-nums; }
+.aib-err-kind { font-size: 10px; font-weight: 600; border: 1px solid; border-radius: 4px; padding: 0 5px; }
+.aib-err-danger { color: var(--aib-danger); border-color: var(--aib-danger); }
+.aib-err-warn { color: var(--aib-warn); border-color: var(--aib-warn); }
+.aib-err-msg { margin: 0; white-space: pre-wrap; line-height: 1.45; }
+.aib-err-msg a { color: var(--aib-accent); }
+.aib-err-meta { margin: 2px 0 0; font-size: 11px; color: var(--aib-ink-muted); }
+.aib-err-meta code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.aib-err-more { margin-top: 2px; }
+.aib-err-more summary { cursor: pointer; font-size: 11px; color: var(--aib-ink-muted); min-height: 24px;
+  display: inline-flex; align-items: center; }
+.aib-err-more summary:hover { color: var(--aib-ink); }
+.aib-err-more pre { margin: 4px 0 0; max-height: 160px; overflow: auto; padding: 6px 8px; border: 1px solid var(--aib-line);
+  border-radius: 6px; background: var(--aib-surface-2); color: var(--aib-ink-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.4;
+  white-space: pre-wrap; word-break: break-all; }
 
 /* The connected workspace's toolbar (0.10.0): a sibling of the board, so it
    carries the token scope itself rather than nesting the board inside it. */

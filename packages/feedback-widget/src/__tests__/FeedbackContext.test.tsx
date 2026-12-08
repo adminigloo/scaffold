@@ -27,7 +27,7 @@ vi.mock("../screenshot.js", async () => {
   };
 });
 
-import { CaptureAbortedError, captureOverlays } from "../screenshot.js";
+import { CaptureAbortedError, captureOverlays, captureScreenshot } from "../screenshot.js";
 import { FeedbackProvider, useFeedback, type FeedbackContextValue } from "../FeedbackContext.js";
 import { FeedbackModal } from "../FeedbackModal.js";
 import type { FeedbackConfig } from "../types.js";
@@ -112,12 +112,52 @@ describe("capture happens BEFORE the feedback window opens", () => {
 
     await act(async () => {
       resolveOverlays([]);
-      await new Promise((r) => setTimeout(r, 150)); // the 100ms gap before the page screenshot, plus settle
+      await new Promise((r) => setTimeout(r, 150)); // the page screenshot and the stitch, plus settle
       await new Promise((r) => setTimeout(r, 0));
     });
 
     expect(openDone).toBe(true);
     expect(latest!.isOpen).toBe(true);
+  });
+
+  it("the PAGE is photographed before the window opens too (0.6.0), and the window opens straight onto the shot", async () => {
+    captureOverlaysMock.mockImplementation(async () => []);
+    const openAtPageShot: boolean[] = [];
+    vi.mocked(captureScreenshot).mockImplementationOnce(async () => {
+      openAtPageShot.push(latest!.isOpen);
+      // The badge, not the dialog, is what the reporter sees meanwhile.
+      openAtPageShot.push(document.querySelector("dialog[data-aif-modal]") !== null);
+      return { dataUrl: `data:image/jpeg;base64,${"A".repeat(200)}`, width: 10, height: 10, capturedAt: 0 };
+    });
+    await mount();
+    await act(async () => {
+      await latest!.openFeedback();
+    });
+    expect(openAtPageShot).toEqual([false, false]);
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.step).toBe("annotate");
+  });
+
+  it("Escape during the PAGE capture cancels it, and the window never opens", async () => {
+    captureOverlaysMock.mockImplementation(async () => []);
+    vi.mocked(captureScreenshot).mockImplementationOnce(
+      (options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener("abort", () => reject(new CaptureAbortedError()));
+        }),
+    );
+    await mount();
+    let done = false;
+    await act(async () => {
+      void latest!.openFeedback().then(() => (done = true));
+      await tick(10);
+    });
+    expect(latest!.isCapturing).toBe(true);
+    await act(async () => pressEscape());
+    await tick(10);
+    expect(done).toBe(true);
+    expect(latest!.isOpen).toBe(false);
+    expect(latest!.captureIssue).toBeNull();
   });
 });
 
@@ -161,7 +201,11 @@ describe("Escape cancels an in-flight capture", () => {
       void latest!.openFeedback();
       await Promise.resolve();
     });
-    expect(latest!.isCapturing).toBe(true);
+    // The reopen really ran (a stale capturingRef returns early and nothing
+    // opens): since 0.6.0 the whole capture finishes before the window opens.
+    await tick(10);
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.step).toBe("annotate");
   });
 });
 
@@ -210,7 +254,11 @@ describe("closing mid-capture is a safe reset", () => {
       void latest!.openFeedback();
       await Promise.resolve();
     });
-    expect(latest!.isCapturing).toBe(true);
+    // The reopen really ran (a stale capturingRef returns early and nothing
+    // opens): since 0.6.0 the whole capture finishes before the window opens.
+    await tick(10);
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.step).toBe("annotate");
   });
 });
 
@@ -349,5 +397,89 @@ describe("'Discard this feedback?'", () => {
     });
     expect(latest!.isDiscardPromptOpen).toBe(false);
     expect(latest!.isOpen).toBe(false);
+  });
+});
+
+describe("Escape and marks inside the annotation step, through the real stage", () => {
+  async function openOnAnnotate(): Promise<void> {
+    vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect);
+    await mount();
+    await act(async () => {
+      void latest!.openFeedback();
+      await Promise.resolve();
+      await tick(150);
+    });
+    expect(latest!.step).toBe("annotate");
+  }
+
+  function drawLayer(): HTMLCanvasElement {
+    return document.querySelector<HTMLCanvasElement>("canvas.aif-draw-layer")!;
+  }
+
+  async function pointer(type: string, x: number, y: number): Promise<void> {
+    await act(async () => {
+      drawLayer().dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1 }));
+    });
+  }
+
+  it("Escape while typing a text label cancels the label, not the whole feedback window", async () => {
+    await openOnAnnotate();
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Text"]')!.click());
+    await pointer("pointerdown", 5, 5);
+    const input = document.querySelector<HTMLInputElement>("input.aif-text-input")!;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Wrong total");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector("input.aif-text-input")).toBeNull();
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.isDiscardPromptOpen).toBe(false);
+    expect(latest!.step).toBe("annotate");
+    expect(latest!.screenshot).not.toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("a shape still being dragged out counts as unsaved work: Escape asks first", async () => {
+    await openOnAnnotate();
+    await pointer("pointerdown", 1, 1);
+    await pointer("pointermove", 8, 8);
+    await act(async () => pressEscape());
+    expect(latest!.isOpen).toBe(true);
+    expect(latest!.isDiscardPromptOpen).toBe(true);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("a report carries the failed requests the app recorded", () => {
+  it("sends recordFailedRequest's entries, with their request id, in recentErrors", async () => {
+    const { recordFailedRequest, clearRecordedFailedRequests } = await import("../failedRequests.js");
+    clearRecordedFailedRequests();
+    await mount({ ...DEFAULT_CONFIG, screenshot: false });
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.body) bodies.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ ticketNumber: "FB-00001", ticketToken: null }), { status: 201 });
+      }),
+    );
+    recordFailedRequest({ requestId: "req-77", method: "POST", url: "/api/trpc/export.run", status: 500 });
+    await act(async () => {
+      await latest!.openFeedback();
+    });
+    await act(async () => latest!.setDescription("The export button does nothing at all."));
+    await act(async () => {
+      await latest!.submit();
+    });
+    const sent = bodies.find((body) => typeof body === "object" && body !== null && "recentErrors" in body) as { recentErrors: Array<{ requestId?: string; type: string }> };
+    expect(sent.recentErrors).toContainEqual(expect.objectContaining({ type: "failedRequest", requestId: "req-77" }));
+    clearRecordedFailedRequests();
   });
 });

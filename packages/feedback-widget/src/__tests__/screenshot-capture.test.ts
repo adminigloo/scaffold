@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import {
+  applyCheckedFix,
   applySelectFix,
   captureElement,
   captureOverlays,
@@ -98,5 +99,50 @@ describe("applySelectFix — the <select> fix", () => {
     expect(clone.options[0]!.selected).toBe(true);
     expect(clone.options[1]!.selected).toBe(false);
     expect(clone.options[2]!.selected).toBe(false);
+  });
+});
+
+describe("applyCheckedFix — a ticked checkbox or moved radio shows as it is now", () => {
+  /*
+   * A real browser's cloneNode copies an <input>'s live checkedness (the HTML
+   * spec's cloning steps), and modern-screenshot clones with cloneNode, so the
+   * clone this receives already knows the state; happy-dom does not copy it,
+   * so these clones are given it directly. The real-browser path is proved in
+   * e2e/tests/feedback-capture-cancel-discard.spec.ts.
+   */
+  function cloneOf(type: "checkbox" | "radio", markupChecked: boolean, nowChecked: boolean): HTMLInputElement {
+    const input = document.createElement("input");
+    input.setAttribute("type", type);
+    if (markupChecked) input.setAttribute("checked", "");
+    input.checked = nowChecked; // the dirty state, as the person left it
+    return input;
+  }
+
+  it("writes a box the reporter ticked into the clone's markup", () => {
+    const clone = cloneOf("checkbox", false, true);
+    applyCheckedFix(clone);
+    expect(clone.hasAttribute("checked")).toBe(true);
+    expect(new XMLSerializer().serializeToString(clone)).toMatch(/checked/);
+  });
+
+  it("takes the attribute OFF a box the page loaded ticked and the reporter unticked", () => {
+    const clone = cloneOf("checkbox", true, false);
+    applyCheckedFix(clone);
+    expect(clone.hasAttribute("checked")).toBe(false);
+    expect(new XMLSerializer().serializeToString(clone)).not.toMatch(/checked/);
+  });
+
+  it("follows a radio group to the option chosen now", () => {
+    const clones = [cloneOf("radio", true, false), cloneOf("radio", false, true)];
+    clones.forEach(applyCheckedFix);
+    expect(clones.map((radio) => radio.hasAttribute("checked"))).toEqual([false, true]);
+  });
+
+  it("ignores everything that is not a checkbox or radio", () => {
+    const text = document.createElement("input");
+    text.setAttribute("value", "untouched");
+    applyCheckedFix(text);
+    expect(text.hasAttribute("checked")).toBe(false);
+    expect(() => applyCheckedFix(document.createTextNode("x"))).not.toThrow();
   });
 });

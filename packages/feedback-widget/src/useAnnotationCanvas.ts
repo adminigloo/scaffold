@@ -124,6 +124,14 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
   const [undone, setUndone] = useState<Annotation[]>([]);
 
   const [textInput, setTextInput] = useState<{ position: Point; value: string } | null>(null);
+  /**
+   * A shape is being dragged out right now (pointer down, not yet up). It is
+   * not in `annotations` until the pointer lifts, but it is the reporter's
+   * work all the same: closing mid-drag must still ask "Discard this
+   * feedback?" (ported from Ask Lou, cb11e5b6). State, not only the ref, so
+   * the stage re-reports when it flips.
+   */
+  const [isDrawing, setIsDrawing] = useState(false);
 
   const drawingRef = useRef<DrawingState>({
     isDrawing: false,
@@ -171,10 +179,39 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
     setUndone([]);
   }, []);
 
+  /** The text box a commit already took, so a late blur of the same box can't add it twice. */
+  const committedText = useRef<{ position: Point; value: string } | null>(null);
+
+  /** A text box's words become a label (nothing, for an empty box). Once per box. */
+  const commitText = useCallback(
+    (input: { position: Point; value: string } | null) => {
+      if (!input || committedText.current === input) return;
+      committedText.current = input;
+      const text = input.value.trim();
+      if (!text) return;
+      const annotation: TextAnnotation = {
+        id: generateId("ann"),
+        type: "text",
+        color: strokeColor,
+        strokeWidth,
+        fontSize,
+        position: input.position,
+        text,
+        timestamp: Date.now(),
+      };
+      commit(annotation);
+    },
+    [strokeColor, strokeWidth, commit],
+  );
+
   const handlePointerDown = useCallback(
     (event: { clientX: number; clientY: number }) => {
       const point = toCanvasPoint(event);
       if (activeTool === "text") {
+        // A label still open with words in it is kept, not thrown away: the
+        // drawing layer's mousedown moves no focus (AnnotationStage), so no
+        // blur commits it before this box replaces it.
+        commitText(textInput);
         setTextInput({ position: point, value: "" });
         return;
       }
@@ -185,22 +222,27 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
         currentPoint: point,
         points: [point],
       };
+      setIsDrawing(true);
     },
-    [activeTool, toCanvasPoint],
+    [activeTool, toCanvasPoint, commitText, textInput],
   );
 
   const handlePointerMove = useCallback(
     (event: { clientX: number; clientY: number }) => {
       const state = drawingRef.current;
-      const canvas = overlayRef.current;
-      const ctx = canvas?.getContext("2d");
-      if (!state.isDrawing || !state.startPoint || !canvas || !ctx) return;
+      if (!state.isDrawing || !state.startPoint) return;
+      // Where the pointer is goes into the mark whether or not the live
+      // preview can be drawn: a canvas with no 2D context (out of memory, a
+      // test DOM) used to drop every move, so the mark came out zero-sized.
       const point = toCanvasPoint(event);
       state.currentPoint = point;
+      if (state.tool === "freehand") state.points.push(point);
+      const canvas = overlayRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) return;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       switch (state.tool) {
         case "freehand":
-          state.points.push(point);
           drawFreehand(ctx, state.points, strokeColor, strokeWidth);
           break;
         case "circle":
@@ -236,6 +278,7 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
 
   const handlePointerUp = useCallback(() => {
     const state = drawingRef.current;
+    setIsDrawing(false);
     if (!state.isDrawing || !state.startPoint || !state.currentPoint) {
       state.isDrawing = false;
       return;
@@ -298,21 +341,9 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
   }, [strokeColor, strokeWidth, commit, clearOverlay]);
 
   const submitText = useCallback(() => {
-    if (textInput && textInput.value.trim()) {
-      const annotation: TextAnnotation = {
-        id: generateId("ann"),
-        type: "text",
-        color: strokeColor,
-        strokeWidth,
-        fontSize,
-        position: textInput.position,
-        text: textInput.value.trim(),
-        timestamp: Date.now(),
-      };
-      commit(annotation);
-    }
+    commitText(textInput);
     setTextInput(null);
-  }, [textInput, strokeColor, strokeWidth, commit]);
+  }, [textInput, commitText]);
 
   const undo = useCallback(() => {
     setAnnotations((prev) => {
@@ -371,6 +402,12 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
     setStrokeWidth,
     annotations,
     canUndo: annotations.length > 0,
+    /**
+     * Work not yet in `annotations`: a shape still being dragged out, or a
+     * text label with something typed in it. Counts as unsaved for the
+     * "Discard this feedback?" check.
+     */
+    hasPendingMark: isDrawing || (textInput !== null && textInput.value.trim().length > 0),
     canRedo: undone.length > 0,
     undo,
     redo,
