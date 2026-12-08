@@ -157,9 +157,10 @@ describe("the isolation proof drives the epic routes", () => {
 });
 
 describe("the release", () => {
-  it("pins the feedback 0.13 line, whose ./epics entry (with FeedbackEpicsActions) the pages import", () => {
+  it("pins feedback 0.13 or later, whose ./epics entry (with FeedbackEpicsActions) the pages import", () => {
     // 0.12 brought ./epics; 0.13 adds FeedbackEpicsActions (polish 3) and forgetTenant.
-    expect(packageVersions()["feedback"] ?? "").toMatch(/^\^?0\.13\.\d+$/);
+    // 0.14 (browser and server errors on a ticket) keeps both.
+    expect(packageVersions()["feedback"] ?? "").toMatch(/^\^?0\.(1[3-9]|[2-9]\d)\.\d+$/);
   });
 
   it("the README says what the epics do and what isn't included; DEPLOYMENT says how to get there from 0.27", async () => {
