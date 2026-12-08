@@ -486,3 +486,20 @@ describe("the rest of the project knows the estimator is there", () => {
     }
   });
 });
+
+// The nightly generator matrix built estimator-field-service and failed to
+// typecheck it here (2026-12-08); millatix/kit carries the same check.
+describe("an --estimator --ai project typechecks: a photo reading's spend has every ModelSpend field", () => {
+  it("records cachedWriteTokens and feesMicros, which src/server/ai.ts's ModelSpend requires", async () => {
+    const p = await plan({ includeAi: true });
+    const required = [...code(file(p, "src/server/ai.ts")).matchAll(/^\s+(\w+): [^;]+;$/gm)]
+      .map((m) => m[1]!)
+      .filter((name) => ["model", "inputTokens", "outputTokens", "cachedInputTokens", "cachedWriteTokens", "feesMicros", "reported"].includes(name));
+    expect(required).toEqual(expect.arrayContaining(["cachedWriteTokens", "feesMicros"]));
+    const services = code(file(p, ...SERVICES));
+    const spend = services.slice(services.indexOf("spend: {"), services.indexOf("},", services.indexOf("spend: {")));
+    for (const field of ["model:", "inputTokens:", "outputTokens:", "cachedInputTokens: 0,", "cachedWriteTokens: 0,", "feesMicros: 0n,", "reported:"]) {
+      expect(spend, field).toContain(field);
+    }
+  });
+});
