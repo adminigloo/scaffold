@@ -36,6 +36,11 @@ function longStack(chars: number): string {
 
 const EMOJI = "\u{1F600}"; // two UTF-16 code units
 
+/** Postgres refuses this in JSON and in text. */
+const NUL = String.fromCharCode(0);
+/** What it (and half an emoji) becomes. */
+const FFFD = String.fromCharCode(0xfffd);
+
 function hasLoneSurrogate(text: string): boolean {
   return /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text);
 }
@@ -76,6 +81,16 @@ describe("trimBrowserErrors", () => {
     ]);
     expect(stored!.message).toBe("short \uFFFD");
     expect(stored!.stack).toBe("at x \uFFFD");
+  });
+
+  it("replaces a NUL character with U+FFFD in every text field (Postgres refuses NUL)", () => {
+    const [stored] = trimBrowserErrors([
+      { id: `e${NUL}1`, type: `console${NUL}Error`, message: `bad byte ${NUL} here`, stack: `Error\n    at f (a.js:1:1)${NUL}`, url: `/api/${NUL}x`, timestamp: 1 },
+    ]);
+    expect(JSON.stringify(stored)).not.toContain(NUL);
+    expect(stored).toMatchObject({ id: `e${FFFD}1`, type: `console${FFFD}Error`, message: `bad byte ${FFFD} here`, url: `/api/${FFFD}x` });
+    const [click] = trimClickTrail([{ type: "click", timestamp: 1, target: `<td>a${NUL}b</td>`, value: NUL }]);
+    expect(click).toEqual({ type: "click", timestamp: 1, target: `<td>a${FFFD}b</td>`, value: FFFD });
   });
 
   it("keeps the 20 newest, newest first, ties broken by list order", () => {
@@ -227,6 +242,50 @@ describe("through the intake, into the database", () => {
     expect(errors[0]!.stack!.length).toBeLessThanOrEqual(BROWSER_ERROR_STACK_MAX);
     const trail = (ticket!.clientMetadata as { clickTrail: Array<{ value: string }> }).clickTrail;
     expect(trail[0]!.value.length).toBe(CLICK_TRAIL_TEXT_MAX);
+  });
+
+  it("files a report with a NUL in an error, the click trail or the page details (it used to fail the insert)", async () => {
+    const a = tenant();
+    const key = await issueClientKey(t.db, { tenantId: a, label: "Site" });
+    const { handle } = createFeedbackHandlers({ db: t.db });
+    const res = await handle(
+      new Request("http://localhost/api/igloo/v1/submit", {
+        method: "POST",
+        headers: { "content-type": "application/json", [CLIENT_KEY_HEADER]: key.key },
+        body: JSON.stringify(
+          report(undefined, {
+            clientMetadata: {
+              ...report().clientMetadata,
+              browser: `Chrome${NUL}`,
+              os: `mac${NUL}OS`,
+              sessionId: `s${NUL}1`,
+              url: `https://example.test/r${NUL}`,
+              pathname: `/r${NUL}`,
+              clickTrail: [{ type: "click", timestamp: 1, target: `<td>a${NUL}b</td>`, value: NUL }],
+            },
+            recentErrors: [{ id: `e${NUL}1`, type: "consoleError", message: `bad byte ${NUL} in the export`, stack: `Error${NUL}\n    at f`, url: `/a${NUL}`, timestamp: 2 }],
+          }),
+        ),
+      }),
+    );
+    expect(res.status).toBe(201);
+    const ticket = await getTicket(t.db, a, (await listBoardData(t.db, a)).tickets[0]!.id);
+    expect((ticket!.recentErrors as Array<{ message: string }>)[0]!.message).toBe(`bad byte ${FFFD} in the export`);
+    const metadata = ticket!.clientMetadata as { browser: string; pathname: string; clickTrail: Array<{ target: string }> };
+    expect([metadata.browser, metadata.pathname, metadata.clickTrail[0]!.target]).toEqual([`Chrome${FFFD}`, `/r${FFFD}`, `<td>a${FFFD}b</td>`]);
+
+    // And straight through createTicket, for a host that files tickets itself.
+    const direct = await createTicket(t.db, {
+      tenantId: a,
+      payload: {
+        ...report(),
+        clientMetadata: { ...report().clientMetadata, pathname: `/d${NUL}`, clickTrail: [{ type: "click", timestamp: 1, target: `x${NUL}` }] },
+        recentErrors: [{ id: "d1", type: "error", message: `nul ${NUL}`, timestamp: 3 }],
+      },
+    });
+    const stored = await getTicket(t.db, a, direct.id);
+    expect((stored!.recentErrors as Array<{ message: string }>)[0]!.message).toBe(`nul ${FFFD}`);
+    expect((stored!.clientMetadata as { pathname: string }).pathname).toBe(`/d${FFFD}`);
   });
 
   it("createTicket trims too, for a host that files tickets itself", async () => {

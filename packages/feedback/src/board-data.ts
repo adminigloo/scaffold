@@ -37,7 +37,7 @@ import {
   type FeedbackTicketSource,
 } from "./schema.js";
 import { isUniqueViolation, noNul, NUL_MESSAGE, recordEventsQuietly, sameName, type EventDraft } from "./board-shared.js";
-import { trimBrowserErrors, trimClickTrail } from "./browser-errors.js";
+import { trimBrowserErrors, trimClientMetadata } from "./browser-errors.js";
 import {
   autoStartEpics,
   autoStartEpicsOfTickets,
@@ -1053,6 +1053,10 @@ export async function createTicket(
   const status = await initialStatus(db, tenantId);
   const reporterName = payload.reporter?.name?.trim() || null;
   const reporterEmail = payload.reporter?.email?.trim() || null;
+  // Trimmed again here (0.14.0), not only by the submit schema: a host that
+  // files a ticket straight through createTicket gets the same limits, and a
+  // report is never refused, failed (a NUL) or bloated by its context.
+  const clientMetadata = trimClientMetadata(payload.clientMetadata) as SubmitPayload["clientMetadata"];
 
   const { id, ticketNumber } = await insertNumbered(db, tenantId, {
     title,
@@ -1066,11 +1070,8 @@ export async function createTicket(
     reporterName,
     reporterEmail,
     reporterTokenHash,
-    pagePathname: payload.clientMetadata.pathname,
-    // Trimmed again here (0.14.0), not only by the submit schema: a host that
-    // files a ticket straight through createTicket gets the same limits, and
-    // a report is never refused or bloated by its context. Idempotent.
-    clientMetadata: { ...payload.clientMetadata, clickTrail: trimClickTrail(payload.clientMetadata.clickTrail) },
+    pagePathname: clientMetadata.pathname,
+    clientMetadata,
     recentErrors: trimBrowserErrors(payload.recentErrors),
   });
   // The reporter's own words as the first message, so "My reports → thread"

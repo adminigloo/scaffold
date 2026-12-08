@@ -71,13 +71,16 @@ export interface StoredSessionEvent {
 }
 
 /**
- * Half of an emoji (a lone UTF-16 surrogate) becomes U+FFFD. A cut at a
- * length limit, here or in the widget, can split one, and Postgres's JSON
- * refuses the half (`unsupported Unicode escape sequence`), so the whole
- * report failed to save.
+ * Text Postgres will store: half of an emoji (a lone UTF-16 surrogate) and
+ * the NUL character each become U+FFFD. Postgres's JSON refuses both
+ * (`unsupported Unicode escape sequence`) and a text column refuses NUL, so
+ * one of them anywhere in a report failed the insert and the report was
+ * lost. A cut at a length limit, here or in the widget, can split an emoji;
+ * a NUL arrives as it is (`console.error("bad byte \0")`, a click on an
+ * element whose text holds one).
  */
 export function wellFormed(text: string): string {
-  return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
+  return text.replace(/\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
 }
 
 /** Cut to `max` characters, marking the cut with an ellipsis, and repair the cut. */
@@ -194,14 +197,18 @@ export const PAGE_PATHNAME_MAX = 500;
 /**
  * `clientMetadata` with its page address cut to size and its click trail
  * trimmed, so a long address (tracking parameters, a deep link) never refuses
- * the report either. Anything that is not an object is passed through for the
- * schema to judge.
+ * the report either, and a NUL in any of its text never fails the insert.
+ * Anything that is not an object is passed through for the schema to judge.
  */
 export function trimClientMetadata(raw: unknown): unknown {
   if (!isRecord(raw)) return raw;
   const out: Record<string, unknown> = { ...raw };
   if (typeof raw.url === "string") out.url = clip(raw.url, PAGE_URL_MAX);
   if (typeof raw.pathname === "string") out.pathname = clip(raw.pathname, PAGE_PATHNAME_MAX);
+  for (const key of ["browser", "os", "sessionId"] as const) {
+    const value = raw[key];
+    if (typeof value === "string") out[key] = wellFormed(value);
+  }
   if (raw.clickTrail !== undefined) out.clickTrail = trimClickTrail(raw.clickTrail);
   return out;
 }

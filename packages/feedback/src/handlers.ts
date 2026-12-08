@@ -183,8 +183,15 @@ class Refusal extends Error {
   }
 }
 
-/** Read a JSON body up to a cap, or refuse with a sentence. */
-async function readBody(req: Request): Promise<unknown> {
+const UNSAVABLE_MESSAGE = "That report has a character in it that can't be saved. Type it again without it.";
+
+/**
+ * Read a JSON body up to a cap, or refuse with a sentence. A NUL character
+ * can't be stored in Postgres text (0.11.0), so a body with one is refused
+ * with a sentence rather than a 500 — unless `nul: "after-parse"`: the
+ * report's own route checks what is left once its context is repaired.
+ */
+async function readBody(req: Request, options: { nul?: "refuse" | "after-parse" } = {}): Promise<unknown> {
   const text = await req.text().catch(() => "");
   if (text.length > MAX_JSON_BYTES) throw new Refusal(fail(413, "too_large", "That report is too large to send."));
   let parsed: unknown;
@@ -193,11 +200,17 @@ async function readBody(req: Request): Promise<unknown> {
   } catch {
     throw new Refusal(fail(400, "invalid", "That report couldn't be read. Please try again."));
   }
-  // A NUL character can't be stored in Postgres text (0.11.0): a sentence, not a 500.
-  if (text.includes("\\u0000") || text.includes("\u0000")) {
-    throw new Refusal(fail(400, "invalid", "That report has a character in it that can't be saved. Type it again without it."));
+  if (options.nul !== "after-parse" && (text.includes("\\u0000") || text.includes("\u0000"))) {
+    throw new Refusal(fail(400, "invalid", UNSAVABLE_MESSAGE));
   }
   return parsed;
+}
+
+/** Whether a NUL character is anywhere in a parsed body's text (bounded: the schema has sized it). */
+function holdsNul(value: unknown, depth = 0): boolean {
+  if (typeof value === "string") return value.includes("\u0000");
+  if (depth > 8 || typeof value !== "object" || value === null) return false;
+  return Object.values(value as Record<string, unknown>).some((inner) => holdsNul(inner, depth + 1));
 }
 
 export function createFeedbackHandlers(options: CreateFeedbackHandlersOptions): FeedbackHandlers {
@@ -371,12 +384,17 @@ export function createFeedbackHandlers(options: CreateFeedbackHandlersOptions): 
     const caller = await identify(req);
     await requireOpen(caller, req);
     await throttle("submit", caller, req);
-    const parsed = submitPayloadSchema.safeParse(await readBody(req));
+    const parsed = submitPayloadSchema.safeParse(await readBody(req, { nul: "after-parse" }));
     if (!parsed.success) {
       const first = parsed.error.issues[0];
       const tooShort = first?.path[0] === "description";
       return fail(400, "invalid", tooShort ? "Please describe what happened in at least 10 characters." : "That report is missing something. Please try again.");
     }
+    // A NUL in the report's context — its browser errors, click trail and
+    // page details — was replaced by the schema's trimming (0.14.0): the
+    // person can't retype what their browser captured, and refusing the whole
+    // report for it lost their words. One left is in what they wrote: ask.
+    if (holdsNul(parsed.data)) return fail(400, "invalid", UNSAVABLE_MESSAGE);
     // The honeypot (0.10.0): a field the form keeps off screen. A person
     // never fills it.
     if (typeof parsed.data.website === "string" && parsed.data.website.trim() !== "") {
