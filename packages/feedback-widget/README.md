@@ -25,7 +25,7 @@ A project made with create-app has this already.
 - **The click trail**: the last 50 clicks, described in words (`button "Export"`, `checkbox "Show totals" (now checked)`), and page changes.
 - **Browser errors**: the last 20 script errors, unhandled promises, `console.error` calls (read the way devtools prints them) and failed requests (status 400 or more, or no answer). A failed request keeps its method, path, status and its `x-request-id` answer header (same-origin), never its body or query string. The widget's own requests are left out.
 
-Text is cut to what the platform keeps (message 500 characters, the stack's first whole lines up to 1,000, source 300), so a long error never costs the report.
+Text is cut to what the platform keeps (message 500 characters, the stack's first whole lines up to 1,000, source 300), and half an emoji or a NUL character becomes U+FFFD (the platform's database refuses both), so a long or odd error never costs the report. A logged object is previewed, never serialized whole: a few keys or items, binary data and Maps by their size and first entries.
 
 ## Failed requests the widget can't see
 
