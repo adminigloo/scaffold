@@ -10,3 +10,5 @@ Browser errors and server errors on a ticket (the rest of Ask Lou's cb11e5b6). A
 - A failed request's `requestId` (from feedback-widget 0.6) is accepted and kept.
 
 Consumer action: none. Stored browser errors are newest first from 0.14 (0.13 stored them oldest first) — a screen of your own that reads `recentErrors` should sort by `timestamp`. An isolation proof driven from `FEEDBACK_ADMIN_ROUTES` covers the new route with the `{ticket}` row it already plants. See "Upgrading from 0.13" in the README.
+
+Type-level changes break-check reports (acknowledged in `break-check.config.json`; this 0.x minor is the breaking position): `FeedbackAdminRouteKind` gains `"server-errors"`, so an exhaustive `switch` over it needs one more case; `submitPayloadSchema`'s `clientMetadata`, `clickTrail` and `recentErrors` are wrapped in a preprocess that trims them before validation, so code reading `submitPayloadSchema.shape.clientMetadata.shape` must unwrap it. Parsing and its output type are unchanged.

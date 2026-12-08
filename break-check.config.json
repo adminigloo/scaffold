@@ -28,6 +28,8 @@
   },
   "acknowledgedChanges": [
     "@adminigloo/catalog#GrantKind",
-    "@adminigloo/catalog#grantConfigSchemas"
+    "@adminigloo/catalog#grantConfigSchemas",
+    "@adminigloo/feedback#FeedbackAdminRouteKind",
+    "@adminigloo/feedback#submitPayloadSchema"
   ]
 }
