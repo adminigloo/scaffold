@@ -259,7 +259,11 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.14.0: a report is never refused for long browser errors or click
   // trails, the ticket panel lists browser errors readably, and the optional
   // `findServerErrors` links a ticket to its server errors.
-  feedback: "0.14.0",
+  // 0.15.0: the widget's failed screenshots reach the error log (the new
+  // public `capture-failure` route, which the isolation proof drives from
+  // FEEDBACK_PUBLIC_ROUTES), repeated browser errors are counted, and a
+  // whole-page picture is marked on the ticket.
+  feedback: "0.15.0",
   // 0.2.1 — 0.2.0 brought the "My reports" view the thread endpoints exist
   // to serve; the patch is the glacier re-skin with the widget's own dark
   // theme, which a caret would cover anyway. Pinned at the workspace version
@@ -282,7 +286,9 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.6.0: the Text tool works in Chromium, ticked boxes show in the shot,
   // the page is shot before the form opens, console.error is captured by
   // new code, and failed requests keep their x-request-id.
-  "feedback-widget": "0.6.0",
+  // 0.7.0: "Whole page" beside the visible screen, every picture under the
+  // upload cap, and a screenshot that fails is reported to the platform.
+  "feedback-widget": "0.7.0",
   // A devDependency of every generated project rather than a dependency, and
   // it belongs here all the same. `renderPackageJson` spelled `^0.1.1` out
   // inline, which put a fourteenth version in a place no drift test looked at —
