@@ -1056,7 +1056,11 @@ export async function createTicket(
   // Trimmed again here (0.14.0), not only by the submit schema: a host that
   // files a ticket straight through createTicket gets the same limits, and a
   // report is never refused, failed (a NUL) or bloated by its context.
-  const clientMetadata = trimClientMetadata(payload.clientMetadata) as SubmitPayload["clientMetadata"];
+  const trimmed = trimClientMetadata(payload.clientMetadata) as SubmitPayload["clientMetadata"];
+  // Which picture was sent (0.15.0) says something only beside a picture.
+  const hasPicture = Boolean(payload.screenshotUrl || payload.annotatedScreenshotUrl);
+  const { screenshotView, ...rest } = trimmed;
+  const clientMetadata: SubmitPayload["clientMetadata"] = hasPicture && screenshotView ? { ...rest, screenshotView } : rest;
 
   const { id, ticketNumber } = await insertNumbered(db, tenantId, {
     title,

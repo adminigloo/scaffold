@@ -120,7 +120,8 @@ describe("trimBrowserErrors", () => {
     const [stored] = trimBrowserErrors([
       { id: "e1", type: "consoleError", message: '%c << query #4 invoice.list {"input":{"customer":"Ada"},"result":{"total":1200}}', timestamp: 1 },
     ]);
-    expect(stored!.message).toBe("<< query #4 invoice.list (request details left out)");
+    // The request number changes with every request (0.15.0): left out, so repeats group.
+    expect(stored!.message).toBe("<< query invoice.list (request details left out)");
   });
 
   it("leaves them out of every widget's format: 0.6's applied directives, and 0.5's raw one with %c before the path", () => {
@@ -133,9 +134,9 @@ describe("trimBrowserErrors", () => {
     ].map((row) => ({ ...row, type: "consoleError" }));
     const stored = trimBrowserErrors(sent);
     expect(stored.map((error) => error.message)).toEqual([
-      "<< mutation #7 invoice.send (request details left out)",
-      "<< query #3 invoice.list (request details left out)",
-      ">> query #9 user-settings.get (request details left out)",
+      "<< mutation invoice.send (request details left out)",
+      "<< query invoice.list (request details left out)",
+      ">> query user-settings.get (request details left out)",
     ]);
     expect(JSON.stringify(stored)).not.toMatch(/Ada|1200|ada@/);
   });
@@ -343,7 +344,8 @@ describe("through the intake, into the database", () => {
       payload: {
         ...report(),
         clientMetadata: { ...report().clientMetadata, clickTrail: Array.from({ length: 80 }, (_, i) => ({ type: "click", timestamp: i })) },
-        recentErrors: Array.from({ length: 40 }, (_, i) => ({ id: `e${i}`, type: "error", message: "m", stack: longStack(3000), timestamp: i })),
+        // Forty different errors (0.15.0: forty of the same one would be one entry).
+        recentErrors: Array.from({ length: 40 }, (_, i) => ({ id: `e${i}`, type: "error", message: `m${i}`, stack: longStack(3000), timestamp: i })),
       },
     });
     const ticket = await getTicket(t.db, a, created.id);

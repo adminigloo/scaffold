@@ -110,6 +110,9 @@ const capturedError = z.object({
   columnNumber: z.number().optional(),
   /** A failed request's id (0.14.0), to find the server's side of it. */
   requestId: z.string().max(128).optional(),
+  /** The same error repeated (0.15.0): how many times, and when it first happened. */
+  count: z.number().int().min(1).optional(),
+  firstTimestamp: z.number().optional(),
 });
 
 export const submitPayloadSchema = z.object({
@@ -135,6 +138,11 @@ export const submitPayloadSchema = z.object({
       clickTrail: z.preprocess(trimClickTrail, z.array(sessionEvent).max(CLICK_TRAIL_KEPT)).default([]),
       sessionId: z.string().max(60),
       capturedAt: z.number(),
+      /**
+       * Which picture the report sent (feedback-widget 0.7, 0.15.0): what was
+       * on the screen, or the whole page. Kept only alongside a picture.
+       */
+      screenshotView: z.enum(["screen", "page"]).optional(),
     }),
   ),
   /** Newest first once trimmed (0.14.0): the widget sends them oldest first. */

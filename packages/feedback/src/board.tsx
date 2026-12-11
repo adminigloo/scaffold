@@ -125,6 +125,12 @@ export interface TicketContextView {
     value?: string | null;
     timestamp?: number | null;
   }> | null;
+  /**
+   * Which picture the report sent (feedback-widget 0.7, 0.15.0): "screen",
+   * what was on the screen, or "page", the whole page with what was scrolled
+   * out of view. Absent from older reports.
+   */
+  screenshotView?: string | null;
 }
 
 export type { ServerErrorView, TicketErrorView } from "./browser-error-list";
@@ -985,6 +991,9 @@ function TicketReport({
   const serverErrors = detail?.serverErrors ?? null;
   const trail = Array.isArray(context?.clickTrail) ? context!.clickTrail! : [];
   const viewport = context?.viewport;
+  // A whole-page picture (0.15.0) is many screens tall: it scrolls in its
+  // box, and says what it is.
+  const wholePage = context?.screenshotView === "page";
 
   if (!detail?.description && !shot && !context && errors.length === 0 && !serverErrors) return null;
 
@@ -994,13 +1003,15 @@ function TicketReport({
 
       {shot ? (
         <a className="aib-shot-wrap" href={shot} target="_blank" rel="noreferrer">
-          <img
-            className="aib-shot"
-            src={shot}
-            alt={`Screenshot for ${ticket.ticketNumber}`}
-            loading="lazy"
-          />
+          {wholePage ? (
+            <span className="aib-shot-scroll">
+              <img className="aib-shot" src={shot} alt={`Whole page for ${ticket.ticketNumber}`} loading="lazy" />
+            </span>
+          ) : (
+            <img className="aib-shot" src={shot} alt={`Screenshot for ${ticket.ticketNumber}`} loading="lazy" />
+          )}
           <span className="aib-shot-label">
+            {wholePage ? <span className="aib-shot-badge">Whole page</span> : null}
             {annotated ? "Annotated screenshot · click to enlarge" : "Screenshot · click to enlarge"}
           </span>
         </a>
