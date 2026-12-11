@@ -20,6 +20,13 @@ import {
   type FeedbackDb,
   type FeedbackEvent,
 } from "./core.js";
+import {
+  CAPTURE_FAILURE_MAX_BYTES,
+  captureFailureSchema,
+  captureFailureSummary,
+  FeedbackCaptureFailure,
+  SECRET_PATH_WORDS,
+} from "./capture-failures.js";
 import { TOO_MANY_MESSAGE } from "./limits.js";
 import { feedbackMessages } from "./schema.js";
 import {
@@ -136,18 +143,32 @@ export interface CreateFeedbackHandlersOptions {
     readonly mode?: LicenseMode | undefined;
   };
   /**
-   * Throttle the write endpoints (submit, upload, reply). OPTIONAL and a no-op
-   * when omitted, but strongly recommended for anything public: anonymous
-   * visitors can otherwise mint unlimited tickets and uploads. Return
-   * `{ ok: false }` to answer 429.
+   * Throttle the write endpoints (submit, upload, reply, and the widget's
+   * capture-failure reports, 0.15.0). OPTIONAL and a no-op when omitted, but
+   * strongly recommended for anything public: anonymous visitors can
+   * otherwise mint unlimited tickets and uploads, and fill your error log.
+   * Return `{ ok: false }` to answer 429.
    */
   rateLimit?: (info: FeedbackRateLimitInfo) => Promise<FeedbackRateLimitDecision> | FeedbackRateLimitDecision;
-  /** Told about an unexpected error (the answer is still a plain 500), and about an admission that threw. */
+  /**
+   * Told about an unexpected error (the answer is still a plain 500), about
+   * an admission that threw, and (0.15.0) about a screenshot the widget
+   * couldn't take: a `FeedbackCaptureFailure` on route "capture-failure",
+   * whose message and `summary` hold only which picture, why, the page's
+   * route words, how long it ran and the error's class name.
+   */
   onError?: (error: unknown, context: { tenantId: string | null; route: string }) => void;
+  /**
+   * Path words whose next segment is a secret (a token link: "/invite/..."),
+   * written as "[token]" in a capture-failure summary whatever it looks like
+   * (0.15.0). Default `SECRET_PATH_WORDS`. Ids are always taken out.
+   */
+  secretPathWords?: readonly string[];
 }
 
 export interface FeedbackRateLimitInfo {
-  readonly action: "submit" | "upload" | "reply";
+  /** `"capture-failure"` (0.15.0): the widget telling the platform a screenshot couldn't be taken. */
+  readonly action: "submit" | "upload" | "reply" | "capture-failure";
   readonly tenantId: string;
   /** The website key's id; null on a company's own feedback page, which sends none (0.10.0). */
   readonly keyId: string | null;
@@ -166,7 +187,8 @@ export interface FeedbackRateLimitDecision {
 export interface FeedbackHandlers {
   /**
    * Route by suffix: GET /v1/config, POST /v1/upload, POST /v1/submit,
-   * POST /v1/thread, POST /v1/reply, OPTIONS anything.
+   * POST /v1/thread, POST /v1/reply, POST /v1/capture-failure (0.15.0),
+   * OPTIONS anything.
    */
   handle: (req: Request) => Promise<Response>;
 }
@@ -536,6 +558,34 @@ export function createFeedbackHandlers(options: CreateFeedbackHandlersOptions): 
     return json({ message }, 201);
   }
 
+  /**
+   * A screenshot the widget couldn't take (0.15.0): a summary goes to the
+   * host's error log (`onError`), so a capture that breaks on some page is
+   * seen. The caller is checked like every route here (website key or the
+   * company's address) and throttled like a submit; the body is a few fixed
+   * fields, refused before it is read when it says it is bigger, and never
+   * stored. Answers 204 with no body: the widget doesn't wait for it.
+   */
+  async function handleCaptureFailure(req: Request): Promise<Response> {
+    const declared = Number(req.headers.get("content-length") ?? 0);
+    if (declared > CAPTURE_FAILURE_MAX_BYTES) return fail(413, "too_large", "That report is too large to send.");
+    const caller = await identify(req);
+    await throttle("capture-failure", caller, req);
+    const text = await req.text().catch(() => "");
+    if (text.length > CAPTURE_FAILURE_MAX_BYTES) return fail(413, "too_large", "That report is too large to send.");
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return fail(400, "invalid", "That report couldn't be read.");
+    }
+    const parsed = captureFailureSchema.safeParse(raw);
+    if (!parsed.success) return fail(400, "invalid", "That report couldn't be read.");
+    const summary = captureFailureSummary(parsed.data, options.secretPathWords ?? SECRET_PATH_WORDS);
+    report(new FeedbackCaptureFailure(summary), caller.tenantId, "capture-failure");
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store", ...CORS_HEADERS } });
+  }
+
   async function handle(req: Request): Promise<Response> {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
     const pathname = new URL(req.url).pathname.replace(/\/+$/, "");
@@ -550,7 +600,9 @@ export function createFeedbackHandlers(options: CreateFeedbackHandlersOptions): 
               ? { name: "thread", run: handleThread }
               : pathname.endsWith("/v1/reply") && req.method === "POST"
                 ? { name: "reply", run: handleReply }
-                : null;
+                : pathname.endsWith("/v1/capture-failure") && req.method === "POST"
+                  ? { name: "capture-failure", run: handleCaptureFailure }
+                  : null;
     if (!route) return fail(404, "not_found", "This feedback form isn't here.");
     try {
       return await route.run(req);

@@ -65,7 +65,7 @@ export type FeedbackAdminRouteKind =
   | "key-issue"
   | "key-revoke";
 
-export type FeedbackPublicRouteKind = "config" | "upload" | "submit" | "thread" | "reply";
+export type FeedbackPublicRouteKind = "config" | "upload" | "submit" | "thread" | "reply" | "capture-failure";
 
 /** The permission each staff route asks for, as data (the tests read it back against the table). */
 export const FEEDBACK_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<FeedbackAdminRouteKind, FeedbackPermission>> = Object.freeze({
@@ -302,5 +302,14 @@ export const FEEDBACK_PUBLIC_ROUTES: readonly FeedbackRoute<FeedbackPublicRouteK
     path: "v1/reply",
     permission: null,
     body: { ticketNumber: "{ticket-number}", ticketToken: "{ticket-token}", body: "Isolation probe reply" },
+  },
+  // A screenshot the widget couldn't take (0.15.0): reads no row, answers
+  // 204 and hands a summary to the host's error log.
+  {
+    kind: "capture-failure",
+    method: "POST",
+    path: "v1/capture-failure",
+    permission: null,
+    body: { picture: "screen", reason: "error", pathname: "/probe", durationMs: 1 },
   },
 ] as const);

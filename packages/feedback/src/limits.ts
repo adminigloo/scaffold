@@ -29,21 +29,29 @@ export interface FeedbackLimitPolicy {
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
+/*
+ * A capture-failure report (0.15.0) is the widget telling the platform a
+ * screenshot couldn't be taken: twenty an hour from one visitor is far more
+ * than a person sees, and past it the same failure is already in the log.
+ */
 export const FEEDBACK_INTAKE_LIMITS = Object.freeze({
   perBoard: Object.freeze({
     submit: { limit: 10, windowMs: HOUR },
     upload: { limit: 30, windowMs: HOUR },
     reply: { limit: 60, windowMs: HOUR },
+    "capture-failure": { limit: 20, windowMs: HOUR },
   }),
   perCaller: Object.freeze({
     submit: { limit: 30, windowMs: HOUR },
     upload: { limit: 90, windowMs: HOUR },
     reply: { limit: 180, windowMs: HOUR },
+    "capture-failure": { limit: 60, windowMs: HOUR },
   }),
   keylessPerBoardDaily: Object.freeze({
     submit: { limit: 200, windowMs: DAY },
     upload: { limit: 600, windowMs: DAY },
     reply: { limit: 1000, windowMs: DAY },
+    "capture-failure": { limit: 200, windowMs: DAY },
   }),
 });
 
@@ -65,20 +73,24 @@ export function createFeedbackRateLimit(
   allow: (key: string, policy: FeedbackLimitPolicy) => boolean | Promise<boolean>,
   limits: FeedbackIntakeLimits = FEEDBACK_INTAKE_LIMITS,
 ): (info: {
-  readonly action: "submit" | "upload" | "reply";
+  readonly action: "submit" | "upload" | "reply" | "capture-failure";
   readonly tenantId: string;
   readonly keyId: string | null;
   readonly ip: string | null;
 }) => Promise<{ readonly ok: boolean; readonly retryAfterSeconds?: number; readonly message?: string }> {
   return async (info) => {
     const caller = info.ip && info.ip.trim() !== "" ? info.ip.trim().slice(0, 100) : UNKNOWN_CALLER;
+    // A host's own limits written before 0.15 have no "capture-failure":
+    // the package's own count stands in, never "no limit".
+    const policy = (kind: keyof FeedbackIntakeLimits): FeedbackLimitPolicy =>
+      (limits[kind] as Partial<Record<string, FeedbackLimitPolicy>>)[info.action] ?? FEEDBACK_INTAKE_LIMITS[kind][info.action];
     const checks: Array<{ key: string; policy: FeedbackLimitPolicy; message: string }> = [
-      { key: `feedback:board:${info.tenantId}:${info.action}:${caller}`, policy: limits.perBoard[info.action], message: TOO_MANY_MESSAGE },
-      { key: `feedback:caller:${info.action}:${caller}`, policy: limits.perCaller[info.action], message: TOO_MANY_MESSAGE },
+      { key: `feedback:board:${info.tenantId}:${info.action}:${caller}`, policy: policy("perBoard"), message: TOO_MANY_MESSAGE },
+      { key: `feedback:caller:${info.action}:${caller}`, policy: policy("perCaller"), message: TOO_MANY_MESSAGE },
       // Only the keyless page: a company's own website (keyed) and the site's
       // own button aren't held to the page's daily total.
       ...(info.keyId === null
-        ? [{ key: `feedback:page-day:${info.tenantId}:${info.action}`, policy: limits.keylessPerBoardDaily[info.action], message: BUSY_TODAY_MESSAGE }]
+        ? [{ key: `feedback:page-day:${info.tenantId}:${info.action}`, policy: policy("keylessPerBoardDaily"), message: BUSY_TODAY_MESSAGE }]
         : []),
     ];
     for (const check of checks) {
