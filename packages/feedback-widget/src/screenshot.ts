@@ -1,6 +1,6 @@
 import { createContext, destroyContext, domToCanvas, type Options } from "modern-screenshot";
 import { redactClone } from "./redaction.js";
-import type { ScreenshotData } from "./types.js";
+import type { ScreenshotData, WholePageScreenshot } from "./types.js";
 
 /**
  * Ported from Ask Lou's capture path, then corrected in a real browser. The
@@ -81,6 +81,89 @@ export class CaptureAbortedError extends Error {
  * without a screenshot rather than make them wait indefinitely.
  */
 export const CAPTURE_TIME_LIMIT_MS = 12_000;
+
+// ---------------------------------------------------------------------------
+// The upload budget (0.7.0)
+// ---------------------------------------------------------------------------
+
+/**
+ * The longest picture (as a data URL) one upload carries. The platform
+ * refuses a file over 4 MB (@adminigloo/feedback's upload route; Vercel
+ * refuses a request body over 4.5 MB before it gets there), and a data URL is
+ * 4/3 of the file's bytes. A picture over it was refused and the report went
+ * without one; a whole page many screens tall, or a very large screen at 2x,
+ * can be. Ported from Ask Lou (dallin-humphrey, 2b61bf77).
+ */
+export const UPLOAD_MAX_DATA_URL_LENGTH = Math.floor((4_000_000 * 4) / 3);
+
+/** What `encodeJpegWithinBudget` needs of a canvas (a real one, or a test's). */
+export interface EncodableCanvas {
+  width: number;
+  height: number;
+  toDataURL(type: string, quality?: number): string;
+}
+
+/** The quality a picture over budget drops to before it is shrunk. */
+const SMALLER_FILE_QUALITY = 0.7;
+
+/** A copy of the canvas at `ratio` of its size. */
+function scaledCopy(canvas: EncodableCanvas, ratio: number): EncodableCanvas {
+  const copy = document.createElement("canvas");
+  copy.width = Math.max(1, Math.round(canvas.width * ratio));
+  copy.height = Math.max(1, Math.round(canvas.height * ratio));
+  copy.getContext("2d")?.drawImage(canvas as HTMLCanvasElement, 0, 0, copy.width, copy.height);
+  return copy;
+}
+
+/**
+ * The canvas as a JPEG small enough to upload: at `firstQuality` when it
+ * fits, else at a lower quality, else shrunk (a JPEG's size follows its pixel
+ * count, so each try shrinks to about the share that fits), up to four times.
+ * A screen-sized picture fits at the first try. The width and height are the
+ * picture's own, after any shrinking.
+ */
+export function encodeJpegWithinBudget(
+  canvas: EncodableCanvas,
+  firstQuality: number,
+  maxLength: number = UPLOAD_MAX_DATA_URL_LENGTH,
+  shrink: (canvas: EncodableCanvas, ratio: number) => EncodableCanvas = scaledCopy,
+): { dataUrl: string; width: number; height: number } {
+  let source = canvas;
+  let dataUrl = source.toDataURL("image/jpeg", firstQuality);
+  if (dataUrl.length > maxLength && firstQuality > SMALLER_FILE_QUALITY) {
+    dataUrl = source.toDataURL("image/jpeg", SMALLER_FILE_QUALITY);
+  }
+  for (let shrinks = 0; dataUrl.length > maxLength && shrinks < 4; shrinks++) {
+    const ratio = Math.min(0.9, Math.sqrt(maxLength / dataUrl.length) * 0.95);
+    source = shrink(source, ratio);
+    dataUrl = source.toDataURL("image/jpeg", SMALLER_FILE_QUALITY);
+  }
+  return { dataUrl, width: source.width, height: source.height };
+}
+
+/**
+ * Lazy images load for the copy (0.7.0). The capture library waits for every
+ * image on the page that hasn't loaded, up to its time limit, and a
+ * `loading="lazy"` image out of sight never loads by itself: every such image
+ * cost the full wait. They are asked to load now (`eager`), and the returned
+ * function puts each one's own `loading` back as it was written, so the page
+ * goes on loading its images as it scrolls. The caller runs it once the copy
+ * is made or cancelled. Ported from Ask Lou (dallin-humphrey, 2b61bf77,
+ * c57b6411).
+ */
+export function askForLazyImages(doc: Document = document): () => void {
+  const lazy = Array.from(doc.getElementsByTagName("img")).filter(
+    (image) => !image.complete && image.getAttribute("loading")?.trim().toLowerCase() === "lazy",
+  );
+  const asWritten = lazy.map((image) => image.getAttribute("loading") ?? "lazy");
+  lazy.forEach((image) => image.setAttribute("loading", "eager"));
+  let putBack = false;
+  return () => {
+    if (putBack) return;
+    putBack = true;
+    lazy.forEach((image, index) => image.setAttribute("loading", asWritten[index]!));
+  };
+}
 
 /**
  * Make `promise` reject with `CaptureAbortedError` the moment `signal` fires,
@@ -412,41 +495,51 @@ export async function captureScreenshot(options: ScreenshotOptions = {}): Promis
     ...(options.excludeSelectors ?? []),
   ];
 
-  const canvas = await rasterize(
-    document.documentElement,
-    {
-      scale,
-      width: window.innerWidth,
-      height: window.innerHeight,
-      backgroundColor: options.backgroundColor ?? pageBackground(),
-      // How long an image still loading is waited on. The library waits on every
-      // image in the document — the excluded layers' too — and the reporter is
-      // watching a spinner; a picture that has not loaded in 3s is shown blank.
-      timeout: 3000,
-      features: { restoreScrollPosition: true },
-      onCloneEachNode: makeCloneHandler({ redact, signal: options.signal }),
-      filter: (node: Node) => {
-        if (!(node instanceof Element)) return true;
-        if (excludeElements?.has(node)) return false;
-        for (const selector of excludeSelectors) {
-          try {
-            if (node.matches(selector)) return false;
-          } catch {
-            /* invalid caller selector — skip it, never the capture */
-          }
-        }
-        return true;
+  // Lazy images load for the copy, and are lazy again once it is made or
+  // cancelled (the race below rejects at once on a cancel).
+  const putBackLazyImages = askForLazyImages();
+  let canvas: HTMLCanvasElement;
+  try {
+    canvas = await rasterize(
+      document.documentElement,
+      {
+        scale,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        backgroundColor: options.backgroundColor ?? pageBackground(),
+        // How long an image still loading is waited on. The library waits on every
+        // image in the document — the excluded layers' too — and the reporter is
+        // watching a spinner; a picture that has not loaded in 3s is shown blank.
+        timeout: 3000,
+        features: { restoreScrollPosition: true },
+        onCloneEachNode: makeCloneHandler({ redact, signal: options.signal }),
+        filter: (node: Node) => {
+          if (!(node instanceof Element)) return true;
+          if (excludeElements?.has(node)) return false;
+          return !matchesAny(node, excludeSelectors);
+        },
       },
-    },
-    options.signal,
-  );
+      options.signal,
+    );
+  } finally {
+    putBackLazyImages();
+  }
 
-  return {
-    dataUrl: canvas.toDataURL("image/jpeg", quality),
-    width: canvas.width,
-    height: canvas.height,
-    capturedAt: Date.now(),
-  };
+  // Under the platform's upload cap (0.7.0): a very large screen at 2x can
+  // be over it.
+  return { ...encodeJpegWithinBudget(canvas, quality), capturedAt: Date.now() };
+}
+
+/** Whether `node` matches any of `selectors`; an invalid caller selector is skipped, never the capture. */
+function matchesAny(node: Element, selectors: readonly string[]): boolean {
+  for (const selector of selectors) {
+    try {
+      if (node.matches(selector)) return true;
+    } catch {
+      /* invalid caller selector — skip it, never the capture */
+    }
+  }
+  return false;
 }
 
 /**
@@ -1032,15 +1125,340 @@ export async function stitchOverlays(
     }
     ctx.globalAlpha = 1;
 
-    return {
-      dataUrl: canvas.toDataURL("image/jpeg", 0.92),
-      width: canvas.width,
-      height: canvas.height,
-      capturedAt: Date.now(),
-    };
+    return { ...encodeJpegWithinBudget(canvas, 0.92), capturedAt: Date.now() };
   } catch {
     // Stitching is an enhancement; a failure falls back to the page screenshot.
     return main;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The whole page (0.7.0)
+// ---------------------------------------------------------------------------
+//
+// "Whole page" is the second picture a report can send, for a report about
+// things too far apart for one screen: a number off to the side of a wide
+// table, the top and the bottom of a long list. It is the page's main
+// scrolling panel (or the window, when the page itself scrolls) copied in
+// full, scrolled-out rows and columns included. Ported from Ask Lou
+// (dallin-humphrey, 2b61bf77, c57b6411) and adapted to this capture: Ask Lou
+// measures and empties the page itself before copying; here the library's
+// own filter leaves out what a band doesn't need, and the overlays the
+// screen picture stitches back on are simply left out (a modal over the page
+// isn't the page).
+
+/**
+ * How long the whole page may take. It copies every row and column, so it is
+ * much slower than the screen picture (Ask Lou's trial balance, tens of
+ * thousands of elements, takes about 45 seconds on a fast PC). It runs while
+ * the feedback window is already open and blocks nothing.
+ */
+export const WHOLE_PAGE_TIME_LIMIT_MS = 90_000;
+
+/** Below this window width (a phone's) the whole page isn't offered. */
+export const WHOLE_PAGE_MIN_VIEWPORT_WIDTH = 768;
+
+/** A canvas this size is safe in every browser; a bigger page is scaled down to fit. */
+const WHOLE_PAGE_MAX_PIXELS = 24_000_000;
+const WHOLE_PAGE_MAX_SIDE = 16_384;
+
+/** Below this share of the screen, a scrolling box is a list or a menu, not the page's main panel. */
+const WHOLE_PAGE_MIN_SCREEN_SHARE = 0.15;
+
+/**
+ * The most elements one band of the whole page copies. Chrome draws a copy
+ * with too much in it as nothing at all (Ask Lou: 3,200 elements drew fine,
+ * 37,000 came out white), so a big page is copied in bands and stacked.
+ */
+const WHOLE_PAGE_BAND_ELEMENTS = 6_000;
+
+/**
+ * How long an image still loading (and the finished copy, an SVG image of
+ * its own) is waited on. Longer than the screen picture's 3 seconds: images
+ * below the fold only start loading now, a band's copy is big, and nobody is
+ * waiting on a spinner.
+ */
+const WHOLE_PAGE_RESOURCE_TIMEOUT_MS = 10_000;
+
+/** What the "Whole page" picture copies in full. */
+export interface WholePageTarget {
+  /** The page's scrolling panel, or null for the window itself. */
+  element: HTMLElement | null;
+  /** Its full size in CSS pixels, scrolled-out parts included. */
+  width: number;
+  height: number;
+  /** Its label on the page (a `role="region"` with an `aria-label`), if it has one. */
+  label: string | null;
+}
+
+/** A box that scrolls, with how much of it is on the screen. */
+export interface ScrollingBox {
+  visibleArea: number;
+}
+
+const SCROLLS = /^(auto|scroll|overlay)$/;
+
+/**
+ * The page's main panel among the boxes that scroll: the one taking up most
+ * of the screen. One under 15% of the screen (a list, a menu) isn't the page.
+ */
+export function pickMainScroller<T extends ScrollingBox>(
+  boxes: readonly T[],
+  viewport: { width: number; height: number },
+): T | null {
+  let best: T | null = null;
+  for (const box of boxes) if (!best || box.visibleArea > best.visibleArea) best = box;
+  if (!best) return null;
+  return best.visibleArea >= viewport.width * viewport.height * WHOLE_PAGE_MIN_SCREEN_SHARE ? best : null;
+}
+
+/**
+ * What "Whole page" copies: the window when the page itself scrolls, else
+ * the panel that scrolls (an app that keeps the page still and scrolls one
+ * panel: a statement, a table, a feed). Null when everything is already on
+ * the screen, or in no browser. The widget's own window is never a candidate.
+ */
+export function findWholePageTarget(): WholePageTarget | null {
+  if (typeof document === "undefined" || !document.body) return null;
+  const root = document.documentElement;
+  const viewport = { width: root.clientWidth, height: root.clientHeight };
+  if (viewport.width <= 0 || viewport.height <= 0) return null;
+  if (root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1) {
+    return { element: null, width: root.scrollWidth, height: root.scrollHeight, label: null };
+  }
+  const scrollers: (ScrollingBox & { element: HTMLElement })[] = [];
+  for (const element of [document.body, ...Array.from(document.body.querySelectorAll<HTMLElement>("*"))]) {
+    if (!(element instanceof HTMLElement)) continue;
+    // Sizes first: cheap to read, and most elements don't overflow.
+    const overflowsX = element.scrollWidth > element.clientWidth + 1;
+    const overflowsY = element.scrollHeight > element.clientHeight + 1;
+    if (!overflowsX && !overflowsY) continue;
+    if (element.closest(NEVER_CAPTURE)) continue;
+    const style = getComputedStyle(element);
+    const scrolls = (overflowsX && SCROLLS.test(style.overflowX)) || (overflowsY && SCROLLS.test(style.overflowY));
+    if (!scrolls) continue;
+    const r = element.getBoundingClientRect();
+    const seenWidth = Math.min(viewport.width, r.right) - Math.max(0, r.left);
+    const seenHeight = Math.min(viewport.height, r.bottom) - Math.max(0, r.top);
+    scrollers.push({ element, visibleArea: Math.max(0, seenWidth) * Math.max(0, seenHeight) });
+  }
+  const main = pickMainScroller(scrollers, viewport);
+  if (!main) return null;
+  const label = main.element.closest('[role="region"][aria-label]')?.getAttribute("aria-label")?.trim() || null;
+  return { element: main.element, width: main.element.scrollWidth, height: main.element.scrollHeight, label };
+}
+
+/**
+ * The scale of the whole-page picture: as sharp as the screen picture when
+ * it fits (the pixel ratio, at most 2), smaller when the page is too big for
+ * a canvas (24 million pixels, 16,384 on a side).
+ */
+export function wholePageScale(width: number, height: number, devicePixelRatio: number): number {
+  const sharp = Math.min(devicePixelRatio || 1, 2);
+  const byPixels = Math.sqrt(WHOLE_PAGE_MAX_PIXELS / Math.max(1, width * height));
+  const bySide = WHOLE_PAGE_MAX_SIDE / Math.max(1, width, height);
+  return Math.min(sharp, byPixels, bySide);
+}
+
+/**
+ * The bands a page this tall is copied in, top to bottom, so each holds about
+ * 6,000 elements (taking them as spread evenly). One band for most pages.
+ */
+export function wholePageBands(height: number, elementCount: number): { top: number; bottom: number }[] {
+  const count = Math.max(1, Math.ceil(elementCount / WHOLE_PAGE_BAND_ELEMENTS));
+  const bandHeight = Math.max(1, Math.ceil(height / count));
+  const bands: { top: number; bottom: number }[] = [];
+  for (let top = 0; top < height; top += bandHeight) bands.push({ top, bottom: Math.min(height, top + bandHeight) });
+  return bands.length > 0 ? bands : [{ top: 0, bottom: Math.max(0, height) }];
+}
+
+/**
+ * The copy of the scrolling box, opened up to show all of it. The library
+ * moves a scrolled box's children back by its scroll (`restoreScrollPosition`,
+ * which is what the screen picture wants); in a full-size copy that would cut
+ * off the top and the left, so it is undone here, on the copy only.
+ */
+export function expandScrollClone(clone: HTMLElement, scroll: { x: number; y: number }): void {
+  clone.style.setProperty("overflow", "visible", "important");
+  clone.style.setProperty("max-width", "none", "important");
+  clone.style.setProperty("max-height", "none", "important");
+  if (scroll.x === 0 && scroll.y === 0) return;
+  for (const child of Array.from(clone.children)) {
+    if (!(child instanceof HTMLElement)) continue;
+    const matrix = new DOMMatrix(child.style.transform);
+    matrix.e += scroll.x;
+    matrix.f += scroll.y;
+    if (matrix.isIdentity) child.style.removeProperty("transform");
+    else child.style.setProperty("transform", matrix.toString());
+  }
+}
+
+/**
+ * Lays the copy out at the page's full size and scales it to the picture's,
+ * so the library's SVG is only as big as the picture. A band further down
+ * (`bandTop`, in CSS pixels) is moved up into the SVG's frame.
+ */
+export function shrinkCopy(
+  clone: HTMLElement,
+  full: { width: number; height: number },
+  scale: number,
+  bandTop = 0,
+): void {
+  clone.style.setProperty("width", `${full.width}px`, "important");
+  clone.style.setProperty("height", `${full.height}px`, "important");
+  clone.style.setProperty("transform-origin", "0 0", "important");
+  clone.style.setProperty(
+    "transform",
+    bandTop === 0 ? `scale(${scale})` : `scale(${scale}) translateY(${-bandTop}px)`,
+    "important",
+  );
+}
+
+/**
+ * The layers the whole page leaves out: every `position: fixed` or top-layer
+ * layer in `scope` (a modal and its backdrop, a menu, a toast, a fixed
+ * header). Unscrolled at full size, the copy has no screen for them to be
+ * fixed to: a backdrop would dim the whole page and a modal would sit in its
+ * middle. The screen picture is the one that shows them. Sticky elements stay:
+ * in an unscrolled copy they already sit where they belong.
+ */
+function wholePageLeftOut(scope: Element): Set<Element> {
+  const found: FoundLayer[] = [];
+  // A panel that is a containing block for fixed descendants (a transform, a
+  // filter) carries them with it: its copy already places them.
+  const containing = scope !== document.body && isContainingBlockForFixed(getComputedStyle(scope));
+  collectLayers(scope, found, { containing, inDropped: false, within: null });
+  const leftOut = new Set<Element>();
+  for (const layer of found) {
+    if (layer.parent !== null) continue;
+    if (isStickyPosition(getComputedStyle(layer.el).position)) continue;
+    leftOut.add(layer.el);
+  }
+  return leftOut;
+}
+
+/**
+ * The elements with something inside `band` (screen coordinates, top and
+ * bottom): an element whose box is in it, and every ancestor of one. The rest
+ * of a band's copy is emptied (each outermost such element kept as an empty
+ * box of its own size, so nothing moves), which keeps each band's copy small
+ * enough for the browser to draw.
+ */
+function elementsInBand(root: Element, band: { top: number; bottom: number }): WeakSet<Element> {
+  const elements = Array.from(root.getElementsByTagName("*"));
+  const inBand = new WeakSet<Element>();
+  inBand.add(root);
+  // Last to first: every element comes before its descendants in document
+  // order, so a child's answer is known before its parent's.
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const element = elements[i]!;
+    let shows = inBand.has(element);
+    if (!shows) {
+      const r = element.getBoundingClientRect();
+      shows = (r.width > 0 || r.height > 0) && r.bottom > band.top && r.top < band.bottom;
+    }
+    if (!shows) continue;
+    inBand.add(element);
+    if (element.parentElement) inBand.add(element.parentElement);
+  }
+  return inBand;
+}
+
+/**
+ * The "Whole page" picture: the page's scrolling panel (or the window, when
+ * the page itself scrolls) copied in full, scrolled-out rows and columns
+ * included. Null when nothing is out of sight. Taken after the feedback
+ * window has opened (the screen picture stays fast), with the window itself,
+ * and every fixed layer, left out; sensitive fields are blanked as in every
+ * picture. Encoded under the upload cap.
+ *
+ * Throws `CaptureAbortedError` when `signal` fires; the time limit is the
+ * caller's (`WHOLE_PAGE_TIME_LIMIT_MS`).
+ */
+export async function captureWholePage(
+  options: { signal?: AbortSignal; excludeSelectors?: string[] } = {},
+): Promise<WholePageScreenshot | null> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    throw new Error("screenshot capture only runs in the browser");
+  }
+  const { signal } = options;
+  if (signal?.aborted) throw new CaptureAbortedError();
+
+  const target = findWholePageTarget();
+  if (!target) return null;
+  const panel = target.element;
+  const root = panel ?? document.documentElement;
+  const scroll = { x: root.scrollLeft, y: root.scrollTop };
+  const scale = wholePageScale(target.width, target.height, window.devicePixelRatio || 1);
+  // The picture's own size: the library draws its SVG at the size it's
+  // given, so the copy is shrunk inside the SVG instead of after.
+  const outWidth = Math.max(1, Math.round(target.width * scale));
+  const outHeight = Math.max(1, Math.round(target.height * scale));
+  const excludeSelectors = [
+    NEVER_CAPTURE,
+    TRANSIENT,
+    PICTURE_SOURCES,
+    "[data-radix-popper-content-wrapper]",
+    ...(options.excludeSelectors ?? []),
+  ];
+  const leftOut = wholePageLeftOut(panel ?? document.body);
+  const bands = wholePageBands(target.height, root.getElementsByTagName("*").length);
+  // Where the copied content starts on the screen, for placing each band.
+  const contentTop = panel ? panel.getBoundingClientRect().top + panel.clientTop - panel.scrollTop : -window.scrollY;
+  const background = pageBackground();
+
+  const copyBand = async (band: { top: number; bottom: number }): Promise<HTMLCanvasElement> => {
+    const inBand =
+      bands.length > 1 ? elementsInBand(root, { top: contentTop + band.top, bottom: contentTop + band.bottom }) : null;
+    return rasterize(
+      root,
+      {
+        scale: 1,
+        width: outWidth,
+        height: Math.max(1, Math.round(band.bottom * scale) - Math.round(band.top * scale)),
+        backgroundColor: background,
+        timeout: WHOLE_PAGE_RESOURCE_TIMEOUT_MS,
+        features: { restoreScrollPosition: true },
+        onCloneEachNode: makeCloneHandler({ redact: true, signal }),
+        onCloneNode: (clone: Node) => {
+          if (!(clone instanceof HTMLElement)) return;
+          expandScrollClone(clone, scroll);
+          shrinkCopy(clone, target, scale, band.top);
+        },
+        filter: (node: Node) => {
+          // Outside this band: kept as an empty box, so nothing below moves up.
+          const parent = node.parentElement;
+          if (inBand && parent && !inBand.has(parent)) return false;
+          if (!(node instanceof Element)) return true;
+          if (leftOut.has(node)) return false;
+          return !matchesAny(node, excludeSelectors);
+        },
+      },
+      signal,
+    );
+  };
+
+  const putBackLazyImages = askForLazyImages();
+  try {
+    let canvas: HTMLCanvasElement;
+    if (bands.length === 1) {
+      canvas = await copyBand(bands[0]!);
+    } else {
+      canvas = document.createElement("canvas");
+      canvas.width = outWidth;
+      canvas.height = outHeight;
+      const drawing = canvas.getContext("2d");
+      if (!drawing) throw new Error("no canvas for the whole page");
+      drawing.fillStyle = background;
+      drawing.fillRect(0, 0, outWidth, outHeight);
+      for (const band of bands) {
+        if (signal?.aborted) throw new CaptureAbortedError();
+        drawing.drawImage(await copyBand(band), 0, Math.round(band.top * scale));
+      }
+    }
+    return { ...encodeJpegWithinBudget(canvas, 0.85), capturedAt: Date.now(), label: target.label };
+  } finally {
+    putBackLazyImages();
   }
 }
 

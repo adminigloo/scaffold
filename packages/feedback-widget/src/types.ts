@@ -34,6 +34,11 @@ export interface ClientMetadata {
   clickTrail: SessionEvent[];
   sessionId: string;
   capturedAt: number;
+  /**
+   * Which picture the report sends (0.7.0): what was on the screen, or the
+   * whole page. Only set when the report carries a picture.
+   */
+  screenshotView?: ScreenshotView;
 }
 
 export type FeedbackPriority = "low" | "medium" | "high" | "critical";
@@ -49,6 +54,35 @@ export interface ScreenshotData {
   width: number;
   height: number;
   capturedAt: number;
+}
+
+/**
+ * Which picture a report sends (0.7.0): `"screen"`, exactly what was on the
+ * screen (the default), or `"page"`, the whole page with what is scrolled out
+ * of view. Only one is sent.
+ */
+export type ScreenshotView = "screen" | "page";
+
+/** The "Whole page" picture (0.7.0): the page's scrolling panel, or the window, in full. */
+export interface WholePageScreenshot extends ScreenshotData {
+  /** The panel it shows, by its label on the page (a `role="region"` with an `aria-label`); null for the window. */
+  label: string | null;
+}
+
+/**
+ * A screenshot that couldn't be taken, as the widget reports it to the
+ * platform (0.7.0, `POST v1/capture-failure`). Only these fields, never
+ * anything from the page: which picture, why, the page's path (the platform
+ * keeps only its route words), how long it ran, and the error's class name.
+ */
+export interface CaptureFailureReport {
+  picture: ScreenshotView;
+  /** `"slow"`: it ran past its time limit. `"error"`: it failed, or came back empty. */
+  reason: "slow" | "error";
+  pathname: string;
+  durationMs: number;
+  /** The error's class name only (`TypeError`), never its message. */
+  errorName?: string;
 }
 
 // --- annotations -----------------------------------------------------------

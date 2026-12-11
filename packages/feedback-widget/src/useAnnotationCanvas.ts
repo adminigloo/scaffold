@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { generateId } from "./recorder.js";
+import { encodeJpegWithinBudget } from "./screenshot.js";
 import type { Annotation, AnnotationToolType, TextAnnotation } from "./types.js";
 
 /**
@@ -367,7 +368,7 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
     clearOverlay();
   }, [clearOverlay]);
 
-  /** Screenshot + annotations at native resolution, as JPEG. */
+  /** Screenshot + annotations at native resolution, as a JPEG small enough to upload. */
   const renderAnnotated = useCallback(
     (imageDataUrl: string): Promise<string> =>
       new Promise((resolve, reject) => {
@@ -383,7 +384,9 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
           }
           ctx.drawImage(img, 0, 0, imageWidth, imageHeight);
           for (const annotation of annotations) drawAnnotation(ctx, annotation);
-          resolve(canvas.toDataURL("image/jpeg", 0.9));
+          // Under the platform's upload cap, however big the picture (a
+          // whole page many screens tall, 0.7.0).
+          resolve(encodeJpegWithinBudget(canvas, 0.9).dataUrl);
         };
         img.onerror = () => reject(new Error("screenshot image failed to load"));
         img.src = imageDataUrl;
