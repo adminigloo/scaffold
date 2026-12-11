@@ -128,7 +128,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
               </h2>
             </div>
             <PostQueue
-              looks={queue.looks}
+              looks={queue.looks} hookOnImages={queue.hookOnImages === true}
               posts={queue.sections.today}
               actions={actions}
               readOnly={readOnly}
@@ -141,7 +141,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
               <h2 id="social-earlier" className="social-section-title">
                 Still waiting from earlier days
               </h2>
-              <PostQueue looks={queue.looks} posts={queue.sections.earlier} actions={actions} readOnly={readOnly} />
+              <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} posts={queue.sections.earlier} actions={actions} readOnly={readOnly} />
             </section>
           ) : null}
 
@@ -181,7 +181,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
             <h2 id="social-history" className="social-section-title">
               History
             </h2>
-            <PostQueue looks={queue.looks} posts={queue.sections.history} actions={actions} readOnly={readOnly} empty="Nothing posted yet." />
+            <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} posts={queue.sections.history} actions={actions} readOnly={readOnly} empty="Nothing posted yet." />
           </section>
 
           {queue.sections.expired.length ? (
@@ -190,7 +190,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
                 Expired
               </h2>
               <p className="social-section-hint">Too old to be worth posting, and nothing went out. One that did go out after all can still be marked posted.</p>
-              <PostQueue looks={queue.looks} posts={queue.sections.expired} actions={actions} readOnly={readOnly} />
+              <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} posts={queue.sections.expired} actions={actions} readOnly={readOnly} />
             </section>
           ) : null}
         </>

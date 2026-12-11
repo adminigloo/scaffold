@@ -157,7 +157,7 @@ function Images({ images, label, onView }: { readonly images: QueuePostView["ima
  * type in and none of the buttons that change it (each would only come back
  * refused).
  */
-export function PostCard({ post, actions, kindLabel, looks }: { readonly post: PostGroupView; readonly actions?: QueueActions; readonly kindLabel: string; readonly looks?: LookChoices }) {
+export function PostCard({ post, actions, kindLabel, looks, hookOnImages = false }: { readonly post: PostGroupView; readonly actions?: QueueActions; readonly kindLabel: string; readonly looks?: LookChoices; /** A saved hook reaches the cards (social 0.7.6, the wire's `hookOnImages`). */ readonly hookOnImages?: boolean }) {
   const uid = useId();
   const firstToDo = post.platforms.find((p) => p.status === "draft") ?? post.platforms.find((p) => p.status === "approved") ?? post.platforms[0]!;
   const [chosen, setChosen] = useState<Platform>(firstToDo.platform);
@@ -351,6 +351,7 @@ export function PostCard({ post, actions, kindLabel, looks }: { readonly post: P
           error={error?.where === selected.id ? error.message : null}
           run={(what, task) => run(selected.id, what, task)}
           actions={actions}
+          hookOnImages={hookOnImages}
           onViewImages={(start) => openViewer(viewerImages(selected.images, PLATFORMS[selected.platform].name), start)}
         />
       </div>
@@ -368,6 +369,7 @@ function PlatformPanel({
   error,
   run,
   actions,
+  hookOnImages,
   onViewImages,
 }: {
   readonly post: QueuePostView;
@@ -378,6 +380,8 @@ function PlatformPanel({
   readonly run: (what: string, task: () => Promise<ActionResult>) => Promise<void>;
   /** None for someone who may only read the posts: nothing to type in, no button that changes one. */
   readonly actions?: QueueActions;
+  /** Whether a saved hook reaches the cards (social 0.7.6); the label says which. */
+  readonly hookOnImages: boolean;
   /** Opens the viewer on this platform's images, at one of them. */
   readonly onViewImages: (start: number) => void;
 }) {
@@ -412,7 +416,9 @@ function PlatformPanel({
       ) : null}
 
       <label className="social-field">
-        <span>The hook, on the image ({hookLength} of {HOOK_MAX})</span>
+        <span>
+          {hookOnImages || !post.images.length ? "The hook, on the image" : "The hook (the pictures keep the one they were drawn with)"} ({hookLength} of {HOOK_MAX})
+        </span>
         {editing ? (
           // Two rows, not one: a 90-character hook shows whole on a phone. One line all the same: a line break typed is a space.
           <textarea className="social-hook-input" rows={2} value={typed.hook} onChange={(e) => onType({ hook: e.target.value.replace(/\s*\n\s*/g, " ") })} aria-invalid={hookLength > HOOK_MAX || undefined} />

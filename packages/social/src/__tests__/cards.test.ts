@@ -28,6 +28,7 @@ import {
   parseCardParams,
   parseFontMetrics,
   quoteCard,
+  rehookCards,
   releaseCarousel,
   SAFE_AREA,
   sampleCardSets,
@@ -438,5 +439,31 @@ describe("the fonts", () => {
     const fonts = cardFonts();
     expect(fonts.map((f) => [f.name, f.weight])).toEqual(CARD_FONT_FILES.map((f) => [f.name, f.weight]));
     expect(parseFontMetrics(fonts[0]!.data).unitsPerEm).toBeGreaterThan(0);
+  });
+});
+
+describe("a changed hook reaches the cards that carry it (social 0.7.6)", () => {
+  const OLD = "We now mow on Saturdays, 8 to noon.";
+  const NEW = "Saturday mowing is here.";
+
+  it("swaps the quote card's and the first cover's words, and leaves the details and the call", () => {
+    const carousel = launchCarousel({ hook: OLD, text: "Book online. Same crew, same prices.", eyebrow: "New · Oct 27", call: "Book a mow" }, "story");
+    const { specs, changed } = rehookCards([quoteCard(OLD, "square"), ...carousel], OLD, NEW);
+    expect(changed).toBe(true);
+    expect(specs.map((s) => ("text" in s ? s.text : null))).toEqual([NEW, NEW, "Book online. Same crew, same prices.", "Book a mow"]);
+    // Everything but the words stays: the size, the page, the eyebrow.
+    expect(specs[1]).toEqual({ ...carousel[0], text: NEW });
+  });
+
+  it("clips the new hook as each card kind does", () => {
+    const long = `${"A very long hook that keeps going ".repeat(10)}end.`;
+    const { specs } = rehookCards([quoteCard(OLD), ...launchCarousel({ hook: OLD, text: "Details.", call: "Go" })], OLD, long);
+    expect(specs[0]).toMatchObject({ text: quoteCard(long).text });
+    expect(specs[1]).toMatchObject({ text: launchCarousel({ hook: long, text: "Details.", call: "Go" })[0]!.text });
+  });
+
+  it("changes nothing when no card carries the previous hook", () => {
+    const cards = launchCarousel({ hook: "Something else entirely.", text: "Details.", call: "Go" });
+    expect(rehookCards(cards, OLD, NEW)).toEqual({ specs: cards, changed: false });
   });
 });

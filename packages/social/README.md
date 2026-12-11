@@ -44,6 +44,33 @@ posting-session list) and marks each one posted with its link.
   read and write is inside it: one company never sees, approves or forgets
   another's posts, even under the same key. `"*"` is the site's own posts.
 
+## 0.7.6: a saved hook reaches the cards
+
+The posts screen calls the hook "the hook, on the image", and it is: the
+quote card and a carousel's first slide carry it. Before 0.7.6 a person could
+change it and save, and the cards (and so a video's first frame) still showed
+the hook they were drawn with. Give the handler a `redraw`:
+
+```ts
+redraw: (images, { hook, previousHook, platform }) => {
+  const specs = images.map(storedCard);            // your cards, read back from their addresses
+  if (specs.some((s) => !s)) return null;          // not all yours: keep them
+  const { specs: next, changed } = rehookCards(specs, previousHook, hook);
+  return changed ? next.map(sign) : null;          // sign each again, as restyle does
+},
+```
+
+It's called after every saved edit of a row with pictures, with the hook as
+saved, the hook before the edit and the row's platform, so an app can also
+refresh other words of its own (a call that suits the platform, say).
+`rehookCards` (`./cards`) swaps the words of every quote card and cover card
+that said the previous hook, clipped as that card kind clips it, and leaves
+the details, stats, lists and the call. Null keeps the pictures; a redraw that
+throws keeps them too and goes to `onError` (route `edit:redraw`), and the
+edit is saved either way. With `redraw` the queue says so
+(`QueueWire.hookOnImages`); without it the hook's label tells a person the
+pictures keep the one they were drawn with.
+
 ## 0.7.3: the switch is back beside the dropdown
 
 0.7.2 put the switch in the dropdown as its last entry; 0.7.3 puts it back as

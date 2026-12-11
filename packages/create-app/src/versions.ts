@@ -476,7 +476,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.7.3: the switch back beside the dropdown, as its own button.
   // 0.7.4: each platform's panel starts afresh, its own video and pictures.
   // 0.7.5: the card formats' videos start afresh in another look.
-  social: "0.7.5",
+  social: "0.7.6",
   // create-app 0.43: spendable balances. Every shop installs it, because
   // fulfilment's `credits` grant credits the buyer's wallet and the grant kind
   // exists in every catalog: a product with a Credits grant in a project with

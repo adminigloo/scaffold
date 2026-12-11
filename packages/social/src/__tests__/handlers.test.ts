@@ -306,6 +306,77 @@ describe("the queue's routes", () => {
   });
 });
 
+describe("a saved hook reaches the post's cards (social 0.7.6)", () => {
+  /** A second handler over the same company's queue, with the app's redraw (or none). */
+  function withRedraw(redraw?: CreateSocialAdminHandlersOptions["redraw"], errors: string[] = []) {
+    return createSocialAdminHandlers({
+      db: test.db,
+      tenantId: "alpha",
+      authorize: () => ({ userId: "u1" }),
+      compose: () => {
+        throw new Error("never");
+      },
+      writer: () => ({ complete: null }),
+      ...(redraw ? { redraw } : {}),
+      today: () => "2026-10-27",
+      onError: (_error, context) => errors.push(context.route),
+    });
+  }
+  const edit = (id: string, change: { text: string; hook: string }) => post("alpha", `v1/admin/posts/${id}`, { ...change, firstComment: null });
+
+  it("hands the app the pictures, the saved hook, the hook before and the platform, and keeps what it draws", async () => {
+    await compose(handlerFor().handle, "alpha", "We now mow on Saturdays, 8 to noon.");
+    const calls: { images: unknown; change: unknown; tenantId: string }[] = [];
+    const app = withRedraw((images, change, ctx) => {
+      calls.push({ images, change, tenantId: ctx.tenantId });
+      return images.map((i) => ({ ...i, url: `${i.url}&hook=${encodeURIComponent(change.hook)}` }));
+    });
+    const queue = await queueOf(app.handle, "alpha");
+    expect(queue.hookOnImages).toBe(true);
+    const x = queue.sections.today.find((p) => p.platform === "x")!;
+    const res = await app.handle(edit(x.id, { text: x.text, hook: "Saturday mowing, 8 to noon." }));
+    expect(res.status).toBe(200);
+    expect(calls).toEqual([{ images: x.images, change: { hook: "Saturday mowing, 8 to noon.", previousHook: x.hook, platform: "x" }, tenantId: "alpha" }]);
+    const saved = ((await res.json()) as { post: { hook: string; images: { url: string }[] } }).post;
+    expect(saved.hook).toBe("Saturday mowing, 8 to noon.");
+    expect(saved.images.every((i) => i.url.endsWith(`&hook=${encodeURIComponent("Saturday mowing, 8 to noon.")}`))).toBe(true);
+  });
+
+  it("keeps the pictures when the app returns null, and saves the edit when the redraw throws", async () => {
+    await compose(handlerFor().handle, "alpha", "We now mow on Saturdays, 8 to noon.");
+    const errors: string[] = [];
+    const keep = withRedraw(() => null);
+    const before = (await queueOf(keep.handle, "alpha")).sections.today;
+    const x = before.find((p) => p.platform === "x")!;
+    await keep.handle(edit(x.id, { text: x.text, hook: "A new hook." }));
+    expect((await queueOf(keep.handle, "alpha")).sections.today.find((p) => p.id === x.id)!.images).toEqual(x.images);
+
+    const broken = withRedraw(() => {
+      throw new Error("the key is gone");
+    }, errors);
+    const bluesky = before.find((p) => p.platform === "bluesky")!;
+    const res = await broken.handle(edit(bluesky.id, { text: `${bluesky.text} `, hook: "Another hook." }));
+    expect(res.status).toBe(200);
+    const after = (await queueOf(broken.handle, "alpha")).sections.today.find((p) => p.id === bluesky.id)!;
+    expect([after.hook, after.images]).toEqual(["Another hook.", bluesky.images]);
+    expect(errors).toEqual(["edit:redraw"]);
+  });
+
+  it("isn't asked for a row with no pictures, and an app without it says its cards keep the old hook", async () => {
+    await compose(handlerFor().handle, "alpha", "We now mow on Saturdays, 8 to noon.");
+    let asked = 0;
+    const app = withRedraw(() => {
+      asked += 1;
+      return null;
+    });
+    const reddit = (await queueOf(app.handle, "alpha")).sections.today.find((p) => p.platform === "reddit")!;
+    expect(reddit.images).toEqual([]);
+    expect((await app.handle(edit(reddit.id, { text: reddit.text, hook: "No pictures here." }))).status).toBe(200);
+    expect(asked).toBe(0);
+    expect("hookOnImages" in (await queueOf(withRedraw().handle, "alpha"))).toBe(false);
+  });
+});
+
 /** A route as a request, its placeholders filled from `rows` (the isolation proof's way). */
 function requestFor(tenantId: string, route: SocialRoute, rows: Readonly<Record<string, string>>): Request {
   const fill = (text: string) => text.replace(/\{([a-z-]+)\}/g, (_w, entity: string) => rows[entity] ?? "");

@@ -33,6 +33,8 @@ export interface QueueWire {
   readonly today: string;
   /** The looks a post can be switched to (social 0.6; as two choices since 0.7). Left out: no switching. */
   readonly looks?: LookChoices;
+  /** A saved hook reaches the post's cards (social 0.7.6: the handler has `redraw`). Left out: the cards keep the hook they were drawn with. */
+  readonly hookOnImages?: boolean;
   readonly sections: {
     readonly today: readonly QueuePostView[];
     readonly earlier: readonly QueuePostView[];

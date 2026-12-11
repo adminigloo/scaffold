@@ -34,6 +34,31 @@ export function clip(text: string, max: number): string {
 
 const withBrand = (brand: CardBrandWords | undefined) => (brand ? { brand } : {});
 
+/** How long each card kind keeps a hook: the quote card's (400) and a carousel's cover (200), as `quoteCard` and `launchCarousel` clip it. */
+const HOOK_ROOM: Partial<Record<CardSpec["kind"], number>> = { quote: 400, cover: 200 };
+
+/**
+ * A post's cards with its hook changed (social 0.7.6): every quote card and
+ * cover card whose words are the previous hook, as that card keeps it, now
+ * says the new one, clipped the same way. Every other card (the details
+ * slide, a stat, a list, the call) is left as it is, and so is a card whose
+ * words were never the hook. `changed` is false when no card carried it.
+ * Pure; the app signs the cards again (`cardImage`), as it does for a look.
+ */
+export function rehookCards(specs: readonly CardSpec[], previousHook: string, hook: string): { readonly specs: CardSpec[]; readonly changed: boolean } {
+  let changed = false;
+  const out = specs.map((spec) => {
+    const room = HOOK_ROOM[spec.kind];
+    if (room === undefined || !("text" in spec)) return spec;
+    if (spec.text !== clip(previousHook, room)) return spec;
+    const text = clip(hook, room);
+    if (!text || text === spec.text) return spec;
+    changed = true;
+    return { ...spec, text } as CardSpec;
+  });
+  return { specs: out, changed };
+}
+
 /** The quote card: the words as a post, by the business. */
 export function quoteCard(text: string, size: "square" | "portrait" = "square", options: { readonly date?: string; readonly brand?: CardBrandWords } = {}): QuoteCardSpec {
   return { kind: "quote", size, text: clip(text, 400), ...(options.date ? { date: clip(options.date, 24) } : {}), ...withBrand(options.brand) };

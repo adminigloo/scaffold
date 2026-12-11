@@ -22,7 +22,7 @@ export { cardLayerUrl, isCardLayer, splitCardLayer, type CardLayer, type CardMot
 export { bitSize, cardDecor, cardLook, decorBox, decorSize, entranceOf, lookedAssets } from "./looks.js";
 export { fitLine, fitText, parseFontMetrics, textWidth, wrapLines, FIT_SLACK, type FitBox, type Fitted, type FontMetrics } from "./metrics.js";
 export { layoutCard, frameOf, slideBody, logoSize, LOGO, type CardLayout, type CardMetrics, type LineBlock, type TextBlock, type SlideChrome } from "./layout.js";
-export { ASPECT_CARD_SIZE, clip, draftCards, launchCarousel, paged, quoteCard, releaseCarousel, storyCarousel, type LaunchCarouselInput, type ReleaseCarouselInput, type StoryCarouselInput } from "./carousels.js";
+export { ASPECT_CARD_SIZE, clip, draftCards, launchCarousel, paged, quoteCard, rehookCards, releaseCarousel, storyCarousel, type LaunchCarouselInput, type ReleaseCarouselInput, type StoryCarouselInput } from "./carousels.js";
 export { cardAlt, cardBrand, cardImage, signedCardUrl, type CardByline, type CardSigning } from "./images.js";
 export { cardFormatSets, sampleCardSets, type CardFormatImage, type CardFormatSet, type CardSampleLook, type CardSampleSet } from "./samples.js";
 export { initialOf } from "./elements.js";

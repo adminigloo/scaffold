@@ -5,7 +5,7 @@ import type { SocialPostTable } from "./schema.js";
 import { LAUNCH_FACTS_MAX, parseHashtags } from "./sources.js";
 import { isWebAddress, postStore, type QueuedPost, type SocialDb } from "./store.js";
 import { asOf } from "./expiry.js";
-import type { DraftImage, PostLife, PostSource } from "./types.js";
+import type { DraftImage, Platform, PostLife, PostSource } from "./types.js";
 import { postView } from "./view.js";
 import { lookKeys } from "./look-choices.js";
 import type { CardFormatSet, ComposeWire, LookChoices, PostingSessionWire, QueueWire } from "./wire.js";
@@ -238,6 +238,21 @@ export interface CreateSocialAdminHandlersOptions {
    */
   readonly canRestyle?: (images: readonly DraftImage[], ctx: { readonly tenantId: string }) => boolean;
   /**
+   * A post's pictures after a person saves an edit (social 0.7.6): the hook is
+   * on the cards, so a saved hook has to reach them. Called after every saved
+   * edit of a row with pictures, with the hook as saved, the hook before the
+   * edit and the row's platform; the app re-signs its cards (`rehookCards`
+   * swaps the hook on the cards that carry it) and may refresh any other words
+   * of its own. Null keeps the pictures as they are. A redraw that throws keeps
+   * them too, and is reported to `onError`; the edit itself is still saved.
+   * None: the pictures keep the hook they were drawn with, and the screen says so.
+   */
+  readonly redraw?: (
+    images: readonly DraftImage[],
+    change: { readonly hook: string; readonly previousHook: string; readonly platform: Platform },
+    ctx: { readonly tenantId: string },
+  ) => readonly DraftImage[] | null | Promise<readonly DraftImage[] | null>;
+  /**
    * Every card format, as samples in the company's own brand, for "See every
    * card format". Since 0.7, in the look the screen asks for (one of `looks`'),
    * or none. None: an empty list.
@@ -315,6 +330,7 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           const wire: QueueWire = {
             today: day,
             ...(looks?.options.length ? { looks } : {}),
+            ...(options.redraw ? { hookOnImages: true } : {}),
             sections: { today: view(sections.today), earlier: view(sections.earlier), ready: view(sections.ready), history: view(sections.history), expired: view(sections.expired) },
           };
           return json(wire);
@@ -358,6 +374,16 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           const firstComment = typeof body.firstComment === "string" ? body.firstComment : null;
           if (!(await queue.edit(post.id, { text, hook, firstComment }))) {
             throw new HttpRefusal("conflict", 409, text.trim() ? "That post can't be edited now: it's been posted or skipped." : "A post needs its text.");
+          }
+          // The hook is on the cards: a saved edit reaches them through the app's redraw (social 0.7.6).
+          if (options.redraw && post.images.length) {
+            try {
+              const saved = await own(post.id);
+              const images = await options.redraw(post.images, { hook: saved.hook, previousHook: post.hook, platform: saved.platform }, { tenantId: scoped });
+              if (images?.length) await queue.setImages(post.id, images);
+            } catch (error) {
+              report(error, scoped, "edit:redraw");
+            }
           }
           return json({ post: postView(await own(post.id), options.life, now) });
         }

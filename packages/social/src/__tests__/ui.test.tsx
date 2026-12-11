@@ -111,6 +111,16 @@ function setValue(element: HTMLInputElement | HTMLTextAreaElement, value: string
 
 const buttonNamed = (container: HTMLElement, name: string) => [...container.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(name)) as HTMLButtonElement | undefined;
 
+describe("the hook's label says whether a saved hook reaches the cards (social 0.7.6)", () => {
+  it("says the hook is on the image when the app redraws, or when there are no pictures, and that the pictures keep the old one otherwise", () => {
+    const redraws = renderToStaticMarkup(<PostQueue posts={[view()]} actions={noActions} hookOnImages />);
+    const keeps = card(view());
+    expect(redraws).toContain("The hook, on the image");
+    expect(keeps).toContain("The hook (the pictures keep the one they were drawn with)");
+    expect(card(view({ platform: "reddit", images: [] }))).toContain("The hook, on the image");
+  });
+});
+
 describe("the posts screen, over the real handler", () => {
   it("writes a post from the person's facts, approves its drafts, links the posting session, and shows the card formats", async () => {
     const { handle } = createSocialAdminHandlers({
