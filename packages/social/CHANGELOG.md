@@ -1,5 +1,11 @@
 # @adminigloo/social
 
+## 0.7.7
+
+### Patch Changes
+
+- 914ce49: A post's picture sets are keyed by place as well as address: two platforms' sets that open on the same card (Instagram's and Facebook's, once their calls differ) no longer share a React key.
+
 ## 0.7.6
 
 ### Patch Changes
