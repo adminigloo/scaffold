@@ -120,6 +120,19 @@ describe("FeedbackTransport.reportCaptureFailure", () => {
     }
   });
 
+  it("sends it again without keepalive when the browser refuses a keepalive request (a cross-site preflight)", async () => {
+    const calls: RequestInit[] = [];
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      calls.push(init);
+      return init.keepalive ? Promise.reject(new TypeError("Preflight for a keepalive request is not supported")) : Promise.resolve(new Response(null, { status: 204 }));
+    });
+    new FeedbackTransport("https://platform.test/api/igloo", "aik_abc").reportCaptureFailure(REPORT);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls.map((init) => init.keepalive ?? false)).toEqual([true, false]);
+    expect(JSON.parse(String(calls[1]!.body))).toEqual(REPORT);
+    expect((calls[1]!.headers as Record<string, string>)["x-adminigloo-key"]).toBe("aik_abc");
+  });
+
   it("returns at once, not a promise: nothing can wait on it", () => {
     vi.stubGlobal("fetch", () => new Promise(() => undefined));
     const returned: unknown = new FeedbackTransport("/api/igloo").reportCaptureFailure(REPORT);
