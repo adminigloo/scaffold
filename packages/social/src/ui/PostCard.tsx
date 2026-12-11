@@ -251,7 +251,8 @@ export function PostCard({ post, actions, kindLabel, looks, hookOnImages = false
             const lead = set.images[0]!;
             const start = post.imageSets.slice(0, setIndex).reduce((n, earlier) => n + earlier.images.length, 0);
             return (
-              <li key={lead.url} className="social-set">
+              // Keyed by place as well as address: two platforms' sets can open on the same card (Instagram and Facebook differ only in the call, social 0.7.7).
+              <li key={`${setIndex}:${lead.url}`} className="social-set">
                 <a href={lead.url} target="_blank" rel="noreferrer" title="View the images" onClick={viewOnPlainClick(() => openViewer(allImages, start))}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={lead.url} alt={lead.alt} width={lead.width} height={lead.height} loading="lazy" />

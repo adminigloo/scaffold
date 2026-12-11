@@ -111,6 +111,32 @@ function setValue(element: HTMLInputElement | HTMLTextAreaElement, value: string
 
 const buttonNamed = (container: HTMLElement, name: string) => [...container.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(name)) as HTMLButtonElement | undefined;
 
+describe("a post's picture sets (social 0.7.7)", () => {
+  it("lists two platforms' sets that open on the same card without a duplicate key", async () => {
+    const shared = { url: "https://example.com/card.png?kind=cover&sig=a", alt: "The hook", width: 1080, height: 1350 };
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => errors.push(args);
+    try {
+      const m = await mount(
+        <PostQueue
+          posts={[
+            view({ id: "fb", platform: "facebook", images: [shared, { ...shared, url: "https://example.com/card.png?kind=cta&text=Read+more&sig=b" }] }),
+            view({ id: "ig", platform: "instagram", images: [shared, { ...shared, url: "https://example.com/card.png?kind=cta&text=Link+in+bio&sig=c" }] }),
+          ]}
+          actions={noActions}
+        />,
+      );
+      expect(document.body.textContent).toContain("Facebook · 2 slides");
+      expect(document.body.textContent).toContain("Instagram · 2 slides");
+      await m.unmount();
+    } finally {
+      console.error = original;
+    }
+    expect(errors.filter((e) => String(e[0]).includes("same key"))).toEqual([]);
+  });
+});
+
 describe("the hook's label says whether a saved hook reaches the cards (social 0.7.6)", () => {
   it("says the hook is on the image when the app redraws, or when there are no pictures, and that the pictures keep the old one otherwise", () => {
     const redraws = renderToStaticMarkup(<PostQueue posts={[view()]} actions={noActions} hookOnImages />);
