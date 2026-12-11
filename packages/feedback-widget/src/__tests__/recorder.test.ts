@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { clip, firstLines, parseBrowserInfo, parseOSInfo, RingBuffer, wellFormed } from "../recorder.js";
+import { clip, firstLines, parseBrowserInfo, parseOSInfo, RingBuffer, wellFormed, withoutRequestDetails } from "../recorder.js";
+
+describe("withoutRequestDetails — tRPC's logged request, by name only (0.7.0)", () => {
+  it("in every format a browser sends: the raw css line, directives applied, and colours off", () => {
+    const raw = '%c << mutation #12 %cbudget.saveLine%c %O background-color: #904dfc; {"input":{"amount":125000}}';
+    expect(withoutRequestDetails(raw)).toBe("<< mutation budget.saveLine (request details left out)");
+    expect(withoutRequestDetails("<< mutation #12 budget.saveLine {input: {amount: 125000}}")).toBe(
+      "<< mutation budget.saveLine (request details left out)",
+    );
+    expect(withoutRequestDetails('<< query #4 cashFlow.statement {"input":{}}')).toBe("<< query cashFlow.statement (request details left out)");
+    expect(withoutRequestDetails("%c >> subscription #2 %cchat.on-message%c %O")).toBe(">> subscription chat.on-message (request details left out)");
+  });
+
+  it("leaves every other message alone", () => {
+    for (const message of ["Chart failed to draw", "<< not a request", "%c styled text", ""]) expect(withoutRequestDetails(message)).toBe(message);
+  });
+});
 
 describe("RingBuffer", () => {
   it("keeps the newest entries once past capacity, in order", () => {

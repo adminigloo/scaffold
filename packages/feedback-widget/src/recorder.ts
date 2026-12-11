@@ -61,6 +61,31 @@ export function clip(text: string, max: number): string {
 }
 
 /**
+ * tRPC's loggerLink logs a failed request to the console with its inputs and
+ * result, which can hold the customer's own figures (an amount, a name). The
+ * recorded copy keeps only which request it was (0.7.0): `<< mutation
+ * budget.saveLine (request details left out)`. The platform leaves them out
+ * too (@adminigloo/feedback 0.14), but a platform before that stores what it
+ * is sent, so they never leave the browser.
+ *
+ * The format a browser really logs (colour mode "css") is
+ * `%c << mutation #3 %cbudget.saveLine%c %O`; consoleCapture applies the
+ * directives first (`<< mutation #3 budget.saveLine {…}`), and with colours
+ * off it is `<< mutation #3 budget.saveLine` and the inputs. The request
+ * number changes with every request, so it is left out and repeats of one
+ * failing request read the same. Same rule as the platform's
+ * `withoutRequestDetails` (Ask Lou's, dallin-humphrey, 939978cd); kept here
+ * because the widget has no runtime dependency on the platform.
+ */
+const REQUEST_LOG = /^(?:%c\s*)?(<<|>>)\s+(query|mutation|subscription)\s+#\d+\s+(?:%c)?([^\s%]+)/;
+export function withoutRequestDetails(message: string): string {
+  const request = REQUEST_LOG.exec(message);
+  if (!request) return message;
+  const [, direction, type, path] = request;
+  return `${direction} ${type} ${path} (request details left out)`;
+}
+
+/**
  * The first WHOLE lines of a stack that fit in `max` characters (Ask Lou's
  * browserErrors.ts): the top frames say where it broke, and a frame cut in
  * half points nowhere. A first line longer than `max` is cut.

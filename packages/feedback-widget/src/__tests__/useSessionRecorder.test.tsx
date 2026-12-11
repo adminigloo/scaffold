@@ -174,6 +174,34 @@ describe("useSessionRecorder records console.error the way devtools prints it", 
     }
   });
 
+  it("records a failed request tRPC logs by name only, never its inputs or result (0.7.0)", async () => {
+    const before = console.error;
+    console.error = () => undefined;
+    try {
+      const recorder = await mountRecorder();
+      // What tRPC's loggerLink writes in a browser for a failed mutation (colour mode "css").
+      console.error(
+        "%c << mutation #7 %cbudget.saveLine%c %O",
+        "background-color: #904dfc; color: white;",
+        "background-color: #904dfc; font-weight: bold;",
+        "background-color: #904dfc; font-weight: normal;",
+        { input: { companyId: 169, amount: 125000, note: "Payroll for Smith" }, result: { error: {} }, elapsedMs: 40 },
+      );
+      // And with colours off.
+      console.error("<< query #4 cashFlow.statement", { input: { companyId: 169 } });
+      const messages = recorder.getErrors().map((captured) => captured.message);
+      expect(messages).toEqual([
+        "<< mutation budget.saveLine (request details left out)",
+        "<< query cashFlow.statement (request details left out)",
+      ]);
+      expect(JSON.stringify(recorder.getErrors())).not.toMatch(/125000|Smith|169/);
+    } finally {
+      if (root) await act(async () => root!.unmount());
+      root = undefined;
+      console.error = before;
+    }
+  });
+
   it("puts console.error back on unmount", async () => {
     const before = console.error;
     await mountRecorder();
