@@ -13,10 +13,14 @@ import {
   CaptureAbortedError,
   captureOverlays,
   captureScreenshot,
+  captureWholePage,
   isUsableScreenshot,
   stitchOverlays,
+  WHOLE_PAGE_MIN_VIEWPORT_WIDTH,
+  WHOLE_PAGE_TIME_LIMIT_MS,
   type OverlayShot,
 } from "./screenshot.js";
+import { captureFailureReport } from "./captureFailures.js";
 import { parseBrowserInfo, parseOSInfo } from "./recorder.js";
 import { useSessionRecorder } from "./useSessionRecorder.js";
 import { newestErrors, recordedFailedRequests } from "./failedRequests.js";
@@ -28,11 +32,14 @@ import {
 import { loadReports, removeReport, reportsInstallId, saveReport, type StoredReport } from "./reports.js";
 import { injectStyles } from "./styles.js";
 import type {
+  CaptureFailureReport,
   ClientMetadata,
   FeedbackCategoryOption,
   FeedbackConfig,
   FeedbackPriority,
   ScreenshotData,
+  ScreenshotView,
+  WholePageScreenshot,
 } from "./types.js";
 
 export type FeedbackStep =
@@ -42,6 +49,23 @@ export type FeedbackStep =
   | "success"
   | "reports"
   | "thread";
+
+/**
+ * The "Whole page" picture (0.7.0), taken in the background once the
+ * feedback window is open.
+ */
+export type WholePageState =
+  /** Not taken: a phone-width window, no screen picture, or the window is closed. */
+  | { status: "idle" }
+  | { status: "capturing" }
+  | { status: "ready"; screenshot: WholePageScreenshot }
+  /** Everything was already on the screen: there is no bigger picture. */
+  | { status: "unavailable" }
+  /** `"slow"`: it ran past its time limit. `"error"`: it failed. */
+  | { status: "failed"; reason: "slow" | "error" };
+
+/** Which picture shows, and which the report sends, before anyone picks (0.7.0). */
+const SCREEN: ScreenshotView = "screen";
 
 /** The loaded conversation the thread view renders. */
 export interface ThreadData {
@@ -60,7 +84,25 @@ const FALLBACK_CATEGORIES: FeedbackCategoryOption[] = [
 export interface FeedbackContextValue {
   isOpen: boolean;
   step: FeedbackStep;
+  /** The screen picture: exactly what was on the screen. */
   screenshot: ScreenshotData | null;
+  /**
+   * The "Whole page" picture (0.7.0): taken once the window is open, on a
+   * window at least 768 pixels wide; idle on a phone.
+   */
+  wholePage: WholePageState;
+  /** The picture showing on the "annotate" step (0.7.0): "screen" until the person picks "page". */
+  screenshotView: ScreenshotView;
+  /** Shows the other picture; "page" only once the whole page is ready. Each keeps its own marks. */
+  setScreenshotView: (view: ScreenshotView) => void;
+  /**
+   * The picture the report sends (0.7.0): the one showing when the person
+   * pressed Continue or Skip. Only that one is uploaded.
+   */
+  sentView: ScreenshotView;
+  /** That picture itself (null when the report has none). */
+  sentScreenshot: ScreenshotData | null;
+  /** The sent picture with its marks drawn on, when there are any. */
   annotatedDataUrl: string | null;
   description: string;
   priority: FeedbackPriority;
@@ -91,9 +133,10 @@ export interface FeedbackContextValue {
   /**
    * `AnnotationStage` calls this on every change to the marks drawn on the
    * screenshot, so closing mid-annotation (before "Done"/"Skip") still gets
-   * a "Discard this feedback?" prompt instead of silently losing them.
+   * a "Discard this feedback?" prompt instead of silently losing them. Each
+   * picture reports its own (`view`, default "screen", 0.7.0).
    */
-  reportAnnotationMarks: (hasMarks: boolean) => void;
+  reportAnnotationMarks: (hasMarks: boolean, view?: ScreenshotView) => void;
   submitError: string | null;
   ticketNumber: string | null;
   /** Reports this browser has sent, newest first — the "My reports" list. */
@@ -129,7 +172,11 @@ export interface FeedbackContextValue {
   /** True when the reply landed; the thread is re-fetched before it returns. */
   sendReply: (body: string) => Promise<boolean>;
   closeFeedback: () => void;
-  finishAnnotating: (annotatedDataUrl: string | null) => void;
+  /**
+   * Continue (with the marked-up picture, or null for none) or Skip, from the
+   * picture `view` (default "screen", 0.7.0): that picture is the one sent.
+   */
+  finishAnnotating: (annotatedDataUrl: string | null, view?: ScreenshotView) => void;
   setDescription: (value: string) => void;
   setPriority: (value: FeedbackPriority) => void;
   setCategory: (value: string) => void;
@@ -182,6 +229,9 @@ export function FeedbackProvider({
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<FeedbackStep>("capture");
   const [screenshot, setScreenshot] = useState<ScreenshotData | null>(null);
+  const [wholePage, setWholePage] = useState<WholePageState>({ status: "idle" });
+  const [screenshotView, setScreenshotViewState] = useState<ScreenshotView>(SCREEN);
+  const [sentView, setSentView] = useState<ScreenshotView>(SCREEN);
   const [annotatedDataUrl, setAnnotatedDataUrl] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<FeedbackPriority>("medium");
@@ -199,7 +249,8 @@ export function FeedbackProvider({
    * drew several marks and then hit Escape lost them with no "Discard this
    * feedback?" prompt at all. Reported by `AnnotationStage` on every change.
    */
-  const [hasAnnotationMarks, setHasAnnotationMarks] = useState(false);
+  const [annotationMarks, setAnnotationMarks] = useState<Record<ScreenshotView, boolean>>({ screen: false, page: false });
+  const hasAnnotationMarks = annotationMarks.screen || annotationMarks.page;
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [ticketNumber, setTicketNumber] = useState<string | null>(null);
   const [reports, setReports] = useState<StoredReport[]>([]);
@@ -222,6 +273,22 @@ export function FeedbackProvider({
    * catch tells "say nothing, it's already closed" from "say 'timed out'".
    */
   const captureCancelledRef = useRef(false);
+  /** The whole-page capture's controller (0.7.0): a close, a reopen or its time limit aborts it. */
+  const wholePageControllerRef = useRef<AbortController | null>(null);
+  /** Bumped by every close and every new whole-page capture, so a late answer is dropped. */
+  const wholePageRunRef = useRef(0);
+
+  /** Fire and forget (0.7.0): a failure report can never throw or wait. */
+  const reportCaptureFailure = useCallback(
+    (report: CaptureFailureReport) => {
+      try {
+        transport.reportCaptureFailure(report);
+      } catch {
+        /* reporting must never get in the way of the report itself */
+      }
+    },
+    [transport],
+  );
 
   useEffect(() => {
     injectStyles();
@@ -258,6 +325,13 @@ export function FeedbackProvider({
       captureCancelledRef.current = true;
       captureControllerRef.current?.abort();
     }
+    // The whole page stops with the window; its answer, if any, is dropped.
+    wholePageRunRef.current += 1;
+    wholePageControllerRef.current?.abort();
+    wholePageControllerRef.current = null;
+    setWholePage({ status: "idle" });
+    setScreenshotViewState(SCREEN);
+    setSentView(SCREEN);
     capturingRef.current = false;
     setIsCapturing(false);
     setIsOpen(false);
@@ -269,13 +343,82 @@ export function FeedbackProvider({
     setThreadError(null);
     setIsDiscardPromptOpen(false);
     setCaptureIssue(null);
-    setHasAnnotationMarks(false);
+    setAnnotationMarks({ screen: false, page: false });
   }, []);
 
   /** Stable across renders: `AnnotationStage` depends on this in a `useEffect`. */
-  const reportAnnotationMarks = useCallback((hasMarks: boolean) => {
-    setHasAnnotationMarks(hasMarks);
+  const reportAnnotationMarks = useCallback((hasMarks: boolean, view: ScreenshotView = SCREEN) => {
+    setAnnotationMarks((current) => (current[view] === hasMarks ? current : { ...current, [view]: hasMarks }));
   }, []);
+
+  /**
+   * The "Whole page" picture (0.7.0), started once the window is open with
+   * the screen picture: it copies every row and column, so it takes longer,
+   * and it must never hold up the window. Its own time limit; a close or a
+   * new capture abandons it. A failure is reported; running past the limit
+   * (a very big page) is expected and isn't.
+   */
+  const startWholePage = useCallback(() => {
+    wholePageControllerRef.current?.abort();
+    const run = (wholePageRunRef.current += 1);
+    const abandoned = () => wholePageRunRef.current !== run;
+    const controller = new AbortController();
+    wholePageControllerRef.current = controller;
+    const startedAt = Date.now();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, WHOLE_PAGE_TIME_LIMIT_MS);
+    setWholePage({ status: "capturing" });
+
+    void (async () => {
+      try {
+        // Let the window paint first.
+        await new Promise<void>((resolve) => {
+          if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(resolve, 0));
+          setTimeout(resolve, 100);
+        });
+        if (abandoned()) return;
+        const shot = await captureWholePage({ signal: controller.signal });
+        if (abandoned()) return;
+        if (!shot) {
+          setWholePage({ status: "unavailable" });
+        } else if (isUsableScreenshot(shot.dataUrl)) {
+          setWholePage({ status: "ready", screenshot: shot });
+        } else {
+          reportCaptureFailure(captureFailureReport({ picture: "page", reason: "error", startedAt, errorName: "EmptyScreenshot" }));
+          setWholePage({ status: "failed", reason: "error" });
+        }
+      } catch (error) {
+        if (abandoned()) return;
+        if (!(error instanceof CaptureAbortedError)) {
+          reportCaptureFailure(captureFailureReport({ picture: "page", reason: "error", startedAt, error }));
+        }
+        setWholePage({ status: "failed", reason: timedOut ? "slow" : "error" });
+      } finally {
+        clearTimeout(timer);
+        if (wholePageControllerRef.current === controller) wholePageControllerRef.current = null;
+      }
+    })();
+  }, [reportCaptureFailure]);
+
+  // A whole page still being taken stops when the widget leaves the page.
+  useEffect(
+    () => () => {
+      wholePageRunRef.current += 1;
+      wholePageControllerRef.current?.abort();
+    },
+    [],
+  );
+
+  /** "page" only once the whole page is ready; anything else shows the screen picture. */
+  const setScreenshotView = useCallback(
+    (view: ScreenshotView) => {
+      setScreenshotViewState(view === "page" && wholePage.status === "ready" ? "page" : SCREEN);
+    },
+    [wholePage.status],
+  );
 
   const openFeedback = useCallback(async () => {
     if (capturingRef.current || isOpen) return;
@@ -289,6 +432,11 @@ export function FeedbackProvider({
     setAnnotatedDataUrl(null);
     setSubmitError(null);
     setTicketNumber(null);
+    wholePageRunRef.current += 1;
+    wholePageControllerRef.current?.abort();
+    setWholePage({ status: "idle" });
+    setScreenshotViewState(SCREEN);
+    setSentView(SCREEN);
 
     // A form-only page (config.screenshot false, 0.4.0): nothing on screen
     // is what the report is about, so it opens straight onto the words.
@@ -303,6 +451,7 @@ export function FeedbackProvider({
     const controller = new AbortController();
     captureControllerRef.current = controller;
     captureCancelledRef.current = false;
+    const startedAt = Date.now();
     // The reporter's own time limit, not theirs: a heavy page must not leave
     // them looking at a spinner forever. `performClose` (Escape, the × button)
     // sets `captureCancelledRef` itself, so this timer firing is always the
@@ -347,9 +496,14 @@ export function FeedbackProvider({
       if (isUsableScreenshot(shot.dataUrl)) {
         setScreenshot(shot);
         setStep("annotate");
+        // The whole page, in the background (0.7.0). Not on a phone: there
+        // is no room to pick between two pictures, nor to read a whole page.
+        if (window.innerWidth >= WHOLE_PAGE_MIN_VIEWPORT_WIDTH) startWholePage();
       } else {
         setStep("describe");
         setCaptureIssue("failed");
+        // Reported (0.7.0): a capture that comes back empty is broken too.
+        reportCaptureFailure(captureFailureReport({ picture: "screen", reason: "error", startedAt, errorName: "EmptyScreenshot" }));
       }
     } catch (error) {
       if (error instanceof CaptureAbortedError) {
@@ -363,11 +517,14 @@ export function FeedbackProvider({
         setIsOpen(true);
         setStep("describe");
         setCaptureIssue("timeout");
+        // But it is reported (0.7.0): a page every report times out on is.
+        reportCaptureFailure(captureFailureReport({ picture: "screen", reason: "slow", startedAt }));
       } else {
         // No screenshot is a degraded report, not a failed one.
         setIsOpen(true);
         setStep("describe");
         setCaptureIssue("failed");
+        reportCaptureFailure(captureFailureReport({ picture: "screen", reason: "error", startedAt, error }));
       }
     } finally {
       clearTimeout(timer);
@@ -375,7 +532,7 @@ export function FeedbackProvider({
       capturingRef.current = false;
       setIsCapturing(false);
     }
-  }, [isOpen, loadCategories, config.overlaySelectors, takeScreenshot]);
+  }, [isOpen, loadCategories, config.overlaySelectors, takeScreenshot, startWholePage, reportCaptureFailure]);
 
   /** Escape while a capture is running, or the caller's own cancel button. */
   const cancelCapture = useCallback(() => {
@@ -512,13 +669,29 @@ export function FeedbackProvider({
     [activeReport, isReplying, transport],
   );
 
-  const finishAnnotating = useCallback((annotated: string | null) => {
+  const finishAnnotating = useCallback((annotated: string | null, view: ScreenshotView = SCREEN) => {
     setAnnotatedDataUrl(annotated);
+    // The picture that was showing is the one sent (0.7.0); only it is uploaded.
+    setSentView(view);
+    // There is no way back to the pictures from here, so a whole page still
+    // being taken is no use: stop it, so it doesn't slow the page while the
+    // person types.
+    if (view === SCREEN) {
+      wholePageRunRef.current += 1;
+      wholePageControllerRef.current?.abort();
+      wholePageControllerRef.current = null;
+      setWholePage((current) => (current.status === "capturing" ? { status: "idle" } : current));
+    }
     setStep("describe");
     // The marks are now in `annotatedDataUrl` (or deliberately skipped); the
-    // "describe" step judges unsaved work from that, not this flag.
-    setHasAnnotationMarks(false);
+    // "describe" step judges unsaved work from that, not these flags.
+    setAnnotationMarks({ screen: false, page: false });
   }, []);
+
+  /** The picture the report sends: the screen's, unless the whole page was picked and is there. */
+  const sentPicture: ScreenshotView = sentView === "page" && wholePage.status === "ready" ? "page" : SCREEN;
+  const sentScreenshot: ScreenshotData | null =
+    sentPicture === "page" && wholePage.status === "ready" ? wholePage.screenshot : screenshot;
 
   const buildClientMetadata = useCallback((): ClientMetadata => {
     return {
@@ -539,12 +712,14 @@ export function FeedbackProvider({
     setSubmitError(null);
     try {
       // Upload failures degrade to a report without images — never a blocked submit.
-      const screenshotUrl = screenshot
-        ? ((await transport.uploadScreenshot(screenshot.dataUrl, "screenshot")) ?? undefined)
+      // Only the picture that was picked goes (0.7.0): the screen's, or the whole page.
+      const screenshotUrl = sentScreenshot
+        ? ((await transport.uploadScreenshot(sentScreenshot.dataUrl, "screenshot")) ?? undefined)
         : undefined;
       const annotatedUrl = annotatedDataUrl
         ? ((await transport.uploadScreenshot(annotatedDataUrl, "annotated")) ?? undefined)
         : undefined;
+      const metadata = buildClientMetadata();
 
       const result = await transport.submit({
         description,
@@ -560,7 +735,8 @@ export function FeedbackProvider({
                 ...(reporterEmail.trim() ? { email: reporterEmail.trim().slice(0, 255) } : {}),
               }
             : undefined),
-        clientMetadata: buildClientMetadata(),
+        // Which picture it is, only alongside one (0.7.0).
+        clientMetadata: screenshotUrl || annotatedUrl ? { ...metadata, screenshotView: sentPicture } : metadata,
         // The recorder's own and what the app reported (recordFailedRequest),
         // the 20 newest.
         recentErrors: newestErrors(recorder.getErrors(), recordedFailedRequests()),
@@ -592,7 +768,8 @@ export function FeedbackProvider({
     }
   }, [
     isSubmitting,
-    screenshot,
+    sentScreenshot,
+    sentPicture,
     annotatedDataUrl,
     description,
     priority,
@@ -625,6 +802,11 @@ export function FeedbackProvider({
     isOpen,
     step,
     screenshot,
+    wholePage,
+    screenshotView,
+    setScreenshotView,
+    sentView: sentPicture,
+    sentScreenshot,
     annotatedDataUrl,
     description,
     priority,

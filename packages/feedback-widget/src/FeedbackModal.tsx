@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFeedback } from "./FeedbackContext.js";
 import { AnnotationStage } from "./AnnotationStage.js";
+import { ScreenshotViewTabs, viewTabIds } from "./ScreenshotViewTabs.js";
 import { useWidgetContainer } from "./hostLayers.js";
 import { IconCheck, IconSend, IconX } from "./icons.js";
 import type { FeedbackPriority } from "./types.js";
@@ -122,12 +123,7 @@ export function FeedbackModal() {
             // unmount — so "Keep editing" would otherwise reopen to a blank
             // canvas even though it promised to keep the draft.
             <div style={feedback.isDiscardPromptOpen ? { display: "none" } : undefined}>
-              <AnnotationStage
-                screenshot={feedback.screenshot}
-                onDone={feedback.finishAnnotating}
-                onSkip={() => feedback.finishAnnotating(null)}
-                onMarksChange={feedback.reportAnnotationMarks}
-              />
+              <AnnotateStep />
             </div>
           ) : null}
 
@@ -353,6 +349,59 @@ function TopLayerDialog({
 
 
 /**
+ * The pictures to mark up (0.7.0): the screen picture, and the whole page
+ * once it's ready, each on its own stage. Both stay MOUNTED and the one not
+ * showing is hidden, so each keeps its own marks when the person switches
+ * between them. Continue or Skip on a picture sends that picture.
+ */
+function AnnotateStep() {
+  const feedback = useFeedback();
+  const idBase = useId();
+  const ids = viewTabIds(idBase);
+  const { screenshot, wholePage, screenshotView: view, reportAnnotationMarks, finishAnnotating } = feedback;
+  const pageShot = wholePage.status === "ready" ? wholePage.screenshot : null;
+  const showTabs = wholePage.status !== "idle";
+
+  // Stable, so each stage's report effect runs only when its marks change.
+  const screenMarks = useCallback((hasMarks: boolean) => reportAnnotationMarks(hasMarks, "screen"), [reportAnnotationMarks]);
+  const pageMarks = useCallback((hasMarks: boolean) => reportAnnotationMarks(hasMarks, "page"), [reportAnnotationMarks]);
+
+  if (!screenshot) return null;
+  return (
+    <>
+      {showTabs ? (
+        <ScreenshotViewTabs view={view} onViewChange={feedback.setScreenshotView} wholePage={wholePage} idBase={idBase} />
+      ) : null}
+      <div
+        id={ids.panel}
+        role={showTabs ? "tabpanel" : undefined}
+        aria-labelledby={showTabs ? (view === "page" ? ids.page : ids.screen) : undefined}
+      >
+        <div style={view === "screen" ? undefined : { display: "none" }}>
+          <AnnotationStage
+            screenshot={screenshot}
+            onDone={(annotated) => finishAnnotating(annotated, "screen")}
+            onSkip={() => finishAnnotating(null, "screen")}
+            onMarksChange={screenMarks}
+          />
+        </div>
+        {pageShot ? (
+          <div style={view === "page" ? undefined : { display: "none" }}>
+            <AnnotationStage
+              screenshot={pageShot}
+              label="Whole page to annotate"
+              onDone={(annotated) => finishAnnotating(annotated, "page")}
+              onSkip={() => finishAnnotating(null, "page")}
+              onMarksChange={pageMarks}
+            />
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/**
  * Closing with a description, or marks on the screenshot, still unsent asks
  * first — a stray Escape or an accidental backdrop click must not throw away
  * writing someone cared enough to start.
@@ -377,7 +426,8 @@ function DiscardPrompt() {
 
 function DescribeStep() {
   const feedback = useFeedback();
-  const preview = feedback.annotatedDataUrl ?? feedback.screenshot?.dataUrl ?? null;
+  // The picture the report sends (0.7.0: the screen's, or the whole page).
+  const preview = feedback.annotatedDataUrl ?? feedback.sentScreenshot?.dataUrl ?? null;
   const tooShort = feedback.description.trim().length < MIN_DESCRIPTION;
 
   return (
@@ -498,7 +548,7 @@ function DescribeStep() {
 
       {preview ? (
         <div className="aif-field">
-          <span className="aif-label">Screenshot</span>
+          <span className="aif-label">{feedback.sentView === "page" ? "Whole page" : "Screenshot"}</span>
           <div className="aif-thumb">
             <img src={preview} alt="Screenshot preview" />
           </div>

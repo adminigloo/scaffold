@@ -27,8 +27,11 @@ export function AnnotationStage({
   onDone,
   onSkip,
   onMarksChange,
+  label = "Screenshot to annotate",
 }: {
   screenshot: ScreenshotData;
+  /** The picture's alternative text (0.7.0: "Whole page to annotate" for the whole page). */
+  label?: string;
   /** annotated JPEG data URL, or null when nothing was drawn */
   onDone: (annotated: string | null) => void;
   onSkip: () => void;
@@ -163,7 +166,7 @@ export function AnnotationStage({
 
       <div className="aif-stage-wrap">
         <div className="aif-stage">
-          <img src={screenshot.dataUrl} alt="Screenshot to annotate" draggable={false} />
+          <img src={screenshot.dataUrl} alt={label} draggable={false} />
           <canvas ref={annotation.canvasRef} width={screenshot.width} height={screenshot.height} />
           <canvas
             ref={annotation.overlayRef}
