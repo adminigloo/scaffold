@@ -205,9 +205,11 @@ A report from [@adminigloo/feedback-widget](../feedback-widget) carries what the
 | Click trail | the 50 most recent, each description or address up to 500 characters |
 | Page address | 2,000 characters (path: 500) |
 
-Half of an emoji left by a cut, and a NUL character, become `U+FFFD` (Postgres refuses both), so neither in a browser error, the click trail or the page details fails the report; a NUL in what the person wrote is still refused with a sentence asking them to type it again. tRPC's logged request details (`<< query #4 invoice.list {…}`, and the raw `%c << query #4 %cinvoice.list%c %O …` older widgets send) are left out of a message. `trimBrowserErrors` and `trimClickTrail` are exported if you validate reports yourself; to trim a list already stored newest first again, pass `trimBrowserErrors(list, { ties: "keep-order" })` so errors from the same millisecond keep their order.
+Half of an emoji left by a cut, and a NUL character, become `U+FFFD` (Postgres refuses both), so neither in a browser error, the click trail or the page details fails the report; a NUL in what the person wrote is still refused with a sentence asking them to type it again. tRPC's logged request details (`<< query #4 invoice.list {…}`, the raw `%c << query #4 %cinvoice.list%c %O …` a browser logs and older widgets send, and `<< query #4 invoice.list` with colours off) are left out of a message, and so is the request number (0.15.0): it is stored as `<< query invoice.list (request details left out)`. `trimBrowserErrors` and `trimClickTrail` are exported if you validate reports yourself; to trim a list already stored newest first again, pass `trimBrowserErrors(list, { ties: "keep-order" })` so errors from the same millisecond keep their order.
 
-The panel shows them under **Browser errors** as a list: newest first, the time to the second, a plain label (Script error, Unhandled promise, Console error, Failed request), the message, a failed request's id, and the source line and stack folded away. `BrowserErrorList` is exported from `./board` for a ticket page of your own.
+**The same error repeated is one entry (0.15.0)**: the newest occurrence, with `count` (how many times) and `firstTimestamp` (when the first was), so a console error that fires five times takes one of the 20 places, not five. Two occurrences are the same when they'd be stored the same: kind, message (after the cut and the tRPC rule, so two failures of one request group whatever their inputs), source, line, column and request id (failed requests with different ids stay apart, so each can still be linked to its own server error). An error that happened once is stored exactly as before, with neither field. Trimming a stored list again keeps the counts; a count that isn't a whole number from 1 is ignored, and one over 10,000 (`BROWSER_ERROR_COUNT_MAX`) is cut to it.
+
+The panel shows them under **Browser errors** as a list: newest first, the time to the second, a plain label (Script error, Unhandled promise, Console error, Failed request), "×N" on a repeated one (its tooltip says when the first was), the message, a failed request's id, and the source line and stack folded away. `BrowserErrorList` is exported from `./board` for a ticket page of your own; `TicketErrorView` gains `count` and `firstTimestamp`.
 
 **Server errors.** Give `createFeedbackAdminHandlers` your error log and an opened ticket shows the server errors behind the report under **Server errors**: the ones logged under the report's failed requests' ids first ("Same request"), else the ones logged around the 15 minutes before it ("Around the time" — a lead, not a cause), newest first, each once, at most 10. Nothing is stored on the ticket.
 
@@ -263,6 +265,31 @@ createFeedbackAdminHandlers({
 - For exact links (every occurrence, each with its own company and request id), keep a log with a row per occurrence and return its rows without `firstSeenAt`.
 
 The rule on its own is `linkServerErrors(candidates, { requestIds, from, to })`, for a ticket page that doesn't use the staff routes; `safeErrorHref` is the check an error page's address must pass to be linked (a path on your site that a browser can't read as another site, or http(s)).
+
+### Which picture, and screenshots that failed (0.15.0)
+
+**Which picture.** With @adminigloo/feedback-widget 0.7 a person can send the whole page instead of the screen (scrolled-out rows included). The report says which in `clientMetadata.screenshotView` (`"screen"` or `"page"`; anything else is dropped, and it is kept only on a report with a picture). The ticket panel shows a whole page with a **Whole page** badge, scrolling in its own box (at most 32rem tall); `TicketContextView` gains `screenshotView`.
+
+**Screenshots that failed.** A screenshot the widget couldn't take (it failed, ran past its time limit, or came back empty) used to leave no trace: in Ask Lou, Submit Feedback took no screenshots for three months before anyone noticed. Widget 0.7 reports each one to the intake, `POST v1/capture-failure`, and the intake hands a summary to your error log through the `onError` you already pass to `createFeedbackHandlers`:
+
+```ts
+import { createFeedbackHandlers, FeedbackCaptureFailure } from "@adminigloo/feedback";
+
+createFeedbackHandlers({
+  // …
+  onError: (error, { tenantId, route }) => {
+    // Route "capture-failure": a reporter's browser couldn't take a screenshot,
+    // not the intake failing. A warning, if your error log has levels.
+    const level = error instanceof FeedbackCaptureFailure ? "warning" : "error";
+    yourErrorLog(error, { level, tenantId, feature: "feedback", route });
+  },
+});
+```
+
+- **Only a summary, never the page.** The error's message is one sentence, "Feedback screenshot failed on /app/[id]/reports after 3.2s (TypeError)", and `error.summary` the same in fields: which picture, why (`slow` or `error`), the page's route words, how long it ran, and the error's class name. The path is reduced by `pageOf`: an id or anything that isn't a word (letters and hyphens, up to 40) becomes `[id]`, the segment after a secret-link word (`SECRET_PATH_WORDS`: invite, invoice, quote, visit, reset, verify, …) becomes `[token]` whatever it looks like, and the query and hash go. Add your own token links' words with `createFeedbackHandlers({ secretPathWords })`; a letters-only token after a word nobody listed would read as a word.
+- **Checked like every route here**: a website key, or the company's address (`resolveTenant`); the company is the one passed to `onError`. A body that says it is over 2,000 bytes is refused before it is read (413), and so is one that turns out to be; anything but the five fields is refused (400) and tells the log nothing: the error's name must be a class name (`^[\w$.]*$`, at most 60), the path at most 500, the time a whole number of milliseconds up to ten minutes. It answers 204 with no body.
+- **Throttled like a submit**, through your `rateLimit`, as its own action, `"capture-failure"`: `createFeedbackRateLimit` counts 20 an hour per visitor on a board, 60 across every board, and 200 a day on a company's feedback page (`FEEDBACK_INTAKE_LIMITS`). Without `rateLimit` it isn't throttled, like the other routes: pass one on anything public.
+- In `FEEDBACK_PUBLIC_ROUTES` (kind `capture-failure`), so an isolation proof driven from the table covers it: it reads no row, so another company's key gets 204 and nothing of the first company.
 
 ## Filters, search and New ticket (0.11.0)
 
@@ -418,6 +445,15 @@ With [@adminigloo/storage](../storage), keep a company's screenshots private: re
 
 `feedbackReporterEmailFor(event, { businessName, feedbackUrl })` turns a staff event into the reporter's email (the team replied; the ticket moved), or null when the reporter left no address — hand it to [@adminigloo/comms](../comms)' `sendNow` so it goes out in the company's name, with `FEEDBACK_EMAIL_TEMPLATES` added to the company's templates once.
 
+## Upgrading from 0.14
+
+Additions only, and no table changes: every 0.14 call keeps working.
+
+1. **A new public route**, `POST v1/capture-failure` (see "Which picture, and screenshots that failed"), on the intake you already mount: nothing to add to your route file. It hands a `FeedbackCaptureFailure` to your `onError`; if your error log should tell them apart from the intake's own failures, check `instanceof FeedbackCaptureFailure` (or `error.name`). It's in `FEEDBACK_PUBLIC_ROUTES`, so an isolation proof driven from the table covers it with no new rows.
+2. **`FeedbackRateLimitInfo.action` gains `"capture-failure"`**, and `FEEDBACK_INTAKE_LIMITS` a count for it in each of its three groups. A `rateLimit` of your own that switches over the action exhaustively needs one more case. Limits of your own passed to `createFeedbackRateLimit` that lack it use the package's.
+3. **Repeated browser errors are stored as one entry** with `count` and `firstTimestamp` (on new reports only; stored tickets are as they were), and a tRPC request is stored without its number. A screen of your own that lists `recentErrors` can show `count`.
+4. **Optional:** pass `secretPathWords` for your own token links, and upgrade the site's widget to @adminigloo/feedback-widget 0.7 for the whole page and the failure reports.
+
 ## Upgrading from 0.13
 
 Additions only, and no table changes: every 0.13 call keeps working.
@@ -484,7 +520,7 @@ Add the tables to your Drizzle schema and generate a migration:
 export * from "@adminigloo/feedback/schema";
 ```
 
-The intake the widget talks to (`GET /v1/config`, `POST /v1/upload`, `POST /v1/submit`, `POST /v1/thread`, `POST /v1/reply`, with CORS built in) mounts in any route handler that receives a `Request`:
+The intake the widget talks to (`GET /v1/config`, `POST /v1/upload`, `POST /v1/submit`, `POST /v1/thread`, `POST /v1/reply`, `POST /v1/capture-failure`, with CORS built in) mounts in any route handler that receives a `Request`:
 
 ```ts
 import { createFeedbackHandlers } from "@adminigloo/feedback";
