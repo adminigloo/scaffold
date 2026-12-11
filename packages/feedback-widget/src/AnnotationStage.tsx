@@ -10,7 +10,7 @@ import {
   IconType,
   IconUndo,
 } from "./icons.js";
-import type { AnnotationToolType, ScreenshotData } from "./types.js";
+import type { Annotation, AnnotationToolType, ScreenshotData } from "./types.js";
 
 const TOOLS: Array<{ tool: AnnotationToolType; label: string; icon: ReactElement }> = [
   { tool: "rectangle", label: "Rectangle", icon: <IconSquare /> },
@@ -28,17 +28,27 @@ export function AnnotationStage({
   onSkip,
   onMarksChange,
   label = "Screenshot to annotate",
+  initialMarks,
+  onAnnotationsChange,
 }: {
   screenshot: ScreenshotData;
   /** The picture's alternative text (0.7.0: "Whole page to annotate" for the whole page). */
   label?: string;
+  /** The marks this picture already had (0.7.0), when its stage comes back. Read on mount. */
+  initialMarks?: readonly Annotation[];
+  /** Every change to the committed marks (0.7.0), so they can be kept while another picture shows. */
+  onAnnotationsChange?: (marks: Annotation[]) => void;
   /** annotated JPEG data URL, or null when nothing was drawn */
   onDone: (annotated: string | null) => void;
   onSkip: () => void;
   /** Reported on every change, so closing mid-annotation can ask first. */
   onMarksChange?: (hasMarks: boolean) => void;
 }) {
-  const annotation = useAnnotationCanvas(screenshot.width, screenshot.height);
+  const annotation = useAnnotationCanvas(screenshot.width, screenshot.height, initialMarks);
+
+  useEffect(() => {
+    onAnnotationsChange?.(annotation.annotations);
+  }, [annotation.annotations, onAnnotationsChange]);
 
   // Reported from the committed list in an effect, so each mark is counted
   // once it is drawn — never one behind (Ask Lou's AnnotationCanvas reported

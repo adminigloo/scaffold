@@ -112,7 +112,12 @@ interface DrawingState {
   points: Point[];
 }
 
-export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
+/**
+ * `initialAnnotations` (0.7.0): the marks a picture already had, when its
+ * stage comes back (switching between Visible screen and Whole page). Read
+ * once, on mount.
+ */
+export function useAnnotationCanvas(imageWidth: number, imageHeight: number, initialAnnotations: readonly Annotation[] = []) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -121,7 +126,7 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number) {
   const [strokeWidth, setStrokeWidth] = useState(4);
   const fontSize = 22;
 
-  const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const [annotations, setAnnotations] = useState<Annotation[]>(() => [...initialAnnotations]);
   const [undone, setUndone] = useState<Annotation[]>([]);
 
   const [textInput, setTextInput] = useState<{ position: Point; value: string } | null>(null);

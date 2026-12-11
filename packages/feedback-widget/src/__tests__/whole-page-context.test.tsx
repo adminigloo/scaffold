@@ -254,17 +254,45 @@ describe("one picture is sent: the one showing at Continue or Skip", () => {
     screenshotUrl?: string;
   };
 
-  it("switching shows the other picture; each stage stays mounted with its own marks", async () => {
+  it("switching shows the other picture, one at a time, each keeping its own marks", async () => {
+    // The draw layer's box (happy-dom has no layout), as AnnotationStage's own tests give it.
+    const box = vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect);
     await ready();
+    const pictures = () => [...document.querySelectorAll<HTMLImageElement>(".aif-stage img")].map((img) => img.alt);
+    const undo = () => document.querySelector<HTMLButtonElement>('button[aria-label="Undo"]')!;
+    const drawOn = async () => {
+      const layer = document.querySelector<HTMLCanvasElement>("canvas.aif-draw-layer")!;
+      for (const [type, x, y] of [["pointerdown", 10, 10], ["pointermove", 120, 90], ["pointerup", 120, 90]] as const) {
+        await act(async () => {
+          layer.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1 }));
+        });
+      }
+    };
+
+    expect(pictures()).toEqual(["Screenshot to annotate"]);
     await act(async () => latest!.setScreenshotView("page"));
     expect(latest!.screenshotView).toBe("page");
-    const stages = [...document.querySelectorAll<HTMLImageElement>(".aif-stage img")];
-    expect(stages.map((img) => img.alt)).toEqual(["Screenshot to annotate", "Whole page to annotate"]);
-    expect((stages[0]!.closest(".aif-stage-wrap")!.parentElement!.parentElement as HTMLElement).style.display).toBe("none");
-    expect((stages[1]!.closest(".aif-stage-wrap")!.parentElement!.parentElement as HTMLElement).style.display).toBe("");
+    // One stage: never a hidden second copy of the toolbar and the drawing layer.
+    expect(pictures()).toEqual(["Whole page to annotate"]);
+    expect(document.querySelectorAll("canvas.aif-draw-layer")).toHaveLength(1);
     // A tab panel named by the tab showing it.
     const panel = document.querySelector("[role=tabpanel]")!;
     expect(document.getElementById(panel.getAttribute("aria-labelledby")!)!.textContent).toBe("Whole page");
+
+    await drawOn();
+    expect(undo().disabled).toBe(false);
+    await act(async () => latest!.setScreenshotView("screen"));
+    expect(pictures()).toEqual(["Screenshot to annotate"]);
+    expect(undo().disabled, "the screen picture has no marks of its own").toBe(true);
+    await act(async () => latest!.setScreenshotView("page"));
+    expect(undo().disabled, "the whole page kept its mark").toBe(false);
+    // The marks on a picture not showing still count as unsaved work.
+    await act(async () => latest!.setScreenshotView("screen"));
+    await act(async () => latest!.closeFeedback());
+    expect(latest!.isDiscardPromptOpen).toBe(true);
+    box.mockRestore();
   });
 
   it("can't show the whole page before it's ready", async () => {

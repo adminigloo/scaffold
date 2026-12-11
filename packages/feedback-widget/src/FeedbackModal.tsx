@@ -5,7 +5,7 @@ import { AnnotationStage } from "./AnnotationStage.js";
 import { ScreenshotViewTabs, viewTabIds } from "./ScreenshotViewTabs.js";
 import { useWidgetContainer } from "./hostLayers.js";
 import { IconCheck, IconSend, IconX } from "./icons.js";
-import type { FeedbackPriority } from "./types.js";
+import type { Annotation, FeedbackPriority, ScreenshotView } from "./types.js";
 
 const PRIORITIES: Array<{ value: FeedbackPriority; label: string }> = [
   { value: "low", label: "Low — cosmetic or minor" },
@@ -349,22 +349,27 @@ function TopLayerDialog({
 
 
 /**
- * The pictures to mark up (0.7.0): the screen picture, and the whole page
- * once it's ready, each on its own stage. Both stay MOUNTED and the one not
- * showing is hidden, so each keeps its own marks when the person switches
- * between them. Continue or Skip on a picture sends that picture.
+ * The picture to mark up (0.7.0): the screen picture, or the whole page once
+ * it's ready. One stage at a time (a stage per picture, by `key`); each
+ * picture's marks are kept here while the other shows, and its stage starts
+ * from them when it comes back. Continue or Skip sends the picture showing.
  */
 function AnnotateStep() {
   const feedback = useFeedback();
   const idBase = useId();
   const ids = viewTabIds(idBase);
-  const { screenshot, wholePage, screenshotView: view, reportAnnotationMarks, finishAnnotating } = feedback;
+  const { screenshot, wholePage, screenshotView, reportAnnotationMarks, finishAnnotating } = feedback;
   const pageShot = wholePage.status === "ready" ? wholePage.screenshot : null;
+  const view: ScreenshotView = screenshotView === "page" && pageShot ? "page" : "screen";
   const showTabs = wholePage.status !== "idle";
+  const [marks, setMarks] = useState<Record<ScreenshotView, Annotation[]>>({ screen: [], page: [] });
 
-  // Stable, so each stage's report effect runs only when its marks change.
-  const screenMarks = useCallback((hasMarks: boolean) => reportAnnotationMarks(hasMarks, "screen"), [reportAnnotationMarks]);
-  const pageMarks = useCallback((hasMarks: boolean) => reportAnnotationMarks(hasMarks, "page"), [reportAnnotationMarks]);
+  // Stable per picture, so the stage's report effects run only when its marks change.
+  const onMarksChange = useCallback((hasMarks: boolean) => reportAnnotationMarks(hasMarks, view), [reportAnnotationMarks, view]);
+  const onAnnotationsChange = useCallback(
+    (next: Annotation[]) => setMarks((current) => (current[view] === next ? current : { ...current, [view]: next })),
+    [view],
+  );
 
   if (!screenshot) return null;
   return (
@@ -377,25 +382,16 @@ function AnnotateStep() {
         role={showTabs ? "tabpanel" : undefined}
         aria-labelledby={showTabs ? (view === "page" ? ids.page : ids.screen) : undefined}
       >
-        <div style={view === "screen" ? undefined : { display: "none" }}>
-          <AnnotationStage
-            screenshot={screenshot}
-            onDone={(annotated) => finishAnnotating(annotated, "screen")}
-            onSkip={() => finishAnnotating(null, "screen")}
-            onMarksChange={screenMarks}
-          />
-        </div>
-        {pageShot ? (
-          <div style={view === "page" ? undefined : { display: "none" }}>
-            <AnnotationStage
-              screenshot={pageShot}
-              label="Whole page to annotate"
-              onDone={(annotated) => finishAnnotating(annotated, "page")}
-              onSkip={() => finishAnnotating(null, "page")}
-              onMarksChange={pageMarks}
-            />
-          </div>
-        ) : null}
+        <AnnotationStage
+          key={view}
+          screenshot={view === "page" && pageShot ? pageShot : screenshot}
+          label={view === "page" ? "Whole page to annotate" : "Screenshot to annotate"}
+          initialMarks={marks[view]}
+          onAnnotationsChange={onAnnotationsChange}
+          onDone={(annotated) => finishAnnotating(annotated, view)}
+          onSkip={() => finishAnnotating(null, view)}
+          onMarksChange={onMarksChange}
+        />
       </div>
     </>
   );
