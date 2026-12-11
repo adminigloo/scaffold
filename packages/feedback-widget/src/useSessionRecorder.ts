@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { clip, describeElement, firstLines, generateId, RingBuffer } from "./recorder.js";
+import { clip, describeElement, firstLines, generateId, RingBuffer, withoutRequestDetails } from "./recorder.js";
 import { isSensitive } from "./redaction.js";
 import { interceptConsoleErrors } from "./consoleCapture.js";
 import { safeRequestId } from "./failedRequests.js";
@@ -171,11 +171,12 @@ export function useSessionRecorder(
 
     // console.error (0.6.0, consoleCapture.ts): the page's own log line goes
     // out first and unchanged; the recorded copy reads the way devtools
-    // prints it.
+    // prints it, and a failed request tRPC logs keeps only which request it
+    // was, never its inputs or result (0.7.0).
     const stopConsoleCapture = interceptConsoleErrors((entry) => {
       addError({
         type: "consoleError",
-        message: clip(entry.message || "console.error()", ERROR_MESSAGE_MAX),
+        message: clip(withoutRequestDetails(entry.message) || "console.error()", ERROR_MESSAGE_MAX),
         stack: entry.stack ? firstLines(entry.stack, ERROR_STACK_MAX) : undefined,
       });
     });

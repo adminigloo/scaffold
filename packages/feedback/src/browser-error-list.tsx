@@ -20,6 +20,16 @@ export interface TicketErrorView {
   columnNumber?: number | null;
   /** A failed request's id (its `x-request-id`), to find the server's side of it. */
   requestId?: string | null;
+  /** The same error repeated (0.15.0): how many times; absent or 1 for once. */
+  count?: number | null;
+  /** When the first of the repeats happened (0.15.0), in milliseconds since 1970. */
+  firstTimestamp?: number | null;
+}
+
+/** How many times a row happened, when it is more than once (a stored count, or nothing). */
+function repeatsOf(error: TicketErrorView): number | null {
+  const count = error.count;
+  return typeof count === "number" && Number.isInteger(count) && count > 1 ? count : null;
 }
 
 /**
@@ -99,6 +109,8 @@ export function BrowserErrorList({ errors, formatTime = defaultFormatErrorTime }
         const tone = TYPE_TONES.get(type) ?? "danger";
         const source = sourceLine(error);
         const when = dateOf(error.timestamp);
+        const repeats = repeatsOf(error);
+        const firstWhen = dateOf(error.firstTimestamp) ?? when;
         const folded = [source ? `at ${source}` : null, error.stack ?? null].filter(Boolean).join("\n");
         return (
           // Index first: ids come from the reporter's browser and may repeat.
@@ -110,6 +122,16 @@ export function BrowserErrorList({ errors, formatTime = defaultFormatErrorTime }
                 </time>
               ) : null}
               <span className={`aib-err-kind aib-err-${tone}`}>{label}</span>
+              {repeats !== null ? (
+                // The same error, repeated: one row with how many times (0.15.0).
+                <span
+                  className="aib-err-count"
+                  title={`Happened ${repeats} times${firstWhen ? `, first at ${firstWhen.toLocaleString("en-US")}` : ""}`}
+                >
+                  <span aria-hidden="true">×{repeats}</span>
+                  <span className="aib-sr">{`Happened ${repeats} times${firstWhen ? `, first at ${formatTime(firstWhen)}` : ""}`}</span>
+                </span>
+              ) : null}
             </div>
             <p className="aib-err-msg">{error.message || "(no message)"}</p>
             {error.requestId ? (

@@ -4,7 +4,9 @@
  *   the intake      createFeedbackHandlers: what a reporter's widget calls
  *                   (by a company's website key, or a company's own public
  *                   feedback page via `resolveTenant`), with `admit` for a
- *                   company that is closed to new tickets
+ *                   company that is closed to new tickets; and (0.15.0) the
+ *                   widget's screenshot failures, handed to the host's error
+ *                   log as a FeedbackCaptureFailure
  *   the staff side  createFeedbackAdminHandlers: the board (with filters and
  *                   search), New ticket, the ticket panel (editing, the
  *                   activity trail), the company's people, columns,
@@ -31,6 +33,7 @@
 export * from "./core.js";
 export {
   BROWSER_ERRORS_KEPT,
+  BROWSER_ERROR_COUNT_MAX,
   BROWSER_ERROR_MESSAGE_MAX,
   BROWSER_ERROR_STACK_MAX,
   BROWSER_ERROR_URL_MAX,
@@ -55,6 +58,17 @@ export {
   type ServerErrorQuery,
   type ServerErrorRecord,
 } from "./server-errors.js";
+export {
+  CAPTURE_FAILURE_MAX_BYTES,
+  captureFailureMessage,
+  captureFailureSchema,
+  captureFailureSummary,
+  FeedbackCaptureFailure,
+  pageOf,
+  SECRET_PATH_WORDS,
+  type CaptureFailureReport,
+  type CaptureFailureSummary,
+} from "./capture-failures.js";
 export { FEEDBACK_PLATFORM_BOARD } from "./schema.js";
 export type { FeedbackEpicStatus, FeedbackPriority, FeedbackTicketEventKind, FeedbackTicketSource, FeedbackTicketStatus } from "./schema.js";
 export * from "./board-data.js";

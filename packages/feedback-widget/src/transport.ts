@@ -1,5 +1,6 @@
 import { dataUrlToBlob } from "./screenshot.js";
 import type {
+  CaptureFailureReport,
   CapturedError,
   ClientMetadata,
   FeedbackCategoryOption,
@@ -159,6 +160,43 @@ export class FeedbackTransport {
       };
     } catch {
       return { ok: false, error: UNREACHABLE };
+    }
+  }
+
+  /**
+   * Tells the platform a screenshot couldn't be taken (0.7.0), so a capture
+   * that breaks on some page is seen in the host's error log instead of
+   * going unnoticed. Fire and forget: it never throws and is never awaited,
+   * so it can't get in the way of the report itself; `keepalive` lets it
+   * finish if the person leaves the page straight away. A platform before
+   * 0.15 answers 404, which is ignored like any other answer.
+   */
+  reportCaptureFailure(report: CaptureFailureReport): void {
+    const send = (keepalive: boolean): Promise<unknown> | undefined =>
+      fetch(this.url("/v1/capture-failure"), {
+        method: "POST",
+        headers: this.headers({ "content-type": "application/json" }),
+        body: JSON.stringify(report),
+        ...(keepalive ? { keepalive: true } : {}),
+      });
+    try {
+      const sent = send(true);
+      // A browser that refuses a keepalive request needing a preflight (a
+      // cross-site platform, with the key header) rejects it at once: sent
+      // again as a plain request, which only loses the leave-the-page case.
+      // A stand-in fetch may return nothing at all.
+      if (sent && typeof sent.catch === "function") {
+        sent.catch(() => {
+          try {
+            const again = send(false);
+            if (again && typeof again.catch === "function") again.catch(() => undefined);
+          } catch {
+            /* nothing to report to */
+          }
+        });
+      }
+    } catch {
+      /* no fetch (an old browser, a test): nothing to report to */
     }
   }
 

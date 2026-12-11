@@ -199,6 +199,21 @@ const CSS_TEXT = `
 }
 .aif-hint { font-size: 12px; color: var(--aif-ink-muted); margin-top: 8px; }
 
+/* Visible screen / Whole page (0.7.0) */
+.aif-views { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 12px; }
+.aif-tabs { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--aif-line); border-radius: 10px; background: var(--aif-surface-2); }
+.aif-tab {
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+  border: 0; border-radius: 7px; padding: 6px 13px; font: inherit; font-size: 13px; font-weight: 600;
+  background: transparent; color: var(--aif-ink-muted);
+}
+.aif-tab:hover:not(:disabled) { color: var(--aif-ink); }
+.aif-tab[aria-selected="true"] { background: var(--aif-surface); color: var(--aif-accent); box-shadow: var(--aif-shadow-raised); }
+.aif-tab:disabled { cursor: default; opacity: .6; }
+.aif-tab:focus-visible { outline: 2px solid var(--aif-accent); outline-offset: 1px; }
+.aif-tab-hint { font-size: 12px; color: var(--aif-ink-muted); text-align: center; }
+.aif-spinner.aif-spinner-sm { width: 12px; height: 12px; border-width: 2px; }
+
 /* Describe step */
 .aif-form { display: flex; flex-direction: column; gap: 14px; }
 .aif-field { display: flex; flex-direction: column; gap: 6px; }

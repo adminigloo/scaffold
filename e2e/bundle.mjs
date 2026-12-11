@@ -111,6 +111,14 @@ export const targets = [
     alias: singleReact,
     nodeEnv: "development",
   },
+  {
+    // feedback-widget 0.7's Whole page: an app whose page stays still and one
+    // labelled panel scrolls, with markers far below the fold and a fixed
+    // toast over it (feedback-whole-page.spec.ts).
+    entry: join(here, "fixtures", "whole-page-host.tsx"),
+    outfile: join(here, "fixtures", "whole-page-host.bundle.js"),
+    alias: singleReact,
+  },
   ...WIDGETS.map((widget) => ({
     stdin: widgetEntry(widget.name),
     globalName: widget.globalName,

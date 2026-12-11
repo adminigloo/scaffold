@@ -30,6 +30,16 @@
     "@adminigloo/catalog#GrantKind",
     "@adminigloo/catalog#grantConfigSchemas",
     "@adminigloo/feedback#FeedbackAdminRouteKind",
-    "@adminigloo/feedback#submitPayloadSchema"
+    "@adminigloo/feedback#submitPayloadSchema",
+    "@adminigloo/feedback#FeedbackPublicRouteKind",
+    "@adminigloo/feedback#FeedbackRateLimitInfo",
+    "@adminigloo/feedback#createFeedbackRateLimit",
+    "@adminigloo/feedback#FEEDBACK_INTAKE_LIMITS",
+    "@adminigloo/feedback#FeedbackIntakeLimits",
+    "@adminigloo/feedback-widget#FeedbackContextValue",
+    "@adminigloo/feedback#boardFilterSchema",
+    "@adminigloo/feedback#FeedbackRateLimitInfo.action",
+    "@adminigloo/feedback-widget#FeedbackContextValue.finishAnnotating",
+    "@adminigloo/feedback-widget#FeedbackContextValue.reportAnnotationMarks"
   ]
 }
