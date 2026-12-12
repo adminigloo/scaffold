@@ -11,7 +11,7 @@
  * handlers + routes + permissions (the HTTP surface). The screen is on
  * `@adminigloo/seo-reports/ui`; the table on `./schema`.
  */
-export { auditPage, attrOf, canonicalOf, check, plural, decodeEntities, linksOf, metaContent, samePage, scoreOf, titleOf } from "./audit.js";
+export { auditPage, attrOf, canonicalOf, check, plural, decodeEntities, linksOf, metaContent, queryCopyOf, samePage, scoreOf, titleOf } from "./audit.js";
 export type { AuditPageContext, CheckKind, CheckStatus, PageAudit, SeoCheck } from "./audit.js";
 export { parseRobots, patternMatches, productToken, robotsBlocks, robotsVerdict } from "./robots.js";
 export type { ParsedRobots, RobotsGroup, RobotsRule, RobotsVerdict } from "./robots.js";

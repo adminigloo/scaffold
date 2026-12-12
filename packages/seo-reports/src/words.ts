@@ -22,7 +22,7 @@ export const CHECK_WORDS: Readonly<Record<string, CheckWords>> = {
   "page.og": { todo: "Add a picture and title for link previews", why: "Links shared in texts and social posts show a plain grey box without them." },
   "page.noindex": { todo: "Let search engines list these pages", why: "These pages ask to be left out of search, so nobody can find them there." },
   "page.x-robots-tag": { todo: "Stop the server hiding these pages from search", why: "Your server tells search engines to leave these pages out." },
-  "page.img-alt": { todo: "Describe your pictures", why: "Search engines and screen readers can't see pictures; a short description tells them what's there." },
+  "page.img-alt": { todo: "Describe your pictures", why: "Search engines and screen readers can't see pictures; a short description tells them what's there. A picture that's only decoration can say so instead: an empty description, hidden from screen readers." },
   "page.structured-data": { todo: "Add your business details in a form machines can read", why: "AI assistants and search engines quote your name, address and hours from it first." },
   "page.headings": { todo: "Break long pages into sections", why: "AI assistants quote sections with clear headings; walls of text get skipped." },
   "site.robots": { todo: "Serve a robots.txt file", why: "It's the first file search engines look for, telling them what they may read." },
