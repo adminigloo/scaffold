@@ -1,4 +1,4 @@
-import { auditPage, check, linksOf, scoreOf, titleOf, metaContent, type CheckKind, type PageAudit, type SeoCheck } from "./audit.js";
+import { auditPage, canonicalOf, check, linksOf, queryCopyOf, scoreOf, titleOf, metaContent, type CheckKind, type PageAudit, type SeoCheck } from "./audit.js";
 import { bareHostName, createSafeFetcher, DEFAULT_MAX_BYTES, DEFAULT_USER_AGENT, type FetchedPage, type ResolveHost, type Transport } from "./net.js";
 import { parseRobots, robotsVerdict, type ParsedRobots } from "./robots.js";
 
@@ -393,10 +393,16 @@ export async function runSiteCheck(options: RunSiteCheckOptions): Promise<SiteCh
             audit.checks.unshift(check("page.fetch", "Page opens", "seo", "warn", `Over ${Math.round(limits.maxBytesPerPage / 1024 / 1024)} MB, so only the start of it was read. Big pages are slow to open.`));
           }
           pages.push(audit);
-          const title = titleOf(page.text);
-          if (title) titles.set(title, [...(titles.get(title) ?? []), path]);
-          const description = metaContent(page.text, "description")?.trim();
-          if (description) descriptions.set(description, [...(descriptions.get(description) ?? []), path]);
+          // A page that names itself a copy of its own address without the
+          // query (/estimate?trade=glass → /estimate) shares that page's title
+          // and summary by design; search engines fold it into the main one.
+          const canonical = canonicalOf(page.text);
+          if (!canonical || queryCopyOf(canonical, page.finalUrl) === null) {
+            const title = titleOf(page.text);
+            if (title) titles.set(title, [...(titles.get(title) ?? []), path]);
+            const description = metaContent(page.text, "description")?.trim();
+            if (description) descriptions.set(description, [...(descriptions.get(description) ?? []), path]);
+          }
           for (const link of linksOf(page.text, page.finalUrl)) {
             let target2: URL;
             try {

@@ -78,6 +78,23 @@ describe("runSiteCheck", () => {
     expect(result.counts.fail).toBeGreaterThan(0);
   });
 
+  it("doesn't call a page's own query versions duplicates when they name it as their main address", async () => {
+    const estimate = { title: "Quoting software for contractors", description: "Try the estimator with your own trade's numbers, then book a call.", canonical: "https://greenacres.com/estimate" };
+    const pages = siteOf({
+      "https://greenacres.com/prices": {
+        body: html({ title: "Green Acres prices", description: "Prices for mowing and clean-ups.", canonical: "https://greenacres.com/prices", body: '<a href="/estimate">Estimate</a> <a href="/estimate?trade=glass">Glass</a> <a href="/estimate?trade=stairs">Stairs</a>' }),
+      },
+      "https://greenacres.com/estimate": { body: html(estimate) },
+      "https://greenacres.com/estimate?trade=glass": { body: html(estimate) },
+      "https://greenacres.com/estimate?trade=stairs": { body: html(estimate) },
+    });
+    const result = await runSiteCheck({ targets: [{ label: "Our website", baseUrl: "https://greenacres.com" }], ...fakeNetwork(pages) });
+    expect(result.pages.map((p) => p.path)).toContain("/estimate?trade=glass");
+    expect(find(result, "page.canonical", "/estimate?trade=glass")?.status).toBe("pass");
+    expect(find(result, "site.duplicate-titles")?.status).toBe("pass");
+    expect(find(result, "site.duplicate-descriptions")?.status).toBe("pass");
+  });
+
   it("fails a missing llms.txt, and a site that keeps Google out", async () => {
     const pages = siteOf({ "https://greenacres.com/robots.txt": { headers: TEXT, body: "User-agent: *\nDisallow: /" } });
     delete pages["https://greenacres.com/llms.txt"];
