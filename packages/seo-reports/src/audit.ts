@@ -118,6 +118,122 @@ export function samePage(a: string, b: string): boolean {
   }
 }
 
+/**
+ * The path a page names as its main address when it is that page with extra
+ * bits in the address: /estimate?trade=glass naming /estimate. The page has a
+ * query, the main address has none, and host and path are the same. That is
+ * what a canonical link is for, so it is not a problem to report; anything
+ * else (a page naming a different page) stays a warning. Null otherwise.
+ */
+export function queryCopyOf(canonical: string, pageUrl: string): string | null {
+  try {
+    const main = new URL(canonical.trim(), pageUrl);
+    const page = new URL(pageUrl);
+    const path = (u: URL) => (u.pathname.length > 1 ? u.pathname.replace(/\/+$/, "") : u.pathname);
+    const copy = main.protocol === page.protocol && main.host.toLowerCase() === page.host.toLowerCase() && path(main) === path(page) && page.search !== "" && main.search === "";
+    return copy ? path(main) : null;
+  } catch {
+    return null;
+  }
+}
+
+const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+
+/**
+ * The page with what a browser never shows as markup blanked out, positions
+ * kept: comments, and the insides of <script>, <style>, <template> and
+ * <textarea>. Text in those that merely LOOKS like a tag — sample markup in a
+ * comment, an HTML string in a script — is neither a picture nor a hidden
+ * element.
+ */
+function markupOnly(html: string): string {
+  return html.replace(/<!--[\s\S]*?(?:-->|$)|<(script|style|template|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, (whole) => " ".repeat(whole.length));
+}
+
+/**
+ * A tag's attributes, lower-cased names to decoded values. Quoted values are
+ * consumed whole, so `data-note="set aria-hidden=true"` is one attribute, not
+ * two (attrOf's looser match would read an aria-hidden out of it).
+ */
+function attributesOf(tag: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const body = tag.replace(/^<\/?[a-z][\w:-]*/i, "").replace(/\/?>$/, "");
+  for (const m of body.matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+    const name = m[1]!.toLowerCase();
+    if (!out.has(name)) out.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
+  }
+  return out;
+}
+
+const hidesItself = (attributes: ReadonlyMap<string, string>) => attributes.get("aria-hidden")?.trim().toLowerCase() === "true";
+
+/**
+ * Where the page hides content from screen readers on purpose: each element
+ * marked aria-hidden="true", from its opening tag to its own closing tag.
+ * One pass with a stack per tag name, so nesting holds and the work is linear
+ * in the page. An element that never closes hides NOTHING here: a forgotten
+ * </div> must not make the rest of the page look like decoration (the check
+ * fails toward "warn"). Sorted, outermost ranges only.
+ */
+function hiddenRanges(markup: string): Array<[number, number]> {
+  const open = new Map<string, Array<{ at: number; hidden: boolean }>>();
+  const found: Array<[number, number]> = [];
+  for (const m of markup.matchAll(/<(\/?)([a-z][\w:-]*)(?=[\s/>])([^>]*)>/gi)) {
+    const name = m[2]!.toLowerCase();
+    if (VOID_ELEMENTS.has(name)) continue;
+    if (m[1]) {
+      const top = open.get(name)?.pop();
+      if (top?.hidden) found.push([top.at, m.index! + m[0].length]);
+      continue;
+    }
+    if (/\/\s*$/.test(m[3]!)) continue;
+    const hidden = /aria-hidden/i.test(m[3]!) && hidesItself(attributesOf(m[0]));
+    let stack = open.get(name);
+    if (!stack) open.set(name, (stack = []));
+    stack.push({ at: m.index!, hidden });
+  }
+  found.sort((a, b) => a[0] - b[0]);
+  const ranges: Array<[number, number]> = [];
+  for (const range of found) {
+    const last = ranges.at(-1);
+    if (last && range[0] < last[1]) last[1] = Math.max(last[1], range[1]);
+    else ranges.push([range[0], range[1]]);
+  }
+  return ranges;
+}
+
+/**
+ * A picture that says it is only decoration: an empty description (alt="")
+ * AND hidden from screen readers, on itself (aria-hidden="true",
+ * role="presentation" or "none") or by an element around it. An empty alt on
+ * its own still counts as undescribed — it is also what a forgotten
+ * description looks like, and a check fails toward "warn".
+ */
+function isDecoration(attributes: ReadonlyMap<string, string>, insideHidden: boolean): boolean {
+  const alt = attributes.get("alt");
+  if (alt === undefined || alt.trim() !== "") return false;
+  const role = attributes.get("role")?.trim().toLowerCase();
+  return role === "presentation" || role === "none" || hidesItself(attributes) || insideHidden;
+}
+
+/** Each picture on the page, with whether it is described and whether it is marked as decoration. */
+function picturesOf(html: string): Array<{ described: boolean; decoration: boolean }> {
+  const markup = markupOnly(html);
+  const hidden = hiddenRanges(markup);
+  let next = 0;
+  // Pictures and ranges are both in page order, so one pointer walks the ranges.
+  return [...markup.matchAll(/<img(?=[\s/>])[^>]*>/gi)].map((m) => {
+    const at = m.index!;
+    while (next < hidden.length && hidden[next]![1] <= at) next += 1;
+    const range = hidden[next];
+    const attributes = attributesOf(m[0]);
+    return {
+      described: (attributes.get("alt") ?? "").trim() !== "",
+      decoration: isDecoration(attributes, range !== undefined && at > range[0] && at < range[1]),
+    };
+  });
+}
+
 function noindexIn(directives: string): boolean {
   return /(^|[\s,:])(noindex|none)([\s,]|$)/i.test(directives);
 }
@@ -182,12 +298,15 @@ export function auditPage(path: string, html: string, context: AuditPageContext 
     } catch {
       resolved = null;
     }
+    const copyOf = queryCopyOf(canonical, context.url);
     checks.push(
       resolved === null
         ? check("page.canonical", "Main address", "seo", "fail", `The page's main address it gives, “${canonical.slice(0, 120)}”, isn't a web address.`)
         : samePage(resolved, context.url)
           ? check("page.canonical", "Main address", "seo", "pass", "Gives itself as the page's main address.")
-          : check("page.canonical", "Main address", "seo", "warn", `Gives another page as the page's main address (${resolved.slice(0, 160)}), so search engines may show that page instead of this one.`),
+          : copyOf !== null
+            ? check("page.canonical", "Main address", "seo", "pass", `The same page as ${copyOf} with extra bits in the address, and it says so: search engines show ${copyOf} instead.`)
+            : check("page.canonical", "Main address", "seo", "warn", `Gives another page as the page's main address (${resolved.slice(0, 160)}), so search engines may show that page instead of this one.`),
     );
   } else {
     checks.push(check("page.canonical", "Main address", "seo", "pass", "Gives the page's main address."));
@@ -215,14 +334,22 @@ export function auditPage(path: string, html: string, context: AuditPageContext 
       : check("page.x-robots-tag", "Allowed in search (server)", "seo", "pass", header !== undefined ? `The server's instructions for search engines (“${header.slice(0, 80)}”) don't leave the page out.` : "The server doesn't ask to leave the page out."),
   );
 
-  const images = html.match(/<img\b[^>]*>/gi) ?? [];
-  const withAlt = images.filter((tag) => (attrOf(tag, "alt") ?? "").trim() !== "").length;
+  // Pictures marked as decoration (empty alt, hidden from screen readers) are
+  // left out of the count: describing them would only add noise for someone
+  // listening to the page. The evidence still says how many there were.
+  const images = picturesOf(html);
+  const decoration = images.filter((picture) => picture.decoration).length;
+  const counted = images.length - decoration;
+  const withAlt = images.filter((picture) => picture.described).length;
+  const alsoDecoration = decoration > 0 ? `; ${decoration} more ${decoration === 1 ? "is" : "are"} marked as decoration` : "";
   checks.push(
     images.length === 0
       ? check("page.img-alt", "Picture descriptions", "seo", "pass", "No pictures on the page.")
-      : withAlt / images.length >= 0.8
-        ? check("page.img-alt", "Picture descriptions", "seo", "pass", `${withAlt} of ${plural(images.length, "picture")} have image descriptions.`)
-        : check("page.img-alt", "Picture descriptions", "seo", "warn", `Only ${withAlt} of ${plural(images.length, "picture")} have image descriptions.`),
+      : counted === 0
+        ? check("page.img-alt", "Picture descriptions", "seo", "pass", `No pictures that need a description: ${decoration === 1 ? "the one picture is" : `all ${decoration} are`} marked as decoration.`)
+        : withAlt / counted >= 0.8
+          ? check("page.img-alt", "Picture descriptions", "seo", "pass", `${withAlt} of ${plural(counted, "picture")} ${counted === 1 ? "has an image description" : "have image descriptions"}${alsoDecoration}.`)
+          : check("page.img-alt", "Picture descriptions", "seo", "warn", `Only ${withAlt} of ${plural(counted, "picture")} ${counted === 1 ? "has an image description" : "have image descriptions"}${alsoDecoration}.`),
   );
 
   // --- The answer-engine half of the page ---------------------------------
