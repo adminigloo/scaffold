@@ -9,11 +9,16 @@
  *   <ComposeForm onCompose />                                       a post from your own facts
  *   <CardFormats sets />                                            every card format
  *   <ImageViewer images start onClose />                            the pictures in a pop-up (0.5)
+ *   <PostsAdmin … uploadMedia={yourUploader} />                     a person's own photo or video on a post (0.8)
  */
 export { PostsAdmin, type PostsAdminProps } from "./PostsAdmin.js";
 export { PostQueue, type PostQueueProps } from "./PostQueue.js";
 export { PostCard, attempt, lookOf, messageOf, type ActionResult, type QueueActions } from "./PostCard.js";
-export { canShareFiles, imageFileName, imageFiles, ShareImages, shareLabel, type ShareImagesProps } from "./share.js";
+export { canShareFiles, fileExtension, imageFileName, imageFiles, mediaFile, saveFile, ShareImages, shareLabel, ShareVideoFile, type ShareImagesProps, type ShareVideoFileProps } from "./share.js";
+// social 0.8: a person's own photo or video as a post's media.
+export { completeMedia, OwnMedia, readMediaFile, type MediaUploader, type OwnMediaProps } from "./upload.js";
+export type { UploadedMedia } from "../types.js";
+export type { MediaShape } from "../media.js";
 export { fullScreenSlides, MakeVideo, videoFileName, videoSize, type MakeVideoProps } from "./video.js";
 export { ImageViewer, useImageViewer, viewOnPlainClick, type ViewerImage } from "./viewer.js";
 export { LookControls } from "./LookControls.js";

@@ -8,6 +8,7 @@ import { createSocialClient } from "./client.js";
 import { ComposeForm } from "./ComposeForm.js";
 import { PostQueue } from "./PostQueue.js";
 import { SocialStyles } from "./styles.js";
+import type { MediaUploader } from "./upload.js";
 
 export interface PostsAdminProps {
   /** Where the app mounted @adminigloo/social/server's handler: "/api/app/{company id}/posts", "/api/admin/posts". */
@@ -18,6 +19,13 @@ export interface PostsAdminProps {
   readonly businessName?: string;
   /** A fetch to use (tests). */
   readonly fetcher?: typeof fetch;
+  /**
+   * The app's uploader (social 0.8): it stores a person's own photo or video
+   * where the app keeps files and answers where it is. With it, each open
+   * platform with pictures offers "Use your own photo or video", and the post's
+   * media becomes that file. None: no upload control (as before 0.8).
+   */
+  readonly uploadMedia?: MediaUploader;
 }
 
 function dayWords(day: string): string {
@@ -36,7 +44,7 @@ function dayWords(day: string): string {
  * NOTHING ON THIS SCREEN POSTS ANYTHING. Approved posts are posted by hand
  * (Copy text, Open X, the images) and marked posted with their link.
  */
-export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsAdminProps) {
+export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMedia }: PostsAdminProps) {
   const client = useMemo(() => createSocialClient(baseUrl, fetcher), [baseUrl, fetcher]);
   const [queue, setQueue] = useState<QueueWire | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +94,16 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
         await reload();
         return result;
       },
+      setMedia: async (id: string, media: Parameters<typeof client.actions.setMedia>[1]) => {
+        const result = await client.actions.setMedia(id, media);
+        await reload();
+        return result;
+      },
+      restoreCards: async (id: string) => {
+        const result = await client.actions.restoreCards(id);
+        await reload();
+        return result;
+      },
     }),
     [client, reload],
   );
@@ -128,7 +146,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
               </h2>
             </div>
             <PostQueue
-              looks={queue.looks} hookOnImages={queue.hookOnImages === true}
+              looks={queue.looks} hookOnImages={queue.hookOnImages === true} uploadMedia={uploadMedia}
               posts={queue.sections.today}
               actions={actions}
               readOnly={readOnly}
@@ -141,7 +159,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
               <h2 id="social-earlier" className="social-section-title">
                 Still waiting from earlier days
               </h2>
-              <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} posts={queue.sections.earlier} actions={actions} readOnly={readOnly} />
+              <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} uploadMedia={uploadMedia} posts={queue.sections.earlier} actions={actions} readOnly={readOnly} />
             </section>
           ) : null}
 
@@ -181,7 +199,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
             <h2 id="social-history" className="social-section-title">
               History
             </h2>
-            <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} posts={queue.sections.history} actions={actions} readOnly={readOnly} empty="Nothing posted yet." />
+            <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} uploadMedia={uploadMedia} posts={queue.sections.history} actions={actions} readOnly={readOnly} empty="Nothing posted yet." />
           </section>
 
           {queue.sections.expired.length ? (
@@ -190,7 +208,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher }: PostsA
                 Expired
               </h2>
               <p className="social-section-hint">Too old to be worth posting, and nothing went out. One that did go out after all can still be marked posted.</p>
-              <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} posts={queue.sections.expired} actions={actions} readOnly={readOnly} />
+              <PostQueue looks={queue.looks} hookOnImages={queue.hookOnImages === true} uploadMedia={uploadMedia} posts={queue.sections.expired} actions={actions} readOnly={readOnly} />
             </section>
           ) : null}
         </>

@@ -44,6 +44,99 @@ posting-session list) and marks each one posted with its link.
   read and write is inside it: one company never sees, approves or forgets
   another's posts, even under the same key. `"*"` is the site's own posts.
 
+## New in 0.8: your own photo or video as a post's media
+
+A draft's pictures were always the drawn cards (and the cards' **Make a
+video**). Since 0.8 a person can use the business's own photo or video
+instead, on any platform with pictures, while the draft is a draft or
+approved and not yet posted. The package never touches the file's bytes: the
+app stores it, wherever it keeps files, and hands the screen back where it is.
+
+```tsx
+import { PostsAdmin, type MediaUploader } from "@adminigloo/social/ui";
+
+// Store the file your own way (a presigned PUT here), saying how far it's got.
+const uploadMedia: MediaUploader = async ({ file, postId, platform, onProgress }) => {
+  const { putUrl, url } = await (await fetch("/api/admin/posts/upload-url", { method: "POST", body: JSON.stringify({ postId, platform, type: file.type }) })).json();
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", putUrl);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`the storage said ${xhr.status}`)));
+    xhr.onerror = () => reject(new Error("the storage didn't answer"));
+    xhr.send(file);
+  });
+  // A size or length left at 0 is filled from what the browser read from the file.
+  return { url, width: 0, height: 0, isVideo: file.type.startsWith("video/") };
+};
+
+<PostsAdmin baseUrl="/api/admin/posts" canManage uploadMedia={uploadMedia} />;
+```
+
+The contract, exported from `@adminigloo/social/ui` (`UploadedMedia` from the root too):
+
+```ts
+interface UploadedMedia { url: string; width: number; height: number; isVideo: boolean; alt?: string; durationSeconds?: number }
+type MediaUploader = (input: { file: File; postId: string; platform: string; onProgress?: (fraction: number) => void }) => Promise<UploadedMedia>;
+```
+
+- **The screen.** Without `uploadMedia` nothing changes. With it, each open
+  platform with pictures has **Use your own photo or video**: a 44px button
+  that opens the file picker (`image/*` and `video/*`; a phone offers its
+  camera roll). The screen reads the file's size and a video's length in the
+  browser, uploads it ("Uploading… 42%", a `role="status"` line), and records
+  it on the draft. A failure says what happened in plain words, with **Try
+  again** (a failed record isn't uploaded twice). A size the uploader leaves
+  at 0 is filled from what the browser read; a file nobody can size isn't sent.
+- **Soft checks, never a block.** When the file's shape isn't the platform's
+  (`PLATFORMS[platform].image.aspect`, within 2%), a plain warning says so:
+  "TikTok shows 9:16 (tall). This one is 16:9, so it may be cropped or shown
+  with bars." `./platforms.ts` holds no video length for any platform, so
+  there's no length warning, and no size or length is ever capped.
+- **Her video** shows as a preview (`<video muted playsInline loop controls>`)
+  with **Send video to TikTok** on a phone and **Download video** anywhere,
+  as a made video is shared. **Her photo** sits as the post's one picture,
+  with Send and Download as the cards have. **Make a video** isn't offered on
+  either (it moves the drawn cards' parts, and a person's file has none), the
+  hook's label says it isn't on her file, and the platform's note says how to
+  post her photo or video there. The Look controls stay while any open
+  platform still shows its cards, and go when every one carries her file.
+- **Use the drawn cards again** puts the cards back. The upload keeps the
+  drawn cards it took the place of (`DraftImage.drawn`), so nothing redraws
+  them and the screen sends nothing back; a second upload keeps the first's.
+  While they wait, a new look (the Look controls) and a saved hook (`redraw`)
+  reach the kept cards, so they come back as the post now reads. A posting
+  session (`GET v1/admin/approved`) gets the upload without them.
+- **The routes** (`SOCIAL_ADMIN_ROUTES`, both `social.manage`):
+  `POST v1/admin/posts/{post}/media` with `{ media: UploadedMedia }`, and
+  `POST v1/admin/posts/{post}/cards` (a draft already showing its cards stays
+  as it is). The media is checked strictly: an https address (no user name or
+  password in it), whole-number `width` and `height` above 0, a boolean
+  `isVideo`, an `alt` of 500 characters at most, and a `durationSeconds` above
+  0 on a video only. A post that's been posted or skipped, or gone stale by
+  your `life`, is refused (409), and so is a platform with no pictures
+  (Reddit). Approval stands, as it does for a new look.
+- **Only your own storage.** Give the handler `allowMediaUrl(url, { tenantId })`
+  and an address it says no to is refused, so the route can't be pointed at
+  any file on the web. Without it any https address is taken.
+
+  ```ts
+  createSocialAdminHandlers({ ...yours, allowMediaUrl: (url) => url.startsWith("https://files.example.com/social/") });
+  ```
+
+- **The storage must let the page read the file** (a cross-origin GET) for a
+  phone's share sheet and for Download from another site. Where it won't, the
+  screen says so and links the file to open and save. The preview plays
+  either way.
+- **No migration.** `DraftImage` gains optional fields (`source: "drawn" |
+  "upload"`, `isVideo`, `durationSeconds`, `drawn`), in the jsonb column the
+  images were always in; a row from before reads as drawn cards.
+- **For your own screens:** `QueueActions.setMedia` and `.restoreCards`
+  (`createSocialClient` has both), `<PostQueue uploadMedia>`, `<OwnMedia>`,
+  `readMediaFile`, `completeMedia` and `<ShareVideoFile>` in `./ui`;
+  `readUploadedMedia`, `mediaWarnings`, `aspectName`, `uploadOf`,
+  `drawnCardsOf`, `withUpload`, `withDrawnCards` and `imagesToPost` at the root.
+
 ## 0.7.6: a saved hook reaches the cards
 
 The posts screen calls the hook "the hook, on the image", and it is: the
@@ -274,7 +367,7 @@ that same shape. `null` means no AI: every post is your own words.
 | … `@adminigloo/social` (the root) | Each platform's format and limits, the number guard, the writer (`writePost`), the AI-smell check (`smell`), tagged links (`taggedLink`), what goes stale (`effectiveStatus`, `asOf`), the queue in sections (`queueSectionsOf`), one view a post (`groupPosts`), the generic honesty list, the launch and release sources, the view, `SOCIAL_ADMIN_ROUTES` and the permission keys. Pure: safe anywhere, a browser included. |
 | … `@adminigloo/social/schema` | The table (`social_posts`, or your own prefix with `defineSocialTables({ prefix })`). |
 | … `@adminigloo/social/server` | The queue (`postStore(db, { tenantId })`), the HTTP handler the screens talk to (`createSocialAdminHandlers`), and `forgetTenant`. |
-| … `@adminigloo/social/ui` | The screens: `<PostsAdmin>` (the whole page), `<PostQueue>`, `<PostCard>`, `<ComposeForm>`, `<CardFormats>`, `<MakeVideo>`, and the pictures' pop-up `<ImageViewer>` (0.5). Their CSS comes with them. |
+| … `@adminigloo/social/ui` | The screens: `<PostsAdmin>` (the whole page), `<PostQueue>`, `<PostCard>`, `<ComposeForm>`, `<CardFormats>`, `<MakeVideo>`, the pictures' pop-up `<ImageViewer>` (0.5), and a person's own photo or video on a post (`uploadMedia`, `<OwnMedia>`, 0.8). Their CSS comes with them. |
 | … `@adminigloo/social/cards` | The card images: quote cards and carousels from plain specs, signed addresses, the layout that never lets words run off, the looks (0.5), and `createCardRoute` for the image route and the parts a video moves. |
 | … `@adminigloo/social/video` | The clip made in the browser: `makeCardVideo` (each card's parts moving, at the cards' size, 0.5) and `makeSlideshowVideo`. |
 | … `@adminigloo/social/fonts` | The cards' fonts, embedded (DM Serif Display and Inter): no file to trace, for the card route alone. |
@@ -298,8 +391,9 @@ routes, the card route, the metering, the migration and the nav entry.
   nothing goes out by itself at an hour.
 - **No analytics from the platforms.** No likes, views or followers are read
   back. (A post's own link is kept, so you can open it.)
-- **No image uploads.** The cards are drawn from words; a business's own photos
-  aren't attached by the package.
+- **No file storage.** The cards are drawn from words. A business's own photo
+  or video can be a post's media (0.8), but the app stores it: the package
+  takes the stored file's address, never its bytes.
 - **No hashtag or trend research**, and the AI never picks hashtags: a person
   types them, or the app's code passes them.
 

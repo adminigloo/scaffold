@@ -16,7 +16,7 @@ export interface SocialRoute<K extends string = string> {
   readonly body?: unknown;
 }
 
-export type SocialAdminRouteKind = "list" | "compose" | "approve" | "edit" | "posted" | "skip" | "look" | "approved" | "card-formats";
+export type SocialAdminRouteKind = "list" | "compose" | "approve" | "edit" | "posted" | "skip" | "look" | "media" | "cards" | "approved" | "card-formats";
 
 export const SOCIAL_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<SocialAdminRouteKind, SocialPermission>> = {
   list: "social.view",
@@ -26,6 +26,8 @@ export const SOCIAL_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<SocialAdminRouteKin
   posted: "social.manage",
   skip: "social.manage",
   look: "social.manage",
+  media: "social.manage",
+  cards: "social.manage",
   approved: "social.view",
   "card-formats": "social.view",
 };
@@ -52,6 +54,16 @@ export const SOCIAL_ADMIN_ROUTES: readonly SocialRoute<SocialAdminRouteKind>[] =
   { kind: "skip", method: "POST", path: "v1/admin/posts/{post}/skip", permission: "social.manage", body: {} },
   // A post's pictures in another of the app's looks: every platform of it not yet posted or skipped (social 0.6).
   { kind: "look", method: "POST", path: "v1/admin/posts/{post}/look", permission: "social.manage", body: { look: "isolation-probe" } },
+  // A person's own photo or video as the draft's media, the app having stored it (social 0.8); the drawn cards are kept.
+  {
+    kind: "media",
+    method: "POST",
+    path: "v1/admin/posts/{post}/media",
+    permission: "social.manage",
+    body: { media: { url: "https://example.com/isolation-probe.mp4", width: 1080, height: 1920, isVideo: true, durationSeconds: 12 } },
+  },
+  // The drawn cards back in place of the person's own photo or video (social 0.8): nothing to do on a draft showing its cards.
+  { kind: "cards", method: "POST", path: "v1/admin/posts/{post}/cards", permission: "social.manage", body: {} },
   // The posting session's list: every approved post with what to paste and attach.
   { kind: "approved", method: "GET", path: "v1/admin/approved", permission: "social.view" },
   // Every card format, as samples, in the company's own brand.

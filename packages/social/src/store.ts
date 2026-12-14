@@ -241,9 +241,10 @@ export function postStore(db: SocialDb, options: PostStoreOptions) {
 
     /**
      * A draft's or an approved post's pictures, swapped for the same cards in
-     * another look (social 0.6): false once it's been posted or skipped (what
-     * went out stays as it went). Its words and their edit stamp are left as
-     * they are, so what a person has typed on the screen isn't lost.
+     * another look (social 0.6), for a person's own photo or video and back
+     * again (social 0.8, ./media.ts): false once it's been posted or skipped
+     * (what went out stays as it went). Its words and their edit stamp are
+     * left as they are, so what a person has typed on the screen isn't lost.
      */
     async setImages(id: string, images: readonly DraftImage[]): Promise<boolean> {
       const rows = await db

@@ -82,6 +82,21 @@ export { dayText, groupPosts, postAnchor, postView, type ImageSet, type PostGrou
 export { cardLayerUrl, isCardLayer, splitCardLayer, type CardEntrance, type CardLayer, type CardMotion, type CardMotionPiece, type CardWordsEntrance } from "./card-parts.js";
 // social 0.7: a look as two choices, a background and a switch over it.
 export { firstLook, lookKey, lookKeys, lookParts } from "./look-choices.js";
+// social 0.8: a person's own photo or video as a post's media (UploadedMedia is in ./types).
+export {
+  aspectName,
+  drawnCardsOf,
+  imagesToPost,
+  isHttpsAddress,
+  MEDIA_ALT_MAX,
+  mediaWarnings,
+  readUploadedMedia,
+  uploadOf,
+  withDrawnCards,
+  withUpload,
+  type MediaCheck,
+  type MediaShape,
+} from "./media.js";
 export { SOCIAL_ADMIN_ROUTES, SOCIAL_ADMIN_ROUTE_PERMISSIONS, type SocialAdminRouteKind, type SocialRoute } from "./routes.js";
 export { SOCIAL_PERMISSION_KEYS, socialPermissions, type SocialPermission, type SocialPermissionDefinition } from "./permissions.js";
 export type * from "./wire.js";

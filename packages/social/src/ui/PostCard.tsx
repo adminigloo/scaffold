@@ -2,10 +2,12 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { isOpen } from "../expiry.js";
-import { composeUrl, HOOK_MAX, measure, PLATFORMS } from "../platforms.js";
-import type { Platform, PostEdit, PostStatus } from "../types.js";
+import { drawnCardsOf, mediaWarnings, uploadOf } from "../media.js";
+import { composeUrl, HOOK_MAX, measure, PLATFORMS, type PlatformRule } from "../platforms.js";
+import type { DraftImage, Platform, PostEdit, PostStatus, UploadedMedia } from "../types.js";
 import { dayText, postAnchor, type PostGroupView, type QueuePostView } from "../view.js";
-import { ShareImages } from "./share.js";
+import { ShareImages, ShareVideoFile } from "./share.js";
+import { OwnMedia, type MediaUploader } from "./upload.js";
 import { MakeVideo } from "./video.js";
 import { useImageViewer, viewOnPlainClick, type ViewerImage } from "./viewer.js";
 import type { LookChoices } from "../wire.js";
@@ -31,6 +33,10 @@ export interface QueueActions {
   readonly skip: (id: string) => Promise<ActionResult>;
   /** A post's pictures in another look (social 0.6): `id` is any one of its platforms; all of them change. */
   readonly restyle?: (id: string, look: string) => Promise<ActionResult>;
+  /** A person's own photo or video, stored by the app, as one platform's media (social 0.8). */
+  readonly setMedia?: (id: string, media: UploadedMedia) => Promise<ActionResult>;
+  /** The drawn cards back in place of the person's own photo or video (social 0.8). */
+  readonly restoreCards?: (id: string) => Promise<ActionResult>;
 }
 
 /** The site a picture comes from ("staging.example.com"), or "" when it has none. */
@@ -96,6 +102,22 @@ const rowsFor = (text: string, most = 16) => Math.min(most, Math.max(4, text.spl
 /** Can it go out as typed: the text within the platform's limit, the hook short enough? */
 const fitsAsTyped = (p: QueuePostView, t: Typed) => measure(p.platform, t.text).fits && [...t.hook.trim()].length <= HOOK_MAX;
 
+/** "video" or "photo": what a person's own file is, in a sentence. */
+const fileNoun = (upload: DraftImage) => (upload.isVideo ? "video" : "photo");
+
+/** How to post a person's own photo or video on one platform (social 0.8). */
+function ownMediaNote(rule: PlatformRule, upload: DraftImage): string {
+  const name = rule.name;
+  if (upload.isVideo) {
+    return rule.captionOnly
+      ? `In ${name}: your video goes up as it is. If ${name} isn't in the share list, save it to your photos and pick it in ${name}. Add a sound from ${name}'s library if you like, paste the caption, then post.`
+      : `Your own video goes up in ${name} in place of the pictures: send it from here on a phone, or download it and upload it in ${name}.`;
+  }
+  return rule.captionOnly
+    ? `In ${name}: your photo goes up as a photo post. If ${name} isn't in the share list, save it to your photos and pick it in ${name}. Add a sound from ${name}'s library, paste the caption, then post.`
+    : `Your own photo is the picture for ${name}, and it stays still: for a post that moves, use your own video instead.`;
+}
+
 /** Copy a text, saying so for two seconds. */
 function CopyButton({ text, label = "Copy" }: { readonly text: string; readonly label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -157,7 +179,23 @@ function Images({ images, label, onView }: { readonly images: QueuePostView["ima
  * type in and none of the buttons that change it (each would only come back
  * refused).
  */
-export function PostCard({ post, actions, kindLabel, looks, hookOnImages = false }: { readonly post: PostGroupView; readonly actions?: QueueActions; readonly kindLabel: string; readonly looks?: LookChoices; /** A saved hook reaches the cards (social 0.7.6, the wire's `hookOnImages`). */ readonly hookOnImages?: boolean }) {
+export function PostCard({
+  post,
+  actions,
+  kindLabel,
+  looks,
+  hookOnImages = false,
+  uploadMedia,
+}: {
+  readonly post: PostGroupView;
+  readonly actions?: QueueActions;
+  readonly kindLabel: string;
+  readonly looks?: LookChoices;
+  /** A saved hook reaches the cards (social 0.7.6, the wire's `hookOnImages`). */
+  readonly hookOnImages?: boolean;
+  /** The app's uploader (social 0.8): with it and `actions.setMedia`, each open platform with pictures offers "Use your own photo or video". */
+  readonly uploadMedia?: MediaUploader;
+}) {
   const uid = useId();
   const firstToDo = post.platforms.find((p) => p.status === "draft") ?? post.platforms.find((p) => p.status === "approved") ?? post.platforms[0]!;
   const [chosen, setChosen] = useState<Platform>(firstToDo.platform);
@@ -166,8 +204,9 @@ export function PostCard({ post, actions, kindLabel, looks, hookOnImages = false
   const [error, setError] = useState<{ readonly where: string; readonly message: string } | null>(null);
   const tabs = useRef(new Map<Platform, HTMLButtonElement>());
   const { open: openViewer, viewer } = useImageViewer();
-  /* The overview opens every image the post has, each set once, so they can be stepped through or set side by side. */
+  /* The overview opens every image the post has, each set once, so they can be stepped through or set side by side (a person's own video plays in its panel instead, social 0.8). */
   const allImages: ViewerImage[] = post.imageSets.flatMap((set) => {
+    if (uploadOf(set.images)?.isVideo) return [];
     const name = set.platforms.map((p) => PLATFORMS[p].name).join(" · ");
     return set.images.map((image, i) => ({ ...image, label: set.images.length > 1 ? `${name}, ${i + 1} of ${set.images.length}` : name }));
   });
@@ -219,12 +258,17 @@ export function PostCard({ post, actions, kindLabel, looks, hookOnImages = false
   const panel = `${uid}-panel`;
   const tabId = (p: Platform) => `${uid}-tab-${p}`;
 
-  /* The Look picker (social 0.6): the app's looks, for a post with pictures still to post; it redraws every platform's. */
-  const currentLook = lookOf(post.imageSets[0]?.images ?? []);
-  const changeable = post.platforms.find((p) => (p.status === "draft" || p.status === "approved") && p.images.length > 0);
+  /*
+   * The Look picker (social 0.6): the app's looks, for a post with drawn cards still to post; it redraws every
+   * platform's. A person's own photo or video isn't drawn, so it's read past (social 0.8): the picker shows while
+   * any open platform shows its cards, and goes when every one carries the person's own file. The cards kept
+   * under an upload take the look too, for when they're put back.
+   */
+  const currentLook = lookOf(post.imageSets.find((set) => !uploadOf(set.images))?.images ?? []);
+  const changeable = post.platforms.find((p) => (p.status === "draft" || p.status === "approved") && p.images.length > 0 && !uploadOf(p.images));
   // Pictures another server made can't be redrawn here (social 0.7.1): the controls stay, switched off, saying where.
-  const redrawable = post.platforms.filter((p) => (p.status === "draft" || p.status === "approved") && p.images.length > 0);
-  const elsewhere = redrawable.length > 0 && redrawable.every((p) => p.canRestyle === false) ? hostOf(redrawable[0]!.images[0]!.url) : null;
+  const redrawable = post.platforms.filter((p) => (p.status === "draft" || p.status === "approved") && drawnCardsOf(p.images).length > 0);
+  const elsewhere = redrawable.length > 0 && redrawable.every((p) => p.canRestyle === false) ? hostOf(drawnCardsOf(redrawable[0]!.images)[0]!.url) : null;
   const lookPicker = looks?.options.length && actions?.restyle && changeable ? { id: changeable.id, restyle: actions.restyle, choices: looks, elsewhere } : null;
 
   return (
@@ -249,17 +293,26 @@ export function PostCard({ post, actions, kindLabel, looks, hookOnImages = false
         <ul className="social-sets" aria-label="Its images, each set once">
           {post.imageSets.map((set, setIndex) => {
             const lead = set.images[0]!;
-            const start = post.imageSets.slice(0, setIndex).reduce((n, earlier) => n + earlier.images.length, 0);
+            const own = uploadOf(set.images);
+            const start = post.imageSets.slice(0, setIndex).reduce((n, earlier) => n + (uploadOf(earlier.images)?.isVideo ? 0 : earlier.images.length), 0);
+            const names = set.platforms.map((p) => PLATFORMS[p].name).join(" · ");
             return (
               // Keyed by place as well as address: two platforms' sets can open on the same card (Instagram and Facebook differ only in the call, social 0.7.7).
               <li key={`${setIndex}:${lead.url}`} className="social-set">
-                <a href={lead.url} target="_blank" rel="noreferrer" title="View the images" onClick={viewOnPlainClick(() => openViewer(allImages, start))}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={lead.url} alt={lead.alt} width={lead.width} height={lead.height} loading="lazy" />
-                </a>
+                {own?.isVideo ? (
+                  // A person's own video (social 0.8): its first frame here; it plays in its platform's panel.
+                  <a href={lead.url} target="_blank" rel="noreferrer" title="Open the video">
+                    <video src={lead.url} width={lead.width} height={lead.height} muted playsInline preload="metadata" aria-label={`${names}: your video`} />
+                  </a>
+                ) : (
+                  <a href={lead.url} target="_blank" rel="noreferrer" title="View the images" onClick={viewOnPlainClick(() => openViewer(allImages, start))}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={lead.url} alt={lead.alt} width={lead.width} height={lead.height} loading="lazy" />
+                  </a>
+                )}
                 <span>
-                  {set.platforms.map((p) => PLATFORMS[p].name).join(" · ")}
-                  {set.images.length > 1 ? ` · ${set.images.length} slides` : ""}
+                  {names}
+                  {own ? ` · your ${fileNoun(own)}` : set.images.length > 1 ? ` · ${set.images.length} slides` : ""}
                 </span>
               </li>
             );
@@ -353,6 +406,7 @@ export function PostCard({ post, actions, kindLabel, looks, hookOnImages = false
           run={(what, task) => run(selected.id, what, task)}
           actions={actions}
           hookOnImages={hookOnImages}
+          uploadMedia={uploadMedia}
           onViewImages={(start) => openViewer(viewerImages(selected.images, PLATFORMS[selected.platform].name), start)}
         />
       </div>
@@ -371,6 +425,7 @@ function PlatformPanel({
   run,
   actions,
   hookOnImages,
+  uploadMedia,
   onViewImages,
 }: {
   readonly post: QueuePostView;
@@ -383,6 +438,8 @@ function PlatformPanel({
   readonly actions?: QueueActions;
   /** Whether a saved hook reaches the cards (social 0.7.6); the label says which. */
   readonly hookOnImages: boolean;
+  /** The app's uploader (social 0.8): "Use your own photo or video" with it. */
+  readonly uploadMedia?: MediaUploader;
   /** Opens the viewer on this platform's images, at one of them. */
   readonly onViewImages: (start: number) => void;
 }) {
@@ -396,6 +453,17 @@ function PlatformPanel({
   const working = (what: string) => busy === `${post.id}:${what}`;
   const anyBusy = busy !== null;
   const markLabel = post.status === "posted" ? "Correct the post's link" : post.status === "expired" ? "Posted after all? Paste the post's link" : "Posted? Paste the post's link";
+  /* A person's own photo or video (social 0.8): the post's media in place of the drawn cards, which wait to be put back. */
+  const upload = uploadOf(post.images);
+  const setMedia = actions?.setMedia;
+  const restoreCards = actions?.restoreCards;
+  const canUpload = editing && uploadMedia !== undefined && setMedia !== undefined && rule.image !== null;
+  const kept = upload ? (upload.drawn ?? []) : [];
+  const hookLabel = upload
+    ? `The hook (not on your ${fileNoun(upload)})`
+    : hookOnImages || !post.images.length
+      ? "The hook, on the image"
+      : "The hook (the pictures keep the one they were drawn with)";
 
   return (
     <>
@@ -408,17 +476,53 @@ function PlatformPanel({
         </span>
       </div>
 
-      {post.images.length ? (
+      {upload?.isVideo ? (
+        <figure className="social-own">
+          {/* A preview: muted, looping, inline, as the app will show it. */}
+          <video
+            className="social-video"
+            src={upload.url}
+            width={upload.width}
+            height={upload.height}
+            controls
+            muted
+            playsInline
+            loop
+            preload="metadata"
+            aria-label={`Your video for ${rule.name}${upload.durationSeconds ? `, ${Math.round(upload.durationSeconds)} seconds` : ""}`}
+          />
+          <figcaption className="social-note">
+            {`Your video${upload.durationSeconds ? `, ${Math.round(upload.durationSeconds)} seconds` : ""}, ${upload.width}×${upload.height}${upload.alt ? `: ${upload.alt}` : ""}`}
+          </figcaption>
+        </figure>
+      ) : post.images.length ? (
         <Images
           images={post.images}
-          label={post.images.length > 1 ? `${rule.name}: ${post.images.length} images, in posting order` : `${rule.name}: the image to attach`}
+          label={upload ? `${rule.name}: your photo, to attach` : post.images.length > 1 ? `${rule.name}: ${post.images.length} images, in posting order` : `${rule.name}: the image to attach`}
           onView={onViewImages}
         />
+      ) : null}
+      {upload
+        ? mediaWarnings(post.platform, { width: upload.width, height: upload.height, isVideo: upload.isVideo === true }).map((warning) => (
+            <p key={warning} className="social-warning">
+              {warning}
+            </p>
+          ))
+        : null}
+      {canUpload || (editing && upload && restoreCards) ? (
+        <div className="social-media-row">
+          {canUpload ? <OwnMedia postId={post.id} platform={post.platform} uploadMedia={uploadMedia!} setMedia={setMedia!} replacing={upload !== null} disabled={anyBusy} /> : null}
+          {editing && upload && restoreCards ? (
+            <button type="button" className="social-button social-button-quiet" disabled={anyBusy} onClick={() => run("cards", () => restoreCards(post.id))}>
+              {working("cards") ? "Putting the cards back…" : kept.length ? "Use the drawn cards again" : `Remove your ${fileNoun(upload)}`}
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       <label className="social-field">
         <span>
-          {hookOnImages || !post.images.length ? "The hook, on the image" : "The hook (the pictures keep the one they were drawn with)"} ({hookLength} of {HOOK_MAX})
+          {hookLabel} ({hookLength} of {HOOK_MAX})
         </span>
         {editing ? (
           // Two rows, not one: a 90-character hook shows whole on a phone. One line all the same: a line break typed is a space.
@@ -476,7 +580,9 @@ function PlatformPanel({
       ) : null}
       {post.status === "expired" ? <p className="social-note">Expired{post.expiresLabel ? ` (it was ${post.expiresLabel.charAt(0).toLowerCase()}${post.expiresLabel.slice(1)})` : ""}: it&rsquo;s no longer offered for posting.</p> : null}
 
-      {rule.captionOnly ? (
+      {upload ? (
+        <p className="social-note">{ownMediaNote(rule, upload)}</p>
+      ) : rule.captionOnly ? (
         <p className="social-note">
           In {rule.name}: the pictures open as a slideshow, or make them a video (videos get more engagement there). If {rule.name} isn&rsquo;t in the share list, save them to your photos and pick them in {rule.name}. Add a sound from {rule.name}&rsquo;s library, paste the caption, then post.
         </p>
@@ -507,8 +613,13 @@ function PlatformPanel({
           </button>
         ) : null}
         <CopyButton text={typed.text} label="Copy text" />
-        <ShareImages postKey={post.key} platform={post.platform} images={post.images} text={typed.text} />
-        {post.images.length ? <MakeVideo postKey={post.key} platform={post.platform} images={post.images} text={typed.text} /> : null}
+        {upload?.isVideo ? (
+          <ShareVideoFile postKey={post.key} platform={post.platform} video={upload} text={typed.text} />
+        ) : (
+          <ShareImages postKey={post.key} platform={post.platform} images={post.images} text={typed.text} />
+        )}
+        {/* Make a video moves the drawn cards' parts: none on a person's own photo or video (social 0.8). */}
+        {post.images.length && !upload ? <MakeVideo postKey={post.key} platform={post.platform} images={post.images} text={typed.text} /> : null}
         {compose ? (
           <a className="social-button" href={compose} target="_blank" rel="noreferrer">
             Open {rule.name}

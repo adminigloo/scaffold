@@ -7,7 +7,8 @@
  *   social.view    the queue: drafts, what's ready to post, history, the
  *                  posting-session list and the card formats
  *   social.manage  write a post from the business's facts, edit, approve,
- *                  skip, and mark posted with its link
+ *                  skip, mark posted with its link, and use the business's
+ *                  own photo or video as a post's media (0.8)
  *
  * Not viewers: drafts are words the business hasn't said yet. Members see
  * them (the person who posts by hand is often one); owners and admins decide
@@ -31,7 +32,7 @@ export const socialPermissions = {
   },
   "social.manage": {
     label: "Write and approve posts",
-    description: "Write a post from the business's own facts, edit, approve and skip drafts, and mark them posted with their link.",
+    description: "Write a post from the business's own facts, edit, approve and skip drafts, use the business's own photo or video on one, and mark them posted with their link.",
     category: "Posts",
     defaultFor: ["owner", "admin"],
   },

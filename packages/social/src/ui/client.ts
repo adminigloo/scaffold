@@ -1,4 +1,4 @@
-import type { PostEdit } from "../types.js";
+import type { PostEdit, UploadedMedia } from "../types.js";
 import type { CardFormatSet, ComposeWire, QueueWire } from "../wire.js";
 import type { ActionResult, QueueActions } from "./PostCard.js";
 
@@ -81,6 +81,8 @@ export function createSocialClient(baseUrl: string, fetcher: typeof fetch = (inp
       markPosted: async (postId: string, url: string) => done(await post(`posts/${id(postId)}/posted`, { url })),
       skip: async (postId: string) => done(await post(`posts/${id(postId)}/skip`, {})),
       restyle: async (postId: string, look: string) => done(await post(`posts/${id(postId)}/look`, { look })),
+      setMedia: async (postId: string, media: UploadedMedia) => done(await post(`posts/${id(postId)}/media`, { media })),
+      restoreCards: async (postId: string) => done(await post(`posts/${id(postId)}/cards`, {})),
     },
     async compose(input) {
       const answer = await call<ComposeWire>(fetcher, `${base}/v1/admin/compose`, { method: "POST", body: JSON.stringify({ facts: input.facts, link: input.link, hashtags: input.hashtags ?? "" }) });

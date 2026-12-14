@@ -50,13 +50,45 @@ export type PostLife = (post: { readonly kind: PostKind; readonly day: string })
  */
 export type WrittenBy = "ai" | "ai-aside" | "template" | "person";
 
-/** One image of a draft, in posting order (a carousel has several). */
+/**
+ * One image of a draft, in posting order (a carousel has several). Since 0.8
+ * it can be a person's own photo or video instead (`source: "upload"`, the
+ * draft's only one), which keeps the drawn cards it took the place of in
+ * `drawn`, so they can be put back. Every field added in 0.8 is optional: a
+ * row written before reads as drawn cards, as it was.
+ */
 export interface DraftImage {
   readonly url: string;
   /** What it shows, for the platforms that take alt text (Bluesky asks for it). */
   readonly alt: string;
   readonly width: number;
   readonly height: number;
+  /** Where it came from (0.8): drawn by the app (left out, or "drawn"), or a person's own file ("upload"). */
+  readonly source?: "drawn" | "upload";
+  /** A video, not a still (0.8: only an upload is ever one). */
+  readonly isVideo?: boolean;
+  /** A video's length in seconds, as the browser read it (0.8). */
+  readonly durationSeconds?: number;
+  /** On an upload (0.8): the drawn cards it took the place of, in order, for "Use the drawn cards again". */
+  readonly drawn?: readonly DraftImage[];
+}
+
+/**
+ * A person's own photo or video, once the app has stored it (social 0.8): the
+ * app's uploader (`MediaUploader`, in ./ui) answers with this, and the
+ * handler's media route takes it. `url` is where the app stored it (https,
+ * and one of the app's own addresses when it passes `allowMediaUrl`).
+ */
+export interface UploadedMedia {
+  readonly url: string;
+  /** Its size in pixels: positive whole numbers. */
+  readonly width: number;
+  readonly height: number;
+  readonly isVideo: boolean;
+  /** What it shows, for the platforms that take alt text: 500 characters at most. */
+  readonly alt?: string;
+  /** A video's length in seconds. */
+  readonly durationSeconds?: number;
 }
 
 /** What a person can change on a draft. */

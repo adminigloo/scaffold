@@ -4,7 +4,8 @@ import { SOCIAL_ADMIN_ROUTE_PERMISSIONS, type SocialAdminRouteKind } from "./rou
 import type { SocialPostTable } from "./schema.js";
 import { LAUNCH_FACTS_MAX, parseHashtags } from "./sources.js";
 import { isWebAddress, postStore, type QueuedPost, type SocialDb } from "./store.js";
-import { asOf } from "./expiry.js";
+import { asOf, effectiveStatus, isOpen } from "./expiry.js";
+import { drawnCardsOf, imagesToPost, readUploadedMedia, uploadOf, withDrawnCards, withUpload } from "./media.js";
 import type { DraftImage, Platform, PostLife, PostSource } from "./types.js";
 import { postView } from "./view.js";
 import { lookKeys } from "./look-choices.js";
@@ -164,6 +165,8 @@ function adminRoute(method: string, pathname: string): { kind: SocialAdminRouteK
   if (n === 3 && a === "posts" && c === "posted") return { kind: "posted", id: b! };
   if (n === 3 && a === "posts" && c === "skip") return { kind: "skip", id: b! };
   if (n === 3 && a === "posts" && c === "look") return { kind: "look", id: b! };
+  if (n === 3 && a === "posts" && c === "media") return { kind: "media", id: b! };
+  if (n === 3 && a === "posts" && c === "cards") return { kind: "cards", id: b! };
   return null;
 }
 
@@ -258,6 +261,13 @@ export interface CreateSocialAdminHandlersOptions {
    * or none. None: an empty list.
    */
   readonly cardFormats?: (tenantId: string, options: { readonly look: string | null }) => readonly CardFormatSet[] | Promise<readonly CardFormatSet[]>;
+  /**
+   * Which addresses a person's own photo or video may come from (social 0.8):
+   * the app's own storage, so the media route can't be pointed at any file on
+   * the web. Called with the upload's https address; false refuses it. None:
+   * any https address is taken (the address is still checked to be https).
+   */
+  readonly allowMediaUrl?: (url: string, ctx: { readonly tenantId: string }) => boolean | Promise<boolean>;
   /** Today for the company (YYYY-MM-DD), in its own time zone. Default UTC. */
   readonly today?: (tenantId: string, now: Date) => string | Promise<string>;
   /**
@@ -324,7 +334,9 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           const view = (rows: readonly QueuedPost[]) =>
             rows.map((r) => {
               const v = postView(r, options.life, now);
-              return lookable && r.images.length ? { ...v, canRestyle: lookable(r.images, { tenantId: scoped }) } : v;
+              // A person's own photo or video keeps the drawn cards under it (social 0.8): those are what a look redraws.
+              const cards = drawnCardsOf(r.images);
+              return lookable && cards.length ? { ...v, canRestyle: lookable(cards, { tenantId: scoped }) } : v;
             });
           const looks = options.looks && options.restyle ? await options.looks(scoped) : null;
           const wire: QueueWire = {
@@ -375,12 +387,14 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           if (!(await queue.edit(post.id, { text, hook, firstComment }))) {
             throw new HttpRefusal("conflict", 409, text.trim() ? "That post can't be edited now: it's been posted or skipped." : "A post needs its text.");
           }
-          // The hook is on the cards: a saved edit reaches them through the app's redraw (social 0.7.6).
-          if (options.redraw && post.images.length) {
+          // The hook is on the cards: a saved edit reaches them through the app's redraw (social 0.7.6),
+          // and the cards kept under a person's own photo or video too (social 0.8), so they come back with it.
+          const cards = drawnCardsOf(post.images);
+          if (options.redraw && cards.length) {
             try {
               const saved = await own(post.id);
-              const images = await options.redraw(post.images, { hook: saved.hook, previousHook: post.hook, platform: saved.platform }, { tenantId: scoped });
-              if (images?.length) await queue.setImages(post.id, images);
+              const images = await options.redraw(cards, { hook: saved.hook, previousHook: post.hook, platform: saved.platform }, { tenantId: scoped });
+              if (images?.length) await queue.setImages(post.id, withDrawnCards(saved.images, images));
             } catch (error) {
               report(error, scoped, "edit:redraw");
             }
@@ -417,11 +431,43 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           if (!rows.length) throw new HttpRefusal("conflict", 409, "That post's pictures can't change now: it's been posted or skipped.");
           let restyled = 0;
           for (const row of rows) {
-            const images = await options.restyle(row.images, look, { tenantId: scoped });
-            if (images?.length && (await queue.setImages(row.id, images))) restyled += 1;
+            // A person's own photo or video stays; the drawn cards kept under it take the look, for when they're put back (social 0.8).
+            const cards = drawnCardsOf(row.images);
+            if (!cards.length) continue;
+            const images = await options.restyle(cards, look, { tenantId: scoped });
+            if (images?.length && (await queue.setImages(row.id, withDrawnCards(row.images, images)))) restyled += 1;
           }
           if (!restyled) throw new HttpRefusal("invalid", 400, "These pictures can't be redrawn here: they were made somewhere else. Change the look where the post was written.");
           return json({ restyled });
+        }
+        case "media": {
+          // A person's own photo or video as the draft's media (social 0.8): the app stored it; this records where.
+          const post = await own(matched.id ?? "");
+          const body = await readJson(req);
+          const read = readUploadedMedia(body.media);
+          if (!read.ok) throw new HttpRefusal("invalid", 400, read.error);
+          const rule = PLATFORMS[post.platform];
+          if (!rule?.image) throw new HttpRefusal("invalid", 400, `${rule?.name ?? "This platform"} posts here are words only, with no photo or video.`);
+          if (!isOpen(effectiveStatus(post, options.life, now))) throw new HttpRefusal("conflict", 409, "That post can't change now: it's been posted or skipped, or it expired.");
+          if (options.allowMediaUrl && !(await options.allowMediaUrl(read.media.url, { tenantId: scoped }))) {
+            throw new HttpRefusal("invalid", 400, "That file isn't one of this site's own uploads, so it can't go on a post. Upload it here.");
+          }
+          if (!(await queue.setImages(post.id, withUpload(post.images, read.media)))) {
+            throw new HttpRefusal("conflict", 409, "That post can't change now: it's been posted or skipped, or it expired.");
+          }
+          return json({ post: postView(await own(post.id), options.life, now) });
+        }
+        case "cards": {
+          // The drawn cards back where the person's own photo or video was (social 0.8). A draft already showing its cards stays as it is.
+          const post = await own(matched.id ?? "");
+          const upload = uploadOf(post.images);
+          if (upload) {
+            const open = isOpen(effectiveStatus(post, options.life, now));
+            if (!open || !(await queue.setImages(post.id, upload.drawn ?? []))) {
+              throw new HttpRefusal("conflict", 409, "That post can't change now: it's been posted or skipped, or it expired.");
+            }
+          }
+          return json({ post: postView(await own(post.id), options.life, now) });
         }
         case "approved": {
           // Never a post that's gone stale, whether or not anything has marked it expired yet.
@@ -437,7 +483,8 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
               platformName: PLATFORMS[p.platform]?.name ?? p.platform,
               text: p.text,
               hook: p.hook,
-              images: p.images,
+              // What to attach: a person's own photo or video goes without the drawn cards kept under it (social 0.8).
+              images: imagesToPost(p.images),
               firstComment: p.firstComment,
               linkUrl: p.linkUrl,
               composeUrl: PLATFORMS[p.platform] ? composeUrl(p.platform, p.text) : null,

@@ -517,6 +517,13 @@ export const socialCss = `
 /* The package page (PostsAdmin) and the card formats (CardFormats). */
 /* The whole page paints its own ground, so its titles never sit on a host's background of the other theme. */
 .social-admin { display: flex; flex-direction: column; gap: 32px; padding: 16px; border-radius: var(--_radius); background: var(--_canvas); color: var(--_ink); }
+/* A person's own photo or video (social 0.8): the upload button and what it says, then a plain warning when its shape isn't the platform's. */
+.social-media-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.social-own-media { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.social-own-media .social-note, .social-own-media .social-warning, .social-own-media .social-error { flex: 1 1 100%; }
+.social-own { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.social-warning { margin: 0; padding: 8px 10px; border-radius: calc(var(--_radius) - 2px); background: var(--_warn-soft); color: var(--_warn); font-size: 13px; }
+.social-set video { display: block; width: 100%; height: auto; border: 1px solid var(--_line); border-radius: calc(var(--_radius) - 2px); background: #000; }
 /* A made video: its preview, then what to do with it. */
 .social-video-made { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 /* The clip's own shape (social 0.5: 9:16, 4:5 or 1:1), from its width and height attributes. */

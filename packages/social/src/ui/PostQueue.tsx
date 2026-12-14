@@ -4,6 +4,7 @@ import { groupPosts, type QueuePostView } from "../view.js";
 import type { LookChoices } from "../wire.js";
 import { PostCard, type QueueActions } from "./PostCard.js";
 import { SocialStyles } from "./styles.js";
+import type { MediaUploader } from "./upload.js";
 
 export type { ActionResult, QueueActions } from "./PostCard.js";
 
@@ -22,6 +23,12 @@ export interface PostQueueProps {
   readonly looks?: LookChoices;
   /** A saved hook reaches the cards (social 0.7.6, the wire's `hookOnImages`). */
   readonly hookOnImages?: boolean;
+  /**
+   * The app's uploader (social 0.8): with it and `actions.setMedia`, each open
+   * platform with pictures offers "Use your own photo or video". None: no
+   * upload control.
+   */
+  readonly uploadMedia?: MediaUploader;
 }
 
 const capitalized = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1);
@@ -34,7 +41,7 @@ const capitalized = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(
  * inside their card, every button is a 44 px target, and nothing makes the
  * page scroll sideways.
  */
-export function PostQueue({ posts, actions, readOnly = false, kinds, empty = "Nothing here.", looks, hookOnImages = false }: PostQueueProps) {
+export function PostQueue({ posts, actions, readOnly = false, kinds, empty = "Nothing here.", looks, hookOnImages = false, uploadMedia }: PostQueueProps) {
   const groups = groupPosts(posts);
   const allowed = readOnly ? undefined : actions;
   return (
@@ -42,7 +49,15 @@ export function PostQueue({ posts, actions, readOnly = false, kinds, empty = "No
       <SocialStyles />
       {groups.length === 0 ? <p className="social-empty">{empty}</p> : null}
       {groups.map((g) => (
-        <PostCard key={g.key} post={g} actions={allowed} kindLabel={kinds?.[g.kind] ?? capitalized(g.kind)} {...(looks?.options.length ? { looks } : {})} hookOnImages={hookOnImages} />
+        <PostCard
+          key={g.key}
+          post={g}
+          actions={allowed}
+          kindLabel={kinds?.[g.kind] ?? capitalized(g.kind)}
+          {...(looks?.options.length ? { looks } : {})}
+          hookOnImages={hookOnImages}
+          {...(allowed && uploadMedia ? { uploadMedia } : {})}
+        />
       ))}
     </div>
   );
