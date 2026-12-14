@@ -138,7 +138,7 @@ export default async function AccountPage() {
       {keys.length > 0 && (
         <Card>
           <CardHeader
-            title="Licence keys"
+            title="License keys"
             hint="Kept here permanently. Copy one whenever you need it."
           />
           <CardBody className="flex flex-col gap-4">
@@ -393,7 +393,7 @@ function SignedOut() {
       <p>
         Purchases belong to an account, so there is nothing to show until we know
         whose this is. Signing in with the address you bought under brings back
-        every order, licence key and allowance on it.
+        every order, license key and allowance on it.
       </p>
       <p className="mt-3">
         <Link href="/sign-in" className={buttonClass("primary")}>
@@ -455,7 +455,7 @@ function NothingYet() {
           purchase with its full breakdown, and the number to quote to support.
         </li>
         <li>
-          <strong className="font-medium text-ink">Licence keys and deliveries</strong>{" "}
+          <strong className="font-medium text-ink">License keys and deliveries</strong>{" "}
           — kept here for good, not only on the page you saw once after paying.
         </li>
         <li>

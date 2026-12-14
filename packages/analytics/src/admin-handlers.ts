@@ -305,7 +305,7 @@ export function createAnalyticsAdminHandlers(options: CreateAnalyticsAdminHandle
           marked: marked.subjectsChanged,
           message:
             marked.visitorIds.length === 0
-              ? "This browser couldn't be recognised, so nothing was left out."
+              ? "This browser couldn't be recognized, so nothing was left out."
               : "Done: this device's visits from yesterday and today are left out of the numbers.",
         };
         return json(wire);

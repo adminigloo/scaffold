@@ -429,7 +429,7 @@ export function EstimateEditor(props: EstimateEditorProps) {
       ) : null}
       {dialog === "revise" ? (
         <Dialog title="Revise this quote?" onClose={() => setDialog(null)}>
-          <p>It goes back to a draft so you can change it. Their link will say the quote is being updated until you send it again, and the follow-up email is cancelled.</p>
+          <p>It goes back to a draft so you can change it. Their link will say the quote is being updated until you send it again, and the follow-up email is canceled.</p>
           <div className="aiew-actions">
             <button
               type="button"
@@ -1299,7 +1299,7 @@ function AnswerDialog({
           void onConfirm(note.trim(), notify);
         }}
       >
-        <p>{kind === "yes" ? "Record that they accepted (on the phone, say). The quote is marked accepted." : "Record that they declined. The quote is marked declined and the follow-up is cancelled."}</p>
+        <p>{kind === "yes" ? "Record that they accepted (on the phone, say). The quote is marked accepted." : "Record that they declined. The quote is marked declined and the follow-up is canceled."}</p>
         <Field id={`${ids}-note`} label="Note" optional>
           <textarea id={`${ids}-note`} className="aiew-input" rows={2} maxLength={1000} value={note} data-autofocus="" onChange={(event) => setNote(event.target.value)} />
         </Field>

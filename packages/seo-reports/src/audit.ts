@@ -317,7 +317,7 @@ export function auditPage(path: string, html: string, context: AuditPageContext 
   checks.push(
     ogTitle && ogImage
       ? check("page.og", "Link preview", "seo", "pass", "Has a title and a picture for link previews.")
-      : check("page.og", "Link preview", "seo", "warn", `Missing ${[!ogTitle && "a preview title", !ogImage && "a preview picture"].filter(Boolean).join(" and ")} — shared links show as a plain grey box.`),
+      : check("page.og", "Link preview", "seo", "warn", `Missing ${[!ogTitle && "a preview title", !ogImage && "a preview picture"].filter(Boolean).join(" and ")} — shared links show as a plain gray box.`),
   );
 
   const robotsMeta = [metaContent(html, "robots"), metaContent(html, "googlebot")].filter((v): v is string => v !== null).join(", ");

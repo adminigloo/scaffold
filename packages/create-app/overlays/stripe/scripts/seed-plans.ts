@@ -95,7 +95,7 @@ async function main(): Promise<void> {
   }
 
   console.log("");
-  console.log("Seeding the plan catalogue");
+  console.log("Seeding the plan catalog");
   console.log(`  database   ${describeDatabase(env.DATABASE_URL)}`);
   console.log(`  tiers      ${plans.tiers.length}`);
   console.log(`  currencies ${plans.currencies.join(", ")}`);

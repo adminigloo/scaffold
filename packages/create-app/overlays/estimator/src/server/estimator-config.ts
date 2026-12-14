@@ -243,7 +243,7 @@ const VISIT_STATUS_WORDS: Readonly<Record<string, string>> = {
   confirmed: "confirmed",
   in_progress: "in progress",
   completed: "done",
-  cancelled: "cancelled",
+  cancelled: "canceled",
   declined: "declined",
   expired: "not confirmed in time",
   no_show: "no-show",

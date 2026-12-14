@@ -181,14 +181,14 @@ describe("<CompanySettings>: logo and colour", () => {
   it("the picker and the hex box stay in step, both named 'Brand colour'", async () => {
     const { container, unmount } = await render();
     const branding = section(container, "branding");
-    const hex = labelled(branding, "Brand colour") as HTMLInputElement;
+    const hex = labelled(branding, "Brand color") as HTMLInputElement;
     const picker = branding.querySelector<HTMLInputElement>('input[type="color"]')!;
     const labelId = picker.getAttribute("aria-labelledby")!;
-    expect(text(branding.querySelector(`[id="${labelId}"]`))).toBe("Brand colour");
+    expect(text(branding.querySelector(`[id="${labelId}"]`))).toBe("Brand color");
     await type(hex, "#0F766E");
     expect(picker.value).toBe("#0f766e");
     await type(picker, "#22c55e");
-    expect((labelled(section(container, "branding"), "Brand colour") as HTMLInputElement).value).toBe("#22c55e");
+    expect((labelled(section(container, "branding"), "Brand color") as HTMLInputElement).value).toBe("#22c55e");
     await unmount();
   });
 
@@ -197,21 +197,21 @@ describe("<CompanySettings>: logo and colour", () => {
       updateBranding: (_t, body) => ok({ company: company({ brandColor: body.brandColor }), brand: brandColorReport(body.brandColor ?? "#000") }),
     });
     const branding = section(container, "branding");
-    expect(text(branding)).toContain("No colour chosen.");
-    await type(labelled(branding, "Brand colour"), "#0f766e");
+    expect(text(branding)).toContain("No color chosen.");
+    await type(labelled(branding, "Brand color"), "#0f766e");
     const teal = brandColorReport("#0f766e")!;
     expect(teal.textOnColor).toBe("#ffffff");
     // Words first; the number only behind "Contrast numbers" (review T1-15).
-    expect(text(branding.querySelector("[data-aitw-ratio]"))).toBe("Text on this colour is easy to read.");
-    expect(text(branding.querySelector("[data-aitw-ratio-details]"))).toContain(`Text on this colour: ${formatRatio(teal.ratioWithWhiteText)} to 1 (easy to read).`);
+    expect(text(branding.querySelector("[data-aitw-ratio]"))).toBe("Text on this color is easy to read.");
+    expect(text(branding.querySelector("[data-aitw-ratio-details]"))).toContain(`Text on this color: ${formatRatio(teal.ratioWithWhiteText)} to 1 (easy to read).`);
     const sample = branding.querySelector<HTMLElement>('[data-aitw-sample="button"]')!;
     expect(sample.style.color).toMatch(/#ffffff|rgb\(255, 255, 255\)/);
-    await type(labelled(branding, "Brand colour"), "#22c55e");
-    expect(text(branding)).toContain("This colour is light, so links and headings in it will be hard to read on a white page.");
+    await type(labelled(branding, "Brand color"), "#22c55e");
+    expect(text(branding)).toContain("This color is light, so links and headings in it will be hard to read on a white page.");
     await submit(branding.querySelector("form"));
     expect(f.of("updateBranding").map((c) => c.args)).toEqual([[T, { brandColor: "#22c55e" }]]);
     expect(text(section(container, "branding"))).toContain("Saved");
-    await click(button(section(container, "branding"), "Clear colour"));
+    await click(button(section(container, "branding"), "Clear color"));
     await submit(section(container, "branding").querySelector("form"));
     expect(f.of("updateBranding")[1]!.args).toEqual([T, { brandColor: null }]);
     await unmount();
@@ -220,11 +220,11 @@ describe("<CompanySettings>: logo and colour", () => {
   it("a colour that isn't one is refused on the field, before anything is sent", async () => {
     const { f, container, unmount } = await render();
     const branding = section(container, "branding");
-    await type(labelled(branding, "Brand colour"), "teal");
+    await type(labelled(branding, "Brand color"), "teal");
     await submit(branding.querySelector("form"));
     expect(f.of("updateBranding")).toHaveLength(0);
-    expect(labelled(branding, "Brand colour")!.getAttribute("aria-invalid")).toBe("true");
-    expect(text(branding)).toContain("Use a colour like #0f766e.");
+    expect(labelled(branding, "Brand color")!.getAttribute("aria-invalid")).toBe("true");
+    expect(text(branding)).toContain("Use a color like #0f766e.");
     await unmount();
   });
 });

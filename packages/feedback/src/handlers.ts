@@ -278,7 +278,7 @@ export function createFeedbackHandlers(options: CreateFeedbackHandlersOptions): 
     }
     if (!key) throw new Refusal(fail(401, "key_missing", "This feedback form is missing its website key."));
     const verified = await verifyClientKey(db, key);
-    if (!verified) throw new Refusal(fail(401, "key_unknown", "This feedback form's website key isn't recognised, or was switched off."));
+    if (!verified) throw new Refusal(fail(401, "key_unknown", "This feedback form's website key isn't recognized, or was switched off."));
     return { tenantId: verified.tenantId, keyId: verified.keyId };
   }
 

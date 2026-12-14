@@ -824,7 +824,7 @@ test("keyboard: Alt+Arrow with no column that way is still the board's, not the 
   expect(await calls(page, "onMove")).toEqual([]);
   await expect(card(page, 1, col(page, "New"))).toBeVisible();
   await expect(card(page, 26, col(page, "Done"))).toBeVisible();
-  await expect(card(page, 99, col(page, "Unrecognised status"))).toBeVisible();
+  await expect(card(page, 99, col(page, "Unrecognized status"))).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------
@@ -868,9 +868,9 @@ test("ticketHref: the title is a real link; a plain click calls onOpen, a ctrl/m
 // Unknown statuses
 // ---------------------------------------------------------------------------
 
-test("an unknown status gets an Unrecognised status column: drag out of it, never into it", async ({ page }) => {
+test("an unknown status gets an Unrecognized status column: drag out of it, never into it", async ({ page }) => {
   await boot(page, { tickets: [...TICKETS, ORPHAN] });
-  const orphans = col(page, "Unrecognised status");
+  const orphans = col(page, "Unrecognized status");
   await expect(card(page, 99, orphans)).toBeVisible();
   await expect(card(page, 99, orphans)).toContainText("status “triage”");
 

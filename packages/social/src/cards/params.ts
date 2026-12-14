@@ -159,7 +159,7 @@ export function parseCardParams(params: URLSearchParams): { ok: true; spec: Card
   if (!parsed.success) return { ok: false, error: parsed.error.issues.map((i) => `${i.path.join(".") || "query"}: ${i.message}`).join("; ") };
   const { ranked, brand, site, handle, accent, on, ...rest } = parsed.data as typeof parsed.data & { ranked?: "1" };
   if ((brand === undefined) !== (site === undefined)) return { ok: false, error: "brand: a card's brand needs both its name and its site" };
-  if ((handle !== undefined || accent !== undefined || on !== undefined) && brand === undefined) return { ok: false, error: "brand: a handle or a colour needs the brand's name and site" };
+  if ((handle !== undefined || accent !== undefined || on !== undefined) && brand === undefined) return { ok: false, error: "brand: a handle or a color needs the brand's name and site" };
   const words: CardBrandWords | undefined =
     brand !== undefined && site !== undefined
       ? { name: brand, site, ...(handle !== undefined ? { handle } : {}), ...(accent !== undefined ? { accent: accent.toLowerCase() } : {}), ...(on !== undefined ? { onAccent: on.toLowerCase() } : {}) }

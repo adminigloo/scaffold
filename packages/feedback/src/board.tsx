@@ -761,7 +761,7 @@ export function TicketPanel({
                   0.8.0's controlled select silently showed the first option. */}
               {knownStatus ? null : (
                 <option value={ticket.status} disabled>
-                  {ticket.status} (unrecognised)
+                  {ticket.status} (unrecognized)
                 </option>
               )}
               {statuses.map((status) => (
@@ -1458,7 +1458,7 @@ export function FeedbackBoard({
   const orphans = tickets.filter((ticket) => !keys.has(statusOf(ticket)));
   const columns: BoardStatusView[] =
     orphans.length > 0
-      ? [...ordered, { key: ORPHAN_KEY, label: "Unrecognised status", color: null }]
+      ? [...ordered, { key: ORPHAN_KEY, label: "Unrecognized status", color: null }]
       : ordered;
 
   return (

@@ -124,7 +124,7 @@ const TEMPLATE_LABELS: Readonly<Record<string, string>> = {
   visit_declined: "Visit request declined",
   visit_rescheduled: "Visit moved",
   visit_reassigned: "New crew for a visit",
-  visit_cancelled: "Visit cancelled",
+  visit_cancelled: "Visit canceled",
   visit_expired: "Request not confirmed in time",
   visit_reminder: "Visit reminder",
   visit_staff_notice: "New request or change (to your office)",

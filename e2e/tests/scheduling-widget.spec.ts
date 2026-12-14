@@ -389,7 +389,7 @@ test.describe("a customer at 390px", () => {
     await page.getByRole("button", { name: "Cancel visit" }).click();
     await page.getByLabel(/Anything you'd like/).fill("Moving house");
     await page.getByRole("button", { name: "Yes, cancel it" }).click();
-    await expect(page.getByText("You cancelled this visit.")).toBeVisible();
+    await expect(page.getByText("You canceled this visit.")).toBeVisible();
     expect(fake.manageCalls.map((c) => c.action)).toEqual(["/reschedule", "/cancel"]);
     expect(fake.manageCalls[1]!.body).toEqual({ reason: "Moving house" });
     await noSidewaysScroll(page);

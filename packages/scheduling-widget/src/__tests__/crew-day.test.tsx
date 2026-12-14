@@ -56,13 +56,13 @@ describe("<CrewDay>", () => {
   it("puts a stop back, with a message, when the server says no", async () => {
     const fake = fakeAdmin({
       crewDay: () => ok(crewDay()),
-      progress: () => fail("transition_not_allowed", "This visit was cancelled by the office."),
+      progress: () => fail("transition_not_allowed", "This visit was canceled by the office."),
     });
     const { container, unmount } = await mount(<CrewDay transport={fake.transport} />);
     const stop = () => container.querySelector('[data-stop-id="v1"]')!;
     await click(button(stop(), "Start"));
     expect(stop().getAttribute("data-status")).toBe("confirmed");
-    expect(text(stop().querySelector('[role="alert"]'))).toBe("Not saved. This visit was cancelled by the office.");
+    expect(text(stop().querySelector('[role="alert"]'))).toBe("Not saved. This visit was canceled by the office.");
     await unmount();
   });
 

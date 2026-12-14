@@ -118,7 +118,7 @@ export function checklist(extra: Partial<ChecklistWire> = {}): ChecklistWire {
     items: [
       { key: "company.details", title: "Add your business details", description: "Your time zone, and the email or phone customers can reach you at.", actionLabel: "Add details", href: "/settings/company#details", done: false, dismissed: false },
       { key: "team.invite", title: "Invite your team", description: "Add the people who work with you. Each gets an email with a link to join.", actionLabel: "Invite people", href: "/settings/team", done: false, dismissed: false },
-      { key: "company.branding", title: "Add your logo and colour", description: "They show on your public page and in the header your team sees.", actionLabel: "Add branding", href: "/settings/company#branding", done: false, dismissed: false },
+      { key: "company.branding", title: "Add your logo and color", description: "They show on your public page and in the header your team sees.", actionLabel: "Add branding", href: "/settings/company#branding", done: false, dismissed: false },
     ],
     done: 0,
     total: 3,

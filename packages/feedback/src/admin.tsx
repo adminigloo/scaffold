@@ -120,8 +120,8 @@ function Swatches({ value, onChange, disabled, label }: { value: string; onChang
         type="button"
         className="aib-swatch aib-swatch-none"
         aria-pressed={value === ""}
-        aria-label="No colour"
-        title="No colour"
+        aria-label="No color"
+        title="No color"
         disabled={disabled}
         onClick={() => onChange("")}
       />
@@ -132,7 +132,7 @@ function Swatches({ value, onChange, disabled, label }: { value: string; onChang
           className="aib-swatch"
           style={{ background: color }}
           aria-pressed={value.toLowerCase() === color}
-          aria-label={`Colour ${color}`}
+          aria-label={`Color ${color}`}
           title={color}
           disabled={disabled}
           onClick={() => onChange(color)}
@@ -143,7 +143,7 @@ function Swatches({ value, onChange, disabled, label }: { value: string; onChang
         style={{ width: 96 }}
         value={value}
         placeholder="#1f6fff"
-        aria-label="Any colour"
+        aria-label="Any color"
         disabled={disabled}
         maxLength={30}
         onChange={(event) => onChange(event.target.value)}
@@ -255,7 +255,7 @@ function ColumnRow({
           </div>
         ) : null}
       </div>
-      {canManage ? <Swatches value={color} onChange={setColor} label={`Colour of ${column.label}`} /> : null}
+      {canManage ? <Swatches value={color} onChange={setColor} label={`Color of ${column.label}`} /> : null}
       <div className="aib-admin-opts">
         <label>
           <input type="checkbox" checked={finished} disabled={!canManage} onChange={(event) => setFinished(event.target.checked)} />
@@ -409,7 +409,7 @@ export function ColumnEditor(props: SettingsScreenProps): ReactElement {
                   Add column
                 </button>
               </div>
-              <Swatches value={color} onChange={setColor} label="New column's colour" />
+              <Swatches value={color} onChange={setColor} label="New column's color" />
               <div className="aib-admin-opts">
                 <label>
                   <input type="checkbox" checked={finished} onChange={(event) => setFinished(event.target.checked)} />

@@ -182,7 +182,7 @@ export default async function AccountOrderPage({
       {keys.length > 0 && (
         <Card>
           <CardHeader
-            title={keys.length === 1 ? "Licence key" : "Licence keys"}
+            title={keys.length === 1 ? "License key" : "License keys"}
             hint="Yours permanently. This page is the copy of record."
           />
           <CardBody className="flex flex-col gap-4">

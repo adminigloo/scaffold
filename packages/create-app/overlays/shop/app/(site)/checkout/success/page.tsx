@@ -330,7 +330,7 @@ function WhereToFindThis({ orderNumber }: { readonly orderNumber?: string }) {
       <CardBody className="flex flex-col gap-3">
         <p className="text-sm font-medium">Where to find this again</p>
         <p className="text-sm text-ink-muted">
-          Every order you place, the licence keys it issued, what it entitles you
+          Every order you place, the license keys it issued, what it entitles you
           to and where any parcel has got to are all in your account. You do not
           need to keep this page.
         </p>
@@ -391,7 +391,7 @@ function OrderCard({ order }: { readonly order: FulfilledOrderView }) {
                 </p>
                 {line.licenseKey && (
                   <p className="mt-1 text-sm">
-                    <span className="text-ink-muted">Licence key: </span>
+                    <span className="text-ink-muted">License key: </span>
                     <code className="font-mono">{line.licenseKey}</code>
                   </p>
                 )}
@@ -486,7 +486,7 @@ function describe(status: Stripe.PaymentIntent.Status): StatusCopy {
       };
     case "canceled":
       return {
-        title: "This payment was cancelled",
+        title: "This payment was canceled",
         body: "Nothing has been charged.",
         tone: "failed",
         retry: true,
@@ -497,7 +497,7 @@ function describe(status: Stripe.PaymentIntent.Status): StatusCopy {
     // failed.
     case "requires_capture":
       return {
-        title: "Payment authorised",
+        title: "Payment authorized",
         body:
           "The amount is held on your card and will be taken when the order is " +
           "prepared.",
@@ -508,7 +508,7 @@ function describe(status: Stripe.PaymentIntent.Status): StatusCopy {
       return {
         title: "Payment status unclear",
         body:
-          "Stripe reported a state this page does not recognise. Do not pay " +
+          "Stripe reported a state this page does not recognize. Do not pay " +
           "again — contact support and quote the reference below.",
         tone: "pending",
         retry: false,

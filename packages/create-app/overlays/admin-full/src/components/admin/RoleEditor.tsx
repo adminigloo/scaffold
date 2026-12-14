@@ -138,7 +138,7 @@ export function RoleEditor({ canManage }: RoleEditorProps) {
               {item.holders} {item.holders === 1 ? "person" : "people"}
               {!item.isSystem && (
                 <Badge tone="warn" className="ml-1.5">
-                  Customised
+                  Customized
                 </Badge>
               )}
             </li>

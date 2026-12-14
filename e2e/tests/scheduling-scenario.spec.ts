@@ -486,13 +486,13 @@ test("Acme Windows runs its week: customers, the office and a crew, end to end",
     await sam.getByRole("button", { name: "Cancel visit" }).click();
     await sam.getByLabel(/Anything you'd like/).fill("Selling the house");
     await sam.getByRole("button", { name: "Yes, cancel it" }).click();
-    await expect(sam.getByText("You cancelled this visit.")).toBeVisible();
+    await expect(sam.getByText("You canceled this visit.")).toBeVisible();
     mail = await expectMail(2);
     expect(addressed(mail)).toEqual([
-      [SAM.email, "Cancelled: Free estimate, Wed, Nov 4, 9:00 AM MST"],
-      ["office@acme.test", "Visit cancelled: Sam Cancels, Wed, Nov 4, 9:00 AM MST"],
+      [SAM.email, "Canceled: Free estimate, Wed, Nov 4, 9:00 AM MST"],
+      ["office@acme.test", "Visit canceled: Sam Cancels, Wed, Nov 4, 9:00 AM MST"],
     ]);
-    expect(mailTo(mail, SAM.email).body).toContain("is cancelled, as you asked.");
+    expect(mailTo(mail, SAM.email).body).toContain("is canceled, as you asked.");
     // His reminder is withdrawn, so Tuesday's cron sends him nothing.
     expect((await reminders(await visitId(SAM.email))).map((r) => r.status)).toEqual(["cancelled"]);
 

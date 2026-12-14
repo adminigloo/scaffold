@@ -778,7 +778,7 @@ test("manage: reschedule with a hold, then cancel with a reason", async ({ page 
   await page.getByRole("button", { name: "Cancel booking" }).click();
   await page.getByLabel(/Anything we should know/).fill("Found another time");
   await page.getByRole("button", { name: "Yes, cancel it" }).click();
-  await expect(page.getByRole("heading", { name: "Your intro call is cancelled" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your intro call is canceled" })).toBeVisible();
   expect(fake.cancels[0]).toEqual({ reason: "Found another time" });
   await expect(page.getByRole("link", { name: "Book a new time" })).toHaveAttribute("href", "/real");
   await expect(page.getByRole("button", { name: "Pick another time" })).toHaveCount(0);
@@ -819,7 +819,7 @@ test("manage: a hold for a booking that can no longer move re-reads it and shows
   fake.booking = { ...fake.booking, status: "cancelled", canCancel: false, canReschedule: false };
   fake.holdNotFoundForManage = true;
   await timeButtons(page).first().click();
-  await expect(page.getByRole("heading", { name: "Your intro call is cancelled" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your intro call is canceled" })).toBeVisible();
   expect(fake.holds.at(-1)).toMatchObject({ manageToken: "mt_1" });
   await expect(page.getByRole("button", { name: "Pick another time" })).toHaveCount(0);
 });
@@ -1268,7 +1268,7 @@ test("admin: calls — outcome only once a call has started, and no-email button
   await expect(future.getByRole("link", { name: "Email ada@example.com" })).toHaveAttribute("href", /body=Travel%20came%20up/);
   await cancel.click();
   await expect.poll(() => adminCalls(page, "cancelBooking")).toEqual([{ id: "b-future", reason: "Travel came up" }]);
-  await expect(future).toContainText("Cancelled by you — “Travel came up”");
+  await expect(future).toContainText("Canceled by you — “Travel came up”");
 
   await live.getByRole("button", { name: "Record outcome" }).click();
   await live.getByLabel("How it went").fill("won");

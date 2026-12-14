@@ -34,8 +34,8 @@ export default function AccountError({
     >
       <p>
         <strong className="font-medium text-ink">Nothing has been lost.</strong>{" "}
-        This page only reads — your orders, licence keys and subscription are
-        untouched, and nothing has been charged or cancelled.
+        This page only reads — your orders, license keys and subscription are
+        untouched, and nothing has been charged or canceled.
       </p>
       <p className="mt-2">
         Trying again usually works. If it does not, quote the reference below and

@@ -251,15 +251,15 @@ describe("T1BO-10: the small slips", () => {
     const edit = await mount(<CompanySettings transport={f.transport} tenantId="t-summit" initialCompany={profile({ brandColor: null })} initialSettings={settings()} />);
     const branding = edit.container.querySelector('section[id="branding"]')!;
     expect((branding.querySelector('input[type="color"]') as HTMLInputElement).value).toBe("#0f766e");
-    await type(labelled(branding, "Brand colour"), "green");
-    expect(text(branding.querySelector("[data-aitw-preview]"))).not.toContain("No colour chosen");
+    await type(labelled(branding, "Brand color"), "green");
+    expect(text(branding.querySelector("[data-aitw-preview]"))).not.toContain("No color chosen");
     expect(text(branding.querySelector("[data-aitw-preview]"))).toContain("#0f766e");
     await edit.unmount();
 
     const view = await mount(
       <CompanySettings transport={f.transport} tenantId="t-summit" initialCompany={profile({}, ["tenant.view"])} initialSettings={settings()} />,
     );
-    expect(text(view.container.querySelector('section[id="branding"]'))).not.toContain("Type a colour like");
+    expect(text(view.container.querySelector('section[id="branding"]'))).not.toContain("Type a color like");
     await view.unmount();
   });
 

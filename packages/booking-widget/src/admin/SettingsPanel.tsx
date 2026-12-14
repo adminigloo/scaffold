@@ -493,7 +493,7 @@ export function FeedCard({ adapter, host, onChanged }: { adapter: BookingAdminAd
       </ol>
       <p className="aibk-hint">
         Google refreshes subscribed calendars every few hours, so a new call can take a while to appear
-        {emails ? "; the email notice for each booking has a one-click add for right away" : ""}. Moved and cancelled
+        {emails ? "; the email notice for each booking has a one-click add for right away" : ""}. Moved and canceled
         calls update themselves in the feed. It shows first names and companies only, but anyone with the link sees your
         upcoming calls.
       </p>

@@ -206,7 +206,7 @@ const VISIT_STEPS: Partial<Record<SchedulingEvent["type"], readonly [action: str
   "visit.confirmed": ["booked", "booked for"],
   "visit.rescheduled": ["moved", "moved to"],
   "visit.declined": ["declined", "declined for"],
-  "visit.cancelled": ["cancelled", "cancelled for"],
+  "visit.cancelled": ["cancelled", "canceled for"],
   "visit.completed": ["completed", "done on"],
 };
 
@@ -292,7 +292,7 @@ function callTime(start: Date, zone: string): string {
 export async function customerOnBookingEvent(event: BookingEvent): Promise<void> {
   const call = event.booking;
   const words =
-    event.event === "booking.created" ? ["booked", "booked for"] : event.event === "booking.rescheduled" ? ["moved", "moved to"] : event.event === "booking.cancelled" ? ["cancelled", "cancelled for"] : ["confirmed", "confirmed for"];
+    event.event === "booking.created" ? ["booked", "booked for"] : event.event === "booking.rescheduled" ? ["moved", "moved to"] : event.event === "booking.cancelled" ? ["cancelled", "canceled for"] : ["confirmed", "confirmed for"];
   await note({
     tenantId: event.tenantId,
     kind: "booking",

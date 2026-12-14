@@ -143,7 +143,7 @@ const CATALOGUE: readonly SeedProduct[] = [
     slug: "trail-atlas",
     name: "Trail Atlas",
     description:
-      "Offline maps for every waymarked route. Buying one mints a licence key " +
+      "Offline maps for every waymarked route. Buying one mints a license key " +
       "inside the same transaction that books the order.",
     kind: "one_time",
     status: "active",
@@ -317,7 +317,7 @@ const DEMO_ORDERS: readonly {
     reference: "sim_00000000-0000-4000-8000-00000000d001",
     variantId: "demo_var_trail_atlas_single",
     quantity: 1,
-    what: "Trail Atlas, Single seat: mints a licence key",
+    what: "Trail Atlas, Single seat: mints a license key",
   },
   {
     reference: "sim_00000000-0000-4000-8000-00000000d002",
@@ -531,7 +531,7 @@ async function main(): Promise<void> {
   console.log("      four products, one per grant kind");
   console.log(`  ${base}/products/trail-atlas`);
   console.log("      buy it. With no STRIPE_SECRET_KEY the checkout records a");
-  console.log("      simulated order and shows you the licence key it minted");
+  console.log("      simulated order and shows you the license key it minted");
   console.log("");
   console.log("The refusals, which nothing else in the project can show you:");
   console.log(

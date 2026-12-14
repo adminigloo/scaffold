@@ -143,7 +143,7 @@ export default async function AdminBillingPage() {
 
       <Card className="mt-6">
         <CardHeader
-          title="The plan catalogue"
+          title="The plan catalog"
           hint="Projected from src/plans.ts. The record is the source of truth; the table and Stripe are both caches of it."
         />
         <CardBody>

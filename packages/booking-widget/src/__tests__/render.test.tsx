@@ -302,7 +302,7 @@ describe("sandbox banner and status", () => {
   it("labels every booking state", () => {
     expect(html(<StatusTag status="confirmed" past={false} />)).toContain("Confirmed");
     expect(html(<StatusTag status="requested" past={false} />)).toContain("Awaiting confirmation");
-    expect(html(<StatusTag status="cancelled" past={false} />)).toContain("Cancelled");
+    expect(html(<StatusTag status="cancelled" past={false} />)).toContain("Canceled");
     expect(html(<StatusTag status="confirmed" past />)).toContain("Past");
     expect(html(<StatusTag status="no_show" past />)).toContain("Missed");
   });

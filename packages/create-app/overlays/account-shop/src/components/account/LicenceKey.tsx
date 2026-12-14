@@ -67,7 +67,7 @@ export function LicenceKey({ value }: { readonly value: string }) {
           entire feedback for the action and a button label that changes under
           the pointer is not announced by default. */}
       <span aria-live="polite" className="sr-only">
-        {copied ? "Licence key copied to the clipboard" : ""}
+        {copied ? "License key copied to the clipboard" : ""}
       </span>
     </div>
   );

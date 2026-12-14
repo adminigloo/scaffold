@@ -256,7 +256,7 @@ describe("the fragment (contract 9.1; the registry's rules of 4.2, copied as a c
       {
         key: "visits",
         label: "Visit requests and customer changes",
-        description: "New visit requests, a customer moving or cancelling, and requests about to lapse.",
+        description: "New visit requests, a customer moving or canceling, and requests about to lapse.",
         permission: "schedule.view",
         order: 20,
       },
@@ -395,7 +395,7 @@ describe("the words", () => {
 
   it("a cancel carries what they said; an expiry says what they asked for", async () => {
     const [cancel] = await schedulingAlertsFor(t.db, event("visit.cancelled", "customer", { visit: { status: "cancelled", customerName: null }, data: { reason: "Moving house" } }), at);
-    expect(cancel!.title).toBe("A customer cancelled their visit on Tue, Nov 3, 9:00 AM MST");
+    expect(cancel!.title).toBe("A customer canceled their visit on Tue, Nov 3, 9:00 AM MST");
     expect(cancel!.body).toBe("Free estimate at 1 Main St, SLC. They said: Moving house");
     const [quiet] = await schedulingAlertsFor(t.db, event("visit.cancelled", "customer", { visit: { status: "cancelled", address: null } }), at);
     expect(quiet!.body).toBe("Free estimate.");

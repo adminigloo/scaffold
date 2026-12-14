@@ -137,11 +137,11 @@ export const bookingEmailTemplates: readonly BookingEmailTemplate[] = [
   {
     key: "booking_cancelled",
     audience: "invitee",
-    subject: "Cancelled: {{typeName}} with {{hostName}}, {{shortWhen}}",
+    subject: "Canceled: {{typeName}} with {{hostName}}, {{shortWhen}}",
     body: lines(
       "Hi {{firstName}},",
       "",
-      "Your {{typeName}} with {{hostName}} is cancelled, as you asked. It was set for {{when}}.",
+      "Your {{typeName}} with {{hostName}} is canceled, as you asked. It was set for {{when}}.",
       "",
       "If you'd like another time, you can pick one here: {{bookUrl}}",
       "",
@@ -151,7 +151,7 @@ export const bookingEmailTemplates: readonly BookingEmailTemplate[] = [
   {
     key: "booking_host_cancelled",
     audience: "invitee",
-    subject: "Cancelled: {{typeName}} with {{hostName}}, {{shortWhen}}",
+    subject: "Canceled: {{typeName}} with {{hostName}}, {{shortWhen}}",
     body: lines(
       "Hi {{firstName}},",
       "",
@@ -427,14 +427,14 @@ export function bookingEmailVars(event: BookingEvent | DueReminder, options: Boo
       event.event === "booking.rescheduled"
         ? `${who} moved their call (${event.type.name}). It was ${formatShort(event.previousStart, hostZone, locale)}.`
         : "",
-    "booking.cancelled": `${who} cancelled their call (${event.type.name}).`,
+    "booking.cancelled": `${who} canceled their call (${event.type.name}).`,
   };
   const subjectTag: Record<BookingEvent["event"] | DueReminder["event"], string> = {
     "booking.reminder": "Call reminder",
     "booking.created": b.status === "requested" ? "Call request" : "New call",
     "booking.confirmed": "Call confirmed",
     "booking.rescheduled": "Call moved",
-    "booking.cancelled": "Call cancelled",
+    "booking.cancelled": "Call canceled",
   };
   const calendarLine =
     event.event === "booking.cancelled"
@@ -658,8 +658,8 @@ export function platformBookingEmails(event: BookingEvent | DueReminder, options
     booking_requested: `Your call request with ${business} — ${date}`,
     booking_confirmed: `Your call with ${business} is confirmed — ${date}`,
     booking_rescheduled: `Your call with ${business} has moved — ${date}`,
-    booking_cancelled: `Your call with ${business} is cancelled — ${date}`,
-    booking_host_cancelled: `Your call with ${business} is cancelled — ${date}`,
+    booking_cancelled: `Your call with ${business} is canceled — ${date}`,
+    booking_host_cancelled: `Your call with ${business} is canceled — ${date}`,
     booking_reminder: `Reminder: your call with ${business} — ${date}`,
     booking_host_notice: `${vars.host["subjectTag"] ?? "Call"} — ${vars.host["shortWhen"] ?? ""}`,
   };

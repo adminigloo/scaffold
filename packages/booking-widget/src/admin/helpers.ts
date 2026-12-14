@@ -103,7 +103,7 @@ export const MEDIUM_LABEL: Record<Medium, string> = {
 export const STATUS_LABEL: Record<BookingStatus, string> = {
   confirmed: "Confirmed",
   requested: "Requested",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   completed: "Completed",
   no_show: "No-show",
   hold: "Hold",

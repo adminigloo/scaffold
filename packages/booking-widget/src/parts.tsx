@@ -744,7 +744,7 @@ export function isPast(booking: PublicBooking, now: number): boolean {
 }
 
 export function StatusTag({ status, past }: { status: BookingStatus; past: boolean }) {
-  if (status === "cancelled") return <span className="aibk-tag aibk-tag-danger">Cancelled</span>;
+  if (status === "cancelled") return <span className="aibk-tag aibk-tag-danger">Canceled</span>;
   if (status === "no_show") return <span className="aibk-tag aibk-tag-muted">Missed</span>;
   if (past || status === "completed") return <span className="aibk-tag aibk-tag-muted">Past</span>;
   if (status === "requested") return <span className="aibk-tag">Awaiting confirmation</span>;

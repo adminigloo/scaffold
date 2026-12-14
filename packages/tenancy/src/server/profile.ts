@@ -176,7 +176,7 @@ export async function updateBranding(
   if (input.brandColor !== null) {
     report = brandColorReport(input.brandColor);
     if (!report || normaliseHexColor(input.brandColor) === null) {
-      throw ctx.fail("invalid", { issues: [{ path: ["brandColor"], message: "Enter a colour like #0f766e." }] });
+      throw ctx.fail("invalid", { issues: [{ path: ["brandColor"], message: "Enter a color like #0f766e." }] });
     }
   }
   const result = await ctx.db.transaction(async (raw) => {

@@ -176,7 +176,7 @@ function Header() {
     <div>
       <h1 className="text-xl font-semibold tracking-tight text-ink">Products</h1>
       <p className="mt-1 max-w-[62ch] text-sm text-ink-muted">
-        Everything this business sells — a physical deck of cards, a licence key,
+        Everything this business sells — a physical deck of cards, a license key,
         a subscription seat. Each product carries variants, and each variant
         carries a price and what buying it grants.
       </p>
@@ -333,7 +333,7 @@ function EmptyState({
           : "No products yet."}
       </p>
       <p className="mt-1 max-w-[62ch] text-sm text-ink-muted">
-        A product is anything sellable: a boxed item you post, a licence key, a
+        A product is anything sellable: a boxed item you post, a license key, a
         seat billed monthly. It starts as a draft and sells nothing. Before it
         can be published it needs at least one variant with a price — without
         one the storefront can list it and nobody can buy it.

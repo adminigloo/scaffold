@@ -19,7 +19,7 @@ export const CHECK_WORDS: Readonly<Record<string, CheckWords>> = {
   "page.description": { todo: "Write a one-line summary for each page", why: "It's the line under the link in search results — your pitch." },
   "page.h1": { todo: "Give each page one main heading", why: "One heading tells search engines and AI assistants what the page is about." },
   "page.canonical": { todo: "Tell search engines each page's main address", why: "Without it, copies of a page with extra bits in the address compete with the real one." },
-  "page.og": { todo: "Add a picture and title for link previews", why: "Links shared in texts and social posts show a plain grey box without them." },
+  "page.og": { todo: "Add a picture and title for link previews", why: "Links shared in texts and social posts show a plain gray box without them." },
   "page.noindex": { todo: "Let search engines list these pages", why: "These pages ask to be left out of search, so nobody can find them there." },
   "page.x-robots-tag": { todo: "Stop the server hiding these pages from search", why: "Your server tells search engines to leave these pages out." },
   "page.img-alt": { todo: "Describe your pictures", why: "Search engines and screen readers can't see pictures; a short description tells them what's there. A picture that's only decoration can say so instead: an empty description, hidden from screen readers." },

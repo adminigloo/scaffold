@@ -225,7 +225,7 @@ export function describeSubscription(
       title: `The trial ends on ${on(subscription.trialEndsAt)}`,
       body:
         "The card on file is charged when it does, unless the subscription is " +
-        "cancelled first. Cancelling during a trial costs nothing.",
+        "canceled first. Canceling during a trial costs nothing.",
     };
   }
 
@@ -381,7 +381,7 @@ export function primaryActionFor(
     kind: "cancel",
     label: "Cancel subscription",
     hint: trialling
-      ? "Cancelling during a trial costs nothing and takes effect at the end of " +
+      ? "Canceling during a trial costs nothing and takes effect at the end of " +
         "the trial. Everything keeps working until then."
       : "It stops renewing at the end of the period you have already paid for. " +
         "Nothing is refunded and nothing is cut off early.",

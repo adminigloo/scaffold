@@ -741,13 +741,13 @@ export async function hostCancelBooking(
   const { row: found, host, type } = await loadForUpdate(ctx, parsed.id);
   if (found.status === "cancelled") return toAdminBooking(found, host, type);
   if (found.status !== "confirmed" && found.status !== "requested") {
-    throw new BookingError("invalid", "Only a booked call can be cancelled.");
+    throw new BookingError("invalid", "Only a booked call can be canceled.");
   }
   // A call that is over cannot be called off: cancelling it would email the
   // invitee "had to cancel your call… sorry for the change" about a call
   // that already happened (or that they missed). Record how it went instead.
   if (found.endUtc.getTime() <= now.getTime()) {
-    throw new BookingError("invalid", "This call has already happened. Record how it went instead of cancelling it.");
+    throw new BookingError("invalid", "This call has already happened. Record how it went instead of canceling it.");
   }
   const updated = await ctx.db.transaction(async (tx) => {
     await lockHosts(tx, tenantId, [found.hostId]);
@@ -833,7 +833,7 @@ export async function setOutcome(ctx: BookingContext, input: z.input<typeof setO
   const now = nowOf(ctx);
   const { row: found, host, type } = await loadForUpdate(ctx, parsed.id);
   if (parsed.status && found.status === "cancelled") {
-    throw new BookingError("invalid", "A cancelled call cannot be marked completed or no-show.");
+    throw new BookingError("invalid", "A canceled call cannot be marked completed or no-show.");
   }
   if (parsed.status && found.startUtc.getTime() > now.getTime()) {
     throw new BookingError("invalid", "A call that hasn't started can't be marked completed or no-show.");
@@ -942,7 +942,7 @@ export async function cancelAllFromEmail(ctx: BookingContext, input: { email: st
         status: "cancelled",
         cancelledAt: now,
         cancelledBy: "host",
-        cancelReason: "Cancelled with every call from this email address.",
+        cancelReason: "Canceled with every call from this email address.",
         sequence: sql`${bookingBookings.sequence} + 1`,
         updatedAt: now,
       })

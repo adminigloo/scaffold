@@ -141,7 +141,7 @@ const DEMO_OVERRIDES: readonly {
  * not mislabel it so much as delete it from the only report anyone runs.
  */
 const demoActions = defineAuditedActions({
-  "tenant.created": { label: "Organisation created" },
+  "tenant.created": { label: "Organization created" },
   "member.invited": { label: "Member invited" },
   "member.override.set": { label: "Per-person permission changed" },
   "member.suspended": { label: "Member suspended" },
@@ -236,7 +236,7 @@ function assertLocal(): void {
   if (appEnv !== "local") {
     fail(
       `resolveAppEnv() is "${appEnv}". This script writes fictional people and ` +
-        `organisations, and there is no way to tell them apart from real ones ` +
+        `organizations, and there is no way to tell them apart from real ones ` +
         `once they are in a customer's database.`,
     );
   }

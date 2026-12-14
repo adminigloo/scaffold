@@ -57,7 +57,7 @@ describe("words", () => {
       "Sent 3 · failed 1 · 2 will retry.",
     );
     expect(runDueSentence({ sent: 0, skipped: 2, failed: 0, retrying: 0, cancelled: 1, expired: 4, stoppedEarly: true })).toBe(
-      "Sent 0 · skipped 2 · cancelled 1 · expired 4. More are due: send again.",
+      "Sent 0 · skipped 2 · canceled 1 · expired 4. More are due: send again.",
     );
     expect(runDueSentence({ sent: 3, skipped: 0, failed: 0, retrying: 0, cancelled: 0, expired: 0, stoppedEarly: false })).toBe("Sent 3.");
   });

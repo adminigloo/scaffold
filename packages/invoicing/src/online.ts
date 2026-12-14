@@ -276,7 +276,7 @@ export async function startInvoiceCheckout(
     if (!option) {
       throw new CardPaymentUnavailableError(
         inv.status === "void"
-          ? "This invoice was cancelled, so it can't be paid."
+          ? "This invoice was canceled, so it can't be paid."
           : pending
             ? "A bank payment for what's left is already on its way."
             : "There's nothing left to pay on this invoice.",
@@ -722,7 +722,7 @@ export async function recordCardPayment(db: InvoicingDb, tenantId: string, repor
   } catch (error) {
     if (error instanceof PaymentRefusedError && error.reason === "void") {
       await db.update(invoiceCheckouts).set({ status: "failed", paymentIntentId: pi, updatedAt: new Date() }).where(eq(invoiceCheckouts.id, row.id));
-      return refuse("paid_on_void", `A customer paid ${taken} on an invoice you cancelled. It was not recorded: refund it in Stripe.`, row.invoiceId);
+      return refuse("paid_on_void", `A customer paid ${taken} on an invoice you canceled. It was not recorded: refund it in Stripe.`, row.invoiceId);
     }
     throw error;
   }

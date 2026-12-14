@@ -368,7 +368,7 @@ export async function collectAnswers(
   );
 
   const tenantNoun = flags.tenantNoun ?? (await prompter.select<TenantNoun>(
-    "What do you call a customer organisation? This is UI copy, not schema.",
+    "What do you call a customer organization? This is UI copy, not schema.",
     [
       { value: "Organization", label: "Organization" },
       { value: "Company", label: "Company" },

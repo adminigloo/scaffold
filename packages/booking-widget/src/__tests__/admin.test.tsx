@@ -217,7 +217,7 @@ describe("a booking row", () => {
     expect(off).not.toContain("it goes in the email");
     expect(off).toContain("data-aibk-tell-them");
     expect(off).toContain("Email isn&#x27;t set up, so they won&#x27;t hear from us.");
-    expect(off).toMatch(/href="mailto:ada@example.com\?subject=Your%20Intro%20call%20on%20[^"]+%20is%20cancelled"/);
+    expect(off).toMatch(/href="mailto:ada@example.com\?subject=Your%20Intro%20call%20on%20[^"]+%20is%20canceled"/);
   });
 });
 
