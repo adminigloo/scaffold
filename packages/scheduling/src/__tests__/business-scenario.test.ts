@@ -376,10 +376,10 @@ describe("Acme Windows runs its week", () => {
     expect((await reminders(state.visitD)).map((r) => r.status)).toEqual(["cancelled"]);
     const sentCancel = [...mail.sent];
     expect(newMail()).toEqual([
-      ["pat@example.com", "Cancelled: Free estimate, Wed, Nov 11, 10:00 AM MST"],
-      ["office@acme.test", "Visit cancelled: Pat Visitor, Wed, Nov 11, 10:00 AM MST"],
+      ["pat@example.com", "Canceled: Free estimate, Wed, Nov 11, 10:00 AM MST"],
+      ["office@acme.test", "Visit canceled: Pat Visitor, Wed, Nov 11, 10:00 AM MST"],
     ]);
-    expect(lastBodyTo("pat@example.com", sentCancel)).toContain("is cancelled, as you asked.");
+    expect(lastBodyTo("pat@example.com", sentCancel)).toContain("is canceled, as you asked.");
   });
 
   it("5. the crew opens the day's route: stops in order, directions, Google drive times (cached), start and complete", async () => {

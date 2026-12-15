@@ -165,7 +165,7 @@ export const subscriptionAuditedActions = {
     label: "Scheduled a subscription to end when the paid period does",
   },
   "billing.subscription.resumed": {
-    label: "Cancelled a scheduled cancellation, so the subscription renews again",
+    label: "Canceled a scheduled cancellation, so the subscription renews again",
   },
   "billing.subscription.comped": {
     label: "Gave a company free months of a plan — no money moved",
@@ -919,7 +919,7 @@ export async function resolvePlanForSubscription(
         kind: "unknown",
         why:
           `The subscription names tier "${declared}" but bills on a cadence or ` +
-          `currency this catalogue does not sell, so no plans row projects it.`,
+          `currency this catalog does not sell, so no plans row projects it.`,
       };
     }
     return {
@@ -935,9 +935,9 @@ export async function resolvePlanForSubscription(
       kind: "product",
       why:
         `This subscription was created from product variant "${variant}", not ` +
-        `from the plan catalogue. Recurring products book orders through ` +
+        `from the plan catalog. Recurring products book orders through ` +
         `fulfilPurchase and apply their own grants; the subscriptions table is ` +
-        `the plan catalogue's.`,
+        `the plan catalog's.`,
     };
   }
 

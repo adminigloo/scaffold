@@ -84,7 +84,7 @@ export function BillingSync(props: BillingSyncProps) {
             Creates the Stripe Product and Price each plan row bills against and
             caches their ids. A Stripe price is immutable, so a repriced tier
             gets a NEW price and the lookup key moves to it — the old one keeps
-            billing whoever is already on it, which is the only behaviour that
+            billing whoever is already on it, which is the only behavior that
             does not silently restate what somebody agreed to pay.
           </p>
         </div>

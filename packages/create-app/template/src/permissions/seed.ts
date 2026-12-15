@@ -95,7 +95,7 @@ export async function seedPermissions(db: SeedDb, options: SeedPermissionsOption
     log(`  taken back: ${taken} (the catalog seals it against that role now)`);
   }
   for (const skipped of report.skippedCustomised) {
-    log(`  left alone: ${skipped} (customised, so this seed doesn't touch it)`);
+    log(`  left alone: ${skipped} (customized, so this seed doesn't touch it)`);
   }
   if (report.ungrantedKeys.length > 0) {
     log(

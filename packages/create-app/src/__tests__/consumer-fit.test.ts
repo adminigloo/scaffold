@@ -385,7 +385,7 @@ describe("the founder's dashboard for a consumer product", () => {
   it("subscribers, MRR and ARR, new and cancelled, failed payments, free to paid; no shop tiles without a shop", async () => {
     const p = await plan(CONSUMER_PLANS);
     const page = file(p, "app/admin/page.tsx");
-    for (const label of ["Failed payments", "Paying", "MRR", "ARR", "Monthly / yearly", "New this month", "Cancelled this month", "Free to paid", "On each plan"]) {
+    for (const label of ["Failed payments", "Paying", "MRR", "ARR", "Monthly / yearly", "New this month", "Canceled this month", "Free to paid", "On each plan"]) {
       expect(page, label).toContain(label);
     }
     expect(page).not.toContain("Orders this month");

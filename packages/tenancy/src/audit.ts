@@ -15,7 +15,7 @@
 export const tenancyAuditedActions = {
   "company.created": { label: "Created a company" },
   "company.profile.updated": { label: "Changed the company's name or web address" },
-  "company.branding.updated": { label: "Changed the company's logo or colour" },
+  "company.branding.updated": { label: "Changed the company's logo or color" },
   "company.settings.updated": { label: "Changed company settings" },
   "company.ownership.transferred": { label: "Handed ownership of the company to someone else", sensitive: true },
   "company.suspended": { label: "Suspended a company" },
@@ -141,7 +141,7 @@ export function describeTenancyAuditEntry(action: string, metadata: unknown): st
       const logo = text(m["logo"]);
       if (logo === "uploaded") return "New logo";
       if (logo === "removed") return "Logo removed";
-      if ("brandColor" in m) return `Colour: ${text(m["from"]) ?? "none"} → ${text(m["brandColor"]) ?? "none"}`;
+      if ("brandColor" in m) return `Color: ${text(m["from"]) ?? "none"} → ${text(m["brandColor"]) ?? "none"}`;
       return null;
     }
     case "company.settings.updated": {

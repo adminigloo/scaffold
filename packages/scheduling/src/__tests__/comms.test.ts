@@ -143,7 +143,7 @@ describe("what each event sends", () => {
     expect(log.some((row) => /\{\{|\}\}/.test(row.body + (row.subject ?? "")))).toBe(false);
     const tags = log.filter((row) => row.templateKey === "visit_staff_notice").map((row) => row.subject?.split(":")[0]);
     // BO-05: a request that lapses unanswered is a notice to the office too.
-    expect(tags.sort()).toEqual(["New booking", "New request", "New request", "New request", "Request expired", "Visit cancelled", "Visit moved"]);
+    expect(tags.sort()).toEqual(["New booking", "New request", "New request", "New request", "Request expired", "Visit canceled", "Visit moved"]);
     // The reminder template renders whole too (its queued vars).
     const queued = (await queueRows(tenantId)).find((row) => row.templateKey === "visit_reminder");
     expect(queued).toBeDefined();

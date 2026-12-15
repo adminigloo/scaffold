@@ -58,7 +58,7 @@ describe("estimator settings", () => {
       [{ leadNotifyEmails: ["a@x.test", "b@x.test", "c@x.test", "d@x.test", "e@x.test", "f@x.test"] }, "leadNotifyEmails", "Up to 5 addresses."],
       [{ leadNotifyEmails: ["office"] }, "leadNotifyEmails", "Enter an email address."],
       [{ currency: "dollars" }, "currency", "Use a three-letter currency code, like USD."],
-      [{ brandColor: "teal" }, "brandColor", "Use a colour like #0d6b64."],
+      [{ brandColor: "teal" }, "brandColor", "Use a color like #0d6b64."],
       [{ taxRateBp: 3001 }, "taxRateBp", "Enter a rate from 0% to 30%."],
       [{ taxRateBp: -1 }, "taxRateBp", "Enter a rate from 0% to 30%."],
       [{ timeZone: "Mars/Olympus" }, "timeZone", "Pick a time zone from the list."],

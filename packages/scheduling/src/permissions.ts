@@ -64,7 +64,7 @@ export const schedulingPermissions = {
   "schedule.manage": {
     label: "Manage visits",
     description:
-      "Book visits for customers, accept online requests, and move a visit through its lifecycle (confirmed, in progress, completed, cancelled, no-show).",
+      "Book visits for customers, accept online requests, and move a visit through its lifecycle (confirmed, in progress, completed, canceled, no-show).",
     category: "Schedule",
     defaultFor: ["owner", "admin", "member"],
   },
@@ -81,7 +81,7 @@ export const schedulingPermissions = {
   "schedule.history": {
     label: "Enter past records",
     description:
-      "When moving old records in: give a visit the day it was really booked, done or cancelled, not today. A visit that's over is saved as history and nobody is told; it shows as entered later.",
+      "When moving old records in: give a visit the day it was really booked, done or canceled, not today. A visit that's over is saved as history and nobody is told; it shows as entered later.",
     category: "Schedule",
     // Not member. A past date decides which month's books a record lands
     // in, and nobody is told about it, so it belongs with the people who

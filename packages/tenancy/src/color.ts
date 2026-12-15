@@ -54,9 +54,9 @@ export interface BrandColorReport {
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-export const HARD_TO_READ_WARNING = "Text on this colour is hard to read. A darker or lighter shade will work better.";
+export const HARD_TO_READ_WARNING = "Text on this color is hard to read. A darker or lighter shade will work better.";
 export const LIGHT_COLOUR_WARNING =
-  "This colour is light, so links and headings in it will be hard to read on a white page. It works best as a background behind dark text.";
+  "This color is light, so links and headings in it will be hard to read on a white page. It works best as a background behind dark text.";
 
 /**
  * How a brand colour reads: which text colour sits on it, both ratios, and a

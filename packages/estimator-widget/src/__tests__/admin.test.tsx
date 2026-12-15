@@ -168,7 +168,7 @@ describe("<EstimatorSettings>", () => {
     const fake = fakeAdmin({ updateSettings: (patch) => ok({ settings: settingsWire({ brandColor: patch.brandColor ?? null }) }) });
     const { container, unmount } = await mount(<EstimatorSettings transport={fake.transport} />);
     const business = container.querySelector('[data-aiew-panel="business"]')!;
-    await type(labelled(business, "Brand colour"), "#7C3AED");
+    await type(labelled(business, "Brand color"), "#7C3AED");
     const light = business.querySelector<HTMLElement>('[data-aiew-sample="light"]')!;
     const dark = business.querySelector<HTMLElement>('[data-aiew-sample="dark"]')!;
     expect(light.getAttribute("data-theme")).toBe("light");

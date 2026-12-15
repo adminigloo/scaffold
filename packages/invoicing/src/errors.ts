@@ -126,7 +126,7 @@ export class PaymentRefusedError extends InvoicingError {
     super(
       "payment_refused",
       reason === "void"
-        ? "This invoice is void — a payment would resurrect a cancelled bill."
+        ? "This invoice is void — a payment would resurrect a canceled bill."
         : reason === "paid"
           ? "This invoice is already paid in full."
           : "This invoice is still a draft — send it first, or record with allowDraft.",

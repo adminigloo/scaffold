@@ -231,7 +231,7 @@ export const SCHEDULING_EMAIL_TEMPLATES: ReadonlyArray<{
   {
     key: "visit_cancelled",
     audience: "customer",
-    subject: "Cancelled: {{serviceName}}, {{shortWhen}}",
+    subject: "Canceled: {{serviceName}}, {{shortWhen}}",
     body: [
       "Hi {{firstName}},",
       "",
@@ -448,7 +448,7 @@ export function schedulingEmailVars(
         : `We had to move your ${serviceName}. Sorry for the change.`;
   const cancelLine =
     actor === "customer"
-      ? `Your ${serviceName} on ${when} is cancelled, as you asked.`
+      ? `Your ${serviceName} on ${when} is canceled, as you asked.`
       : `We had to cancel your ${serviceName} on ${when}. Sorry for the change.`;
 
   const kind = staffNoticeKind(event);
@@ -462,8 +462,8 @@ export function schedulingEmailVars(
         ? `New online booking from ${who}: ${serviceName}.`
         : kind === "Visit moved"
           ? `${who} moved their ${serviceName}.`
-          : kind === "Visit cancelled"
-            ? `${who} cancelled their ${serviceName}.`
+          : kind === "Visit canceled"
+            ? `${who} canceled their ${serviceName}.`
             : kind === "Request expired"
               ? `Nobody answered ${who}'s ${serviceName} request in time, so it was released and they were told. Call them if you'd still like the work.`
               : `${who}'s ${serviceName} has changed.`;

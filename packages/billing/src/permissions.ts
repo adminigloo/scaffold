@@ -44,7 +44,7 @@ export const billingPermissions = {
   },
   "subscriptions.view": {
     label: "View subscriptions",
-    description: "See which plan this organisation is on and when it renews.",
+    description: "See which plan this organization is on and when it renews.",
     category: "Plans",
     // Not members or viewers: the plan and renewal date are what the
     // organisation pays, which is the same disclosure as an invoice.

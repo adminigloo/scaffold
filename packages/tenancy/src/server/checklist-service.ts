@@ -43,7 +43,7 @@ export function tenancyChecklistItems(hrefs: { readonly companySettings?: string
       key: "company.branding",
       order: 30,
       permission: "tenant.edit",
-      title: "Add your logo and colour",
+      title: "Add your logo and color",
       description: "They show on your public page and in the header your team sees.",
       actionLabel: "Add branding",
       href: `${settings}#branding`,

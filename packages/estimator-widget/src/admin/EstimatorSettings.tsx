@@ -371,7 +371,7 @@ function BusinessSection({ settings, transport, onSaved }: SectionProps) {
     transport,
     (d) => {
       if (d.contactEmail.trim() && !isValidEmail(d.contactEmail)) return "The contact email doesn't look right.";
-      if (d.brandColor.trim() && !normalizeHex(d.brandColor)) return "Use a colour like #0d6b64.";
+      if (d.brandColor.trim() && !normalizeHex(d.brandColor)) return "Use a color like #0d6b64.";
       return {
         businessName: d.businessName.trim(),
         contactEmail: d.contactEmail.trim() || null,
@@ -435,11 +435,11 @@ function BusinessSection({ settings, transport, onSaved }: SectionProps) {
             </select>
           </Field>
         ) : null}
-        <Field id={`${ids}-colour`} label="Brand colour" optional hint="Buttons and links on your estimate and quote pages. Leave it empty for ours." error={fields.brandColor ?? null}>
+        <Field id={`${ids}-colour`} label="Brand color" optional hint="Buttons and links on your estimate and quote pages. Leave it empty for ours." error={fields.brandColor ?? null}>
           <div className="aiew-color-row">
             <input
               type="color"
-              aria-label="Pick a colour"
+              aria-label="Pick a color"
               value={colour ?? "#0d6b64"}
               onChange={(event) => set("brandColor", event.target.value)}
             />
@@ -492,7 +492,7 @@ function ManagedBusinessSection({ settings, href }: { settings: EstimatorSetting
             <dd>{zoneLabel(settings.timeZone)}</dd>
           </div>
           <div>
-            <dt>Brand colour</dt>
+            <dt>Brand color</dt>
             <dd>{colour ?? "Ours (none set)"}</dd>
           </div>
         </dl>

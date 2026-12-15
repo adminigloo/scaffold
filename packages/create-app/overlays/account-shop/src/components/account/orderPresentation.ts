@@ -49,7 +49,7 @@ export function orderStatusView(status: string): OrderStatusView {
     case "fulfilled":
       return { label: "Complete", tone: "accent", struckThrough: false };
     case "cancelled":
-      return { label: "Cancelled", tone: "neutral", struckThrough: false };
+      return { label: "Canceled", tone: "neutral", struckThrough: false };
     case "refunded":
       return { label: "Refunded", tone: "danger", struckThrough: true };
     default:

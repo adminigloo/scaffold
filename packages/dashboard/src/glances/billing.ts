@@ -119,7 +119,7 @@ export async function plansGlance(input: BillingGlanceInput): Promise<Glance> {
         hint: "Needs a card, or the last charge failed.",
       },
       {
-        label: "Cancelled",
+        label: "Canceled",
         value: canceled,
         href,
         hint: "No longer paying.",

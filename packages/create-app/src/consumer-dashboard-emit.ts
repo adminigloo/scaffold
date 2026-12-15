@@ -763,7 +763,7 @@ ${shopQueries}
   ];
   const month: readonly TileProps[] = [
     { label: "New this month", value: gated(String(numbers.newThisMonth)), hint: "People whose first paid subscription started since the 1st.", permission: "staff.tenants.view" },
-    { label: "Cancelled this month", value: gated(String(numbers.cancelledThisMonth)), hint: "Subscriptions cancelled since the 1st.", permission: "staff.tenants.view" },
+    { label: "Canceled this month", value: gated(String(numbers.cancelledThisMonth)), hint: "Subscriptions canceled since the 1st.", permission: "staff.tenants.view" },
     {
       label: "Free to paid",
       value: gated(numbers.freeToPaid.percent === null ? "0%" : \`\${numbers.freeToPaid.percent}%\`),

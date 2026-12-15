@@ -583,7 +583,7 @@ export function friendlyError(error: BookingError, context: ErrorContext, facts?
       return "You're already booked for this time. Check your email for the confirmation — it has your link to reschedule or cancel.";
     case "not_found":
       if (context === "manage" || context === "cancel" || context === "reschedule") {
-        return "This booking link is no longer valid. It may have been cancelled, or the link is incomplete.";
+        return "This booking link is no longer valid. It may have been canceled, or the link is incomplete.";
       }
       if (context === "config") return "There's nothing to book here right now.";
       return "That kind of call isn't offered any more. Please refresh and choose again.";

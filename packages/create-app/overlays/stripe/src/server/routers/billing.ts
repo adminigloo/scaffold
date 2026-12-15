@@ -1170,7 +1170,7 @@ function planRowOrThrow(input: {
       code: "INTERNAL_SERVER_ERROR",
       message:
         `${tier.name} has a price for ${key} and the record projects no row for ` +
-        `it. definePlans should have refused that catalogue.`,
+        `it. definePlans should have refused that catalog.`,
     });
   }
 

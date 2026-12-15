@@ -33,7 +33,7 @@ export const TEMPLATE_WORDS: Readonly<Record<string, { readonly label: string; r
   visit_declined: { label: "Visit request declined", when: "To the customer, when you say no to a requested time." },
   visit_rescheduled: { label: "Visit moved", when: "To the customer, when a visit moves to a new time." },
   visit_reassigned: { label: "New crew for a visit", when: "To the customer, when a different crew will do the visit." },
-  visit_cancelled: { label: "Visit cancelled", when: "To the customer, when a visit is cancelled." },
+  visit_cancelled: { label: "Visit canceled", when: "To the customer, when a visit is canceled." },
   visit_expired: { label: "Request not confirmed in time", when: "To the customer, when a request waited too long for an answer." },
   visit_reminder: { label: "Visit reminder", when: "To the customer, the day before the visit." },
   visit_staff_notice: {
@@ -98,7 +98,7 @@ export const STATUS_WORDS: Readonly<Record<MessageStatus, string>> = {
   sent: "Sent",
   skipped: "Skipped",
   failed: "Failed",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   expired: "Expired",
 };
 
@@ -121,7 +121,7 @@ export function runDueSentence(result: RunDueWire): string {
   if (result.skipped) parts.push(`skipped ${result.skipped}`);
   if (result.failed) parts.push(`failed ${result.failed}`);
   if (result.retrying) parts.push(`${result.retrying} will retry`);
-  if (result.cancelled) parts.push(`cancelled ${result.cancelled}`);
+  if (result.cancelled) parts.push(`canceled ${result.cancelled}`);
   if (result.expired) parts.push(`expired ${result.expired}`);
   const sentence = `${parts.join(" · ")}.`;
   return result.stoppedEarly ? `${sentence} More are due: send again.` : sentence;

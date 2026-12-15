@@ -305,7 +305,7 @@ export default async function AccountBillingPage({
           (and its "not switched on" note, the operator's to fix) is staff only. */}
       {!stripe && !staff ? null : (
       <Card>
-        <CardHeader title="Card, invoices and cancelling" hint="On Stripe's secure billing page, where your card details live." />
+        <CardHeader title="Card, invoices and canceling" hint="On Stripe's secure billing page, where your card details live." />
         <CardBody className="flex flex-col gap-3">
           <p className="max-w-[62ch] text-sm text-ink-muted">
             Change your card, download a past invoice or update your billing address there. This site never sees your card
@@ -427,7 +427,7 @@ function SubscriptionCard({
               <Detail label="Trial ends">{formatDay(subscription.trialEndsAt)}</Detail>
             )}
             {subscription.canceledAt !== null && (
-              <Detail label="Cancelled">{formatDay(subscription.canceledAt)}</Detail>
+              <Detail label="Canceled">{formatDay(subscription.canceledAt)}</Detail>
             )}
             {subscription.stripeSubscriptionId === null && (
               <Detail label="Stripe">

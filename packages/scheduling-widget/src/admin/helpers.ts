@@ -20,7 +20,7 @@ export const STATUS_LABEL: Record<VisitStatus, string> = {
   confirmed: "Confirmed",
   in_progress: "In progress",
   completed: "Done",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   declined: "Declined",
   expired: "Not answered in time",
   no_show: "No-show",

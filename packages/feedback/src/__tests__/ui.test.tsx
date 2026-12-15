@@ -342,13 +342,13 @@ describe("./admin: the settings screens over a transport", () => {
     const t = columnsTransport();
     const { container } = await mount(<ColumnEditor transport={t.target} />);
     await type(field(container, "New column"), "Waiting on customer");
-    await click(button(container, "Colour #e11d48"));
+    await click(button(container, "Color #e11d48"));
     await submit(container.querySelector("form"));
     expect(t.of("createColumn")[0]?.args[0]).toEqual({ key: "waiting_on_customer", label: "Waiting on customer", color: null, isTerminal: false });
     const rows = container.querySelectorAll(".aib-admin-row");
     const first = rows[0]!;
     await type(first.querySelector("input.aib-input"), "New");
-    await click(button(first, "Colour #12b23b"));
+    await click(button(first, "Color #12b23b"));
     await click(button(first, "Save"));
     expect(t.of("updateColumn")[0]?.args).toEqual(["c1", { label: "New", color: "#12b23b", isTerminal: false, isWaiting: false, wipLimit: null, agingWarnHours: null, agingStaleHours: null }]);
     // 0.12.0: a column can be marked waiting — what an epic's progress counts as waiting.

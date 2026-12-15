@@ -135,7 +135,7 @@ export function BookingRow({
   const cancelAll = useAction(
     () => (adapter.cancelAllFromEmail && b.inviteeEmail ? adapter.cancelAllFromEmail(b.inviteeEmail) : Promise.resolve({ cancelled: 0 })),
     (result) => {
-      setCleared(result.cancelled === 1 ? "Cancelled 1 call." : `Cancelled ${result.cancelled} calls.`);
+      setCleared(result.cancelled === 1 ? "Canceled 1 call." : `Canceled ${result.cancelled} calls.`);
       onChanged();
     },
   );
@@ -192,7 +192,7 @@ export function BookingRow({
         {b.sequence > 0 && b.status !== "cancelled" ? <span>Moved {b.sequence}×</span> : null}
         {b.status === "cancelled" ? (
           <span>
-            Cancelled by {b.cancelledBy === "host" ? "you" : b.cancelledBy === "invitee" ? "them" : "the system"}
+            Canceled by {b.cancelledBy === "host" ? "you" : b.cancelledBy === "invitee" ? "them" : "the system"}
             {b.cancelReason ? ` — “${b.cancelReason}”` : ""}
           </span>
         ) : null}
@@ -334,7 +334,7 @@ export function CancelPanel({
       {!emails ? (
         <TellThemYourself
           booking={booking}
-          subject={`Your ${booking.typeName ?? "call"} on ${when} is cancelled`}
+          subject={`Your ${booking.typeName ?? "call"} on ${when} is canceled`}
           body={reason.trim() || undefined}
         />
       ) : null}
@@ -346,7 +346,7 @@ export function CancelPanel({
           aria-busy={cancel.pending || undefined}
           onClick={() => void cancel.run()}
         >
-          {cancel.pending ? "Cancelling…" : cancelButtonLabel(emails)}
+          {cancel.pending ? "Canceling…" : cancelButtonLabel(emails)}
         </button>
         <Outcome error={cancel.error} />
       </div>
@@ -426,7 +426,7 @@ const EVENT_LABEL: Record<string, string> = {
   held: "Held",
   booked: "Booked",
   confirmed: "Confirmed",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   rescheduled: "Moved",
   outcome: "Outcome recorded",
 };

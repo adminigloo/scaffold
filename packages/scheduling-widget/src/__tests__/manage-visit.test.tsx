@@ -77,8 +77,8 @@ describe("<ManageVisit>", () => {
     await type(labelled(container, "Anything you'd like"), "Moving house");
     await click(button(container, "Yes, cancel it"));
     expect(fake.of("cancel")[0]!.args).toEqual(["tok_1", { reason: "Moving house" }]);
-    expect(text(container)).toContain("Your visit is cancelled. We've emailed you to confirm.");
-    expect(text(container)).toContain("You cancelled this visit.");
+    expect(text(container)).toContain("Your visit is canceled. We've emailed you to confirm.");
+    expect(text(container)).toContain("You canceled this visit.");
     expect(container.querySelector('a[href="/book"]')).not.toBeNull();
     expect(button(container, "Pick another time")).toBeNull();
     await unmount();
@@ -134,7 +134,7 @@ describe("<ManageVisit>", () => {
       ["confirmed", "Confirmed"],
       ["in_progress", "In progress"],
       ["completed", "Done"],
-      ["cancelled", "Cancelled"],
+      ["cancelled", "Canceled"],
       ["declined", "Acme Windows couldn't make this time"],
       ["expired", "Not confirmed in time"],
       ["missed", "Didn't happen"],

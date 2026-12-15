@@ -146,7 +146,7 @@ export function toPublicStatusLabel(status: PublicVisitStatus, businessName: str
     case "completed":
       return "Done";
     case "cancelled":
-      return "Cancelled";
+      return "Canceled";
     case "declined":
       return `${business} couldn't make this time`;
     case "expired":

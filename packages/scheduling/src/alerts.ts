@@ -194,7 +194,7 @@ export const schedulingAlertKinds: SchedulingAlertKinds = Object.freeze({
     Object.freeze({
       key: VISITS,
       label: "Visit requests and customer changes",
-      description: "New visit requests, a customer moving or cancelling, and requests about to lapse.",
+      description: "New visit requests, a customer moving or canceling, and requests about to lapse.",
       permission: "schedule.view",
       order: 20,
     }),
@@ -204,7 +204,7 @@ export const schedulingAlertKinds: SchedulingAlertKinds = Object.freeze({
 // ---- the shared decision (D6, 3.4) --------------------------------------------
 
 /** 2a's office-notice labels (the `{{subjectTag}}` of `visit_staff_notice`). */
-export type StaffNoticeKind = "New request" | "New booking" | "Visit moved" | "Visit cancelled" | "Request expired";
+export type StaffNoticeKind = "New request" | "New booking" | "Visit moved" | "Visit canceled" | "Request expired";
 
 export interface SchedulingOfficeNoticeSpec {
   /** The office email's own label (2a, unchanged). */
@@ -246,7 +246,7 @@ export function schedulingOfficeNotice(event: SchedulingEvent): SchedulingOffice
   }
   if (event.type === "visit.cancelled" && event.actor.type === "customer") {
     return {
-      notice: "Visit cancelled",
+      notice: "Visit canceled",
       kind: "scheduling.visit.cancelled",
       dedupeKey: `scheduling.visit.cancelled:${visitId}:${sequence}`,
     };
@@ -510,7 +510,7 @@ export async function schedulingAlertsFor(
       return [
         {
           ...base,
-          title: titleOf(`${customerWord(visit.customerName, true)} cancelled their visit on ${when}`),
+          title: titleOf(`${customerWord(visit.customerName, true)} canceled their visit on ${when}`),
           body: bodyOf([`${job}.${reason ? ` They said: ${reason}` : ""}`]),
           assignedHref,
           assignedUserIds: onVisit,

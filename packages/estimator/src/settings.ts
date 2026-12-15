@@ -162,7 +162,7 @@ export const updateEstimatorSettingsSchema = z
       z
         .string()
         .trim()
-        .regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #0d6b64.")
+        .regex(/^#[0-9a-fA-F]{6}$/, "Use a color like #0d6b64.")
         .transform((value) => value.toLowerCase())
         .nullable(),
     ),

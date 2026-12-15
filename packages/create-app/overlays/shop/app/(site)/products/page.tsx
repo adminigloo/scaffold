@@ -84,7 +84,7 @@ export default async function ProductsPage() {
         <Notice tone="info" title="Payments are not configured, so buying is simulated">
           There is no Stripe key on this deployment, so the checkout records the
           order and applies everything the product grants — an entitlement, a
-          licence key, a shipment — without taking a payment. It is the same
+          license key, a shipment — without taking a payment. It is the same
           function a real payment runs, and it is refused as soon as Stripe is
           configured.
         </Notice>
@@ -110,7 +110,7 @@ export default async function ProductsPage() {
       ) : products.length === 0 ? (
         <EmptyState title="Nothing is published yet">
           Run <code className="font-mono">pnpm db:seed:demo</code> to put a
-          catalogue here — one product per grant kind, plus the draft and the
+          catalog here — one product per grant kind, plus the draft and the
           sold-out option that make the refusals visible. Or create one in the
           catalog admin, give it at least one variant with a price, then set its
           status to <strong>Active</strong> — drafts and archived products are

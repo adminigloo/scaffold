@@ -8039,7 +8039,7 @@ export function renderHomePage(answers: Answers): string {
     `  { path: "src/server/routers/_app.ts", what: "Your API" },`,
     `  { path: "src/trpc/client.tsx", what: "Calling it from a client component" },`,
     `  { path: "src/trpc/server.ts", what: "Calling it from a server component" },`,
-    `  { path: "app/globals.css", what: "Colours, radius, dark mode" },`,
+    `  { path: "app/globals.css", what: "Colors, radius, dark mode" },`,
   ].join("\n");
 
   const shop = shopCard
@@ -9208,7 +9208,7 @@ export function renderLegalRecord(answers: Answers): string {
         heading: "Subscriptions and renewal",
         body:
           "A subscription renews automatically at the end of each period at " +
-          "the price then published, until it is cancelled. Cancelling stops " +
+          "the price then published, until it is canceled. Canceling stops " +
           "the next renewal; it does not shorten the period already paid for.",
       },
       {

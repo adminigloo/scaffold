@@ -196,7 +196,7 @@ async function main(): Promise<void> {
   console.log(`  folder      ${MIGRATIONS_FOLDER}`);
   console.log(`  migrations  ${tags.length}${tags.length > 0 ? ` (${tags.join(", ")})` : ""}`);
   if (target === "production") {
-    console.log(`  authorised  ${allowProduction ? "yes" : "NO"}`);
+    console.log(`  authorized  ${allowProduction ? "yes" : "NO"}`);
   }
   console.log("");
 

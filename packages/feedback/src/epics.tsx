@@ -232,7 +232,7 @@ export function EpicDialog({ epic = null, people = [], me = null, onSave, onClos
             <input className="aib-input" type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
           </label>
           <div className="aib-field aib-wide">
-            <span id={`${titleId}-colour`}>Colour</span>
+            <span id={`${titleId}-colour`}>Color</span>
             <div className="aib-color-pick" role="group" aria-labelledby={`${titleId}-colour`}>
               {EPIC_COLOR_NAMES.map((name) => (
                 <button

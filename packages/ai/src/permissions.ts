@@ -20,7 +20,7 @@ export const aiPermissions = {
   },
   "ai.chat.history.view": {
     label: "View chat history",
-    description: "Read past conversations belonging to this organisation.",
+    description: "Read past conversations belonging to this organization.",
     category: "AI",
     // Narrower than `ai.chat.use` on purpose. Prompts are the least redacted
     // text in most products — people paste contracts, customer emails and
@@ -32,7 +32,7 @@ export const aiPermissions = {
   "ai.config.manage": {
     label: "Manage AI settings",
     description:
-      "Choose models, edit system prompts and set spend limits for this organisation.",
+      "Choose models, edit system prompts and set spend limits for this organization.",
     category: "AI",
     // Owner only: the model choice IS the unit price, and the spend limit is
     // the only thing standing between a loop bug and an unbounded bill.

@@ -46,7 +46,7 @@ const FOCUS =
 const GRANT_LABELS: Record<GrantKind, string> = {
   none: "Nothing — handled outside the platform",
   ship: "Ship something physical",
-  license_key: "Issue a licence key",
+  license_key: "Issue a license key",
   entitlement: "Unlock a feature (entitlement)",
   credits: "Add credits to their balance",
 };

@@ -223,7 +223,7 @@ export function ManageVisit(props: ManageVisitProps) {
     setBusy(false);
     if (res.ok) {
       setReason("");
-      applyVisit(res.data.visit, `Your visit is cancelled.${emails ? " We've emailed you to confirm." : ""}`);
+      applyVisit(res.data.visit, `Your visit is canceled.${emails ? " We've emailed you to confirm." : ""}`);
       return;
     }
     if (res.error.code === "not_found") {
@@ -319,7 +319,7 @@ export function ManageVisit(props: ManageVisitProps) {
             ) : null}
             {visit.status === "cancelled" ? (
               <p className="aisw-sub">
-                {visit.cancelledBy === "customer" ? "You cancelled this visit." : `${business} cancelled this visit.`}
+                {visit.cancelledBy === "customer" ? "You canceled this visit." : `${business} canceled this visit.`}
               </p>
             ) : null}
             {visit.status === "expired" ? (
@@ -415,7 +415,7 @@ export function ManageVisit(props: ManageVisitProps) {
                     disabled={busy}
                     aria-busy={busy || undefined}
                   >
-                    {busy ? "Cancelling…" : "Yes, cancel it"}
+                    {busy ? "Canceling…" : "Yes, cancel it"}
                   </button>
                   <button
                     type="button"
@@ -533,7 +533,7 @@ function headingFor(visit: PublicVisit): string {
   const service = visit.serviceName.toLowerCase();
   switch (visit.status) {
     case "cancelled":
-      return `Your ${service} is cancelled`;
+      return `Your ${service} is canceled`;
     case "declined":
       return `${visit.businessName || "The business"} couldn't make this time`;
     case "expired":

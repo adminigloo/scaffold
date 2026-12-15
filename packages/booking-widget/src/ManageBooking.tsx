@@ -333,7 +333,7 @@ export function ManageBooking(props: ManageBookingProps) {
     setBusy(false);
     if (res.ok) {
       setReason("");
-      applyBooking(res.data.booking, "Your booking is cancelled.");
+      applyBooking(res.data.booking, "Your booking is canceled.");
       return;
     }
     if (res.error.code === "not_found") {
@@ -398,12 +398,12 @@ export function ManageBooking(props: ManageBookingProps) {
           </p>
         ) : reach.kind === "reply" ? (
           <p className="aibk-sub">
-            The booking may have been cancelled, or the link is incomplete. If you copied it from an email, try opening
+            The booking may have been canceled, or the link is incomplete. If you copied it from an email, try opening
             it from the email again.
           </p>
         ) : (
           <p className="aibk-sub">
-            The booking may have been cancelled, or the link is incomplete. Check you copied all of it.
+            The booking may have been canceled, or the link is incomplete. Check you copied all of it.
             {reach.kind === "email" ? (
               <>
                 {" "}
@@ -436,7 +436,7 @@ export function ManageBooking(props: ManageBookingProps) {
                 tabIndex={-1}
               >
                 {cancelled
-                  ? `Your ${current.typeName.toLowerCase()} is cancelled`
+                  ? `Your ${current.typeName.toLowerCase()} is canceled`
                   : past
                     ? `Your ${current.typeName.toLowerCase()} has already happened`
                     : `Your ${current.typeName.toLowerCase()}`}
@@ -519,7 +519,7 @@ export function ManageBooking(props: ManageBookingProps) {
                     disabled={busy}
                     aria-busy={busy || undefined}
                   >
-                    {busy ? "Cancelling…" : "Yes, cancel it"}
+                    {busy ? "Canceling…" : "Yes, cancel it"}
                   </button>
                   <button
                     type="button"

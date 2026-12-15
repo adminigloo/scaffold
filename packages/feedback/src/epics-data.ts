@@ -173,7 +173,7 @@ const descriptionField = z
   .max(2000, "Keep the description under 2000 characters.")
   .refine(noNul, NUL_MESSAGE)
   .nullable();
-const colorField = z.enum(EPIC_COLOR_NAMES as [EpicColor, ...EpicColor[]], { message: "Pick one of the colours." });
+const colorField = z.enum(EPIC_COLOR_NAMES as [EpicColor, ...EpicColor[]], { message: "Pick one of the colors." });
 
 /** A new epic. Only the name is needed; no owner unless one is chosen. */
 export const createEpicSchema = z.object({
