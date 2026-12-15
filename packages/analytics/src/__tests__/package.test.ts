@@ -36,8 +36,14 @@ describe("package.json", () => {
 
   it("declares the audience as an OPTIONAL peer (0.2 or later: the row source's IS NULL filter), never a dependency — vendorable without it", () => {
     // The audience's current minor (a release moving it must not turn this red), and never below 0.2.
-    const [major, minor] = (JSON.parse(readFileSync(new URL("../../../audience/package.json", import.meta.url), "utf8")) as { version: string }).version.split(".");
-    expect(pkg.peerDependencies["@adminigloo/audience"]).toBe(`^${major}.${minor}.0`);
+    const [major, minor, patch] = (JSON.parse(readFileSync(new URL("../../../audience/package.json", import.meta.url), "utf8")) as { version: string }).version.split(".");
+    // Any patch of that minor as the floor: changesets raises it to the
+    // patch just released (2026-12-15), which made a fixed ".0" red on every patch.
+    const range = String(pkg.peerDependencies["@adminigloo/audience"]);
+    expect(range.startsWith("^")).toBe(true);
+    expect(range.slice(1).split(".").slice(0, 2).join(".")).toBe(`${major}.${minor}`);
+    // The floor is never above the server it names.
+    expect(Number(range.split(".")[2])).toBeLessThanOrEqual(Number(patch));
     expect(Number(minor)).toBeGreaterThanOrEqual(2);
     expect(pkg.peerDependenciesMeta["@adminigloo/audience"]).toEqual({ optional: true });
     expect(pkg.dependencies["@adminigloo/audience"]).toBeUndefined();

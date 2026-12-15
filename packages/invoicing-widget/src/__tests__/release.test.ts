@@ -18,8 +18,14 @@ const json = (path: string) => JSON.parse(readFileSync(resolve(here, path), "utf
 describe("released with its server", () => {
   it("names @adminigloo/invoicing at the server's current minor, as an optional peer", () => {
     const manifest = json("../../package.json");
-    const [major, minor] = String(json("../../../invoicing/package.json").version).split(".");
-    expect(manifest.peerDependencies?.["@adminigloo/invoicing"]).toBe(`^${major}.${minor}.0`);
+    const [major, minor, patch] = String(json("../../../invoicing/package.json").version).split(".");
+    // Any patch of that minor as the floor: changesets raises it to the
+    // patch just released (2026-12-15), which made a fixed ".0" red on every patch.
+    const range = String(manifest.peerDependencies?.["@adminigloo/invoicing"]);
+    expect(range.startsWith("^")).toBe(true);
+    expect(range.slice(1).split(".").slice(0, 2).join(".")).toBe(`${major}.${minor}`);
+    // The floor is never above the server it names.
+    expect(Number(range.split(".")[2])).toBeLessThanOrEqual(Number(patch));
     expect(manifest.peerDependenciesMeta?.["@adminigloo/invoicing"]?.optional).toBe(true);
   });
 });
