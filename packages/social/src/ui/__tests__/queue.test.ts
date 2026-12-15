@@ -8,7 +8,8 @@ import { PostQueue } from "../PostQueue.js";
 /**
  * THE QUEUE ON A PAGE (src/social/ui), as the server draws it before any
  * click: one card a post, a tab a platform, the first draft's tab open,
- * "Approve all" for the post's drafts, and why it's empty when it is.
+ * "Mark all ready" for the post's drafts (social 0.9; "Approve all" in the
+ * review workflow), and why it's empty when it is.
  */
 describe("the queue on a page", () => {
   const rows = [row({ platform: "x" }), row({ platform: "threads", status: "approved" }), row({ platform: "instagram" }), row({ key: "board:2026-10-28", kind: "board", author: "Mercury", platform: "x" })];
@@ -26,11 +27,22 @@ describe("the queue on a page", () => {
     expect(html).toContain("Board");
   });
 
-  it("offers Approve all for the post's drafts, and says where each platform stands", () => {
-    expect(html).toContain("Approve all (2)");
+  it("offers Mark all ready for the post's drafts, and says where each platform stands", () => {
+    expect(html).toContain("Mark all ready (2)");
     expect(html).toContain("2 drafts");
-    expect(html).toContain("1 approved");
+    expect(html).toContain("1 ready");
     expect(html).toContain("Good for a day.");
+    // Draft → Ready → Posted, the draft's step marked.
+    expect(html).toMatch(/<ol class="social-steps"[^>]*>.*?Draft.*?Ready.*?Posted.*?<\/ol>/);
+    expect(html).toMatch(/<li data-status="draft" aria-current="step">/);
+  });
+
+  it("keeps 0.8's words in the review workflow: Approve all, Approve, and approved", () => {
+    const review = renderToStaticMarkup(h(PostQueue, { posts: rows.map((r) => postView(r, life, NOW)), actions: { save: noop, approve: noop, markPosted: noop, skip: noop }, workflow: "review" }));
+    expect(review).toContain("Approve all (2)");
+    expect(review).toContain(">Approve<");
+    expect(review).toContain("1 approved");
+    expect(review).not.toContain("Mark ready");
   });
 
   it("is read and copy without actions: no box to type in, no button that changes a post", () => {
@@ -38,9 +50,9 @@ describe("the queue on a page", () => {
     expect(readOnly.match(/<article/g)).toHaveLength(2);
     expect(readOnly).toContain("Copy text");
     expect(readOnly).toContain("2 drafts");
-    for (const control of ["<textarea", "<input", "<form", "Approve all", ">Approve<", "Save edits", ">Skip<", "Mark posted", ">Open X<"]) expect(readOnly, control).not.toContain(control);
+    for (const control of ["<textarea", "<input", "<form", "Mark all ready", ">Mark ready<", "Save edits", ">Skip<", "Mark posted", ">Open X<"]) expect(readOnly, control).not.toContain(control);
     // With them, every one is there.
-    for (const control of ["<textarea", "Approve all (2)", ">Approve<", ">Skip<", "Mark posted", ">Open X<"]) expect(html, control).toContain(control);
+    for (const control of ["<textarea", "Mark all ready (2)", ">Mark ready<", ">Skip<", "Mark posted", ">Open X<"]) expect(html, control).toContain(control);
   });
 
   it("says why when there's nothing", () => {

@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { mediaWarnings, type MediaShape } from "../media.js";
+import { MEDIA_ALT_MAX, mediaWarnings, type MediaShape } from "../media.js";
+import type { PlatformRules } from "../platforms.js";
 import type { Platform, UploadedMedia } from "../types.js";
 import type { ActionResult } from "./PostCard.js";
 
@@ -113,6 +114,8 @@ export interface OwnMediaProps {
   readonly disabled?: boolean;
   /** How a file's size and length are read (tests); `readMediaFile` by default. */
   readonly measure?: (file: File) => Promise<MediaShape | null>;
+  /** The app's platform rules (social 0.9), for the shape warning. */
+  readonly rules?: PlatformRules;
 }
 
 /** An action's message, or a sentence for one that threw. */
@@ -126,16 +129,27 @@ async function tryAction(task: () => Promise<ActionResult>): Promise<string | nu
 }
 
 /**
- * The button that opens the file picker (photos and videos; a phone offers its
- * camera roll), then reads, uploads and records the file, saying how far it
- * has got ("Uploading… 42%") and, in plain words, what went wrong, with Try
- * again. A 44px target, like every button here.
+ * Storing a file on a draft, step by step (social 0.8; shared with "Keep this
+ * video on the post" since 0.9): upload it through the app's uploader with
+ * its progress, fill in what the uploader left out, then record it on the
+ * draft. A failure says what happened, and its Try again picks up where it
+ * stopped (a failed record isn't uploaded twice). `onStored` hears each one
+ * that's recorded.
  */
-export function OwnMedia({ postId, platform, uploadMedia, setMedia, replacing = false, disabled = false, measure = readMediaFile }: OwnMediaProps) {
-  const input = useRef<HTMLInputElement>(null);
-  const uid = useId();
+function useStoreMedia({
+  postId,
+  platform,
+  uploadMedia,
+  setMedia,
+  onStored,
+}: {
+  readonly postId: string;
+  readonly platform: Platform;
+  readonly uploadMedia: MediaUploader;
+  readonly setMedia: (id: string, media: UploadedMedia) => Promise<ActionResult>;
+  readonly onStored?: (media: UploadedMedia) => void;
+}) {
   const [state, setState] = useState<Step>({ kind: "idle" });
-  const working = state.kind === "working";
 
   const save = async (media: UploadedMedia, warnings: readonly string[]) => {
     setState({ kind: "working", step: "saving", fraction: null, warnings });
@@ -145,9 +159,11 @@ export function OwnMedia({ postId, platform, uploadMedia, setMedia, replacing = 
       return;
     }
     setState({ kind: "idle" });
+    onStored?.(media);
   };
 
-  const upload = async (file: File, read: MediaShape | null, warnings: readonly string[]) => {
+  /** Upload a file, then record it. `alt` describes it where the uploader didn't. */
+  const upload = async (file: File, read: MediaShape | null, warnings: readonly string[], alt?: string) => {
     setState({ kind: "working", step: "uploading", fraction: null, warnings });
     let shown = -1;
     let stored: UploadedMedia;
@@ -166,11 +182,11 @@ export function OwnMedia({ postId, platform, uploadMedia, setMedia, replacing = 
       });
     } catch (error) {
       const why = error instanceof Error && error.message ? ` (${error.message.replace(/[.\s]+$/, "")})` : "";
-      setState({ kind: "failed", message: `The upload didn't finish${why}. Check your connection and try again.`, retry: () => void upload(file, read, warnings), warnings });
+      setState({ kind: "failed", message: `The upload didn't finish${why}. Check your connection and try again.`, retry: () => void upload(file, read, warnings, alt), warnings });
       return;
     }
-    const media = stored && typeof stored.url === "string" ? completeMedia(stored, read) : null;
-    if (!media) {
+    const complete = stored && typeof stored.url === "string" ? completeMedia(stored, read) : null;
+    if (!complete) {
       setState({
         kind: "failed",
         message: "This browser couldn't read the file's size, so it can't go on the post. Try a JPEG, PNG or MP4, or another browser.",
@@ -179,8 +195,60 @@ export function OwnMedia({ postId, platform, uploadMedia, setMedia, replacing = 
       });
       return;
     }
-    await save(media, warnings);
+    const described = alt?.trim();
+    await save(complete.alt || !described ? complete : { ...complete, alt: [...described].slice(0, MEDIA_ALT_MAX).join("") }, warnings);
   };
+
+  return { state, setState, upload };
+}
+
+/** What a step says while it works ("Uploading… 42%"), or null when it isn't working. */
+function progressOf(state: Step): string | null {
+  if (state.kind !== "working") return null;
+  if (state.step === "reading") return "Reading the file…";
+  if (state.step === "saving") return "Putting it on the post…";
+  return state.fraction === null ? "Uploading…" : `Uploading… ${Math.round(state.fraction * 100)}%`;
+}
+
+/** A step's live line (always there, so a screen reader hears each change; out of sight while there's nothing to say), its warnings, and its failure with Try again. */
+function StepLines({ state }: { readonly state: Step }) {
+  const progress = progressOf(state);
+  const warnings = state.kind === "idle" ? [] : state.warnings;
+  return (
+    <>
+      <p className={progress ? "social-note" : "social-sr"} role="status">
+        {progress ?? ""}
+      </p>
+      {warnings.map((warning) => (
+        <p key={warning} className="social-warning">
+          {warning}
+        </p>
+      ))}
+      {state.kind === "failed" ? (
+        <p className="social-error" role="alert">
+          {state.message}{" "}
+          {state.retry ? (
+            <button type="button" className="social-button" onClick={state.retry}>
+              Try again
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The button that opens the file picker (photos and videos; a phone offers its
+ * camera roll), then reads, uploads and records the file, saying how far it
+ * has got ("Uploading… 42%") and, in plain words, what went wrong, with Try
+ * again. A 44px target, like every button here.
+ */
+export function OwnMedia({ postId, platform, uploadMedia, setMedia, replacing = false, disabled = false, measure = readMediaFile, rules }: OwnMediaProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const uid = useId();
+  const { state, setState, upload } = useStoreMedia({ postId, platform, uploadMedia, setMedia });
+  const working = state.kind === "working";
 
   const picked = async (file: File) => {
     const kind = kindOf(file);
@@ -195,20 +263,8 @@ export function OwnMedia({ postId, platform, uploadMedia, setMedia, replacing = 
     } catch {
       read = null;
     }
-    await upload(file, read, read ? mediaWarnings(platform, read) : []);
+    await upload(file, read, read ? mediaWarnings(platform, read, rules) : []);
   };
-
-  const progress =
-    state.kind !== "working"
-      ? null
-      : state.step === "reading"
-        ? "Reading the file…"
-        : state.step === "saving"
-          ? "Putting it on the post…"
-          : state.fraction === null
-            ? "Uploading…"
-            : `Uploading… ${Math.round(state.fraction * 100)}%`;
-  const warnings = state.kind === "idle" ? [] : state.warnings;
 
   return (
     <div className="social-own-media">
@@ -231,25 +287,65 @@ export function OwnMedia({ postId, platform, uploadMedia, setMedia, replacing = 
       <button type="button" className="social-button" disabled={disabled || working} onClick={() => input.current?.click()}>
         {replacing ? "Use another photo or video" : "Use your own photo or video"}
       </button>
-      {/* Always there, so a screen reader hears each change ("Uploading… 42%"); out of sight while there's nothing to say. */}
-      <p className={progress ? "social-note" : "social-sr"} role="status">
-        {progress ?? ""}
-      </p>
-      {warnings.map((warning) => (
-        <p key={warning} className="social-warning">
-          {warning}
+      <StepLines state={state} />
+    </div>
+  );
+}
+
+export interface KeepMadeVideoProps {
+  /** The video made in this tab (Make a video's MP4). */
+  readonly file: File;
+  /** Its size and length as it was made, so the uploader has nothing left to say. */
+  readonly width: number;
+  readonly height: number;
+  readonly seconds: number;
+  /** The draft it goes on, and its platform. */
+  readonly postId: string;
+  readonly platform: Platform;
+  /** The app's uploader (PostsAdmin's `uploadMedia`) and the handler's media route. */
+  readonly uploadMedia: MediaUploader;
+  readonly setMedia: (id: string, media: UploadedMedia) => Promise<ActionResult>;
+  /** What it shows, for the platforms that take alt text (the post's hook, say), where the uploader gives none. */
+  readonly alt?: string;
+  /** Heard once it's on the post. */
+  readonly onKept?: () => void;
+}
+
+/**
+ * "KEEP THIS VIDEO ON THE POST" (social 0.9): a video made in the browser
+ * lives only in its tab until it's stored. This uploads it through the app's
+ * own uploader and records it on the draft (the 0.8 media route), so it's
+ * there after a reload and can be sent from a phone, with "Use the drawn
+ * cards again" to go back. Its progress and failures read as "Use your own
+ * photo or video"'s do.
+ */
+export function KeepMadeVideo({ file, width, height, seconds, postId, platform, uploadMedia, setMedia, alt, onKept }: KeepMadeVideoProps) {
+  const [kept, setKept] = useState(false);
+  const { state, upload } = useStoreMedia({
+    postId,
+    platform,
+    uploadMedia,
+    setMedia,
+    onStored: () => {
+      setKept(true);
+      onKept?.();
+    },
+  });
+  const read: MediaShape = { width, height, isVideo: true, ...(seconds > 0 ? { durationSeconds: Math.round(seconds * 100) / 100 } : {}) };
+  return (
+    <div className="social-keep">
+      {kept ? (
+        <p className="social-note" role="status">
+          Kept on the post: it&rsquo;s saved with the draft, so it&rsquo;s still here after a reload and can be sent from your phone.
         </p>
-      ))}
-      {state.kind === "failed" ? (
-        <p className="social-error" role="alert">
-          {state.message}{" "}
-          {state.retry ? (
-            <button type="button" className="social-button" onClick={state.retry}>
-              Try again
-            </button>
-          ) : null}
-        </p>
-      ) : null}
+      ) : (
+        <>
+          <button type="button" className="social-button social-button-primary" disabled={state.kind === "working"} onClick={() => void upload(file, read, [], alt)}>
+            Keep this video on the post
+          </button>
+          <StepLines state={state} />
+        </>
+      )}
     </div>
   );
 }

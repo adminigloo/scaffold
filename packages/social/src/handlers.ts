@@ -1,4 +1,4 @@
-import { composeUrl, PLATFORMS } from "./platforms.js";
+import { composeUrl, mergePlatformRuleOverrides, resolvePlatformRules, type PlatformRuleOverrides, type PlatformRules } from "./platforms.js";
 import type { SocialPermission } from "./permissions.js";
 import { SOCIAL_ADMIN_ROUTE_PERMISSIONS, type SocialAdminRouteKind } from "./routes.js";
 import type { SocialPostTable } from "./schema.js";
@@ -6,11 +6,11 @@ import { LAUNCH_FACTS_MAX, parseHashtags } from "./sources.js";
 import { isWebAddress, postStore, type QueuedPost, type SocialDb } from "./store.js";
 import { asOf, effectiveStatus, isOpen } from "./expiry.js";
 import { drawnCardsOf, imagesToPost, readUploadedMedia, uploadOf, withDrawnCards, withUpload } from "./media.js";
-import type { DraftImage, Platform, PostLife, PostSource } from "./types.js";
+import { PLATFORM_IDS, type DraftImage, type Platform, type PostLife, type PostSource } from "./types.js";
 import { postView } from "./view.js";
 import { lookKeys } from "./look-choices.js";
 import type { CardFormatSet, ComposeWire, LookChoices, PostingSessionWire, QueueWire } from "./wire.js";
-import { writePost, type WriterOptions } from "./writer.js";
+import { aiWritesOf, writePost, type AiWrites, type WriterOptions } from "./writer.js";
 
 /**
  * THE POSTS SCREEN'S HANDLER (social 0.1), mounted by the app at
@@ -268,6 +268,20 @@ export interface CreateSocialAdminHandlersOptions {
    * any https address is taken (the address is still checked to be https).
    */
   readonly allowMediaUrl?: (url: string, ctx: { readonly tenantId: string }) => boolean | Promise<boolean>;
+  /**
+   * The app's own platform rules over PLATFORMS (social 0.9), field by field:
+   * Facebook's link in the first comment (`{ facebook: { linkIn: "comment" } }`),
+   * a fold, a hashtag count. Drafting uses them (the writer's own
+   * `platformRules` go on top), and so does the screen (`QueueWire.platformRules`:
+   * the preview, the count, the checklist, where it says the link goes). A
+   * value that isn't a rule throws here, when the handler is made.
+   */
+  readonly platformRules?: PlatformRuleOverrides;
+  /**
+   * The platforms the app posts to (social 0.9), for the compose form's
+   * hashtag hint (`QueueWire.platforms`). None: the platforms its posts have.
+   */
+  readonly platforms?: readonly Platform[];
   /** Today for the company (YYYY-MM-DD), in its own time zone. Default UTC. */
   readonly today?: (tenantId: string, now: Date) => string | Promise<string>;
   /**
@@ -293,6 +307,21 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
   if (typeof options.authorize !== "function") throw new Error("createSocialAdminHandlers: pass authorize (your permission check)");
   if (typeof options.compose !== "function" || typeof options.writer !== "function") throw new Error("createSocialAdminHandlers: pass compose and writer");
   if (options.looks && typeof options.restyle !== "function") throw new Error("createSocialAdminHandlers: looks needs restyle (how a post's pictures change look)");
+  // The app's platform rules (social 0.9), checked once here: a slip fails where the app starts, not in a post.
+  let rules: PlatformRules;
+  try {
+    rules = resolvePlatformRules(options.platformRules);
+  } catch (error) {
+    throw new Error(`createSocialAdminHandlers: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const strays = (options.platforms ?? []).filter((p) => !PLATFORM_IDS.includes(p));
+  if (strays.length) throw new Error(`createSocialAdminHandlers: platforms has ${strays.join(", ")}, which isn't a platform (${PLATFORM_IDS.join(", ")})`);
+  /** The writer for one request, with the handler's platform rules under its own. */
+  const writerFor = async (ctx: { readonly tenantId: string; readonly userId: string | null }): Promise<WriterOptions> => {
+    const writer = await options.writer(ctx);
+    const platformRules = mergePlatformRuleOverrides(options.platformRules, writer.platformRules);
+    return platformRules ? { ...writer, platformRules } : writer;
+  };
   const report = (error: unknown, tenantId: string | null, route: string) => {
     try {
       options.onError?.(error, { tenantId, route });
@@ -339,10 +368,25 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
               return lookable && cards.length ? { ...v, canRestyle: lookable(cards, { tenantId: scoped }) } : v;
             });
           const looks = options.looks && options.restyle ? await options.looks(scoped) : null;
+          // What the app's writer has the AI write, and its platform rules (social 0.9), for the screen's words,
+          // preview and checklist. The writer is only asked for its options here: no AI is called.
+          let aiWrites: AiWrites | null = null;
+          let platformRules = options.platformRules ?? null;
+          try {
+            const writer = await writerFor({ tenantId: scoped, userId });
+            resolvePlatformRules(writer.platformRules);
+            aiWrites = aiWritesOf(writer);
+            platformRules = writer.platformRules ?? null;
+          } catch (error) {
+            report(error, scoped, "list:writer");
+          }
           const wire: QueueWire = {
             today: day,
             ...(looks?.options.length ? { looks } : {}),
             ...(options.redraw ? { hookOnImages: true } : {}),
+            ...(platformRules && Object.keys(platformRules).length ? { platformRules } : {}),
+            ...(aiWrites ? { aiWrites } : {}),
+            ...(options.platforms?.length ? { platforms: [...options.platforms] } : {}),
             sections: { today: view(sections.today), earlier: view(sections.earlier), ready: view(sections.ready), history: view(sections.history), expired: view(sections.expired) },
           };
           return json(wire);
@@ -357,7 +401,7 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           const hashtags = parseHashtags(typeof body.hashtags === "string" ? body.hashtags : "");
           const key = composeKey(now);
           const source = await options.compose({ tenantId: scoped, userId, facts, link: linkText || null, hashtags, key, day: await today(), now });
-          const drafts = await writePost(source, await options.writer({ tenantId: scoped, userId }));
+          const drafts = await writePost(source, await writerFor({ tenantId: scoped, userId }));
           let written = 0;
           let kept = 0;
           for (const draft of drafts) {
@@ -446,7 +490,7 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           const body = await readJson(req);
           const read = readUploadedMedia(body.media);
           if (!read.ok) throw new HttpRefusal("invalid", 400, read.error);
-          const rule = PLATFORMS[post.platform];
+          const rule = rules[post.platform];
           if (!rule?.image) throw new HttpRefusal("invalid", 400, `${rule?.name ?? "This platform"} posts here are words only, with no photo or video.`);
           if (!isOpen(effectiveStatus(post, options.life, now))) throw new HttpRefusal("conflict", 409, "That post can't change now: it's been posted or skipped, or it expired.");
           if (options.allowMediaUrl && !(await options.allowMediaUrl(read.media.url, { tenantId: scoped }))) {
@@ -480,14 +524,14 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
               author: p.author,
               day: p.day,
               platform: p.platform,
-              platformName: PLATFORMS[p.platform]?.name ?? p.platform,
+              platformName: rules[p.platform]?.name ?? p.platform,
               text: p.text,
               hook: p.hook,
               // What to attach: a person's own photo or video goes without the drawn cards kept under it (social 0.8).
               images: imagesToPost(p.images),
               firstComment: p.firstComment,
               linkUrl: p.linkUrl,
-              composeUrl: PLATFORMS[p.platform] ? composeUrl(p.platform, p.text) : null,
+              composeUrl: rules[p.platform] ? composeUrl(p.platform, p.text) : null,
             })),
             markPosted: { method: "POST", url: `${mountOf(req)}/v1/admin/posts/{id}/posted`, body: { url: "<the post's own link>" } },
           };

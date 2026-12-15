@@ -1,4 +1,4 @@
-import { cutToFit, HOOK_MAX, PLATFORMS } from "./platforms.js";
+import { cutToFit, HOOK_MAX, resolvePlatformRules, type PlatformRuleOverrides } from "./platforms.js";
 import { PLATFORM_IDS, type DraftImage, type Platform, type PostSource } from "./types.js";
 
 /**
@@ -67,6 +67,12 @@ export interface SourceTarget {
   readonly platforms?: readonly Platform[];
   /** A draft's images for one platform (./cards draws them; the app signs their addresses). */
   readonly images: (platform: Platform, hook: string) => readonly DraftImage[];
+  /**
+   * The app's own platform rules (social 0.9), the same ones its writer has:
+   * where they change which platforms open with the hook (`hookFirst`), the
+   * words are laid out to match. Left out: PLATFORMS.
+   */
+  readonly platformRules?: PlatformRuleOverrides | null;
 }
 
 /** The longest announcement a person may type: a sentence or two, not an article. */
@@ -80,6 +86,7 @@ export function launchSource(input: SourceTarget & { readonly key: string; reado
   // Where a platform opens with the hook, it opens with the person's own first sentence and goes on
   // with the rest, so the first fact isn't said twice (the AI's hook is on the images).
   const rest = text.slice(first.length).trim();
+  const rules = resolvePlatformRules(input.platformRules);
   return {
     key: input.key,
     kind: input.kind ?? "launch",
@@ -94,7 +101,7 @@ export function launchSource(input: SourceTarget & { readonly key: string; reado
     linkLabel: input.linkLabel ?? null,
     hashtags: input.hashtags ?? [],
     // Reddit's first line is its title: the first sentence whole (its 300 take it), then the rest.
-    template: (platform) => (platform === "reddit" ? [rest ? `${first}\n\n${rest}` : first] : PLATFORMS[platform].hookFirst ? [rest] : [text]),
+    template: (platform) => (platform === "reddit" ? [rest ? `${first}\n\n${rest}` : first] : rules[platform].hookFirst ? [rest] : [text]),
     images: input.images,
   };
 }

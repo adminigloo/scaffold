@@ -96,7 +96,7 @@ export interface PostGroupView {
   readonly summary: readonly { readonly status: PostStatus; readonly count: number }[];
   /** Each different set of images, once, in platform order, with the platforms that post it. */
   readonly imageSets: readonly ImageSet[];
-  /** Its drafts: what "Approve all" approves. */
+  /** Its drafts: what "Mark all ready" ("Approve all" in the review workflow) moves on. */
   readonly draftIds: readonly string[];
   /** Is anything still to do: a draft, or approved and not posted? */
   readonly open: boolean;

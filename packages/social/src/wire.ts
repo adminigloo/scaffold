@@ -1,5 +1,7 @@
+import type { PlatformRuleOverrides } from "./platforms.js";
 import type { DraftImage, Platform } from "./types.js";
 import type { QueuePostView } from "./view.js";
+import type { AiWrites } from "./writer.js";
 
 /**
  * WHAT THE POSTS HANDLER ANSWERS (social 0.1), as plain JSON shapes: the
@@ -35,6 +37,21 @@ export interface QueueWire {
   readonly looks?: LookChoices;
   /** A saved hook reaches the post's cards (social 0.7.6: the handler has `redraw`). Left out: the cards keep the hook they were drawn with. */
   readonly hookOnImages?: boolean;
+  /**
+   * The app's own platform rules over PLATFORMS (social 0.9: the handler's
+   * `platformRules`, then its writer's), so the screen previews, counts and
+   * checks a draft as the app writes it (Facebook's link in the first comment).
+   * Left out: PLATFORMS as they are.
+   */
+  readonly platformRules?: PlatformRuleOverrides;
+  /**
+   * What the app's AI writes on a post (social 0.9, from its writer): the
+   * compose form promises no more than this (no sign-off where the writer
+   * asks for none). Left out: unknown, and the form says only what's always true.
+   */
+  readonly aiWrites?: AiWrites;
+  /** The platforms the app posts to (social 0.9: the handler's `platforms`), for the hashtag field's hint. Left out: the ones its posts have. */
+  readonly platforms?: readonly Platform[];
   readonly sections: {
     readonly today: readonly QueuePostView[];
     readonly earlier: readonly QueuePostView[];

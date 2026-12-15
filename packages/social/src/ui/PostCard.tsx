@@ -1,11 +1,15 @@
 "use client";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { captionChecks } from "../caption.js";
 import { isOpen } from "../expiry.js";
+import type { Workflow } from "../hints.js";
 import { drawnCardsOf, mediaWarnings, uploadOf } from "../media.js";
-import { composeUrl, HOOK_MAX, measure, PLATFORMS, type PlatformRule } from "../platforms.js";
+import { composeUrl, HOOK_MAX, measure, PLATFORMS, type PlatformRule, type PlatformRules } from "../platforms.js";
 import type { DraftImage, Platform, PostEdit, PostStatus, UploadedMedia } from "../types.js";
 import { dayText, postAnchor, type PostGroupView, type QueuePostView } from "../view.js";
+import { CaptionChecklist } from "./checklist.js";
+import { PhonePreview } from "./preview.js";
 import { ShareImages, ShareVideoFile } from "./share.js";
 import { OwnMedia, type MediaUploader } from "./upload.js";
 import { MakeVideo } from "./video.js";
@@ -73,12 +77,73 @@ export async function attempt(task: () => Promise<ActionResult>): Promise<string
   }
 }
 
-export const STATUS_LABEL: Readonly<Record<PostStatus, string>> = { draft: "Draft", approved: "Approved", posted: "Posted", skipped: "Skipped", expired: "Expired" };
+/** A screen's words for a post's steps and the button between the first two (social 0.9: ../hints.ts Workflow). */
+export interface WorkflowWords {
+  readonly status: Readonly<Record<PostStatus, string>>;
+  /** The button that moves a draft on: "Mark ready", or "Approve". */
+  readonly approve: string;
+  readonly approving: string;
+  /** The post's button for all its drafts: "Mark all ready (3)". */
+  readonly approveAll: (count: number) => string;
+}
+
+/**
+ * THE WORDS FOR EACH WORKFLOW (social 0.9). "solo", the default: a person who
+ * writes and posts alone reads Draft → Ready → Posted and "Mark ready".
+ * "review": a team with a sign-off reads 0.8's Draft → Approved → Posted and
+ * "Approve". The statuses underneath ("approved") and the routes are the same.
+ */
+export const WORKFLOW_WORDS: Readonly<Record<Workflow, WorkflowWords>> = {
+  solo: {
+    status: { draft: "Draft", approved: "Ready", posted: "Posted", skipped: "Skipped", expired: "Expired" },
+    approve: "Mark ready",
+    approving: "Marking ready…",
+    approveAll: (n) => `Mark all ready (${n})`,
+  },
+  review: {
+    status: { draft: "Draft", approved: "Approved", posted: "Posted", skipped: "Skipped", expired: "Expired" },
+    approve: "Approve",
+    approving: "Approving…",
+    approveAll: (n) => `Approve all (${n})`,
+  },
+};
+
+/** Each status's word on the default (solo) screen: "Ready" for an approved post. */
+export const STATUS_LABEL: Readonly<Record<PostStatus, string>> = WORKFLOW_WORDS.solo.status;
 const WRITER_LABEL = { ai: "AI", "ai-aside": "AI hook & aside", template: "Template", person: "Edited" } as const;
 
-/** "3 approved", "1 draft", "5 drafts": a post's status summary, a chip each. */
-export function statusCount(status: PostStatus, count: number): string {
-  return status === "draft" ? `${count} ${count === 1 ? "draft" : "drafts"}` : `${count} ${STATUS_LABEL[status].toLowerCase()}`;
+/** "3 ready", "1 draft", "5 drafts": a post's status summary, a chip each ("3 approved" in the review workflow). */
+export function statusCount(status: PostStatus, count: number, workflow: Workflow = "solo"): string {
+  return status === "draft" ? `${count} ${count === 1 ? "draft" : "drafts"}` : `${count} ${WORKFLOW_WORDS[workflow].status[status].toLowerCase()}`;
+}
+
+/** The steps a post goes through, as the panel shows them. */
+const STEPS: readonly PostStatus[] = ["draft", "approved", "posted"];
+
+/** Where one platform's draft stands: Draft → Ready → Posted, the current step marked; skipped or expired as a chip. */
+function Steps({ status, words }: { readonly status: PostStatus; readonly words: WorkflowWords }) {
+  const at = STEPS.indexOf(status);
+  if (at < 0) {
+    return (
+      <span className="social-chip" data-status={status}>
+        {words.status[status]}
+      </span>
+    );
+  }
+  return (
+    <ol className="social-steps" aria-label="Where it stands">
+      {STEPS.map((step, i) => (
+        <li key={step} data-status={step} data-done={i < at || undefined} aria-current={i === at ? "step" : undefined}>
+          {i > 0 ? (
+            <span className="social-steps-arrow" aria-hidden="true">
+              →
+            </span>
+          ) : null}
+          <span className="social-steps-name">{words.status[step]}</span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 /** What a person has typed on one platform, over the version of the row it started from. */
@@ -99,8 +164,8 @@ const editOf = (t: Typed): PostEdit => ({ text: t.text, hook: t.hook, firstComme
  */
 const rowsFor = (text: string, most = 16) => Math.min(most, Math.max(4, text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil([...line].length / 36)), 0) + 1));
 
-/** Can it go out as typed: the text within the platform's limit, the hook short enough? */
-const fitsAsTyped = (p: QueuePostView, t: Typed) => measure(p.platform, t.text).fits && [...t.hook.trim()].length <= HOOK_MAX;
+/** Can it go out as typed: the text within the platform's limit (by the app's rules), the hook short enough? */
+const fitsAsTyped = (p: QueuePostView, t: Typed, rules: PlatformRules) => measure(p.platform, t.text, rules).fits && [...t.hook.trim()].length <= HOOK_MAX;
 
 /** "video" or "photo": what a person's own file is, in a sentence. */
 const fileNoun = (upload: DraftImage) => (upload.isVideo ? "video" : "photo");
@@ -169,10 +234,16 @@ function Images({ images, label, onView }: { readonly images: QueuePostView["ima
  * as the same post over and over). What it's about, once: its kind, day and
  * host, the hook, where each platform stands, and each different set of
  * images. Then a tab per platform with that platform's text (editable), its
- * images in posting order, its first comment and what to do next. "Approve
- * all" approves every draft of the post, saving what's been typed first.
- * What's typed stays while you move between tabs; a row the server changes
- * comes back as the server has it.
+ * images in posting order, its first comment and what to do next. "Mark all
+ * ready" ("Approve all" in the review workflow) moves every draft of the post
+ * on, saving what's been typed first. What's typed stays while you move
+ * between tabs; a row the server changes comes back as the server has it.
+ *
+ * THE POST BUILDER (social 0.9): beside each platform's editor, a soft
+ * caption checklist (../caption.ts) and a phone preview of how its feed shows
+ * the text as typed (./preview.tsx), both by the app's platform rules; the
+ * steps read Draft → Ready → Posted; and a video made here can be kept on the
+ * post through the app's uploader.
  *
  * READ-ONLY WITHOUT ACTIONS: for someone who may see the posts but not
  * change them, the card is the same post to read and copy, with no box to
@@ -186,6 +257,9 @@ export function PostCard({
   looks,
   hookOnImages = false,
   uploadMedia,
+  rules = PLATFORMS,
+  workflow = "solo",
+  fresh = false,
 }: {
   readonly post: PostGroupView;
   readonly actions?: QueueActions;
@@ -195,8 +269,15 @@ export function PostCard({
   readonly hookOnImages?: boolean;
   /** The app's uploader (social 0.8): with it and `actions.setMedia`, each open platform with pictures offers "Use your own photo or video". */
   readonly uploadMedia?: MediaUploader;
+  /** The app's platform rules, resolved (social 0.9: `resolvePlatformRules(wire.platformRules)`): the preview, the count, the checklist and the link's place. */
+  readonly rules?: PlatformRules;
+  /** The words for a post's steps (social 0.9): "solo" (Draft → Ready → Posted, the default) or "review" (Approve). */
+  readonly workflow?: Workflow;
+  /** The post was just written here (social 0.9): marked New, for "Jump to it". */
+  readonly fresh?: boolean;
 }) {
   const uid = useId();
+  const words = WORKFLOW_WORDS[workflow] ?? WORKFLOW_WORDS.solo;
   const firstToDo = post.platforms.find((p) => p.status === "draft") ?? post.platforms.find((p) => p.status === "approved") ?? post.platforms[0]!;
   const [chosen, setChosen] = useState<Platform>(firstToDo.platform);
   const [typed, setTyped] = useState<Readonly<Record<string, Typed>>>({});
@@ -207,7 +288,7 @@ export function PostCard({
   /* The overview opens every image the post has, each set once, so they can be stepped through or set side by side (a person's own video plays in its panel instead, social 0.8). */
   const allImages: ViewerImage[] = post.imageSets.flatMap((set) => {
     if (uploadOf(set.images)?.isVideo) return [];
-    const name = set.platforms.map((p) => PLATFORMS[p].name).join(" · ");
+    const name = set.platforms.map((p) => rules[p].name).join(" · ");
     return set.images.map((image, i) => ({ ...image, label: set.images.length > 1 ? `${name}, ${i + 1} of ${set.images.length}` : name }));
   });
 
@@ -227,7 +308,7 @@ export function PostCard({
   };
 
   const waiting = post.platforms.filter((p) => p.status === "draft");
-  const over = waiting.filter((p) => !fitsAsTyped(p, typedOn(p)));
+  const over = waiting.filter((p) => !fitsAsTyped(p, typedOn(p), rules));
   const approveAll = (can: QueueActions) =>
     run("all", "approve", async () => {
       // What's typed is saved first, so what's approved is what's on screen.
@@ -235,7 +316,7 @@ export function PostCard({
         const t = typedOn(p);
         if (!edited(t, p)) continue;
         const refused = messageOf(await can.save(p.id, editOf(t)));
-        if (refused) return { error: `${PLATFORMS[p.platform].name}: ${refused}` };
+        if (refused) return { error: `${rules[p.platform].name}: ${refused}` };
       }
       return can.approve(waiting.map((p) => p.id));
     });
@@ -272,9 +353,10 @@ export function PostCard({
   const lookPicker = looks?.options.length && actions?.restyle && changeable ? { id: changeable.id, restyle: actions.restyle, choices: looks, elsewhere } : null;
 
   return (
-    <article className="social-post" id={postAnchor(post.key)} data-open={post.open || undefined} aria-label={`${kindLabel}, ${dayText(post.day)}`}>
+    <article className="social-post" id={postAnchor(post.key)} data-open={post.open || undefined} data-fresh={fresh || undefined} aria-label={`${kindLabel}, ${dayText(post.day)}${fresh ? ", just written" : ""}`}>
       <header className="social-post-head">
         <p className="social-post-meta">
+          {fresh ? <span className="social-chip social-chip-new">New</span> : null}
           <span className="social-post-kind">{kindLabel}</span> · {dayText(post.day)} · {post.author}
         </p>
         <h3 className="social-post-hook">{post.hook}</h3>
@@ -282,7 +364,7 @@ export function PostCard({
         <ul className="social-summary" aria-label="Where its platforms stand">
           {post.summary.map((s) => (
             <li key={s.status} className="social-chip" data-status={s.status}>
-              {statusCount(s.status, s.count)}
+              {statusCount(s.status, s.count, workflow)}
             </li>
           ))}
         </ul>
@@ -295,7 +377,7 @@ export function PostCard({
             const lead = set.images[0]!;
             const own = uploadOf(set.images);
             const start = post.imageSets.slice(0, setIndex).reduce((n, earlier) => n + (uploadOf(earlier.images)?.isVideo ? 0 : earlier.images.length), 0);
-            const names = set.platforms.map((p) => PLATFORMS[p].name).join(" · ");
+            const names = set.platforms.map((p) => rules[p].name).join(" · ");
             return (
               // Keyed by place as well as address: two platforms' sets can open on the same card (Instagram and Facebook differ only in the call, social 0.7.7).
               <li key={`${setIndex}:${lead.url}`} className="social-set">
@@ -354,9 +436,9 @@ export function PostCard({
       {waiting.length && actions ? (
         <div className="social-post-actions">
           <button type="button" className="social-button social-button-primary" disabled={busy !== null || over.length > 0} onClick={() => approveAll(actions)}>
-            {busy === "all:approve" ? "Approving…" : `Approve all (${waiting.length})`}
+            {busy === "all:approve" ? words.approving : words.approveAll(waiting.length)}
           </button>
-          {over.length ? <p className="social-note">Shorten {over.map((p) => PLATFORMS[p.platform].name).join(" and ")} first: over the limit.</p> : null}
+          {over.length ? <p className="social-note">Shorten {over.map((p) => rules[p.platform].name).join(" and ")} first: over the limit.</p> : null}
         </div>
       ) : null}
       {error?.where === "all" ? (
@@ -387,8 +469,8 @@ export function PostCard({
               onKeyDown={(e) => onTabKey(e, i)}
             >
               <span className="social-tab-mark" aria-hidden="true" />
-              {PLATFORMS[p.platform].name}
-              <span className="social-sr">{`, ${STATUS_LABEL[p.status].toLowerCase()}`}</span>
+              {rules[p.platform].name}
+              <span className="social-sr">{`, ${words.status[p.status].toLowerCase()}`}</span>
             </button>
           );
         })}
@@ -407,7 +489,9 @@ export function PostCard({
           actions={actions}
           hookOnImages={hookOnImages}
           uploadMedia={uploadMedia}
-          onViewImages={(start) => openViewer(viewerImages(selected.images, PLATFORMS[selected.platform].name), start)}
+          rules={rules}
+          words={words}
+          onViewImages={(start) => openViewer(viewerImages(selected.images, rules[selected.platform].name), start)}
         />
       </div>
       {viewer}
@@ -426,6 +510,8 @@ function PlatformPanel({
   actions,
   hookOnImages,
   uploadMedia,
+  rules,
+  words,
   onViewImages,
 }: {
   readonly post: QueuePostView;
@@ -440,14 +526,18 @@ function PlatformPanel({
   readonly hookOnImages: boolean;
   /** The app's uploader (social 0.8): "Use your own photo or video" with it. */
   readonly uploadMedia?: MediaUploader;
+  /** The app's platform rules (social 0.9). */
+  readonly rules: PlatformRules;
+  /** The workflow's words (social 0.9). */
+  readonly words: WorkflowWords;
   /** Opens the viewer on this platform's images, at one of them. */
   readonly onViewImages: (start: number) => void;
 }) {
-  const rule = PLATFORMS[post.platform];
+  const rule = rules[post.platform];
   const open = isOpen(post.status);
   const editing = open && actions !== undefined;
   const dirty = editing && edited(typed, post);
-  const m = measure(post.platform, typed.text);
+  const m = measure(post.platform, typed.text, rules);
   const hookLength = [...typed.hook.trim()].length;
   const compose = editing ? composeUrl(post.platform, typed.text) : null;
   const working = (what: string) => busy === `${post.id}:${what}`;
@@ -468,9 +558,7 @@ function PlatformPanel({
   return (
     <>
       <div className="social-panel-head">
-        <span className="social-chip" data-status={post.status}>
-          {STATUS_LABEL[post.status]}
-        </span>
+        <Steps status={post.status} words={words} />
         <span className="social-chip" data-writer={post.writtenBy}>
           {WRITER_LABEL[post.writtenBy]}
         </span>
@@ -503,7 +591,7 @@ function PlatformPanel({
         />
       ) : null}
       {upload
-        ? mediaWarnings(post.platform, { width: upload.width, height: upload.height, isVideo: upload.isVideo === true }).map((warning) => (
+        ? mediaWarnings(post.platform, { width: upload.width, height: upload.height, isVideo: upload.isVideo === true }, rules).map((warning) => (
             <p key={warning} className="social-warning">
               {warning}
             </p>
@@ -511,7 +599,7 @@ function PlatformPanel({
         : null}
       {canUpload || (editing && upload && restoreCards) ? (
         <div className="social-media-row">
-          {canUpload ? <OwnMedia postId={post.id} platform={post.platform} uploadMedia={uploadMedia!} setMedia={setMedia!} replacing={upload !== null} disabled={anyBusy} /> : null}
+          {canUpload ? <OwnMedia postId={post.id} platform={post.platform} uploadMedia={uploadMedia!} setMedia={setMedia!} replacing={upload !== null} disabled={anyBusy} rules={rules} /> : null}
           {editing && upload && restoreCards ? (
             <button type="button" className="social-button social-button-quiet" disabled={anyBusy} onClick={() => run("cards", () => restoreCards(post.id))}>
               {working("cards") ? "Putting the cards back…" : kept.length ? "Use the drawn cards again" : `Remove your ${fileNoun(upload)}`}
@@ -520,39 +608,47 @@ function PlatformPanel({
         </div>
       ) : null}
 
-      <label className="social-field">
-        <span>
-          {hookLabel} ({hookLength} of {HOOK_MAX})
-        </span>
-        {editing ? (
-          // Two rows, not one: a 90-character hook shows whole on a phone. One line all the same: a line break typed is a space.
-          <textarea className="social-hook-input" rows={2} value={typed.hook} onChange={(e) => onType({ hook: e.target.value.replace(/\s*\n\s*/g, " ") })} aria-invalid={hookLength > HOOK_MAX || undefined} />
-        ) : (
-          <span className="social-hook">{post.hook}</span>
-        )}
-      </label>
-
-      {editing ? (
-        <textarea className="social-text" value={typed.text} rows={rowsFor(typed.text)} aria-label={`${rule.name} post text`} onChange={(e) => onType({ text: e.target.value })} />
-      ) : (
-        <pre className="social-text social-text-done">{post.text}</pre>
-      )}
-      <p className="social-count" data-over={m.fits ? undefined : "true"}>
-        {m.title ? `Title ${m.title.length} of ${m.title.max} · body ` : ""}
-        {m.length.toLocaleString("en-US")} of {m.max.toLocaleString("en-US")}
-        {rule.counting === "x" ? " (X counts each link as 23)" : ""}
-      </p>
-      {post.note ? <p className="social-note">{post.note}.</p> : null}
-
-      {post.firstComment !== null || typed.comment ? (
-        <div className="social-comment">
+      <div className="social-builder">
+        <div className="social-builder-edit">
           <label className="social-field">
-            <span>First comment (post it as the first reply)</span>
-            {editing ? <input value={typed.comment} onChange={(e) => onType({ comment: e.target.value })} /> : <span>{post.firstComment}</span>}
+            <span>
+              {hookLabel} ({hookLength} of {HOOK_MAX})
+            </span>
+            {editing ? (
+              // Two rows, not one: a 90-character hook shows whole on a phone. One line all the same: a line break typed is a space.
+              <textarea className="social-hook-input" rows={2} value={typed.hook} onChange={(e) => onType({ hook: e.target.value.replace(/\s*\n\s*/g, " ") })} aria-invalid={hookLength > HOOK_MAX || undefined} />
+            ) : (
+              <span className="social-hook">{post.hook}</span>
+            )}
           </label>
-          <CopyButton text={typed.comment} label="Copy comment" />
+
+          {editing ? (
+            <textarea className="social-text" value={typed.text} rows={rowsFor(typed.text)} aria-label={`${rule.name} post text`} onChange={(e) => onType({ text: e.target.value })} />
+          ) : (
+            <pre className="social-text social-text-done">{post.text}</pre>
+          )}
+          <p className="social-count" data-over={m.fits ? undefined : "true"}>
+            {m.title ? `Title ${m.title.length} of ${m.title.max} · body ` : ""}
+            {m.length.toLocaleString("en-US")} of {m.max.toLocaleString("en-US")}
+            {rule.counting === "x" ? " (X counts each link as 23)" : ""}
+          </p>
+          {post.note ? <p className="social-note">{post.note}.</p> : null}
+
+          {post.firstComment !== null || typed.comment ? (
+            <div className="social-comment">
+              <label className="social-field">
+                <span>First comment (post it as the first reply)</span>
+                {editing ? <input value={typed.comment} onChange={(e) => onType({ comment: e.target.value })} /> : <span>{post.firstComment}</span>}
+              </label>
+              <CopyButton text={typed.comment} label="Copy comment" />
+            </div>
+          ) : null}
+          {/* The caption checklist (social 0.9): soft, never a block, for a draft still to post. */}
+          {open ? <CaptionChecklist checks={captionChecks(post.platform, { text: typed.text, firstComment: typed.comment || null, linkUrl: post.linkUrl }, rules)} /> : null}
         </div>
-      ) : null}
+        {/* How it looks in the platform's feed (social 0.9), from the text as typed. */}
+        <PhonePreview platform={post.platform} rule={rule} author={post.author} text={typed.text} images={post.images} firstComment={typed.comment} />
+      </div>
 
       {post.linkUrl ? (
         <p className="social-link">
@@ -596,7 +692,7 @@ function PlatformPanel({
           <button
             type="button"
             className="social-button social-button-primary"
-            disabled={anyBusy || !fitsAsTyped(post, typed)}
+            disabled={anyBusy || !fitsAsTyped(post, typed, rules)}
             onClick={() =>
               run("approve", async () => {
                 const refused = dirty ? messageOf(await actions.save(post.id, editOf(typed))) : null;
@@ -604,7 +700,7 @@ function PlatformPanel({
               })
             }
           >
-            {working("approve") ? "Approving…" : "Approve"}
+            {working("approve") ? words.approving : words.approve}
           </button>
         ) : null}
         {dirty && actions ? (
@@ -619,7 +715,10 @@ function PlatformPanel({
           <ShareImages postKey={post.key} platform={post.platform} images={post.images} text={typed.text} />
         )}
         {/* Make a video moves the drawn cards' parts: none on a person's own photo or video (social 0.8). */}
-        {post.images.length && !upload ? <MakeVideo postKey={post.key} platform={post.platform} images={post.images} text={typed.text} /> : null}
+        {/* With the app's uploader, a made video can be kept on the post (social 0.9). */}
+        {post.images.length && !upload ? (
+          <MakeVideo postKey={post.key} platform={post.platform} images={post.images} text={typed.text} {...(canUpload ? { postId: post.id, uploadMedia: uploadMedia!, setMedia: setMedia!, alt: post.hook } : {})} />
+        ) : null}
         {compose ? (
           <a className="social-button" href={compose} target="_blank" rel="noreferrer">
             Open {rule.name}

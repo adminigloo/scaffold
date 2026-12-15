@@ -1,4 +1,4 @@
-import { PLATFORMS, type ImageAspect } from "./platforms.js";
+import { PLATFORMS, type ImageAspect, type PlatformRules } from "./platforms.js";
 import type { DraftImage, Platform, UploadedMedia } from "./types.js";
 
 /**
@@ -143,10 +143,11 @@ export interface MediaShape {
  * block: its shape against the platform's (PLATFORMS[platform].image.aspect),
  * within 2%. ("TikTok shows 9:16 (tall). This one is 16:9, so it may be
  * cropped or shown with bars.") There's no length warning: ./platforms.ts
- * holds no video length for any platform, and none is made up here.
+ * holds no video length for any platform, and none is made up here. `rules`:
+ * the app's (social 0.9).
  */
-export function mediaWarnings(platform: Platform, media: MediaShape): string[] {
-  const rule = PLATFORMS[platform];
+export function mediaWarnings(platform: Platform, media: MediaShape, rules: PlatformRules = PLATFORMS): string[] {
+  const rule = rules[platform];
   if (!rule?.image || !(media.width > 0) || !(media.height > 0)) return [];
   const { aspect } = rule.image;
   if (near(media.width / media.height, ASPECT_RATIO[aspect])) return [];

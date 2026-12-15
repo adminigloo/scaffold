@@ -699,6 +699,95 @@ export const socialCss = `
     height: min(52dvh, 420px);
   }
 }
+
+/* ---- The post builder (social 0.9) ------------------------------------------ */
+
+/* The editor and its checklist beside the phone preview where the panel is wide enough (its own width, not the page's); one column on a phone. */
+.social-panel { container-type: inline-size; }
+.social-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.social-builder-edit { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+@container (min-width: 640px) {
+  .social-builder { grid-template-columns: minmax(0, 1fr) 272px; }
+}
+
+/* Where a draft stands: Draft → Ready → Posted, the step it's at marked. */
+.social-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0; padding: 0; list-style: none; color: var(--_muted); font-size: 12px; }
+.social-steps li { display: inline-flex; align-items: center; gap: 4px; }
+.social-steps-name { padding: 1px 9px; border: 1px solid transparent; border-radius: 999px; }
+.social-steps li[data-done] .social-steps-name { color: var(--_ink); }
+.social-steps li[aria-current="step"] .social-steps-name { border-color: var(--_line); color: var(--_ink); font-weight: 600; }
+.social-steps li[aria-current="step"][data-status="approved"] .social-steps-name { border-color: transparent; background: var(--_ok-soft); color: var(--_ok); }
+.social-steps li[aria-current="step"][data-status="posted"] .social-steps-name { border-color: transparent; background: var(--_accent); color: var(--_accent-ink); }
+
+/* The caption checklist: a line a check, its mark drawn (fine, a tip, worth a look). */
+.social-checklist { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--_line); border-radius: calc(var(--_radius) - 2px); background: var(--_canvas); color: var(--_ink); }
+.social-checklist-title { margin: 0; color: var(--_ink); font-size: 13px; font-weight: 600; }
+.social-checklist-sub { color: var(--_muted); font-weight: 400; }
+.social-checklist ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.social-checklist li { display: flex; align-items: flex-start; gap: 8px; color: var(--_muted); font-size: 13px; line-height: 1.45; }
+.social-checklist strong { color: var(--_ink); font-weight: 600; }
+.social-check-mark { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--_line); color: var(--_ink); font-size: 11px; font-weight: 700; line-height: 1; }
+.social-checklist li[data-level="ok"] .social-check-mark { background: var(--_ok-soft); color: var(--_ok); }
+.social-checklist li[data-level="warn"] .social-check-mark { background: var(--_warn-soft); color: var(--_warn); }
+
+/* The phone preview: a plain mock in the theme's own colors (a feed's chrome, drawn), the bezel fixed. */
+.social-preview { min-width: 0; }
+.social-preview > summary,
+.social-dev > summary { padding: 11px 0; cursor: pointer; color: var(--_accent); font-weight: 600; }
+.social-dev > summary { color: var(--_muted); font-size: 13px; font-weight: 500; }
+.social-preview > summary:focus-visible,
+.social-dev > summary:focus-visible,
+.social-formats > summary:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
+.social-phone { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 272px; margin: 0 auto; }
+.social-phone-notch { display: block; width: 56px; height: 5px; margin: 0 auto -2px; border-radius: 3px; background: var(--_line); }
+.social-phone-screen { position: relative; box-sizing: border-box; overflow: hidden; border: 7px solid #15181d; border-radius: 28px; background: var(--_surface); box-shadow: 0 0 0 1px var(--_line); color: var(--_ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.social-phone-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px; }
+.social-phone-avatar { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--_accent); color: var(--_accent-ink); font-size: 12px; font-weight: 700; }
+.social-phone-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.social-phone-name { color: inherit; font-weight: 600; }
+.social-phone-sub { color: var(--_muted); font-size: 11px; }
+.social-phone-media { position: relative; width: 100%; overflow: hidden; background: #000; }
+.social-phone-media img,
+.social-phone-media video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.social-phone-count { position: absolute; top: 8px; right: 8px; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 11px; }
+.social-phone-icons { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 10px 2px; }
+.social-phone-spacer { flex: 1; }
+.social-phone-dots { position: absolute; left: 50%; display: inline-flex; gap: 3px; transform: translateX(-50%); }
+.social-phone-dots span { width: 5px; height: 5px; border-radius: 50%; background: var(--_line); }
+.social-phone-dots span[data-on] { background: var(--_accent); }
+.social-phone-caption { margin: 0; padding: 4px 10px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.social-phone-title { margin: 0; padding: 0 10px 4px; font-weight: 700; overflow-wrap: anywhere; }
+.social-phone-more { color: var(--_muted); white-space: nowrap; }
+.social-phone-tag { color: var(--_accent); }
+.social-phone-buttons { display: flex; justify-content: space-around; padding: 7px 4px; border-top: 1px solid var(--_line); color: var(--_muted); font-size: 12px; font-weight: 600; }
+.social-phone-comment { margin: 0 10px 10px; padding: 6px 10px; border-radius: 14px; background: var(--_canvas); font-size: 12px; overflow-wrap: anywhere; }
+.social-phone[data-layout="card"] .social-phone-caption { padding: 0 10px 8px; }
+/* TikTok's 9:16: the caption over the bottom of the video, the icons down the right, white on a dark fade. */
+.social-phone-full { position: relative; background: #000; color: #fff; }
+.social-phone-rail { position: absolute; right: 6px; bottom: 76px; display: flex; flex-direction: column; align-items: center; gap: 14px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.social-phone-rail .social-phone-avatar { border: 2px solid #fff; }
+.social-phone-overlay { position: absolute; right: 0; bottom: 0; left: 0; padding: 56px 50px 12px 10px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8)); color: #fff; }
+.social-phone-overlay .social-phone-caption { padding: 2px 0 0; }
+.social-phone-overlay .social-phone-tag { color: #fff; font-weight: 600; }
+.social-phone-overlay .social-phone-more { color: rgba(255, 255, 255, 0.85); font-weight: 600; }
+
+/* A post just written here: marked New, and outlined when "Jump to it" brings it into view. */
+.social-chip-new { margin-right: 6px; border-color: transparent; background: var(--_accent); color: var(--_accent-ink); font-weight: 600; }
+.social-post[data-fresh] { border-color: var(--_accent); box-shadow: 0 0 0 1px var(--_accent); }
+.social-post:focus-visible { outline: 2px solid var(--_accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .social-post[data-fresh] { animation: social-fresh 1.4s ease-out 1; }
+  @keyframes social-fresh { from { box-shadow: 0 0 0 6px var(--_accent); } }
+}
+
+/* "Jump to it" beside "Written.", and keeping a made video: what it says under its button. */
+.social-compose-done { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.social-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.social-keep .social-note,
+.social-keep .social-error,
+.social-keep .social-warning { flex: 1 1 100%; }
+.social-note-strong { color: var(--_ink); font-weight: 500; }
+.social-dev { font-size: 13px; }
 `;
 
 /** The queue's styles, once per page (each screen renders it). */

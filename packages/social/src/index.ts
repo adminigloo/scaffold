@@ -22,19 +22,26 @@ export {
   composeUrl,
   cutToFit,
   fits,
+  FOLD_AT,
   HOOK_MAX,
   measure,
+  mergePlatformRuleOverrides,
   PLATFORMS,
   redditParts,
+  resolvePlatformRules,
   SHORT_ASIDE_MAX,
   textLength,
   X_LINK_LENGTH,
   type ImageAspect,
   type Measure,
   type PlatformRule,
+  type PlatformRuleOverride,
+  type PlatformRuleOverrides,
+  type PlatformRules,
 } from "./platforms.js";
 export { allowedNumbers, inventedNumbers, numbersIn } from "./guard.js";
 export {
+  aiWritesOf,
   ASIDE_CANDIDATES,
   asideTokens,
   candidatesRequest,
@@ -45,6 +52,7 @@ export {
   linkLine,
   pickAsides,
   writePost,
+  type AiWrites,
   type AsideCandidate,
   type AsidePick,
   type Around,
@@ -97,6 +105,23 @@ export {
   type MediaCheck,
   type MediaShape,
 } from "./media.js";
+// social 0.9: the post builder's caption checklist and fold, and the screen's words that depend on the app.
+export {
+  callToActionIn,
+  captionChecks,
+  CTA_PHRASES,
+  CTA_VERBS,
+  foldCaption,
+  hashtagsIn,
+  linksIn,
+  openingLine,
+  type CaptionCheck,
+  type CaptionCheckId,
+  type CaptionInput,
+  type CheckLevel,
+  type Fold,
+} from "./caption.js";
+export { composeHint, hashtagHint, listOf, type Workflow } from "./hints.js";
 export { SOCIAL_ADMIN_ROUTES, SOCIAL_ADMIN_ROUTE_PERMISSIONS, type SocialAdminRouteKind, type SocialRoute } from "./routes.js";
 export { SOCIAL_PERMISSION_KEYS, socialPermissions, type SocialPermission, type SocialPermissionDefinition } from "./permissions.js";
 export type * from "./wire.js";

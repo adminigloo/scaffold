@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { attempt, type ActionResult } from "./PostCard.js";
+import { jumpToPost } from "./jump.js";
+import type { ActionResult } from "./PostCard.js";
 import { SocialStyles } from "./styles.js";
 
 export interface ComposeInput {
@@ -14,27 +15,44 @@ export interface ComposeInput {
 }
 
 /**
+ * What writing a post answers: nothing (it worked), a message for the person,
+ * or (social 0.9) the new post's key, so the form can offer "Jump to it".
+ */
+export type ComposeResult = ActionResult | { readonly key: string };
+
+/** The hashtag field's words for a form given no platforms' hint. */
+const HASHTAGS_HINT = "Hashtags (optional, up to five)";
+
+/**
  * A post from a person's own facts (a launch, an announcement, new hours):
  * they type what's true, the app's writer turns it into every platform's
- * draft, and the drafts land in the queue like any other.
+ * draft, and the drafts land in the queue like any other. Since 0.9, once
+ * they're written, "Jump to it" brings the new post into view and puts focus
+ * on it.
  */
 export function ComposeForm({
   onCompose,
   heading = "Write a post from your own facts",
   hint,
   hashtags = true,
+  hashtagsLabel = HASHTAGS_HINT,
+  onJump = (key) => void jumpToPost(key),
 }: {
-  readonly onCompose: (input: ComposeInput) => Promise<ActionResult>;
+  readonly onCompose: (input: ComposeInput) => Promise<ComposeResult>;
   readonly heading?: string;
   readonly hint?: string;
-  /** Offer the hashtags field (Instagram and TikTok end with them). */
+  /** Offer the hashtags field (the platforms that take them end with them). */
   readonly hashtags?: boolean;
+  /** The hashtags field's label (social 0.9: `hashtagHint` for the app's platforms). */
+  readonly hashtagsLabel?: string;
+  /** "Jump to it" (social 0.9): `jumpToPost` by default, to the card the queue shows for the key. */
+  readonly onJump?: (key: string) => void;
 }) {
   const [facts, setFacts] = useState("");
   const [link, setLink] = useState("");
   const [tags, setTags] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ readonly ok: boolean; readonly text: string } | null>(null);
+  const [message, setMessage] = useState<{ readonly ok: boolean; readonly text: string; readonly key?: string } | null>(null);
   return (
     <form
       className="social social-compose"
@@ -42,13 +60,18 @@ export function ComposeForm({
         e.preventDefault();
         setBusy(true);
         setMessage(null);
-        const refused = await attempt(() => onCompose({ facts, link, hashtags: tags }));
-        if (refused) setMessage({ ok: false, text: refused });
+        let result: ComposeResult;
+        try {
+          result = await onCompose({ facts, link, hashtags: tags });
+        } catch {
+          result = { error: "That didn't work. Try again." };
+        }
+        if (result && "error" in result) setMessage({ ok: false, text: result.error });
         else {
           setFacts("");
           setLink("");
           setTags("");
-          setMessage({ ok: true, text: "Written. The drafts are in today's queue." });
+          setMessage({ ok: true, text: "Written. The drafts are in today's queue.", ...(result && "key" in result ? { key: result.key } : {}) });
         }
         setBusy(false);
       }}
@@ -66,7 +89,7 @@ export function ComposeForm({
       </label>
       {hashtags ? (
         <label className="social-field">
-          <span>Hashtags (optional, up to five; X takes the first 2, Bluesky 3, LinkedIn all 5)</span>
+          <span>{hashtagsLabel}</span>
           <input value={tags} placeholder="#yourtown #yourtrade" onChange={(e) => setTags(e.target.value)} />
         </label>
       ) : null}
@@ -76,9 +99,16 @@ export function ComposeForm({
         </button>
       </div>
       {message ? (
-        <p className={message.ok ? "social-note" : "social-error"} role={message.ok ? "status" : "alert"}>
-          {message.text}
-        </p>
+        <div className="social-compose-done">
+          <p className={message.ok ? "social-note" : "social-error"} role={message.ok ? "status" : "alert"}>
+            {message.text}
+          </p>
+          {message.key ? (
+            <button type="button" className="social-button" onClick={() => onJump(message.key!)}>
+              Jump to it
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </form>
   );

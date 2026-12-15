@@ -5,8 +5,9 @@ Social posts for each company, written by the app and posted by a person.
 A business types what's true ("We're open on Saturdays now, 9 to 1") or the
 app works out a fact it already knows (a release, a number). The package turns
 it into **one draft per platform, each in that platform's own format**, with
-its images, and puts the drafts in a queue. A person edits and approves them,
-then **posts them by hand** (or an agent in their browser does, from the
+its images, and puts the drafts in a queue. A person edits them (with a phone
+preview and a caption checklist beside each, 0.9) and marks them ready, then
+**posts them by hand** (or an agent in their browser does, from the
 posting-session list) and marks each one posted with its link.
 
 - **Code writes every fact.** The AI writes only the words around them: the
@@ -43,6 +44,88 @@ posting-session list) and marks each one posted with its link.
 - **Per company.** Every draft belongs to one company (`tenant_id`), and every
   read and write is inside it: one company never sees, approves or forgets
   another's posts, even under the same key. `"*"` is the site's own posts.
+
+## New in 0.9: the post builder
+
+Each platform's draft on the posts screen now has a phone preview and a
+caption checklist beside its editor, a video made in the browser can be kept
+on the post, an app can change a platform's rules (Facebook's link in the
+first comment), and the steps read **Draft → Ready → Posted**. Everything new
+is optional: an app that changes nothing gets the previews, the checklist and
+the new words, with the same routes and data.
+
+- **Phone preview.** Beside the editor (under it on a phone), a plain mock of
+  how the draft shows in its feed, from the post's own pictures (or a
+  person's own video) and the text as typed: Instagram's caption under a 4:5
+  carousel (its count and dots), TikTok's caption over a 9:16 video with the
+  icons down the right, Facebook's and LinkedIn's text over the picture with
+  the first comment under it where the link goes there, and the rest whole
+  (Reddit as a title and a body). The text is cut where that feed folds it,
+  with the platform's own "…more", and a line under the phone says how much
+  is behind it. Its chrome is hidden from screen readers; the words aren't.
+  It's a `<details>`, open at first. `<PhonePreview>` in `./ui`.
+- **Where each feed folds** is data: `PlatformRule.foldAt` (`FOLD_AT`):
+  Instagram 125, TikTok 90, LinkedIn 210, Facebook 477 characters, from the
+  caption guides cited in `platforms.ts`. LinkedIn shows about 140 on a phone;
+  an app that wants that passes `platformRules: { linkedin: { foldAt: 140 } }`.
+  `foldCaption(text, foldAt)` at the root.
+- **Caption checklist.** Soft checks on the text as typed, never a block:
+  the hook inside the fold, a call to action (a phrase like "learn more", a
+  sentence that starts with an asking verb, or a question; the link alone is
+  a tip), the hashtags against the platform's guidance (`PlatformRule.hashtags`),
+  the link where the platform wants it (`linkIn`: in the text, the first
+  comment, a link card, or "Link in bio."), and the words' length against the
+  platform's usual `target` (and its limit). Each is fine, a tip, or worth a
+  look. `captionChecks(platform, { text, firstComment, linkUrl }, rules)` at
+  the root; `<CaptionChecklist checks>` in `./ui`.
+- **Keep this video on the post.** Make a video renders an MP4 in the
+  browser, and until now it lived only in that tab. With the app's
+  `uploadMedia` (0.8), a made video offers **Keep this video on the post**:
+  it goes through the same uploader, with its progress, and is recorded with
+  the 0.8 media route (its size, its length, and the hook as its alt text),
+  so it's there after a reload and can be sent from a phone; **Use the drawn
+  cards again** goes back. Until it's kept, the screen says plainly: "This
+  video lives only in this tab." Without an uploader it says to download it.
+  `<KeepMadeVideo>`; `MakeVideo` takes `postId`, `uploadMedia`, `setMedia`, `alt`.
+- **Your own platform rules.** Give the handler (or the writer) changes over
+  `PLATFORMS`, field by field, and drafting and the screen both follow them:
+
+  ```ts
+  createSocialAdminHandlers({ ...yours, platformRules: { facebook: { linkIn: "comment" } } });
+  // or, where the app calls writePost itself as well (a ready-made post):
+  const writer = { complete, honesty, mode: "aside", platformRules: { facebook: { linkIn: "comment" } } };
+  ```
+
+  With that, Facebook's link goes in the first comment exactly as LinkedIn's
+  does: out of the text, into `firstComment`, and the screen says "in the
+  first comment", shows it under the preview and checks it there. The
+  handler's rules go under the writer's; both reach the screen
+  (`QueueWire.platformRules`). A value that isn't a rule (an unknown platform
+  or field, a `linkIn` of "wall") throws when the handler is made.
+  `resolvePlatformRules` and `mergePlatformRuleOverrides` at the root; `measure`,
+  `fits`, `textLength`, `composeText`, `firstCommentFor` and `mediaWarnings`
+  take the resolved rules as an optional last argument, and `launchSource`
+  takes `platformRules` so a changed `hookFirst` lays the words out to match.
+- **Draft → Ready → Posted.** For a person who writes and posts alone, the
+  buttons read **Mark ready** and **Mark all ready (3)**, the summary "3 ready",
+  and each platform's panel shows the three steps with the current one marked.
+  The status values and the routes are unchanged ("approved", `v1/admin/approve`).
+  A team with a sign-off passes `<PostsAdmin workflow="review">` (or
+  `<PostQueue workflow="review">`) for 0.8's **Approve** words.
+- **Jump to it.** Once a post is written, the compose form says so with
+  **Jump to it**, which scrolls the new post into view (smoothly, unless the
+  person asked for less motion) and puts focus on it; the post is marked New.
+  `jumpToPost(key)` in `./ui`; a `ComposeForm`'s `onCompose` may answer `{ key }`.
+- **Words that say only what's true.** The compose hint says what the app's
+  writer really has the AI write (`QueueWire.aiWrites`, from `aiWritesOf`):
+  the line on the images and a short sign-off, the line alone (`candidates: 0`:
+  no sign-off promised), each platform's words, or nothing. The hashtag hint
+  names only the app's platforms ("Instagram and TikTok take all 5, Facebook
+  the first 2"): pass `platforms` to the handler, or it reads them from the
+  queue's posts (`hashtagHint`). The posting session's JSON link sits behind
+  a small **For developers** disclosure. To work these out, the handler asks
+  the app's `writer` for its options when the queue is listed (no AI call is
+  made).
 
 ## New in 0.8: your own photo or video as a post's media
 
@@ -367,7 +450,7 @@ that same shape. `null` means no AI: every post is your own words.
 | … `@adminigloo/social` (the root) | Each platform's format and limits, the number guard, the writer (`writePost`), the AI-smell check (`smell`), tagged links (`taggedLink`), what goes stale (`effectiveStatus`, `asOf`), the queue in sections (`queueSectionsOf`), one view a post (`groupPosts`), the generic honesty list, the launch and release sources, the view, `SOCIAL_ADMIN_ROUTES` and the permission keys. Pure: safe anywhere, a browser included. |
 | … `@adminigloo/social/schema` | The table (`social_posts`, or your own prefix with `defineSocialTables({ prefix })`). |
 | … `@adminigloo/social/server` | The queue (`postStore(db, { tenantId })`), the HTTP handler the screens talk to (`createSocialAdminHandlers`), and `forgetTenant`. |
-| … `@adminigloo/social/ui` | The screens: `<PostsAdmin>` (the whole page), `<PostQueue>`, `<PostCard>`, `<ComposeForm>`, `<CardFormats>`, `<MakeVideo>`, the pictures' pop-up `<ImageViewer>` (0.5), and a person's own photo or video on a post (`uploadMedia`, `<OwnMedia>`, 0.8). Their CSS comes with them. |
+| … `@adminigloo/social/ui` | The screens: `<PostsAdmin>` (the whole page), `<PostQueue>`, `<PostCard>`, `<ComposeForm>`, `<CardFormats>`, `<MakeVideo>`, the pictures' pop-up `<ImageViewer>` (0.5), a person's own photo or video on a post (`uploadMedia`, `<OwnMedia>`, 0.8), and the post builder's `<PhonePreview>`, `<CaptionChecklist>`, `<KeepMadeVideo>` and `jumpToPost` (0.9). Their CSS comes with them. |
 | … `@adminigloo/social/cards` | The card images: quote cards and carousels from plain specs, signed addresses, the layout that never lets words run off, the looks (0.5), and `createCardRoute` for the image route and the parts a video moves. |
 | … `@adminigloo/social/video` | The clip made in the browser: `makeCardVideo` (each card's parts moving, at the cards' size, 0.5) and `makeSlideshowVideo`. |
 | … `@adminigloo/social/fonts` | The cards' fonts, embedded (DM Serif Display and Inter): no file to trace, for the card route alone. |
@@ -444,9 +527,10 @@ routes, the card route, the metering, the migration and the nav entry.
    company the request resolved to, so another company's is "not found". POSTs
    from another site are refused.
 6. **The screen.** `<PostsAdmin baseUrl="/api/app/{company id}/posts" canManage />`:
-   today's posts with Approve all, drafts waiting from earlier days, what's
-   ready to post (with the posting session's list as JSON), a post from your
-   own facts, the history, and "See every card format". It reads the app's
+   today's posts with Mark all ready (0.9; `workflow="review"` for Approve all),
+   drafts waiting from earlier days, what's ready to post (with the posting
+   session's list as JSON, under For developers), a post from your own facts,
+   the history, and "See every card format". It reads the app's
    colour tokens (`--color-ink`, `--color-accent`, …); set `--social-*` on a
    wrapper to use others.
 7. **The cards.** Sign each card's address when a draft is written (`cardImage(spec, { base, secret, byline })`)

@@ -60,7 +60,7 @@ const noActions = { save: async () => undefined, approve: async () => undefined,
 const card = (post: QueuePostView, readOnly = false) => renderToStaticMarkup(<PostQueue posts={[post]} actions={noActions} readOnly={readOnly} />);
 
 describe("a post's card", () => {
-  it("shows the images in order, the live count, the first comment, and Approve, Copy, Open X and Skip on a draft", () => {
+  it("shows the images in order, the live count, the first comment, and Mark ready, Copy, Open X and Skip on a draft", () => {
     const html = card(view());
     expect(html).toContain('aria-label="X post text"');
     expect(html).toContain('src="https://example.com/card.png?sig=x"');
@@ -70,7 +70,7 @@ describe("a post's card", () => {
     // The composer with the text filled in (React escapes the apostrophe in the attribute).
     expect(html).toContain(`href="https://x.com/intent/post?text=${encodeURIComponent("We're open on Saturdays now, 9 to 1.").replace("'", "&#x27;")}"`);
     expect(html).toContain(">Open X<");
-    for (const word of [">Approve<", ">Skip<", "Mark posted", "Copy text"]) expect(html).toContain(word);
+    for (const word of [">Mark ready<", ">Skip<", "Mark posted", "Copy text"]) expect(html).toContain(word);
   });
 
   it("is read-only once posted (with its link), and for someone who may only look", () => {
@@ -80,7 +80,7 @@ describe("a post's card", () => {
     expect(posted).toContain("Correct the post&#x27;s link");
     const looking = card(view(), true);
     expect(looking).not.toContain("<textarea");
-    for (const word of [">Approve<", ">Skip<", "Mark posted"]) expect(looking).not.toContain(word);
+    for (const word of [">Mark ready<", ">Skip<", "Mark posted"]) expect(looking).not.toContain(word);
     expect(looking).toContain("Copy text");
   });
 });
@@ -173,14 +173,18 @@ describe("the posts screen, over the real handler", () => {
     await settle(() => m.container.querySelectorAll("article.social-post").length === 1 && m.container.querySelectorAll('article.social-post [role="tab"]').length === 2, "one post, two platforms, in today's queue");
     expect(m.container.textContent).toContain("Written. The drafts are in today's queue.");
 
-    // The post's "Approve all": both platforms are ready to post, counted (not shown twice).
-    await act(async () => buttonNamed(m.container, "Approve all")!.click());
-    await settle(() => m.container.querySelector('[aria-labelledby="social-ready"]')?.textContent?.includes("2 approved, not posted yet") ?? false, "both ready to post");
-    const session = [...m.container.querySelectorAll("a")].find((a) => a.textContent === "the approved posts")!;
+    // The post's "Mark all ready": both platforms are ready to post, counted (not shown twice).
+    await act(async () => buttonNamed(m.container, "Mark all ready")!.click());
+    await settle(() => m.container.querySelector('[aria-labelledby="social-ready"]')?.textContent?.includes("2 ready, not posted yet") ?? false, "both ready to post");
+    // The posting session's JSON sits behind "For developers" (social 0.9).
+    const dev = m.container.querySelector("details.social-dev") as HTMLDetailsElement;
+    expect(dev.querySelector("summary")?.textContent).toBe("For developers");
+    expect(dev.open).toBe(false);
+    const session = [...dev.querySelectorAll("a")].find((a) => a.textContent === "the posts marked ready")!;
     expect(session.getAttribute("href")).toBe("/api/admin/posts/v1/admin/approved");
 
     // Every card format, loaded when it's opened.
-    const details = m.container.querySelector("details") as HTMLDetailsElement;
+    const details = m.container.querySelector("details.social-formats") as HTMLDetailsElement;
     details.open = true;
     await act(async () => {
       details.dispatchEvent(new Event("toggle"));

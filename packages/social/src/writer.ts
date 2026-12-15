@@ -1,6 +1,6 @@
 import { inventedNumbers, numbersIn } from "./guard.js";
 import { postLinkTags, taggedLink } from "./links.js";
-import { ASIDE_MAX, cutToFit, fits, HOOK_MAX, measure, PLATFORMS, SHORT_ASIDE_MAX, textLength } from "./platforms.js";
+import { ASIDE_MAX, cutToFit, fits, HOOK_MAX, measure, PLATFORMS, resolvePlatformRules, SHORT_ASIDE_MAX, textLength, type PlatformRuleOverrides, type PlatformRules } from "./platforms.js";
 import type { DraftImage, FixedAside, Platform, PostSource, WordsPart } from "./types.js";
 
 /**
@@ -99,6 +99,28 @@ export interface WriterOptions {
    * tagged link in place. Off when absent: the link goes out as the source gave it.
    */
   readonly tagLinks?: boolean;
+  /**
+   * The app's own platform rules over PLATFORMS (social 0.9): Facebook's link
+   * in the first comment (`{ facebook: { linkIn: "comment" } }`), a fold, a
+   * hashtag count. Every draft is put together, measured and noted by them.
+   * The handler adds its own `platformRules` under these.
+   */
+  readonly platformRules?: PlatformRuleOverrides | null;
+}
+
+/**
+ * What an app's AI writes on a post (social 0.9), for the words a screen
+ * shows beside the compose form: nothing (no AI), the line on the images
+ * alone ("aside" mode with `candidates: 0`), that line and a short sign-off
+ * ("aside" mode), or each platform's words ("words" mode).
+ */
+export type AiWrites = "nothing" | "hook" | "hook-and-sign-off" | "words";
+
+/** What these writer options have the AI write (social 0.9). A source with no voice is the app's words whatever this says. */
+export function aiWritesOf(options: Pick<WriterOptions, "complete" | "mode" | "candidates">): AiWrites {
+  if (!options.complete) return "nothing";
+  if (options.mode !== "aside") return "words";
+  return Math.max(0, Math.floor(options.candidates ?? ASIDE_CANDIDATES)) === 0 ? "hook" : "hook-and-sign-off";
 }
 
 /** One draft's link as its platform carries it (tagged or as given), or null for none. */
@@ -177,10 +199,10 @@ export function fixedAside(aside: FixedAside | null | undefined): FixedAside | n
  * words (on a caption-only platform, the source's one-line caption facts),
  * the aside and the banter (the scene), the link where it goes in the text
  * ("Link in bio." where links don't work), the hashtags last where it takes
- * them.
+ * them. `rules`: the app's (social 0.9, `resolvePlatformRules`).
  */
-export function composeText(platform: Platform, words: string, around: Around, aside: FixedAside | null = null, banter: string | null = null): string {
-  const rule = PLATFORMS[platform];
+export function composeText(platform: Platform, words: string, around: Around, aside: FixedAside | null = null, banter: string | null = null, rules: PlatformRules = PLATFORMS): string {
+  const rule = rules[platform];
   const parts = [rule.hookFirst ? (around.openingLine ?? around.hook) : "", words.trim(), scene(around, aside, banter)];
   if (around.linkUrl && rule.linkIn === "text") parts.push(linkLine(around.linkUrl, around.linkLabel));
   if (around.linkUrl && rule.linkIn === "bio") parts.push("Link in bio.");
@@ -188,9 +210,9 @@ export function composeText(platform: Platform, words: string, around: Around, a
   return parts.filter((p) => p.trim()).join("\n\n");
 }
 
-/** The first comment: the link, on the platforms that put it there. */
-export function firstCommentFor(platform: Platform, linkUrl: string | null, linkLabel: string | null): string | null {
-  return linkUrl && PLATFORMS[platform].linkIn === "comment" ? linkLine(linkUrl, linkLabel) : null;
+/** The first comment: the link, on the platforms that put it there (by the app's rules since social 0.9: Facebook's too, where it moves it). */
+export function firstCommentFor(platform: Platform, linkUrl: string | null, linkLabel: string | null, rules: PlatformRules = PLATFORMS): string | null {
+  return linkUrl && rules[platform].linkIn === "comment" ? linkLine(linkUrl, linkLabel) : null;
 }
 
 const aroundOf = (source: PostSource, hook: string, link: string | null): Around => ({ hook, openingLine: source.openingLine?.trim() || null, linkUrl: link, linkLabel: source.linkLabel, hashtags: source.hashtags, speaker: source.speaker ?? null });
@@ -201,7 +223,7 @@ function linksFor(source: PostSource, tag: boolean): LinkOf {
 }
 
 /** The post's banter where this platform takes it: wherever it takes an aside. */
-const banterFor = (source: PostSource, platform: Platform): string | null => (PLATFORMS[platform].aside === "none" ? null : source.banter?.trim() || null);
+const banterFor = (source: PostSource, platform: Platform, rules: PlatformRules): string | null => (rules[platform].aside === "none" ? null : source.banter?.trim() || null);
 
 interface Assembled {
   readonly text: string;
@@ -216,12 +238,12 @@ interface Assembled {
  * the short one): a shorter aside is tried before the banter goes, the
  * banter goes before the aside, and both before a fact does.
  */
-function assemble(source: PostSource, platform: Platform, hook: string, asides: readonly FixedAside[], linkOf: LinkOf): Assembled {
+function assemble(source: PostSource, platform: Platform, hook: string, asides: readonly FixedAside[], linkOf: LinkOf, rules: PlatformRules): Assembled {
   const around = aroundOf(source, hook, linkOf(platform));
-  const banter = banterFor(source, platform);
+  const banter = banterFor(source, platform, rules);
   // A caption-only platform (TikTok) shows the facts on its slides: the caption is the hook, the source's
   // one-line caption facts ("Denver 56° to 57° at 49¢; … Swipe for every city."), the aside and the banter.
-  const versions = PLATFORMS[platform].captionOnly ? [source.captionFacts?.trim() || ""] : source.template(platform);
+  const versions = rules[platform].captionOnly ? [source.captionFacts?.trim() || ""] : source.template(platform);
   // Most to least: an aside with the banter (the full aside, then the short), an aside alone, the banter alone, neither.
   const extras: (readonly [FixedAside | null, string | null])[] = [];
   if (banter) for (const aside of asides) extras.push([aside, banter]);
@@ -229,27 +251,27 @@ function assemble(source: PostSource, platform: Platform, hook: string, asides: 
   if (banter) extras.push([null, banter]);
   extras.push([null, null]);
   // The hashtags it takes, then one fewer at a time (social 0.2): a hashtag goes before a fact does, after the aside and the banter.
-  const most = Math.min(PLATFORMS[platform].hashtags, source.hashtags.length);
+  const most = Math.min(rules[platform].hashtags, source.hashtags.length);
   const withTags = (n: number): Around => ({ ...around, hashtags: source.hashtags.slice(0, n) });
   const tagCounts = Array.from({ length: most + 1 }, (_, i) => most - i);
   for (const words of versions) {
     for (const n of tagCounts) {
       for (const [a, b] of extras) {
-        const text = composeText(platform, words, withTags(n), a, b);
-        if (fits(platform, text)) return { text, withAside: a !== null, withBanter: b !== null };
+        const text = composeText(platform, words, withTags(n), a, b, rules);
+        if (fits(platform, text, rules)) return { text, withAside: a !== null, withBanter: b !== null };
       }
     }
   }
   const last = versions.at(-1) ?? source.facts.title;
   const bare = withTags(0);
-  const cut = cutToFit(last, (w) => fits(platform, composeText(platform, w, bare))) || last;
-  return { text: composeText(platform, cut, bare), withAside: false, withBanter: false };
+  const cut = cutToFit(last, (w) => fits(platform, composeText(platform, w, bare, null, null, rules), rules)) || last;
+  return { text: composeText(platform, cut, bare, null, null, rules), withAside: false, withBanter: false };
 }
 
 /** How many characters the AI may write for a platform ("words" mode): its target, less what code adds around the words (with the longest hook). */
-function budget(source: PostSource, platform: Platform, linkOf: LinkOf): number {
-  const rule = PLATFORMS[platform];
-  const added = textLength(platform, composeText(platform, "w", aroundOf(source, "h".repeat(HOOK_MAX), linkOf(platform)))) - 1;
+function budget(source: PostSource, platform: Platform, linkOf: LinkOf, rules: PlatformRules): number {
+  const rule = rules[platform];
+  const added = textLength(platform, composeText(platform, "w", aroundOf(source, "h".repeat(HOOK_MAX), linkOf(platform)), null, null, rules), rules) - 1;
   return Math.max(40, Math.min(rule.target, rule.max - added - 2));
 }
 
@@ -336,13 +358,13 @@ const factsLines = (source: PostSource) => [`Post: ${source.facts.title}`, "Fact
 /** "aside" mode: the facts, and code's own hook to write a hook against. */
 const asidePrompt = (source: PostSource) => [...factsLines(source), `Code's hook (the fact yours says, and as long as yours may be): ${source.hook}`].join("\n");
 
-function wordsPrompt(source: PostSource, linkOf: LinkOf): string {
+function wordsPrompt(source: PostSource, linkOf: LinkOf, rules: PlatformRules): string {
   const lengths = source.platforms.map((p) => {
-    const rule = PLATFORMS[p];
-    const most = rule.titleTarget !== undefined ? `a title line of at most ${rule.titleTarget} characters, a blank line, then the body, at most ${budget(source, p, linkOf)} characters` : `at most ${budget(source, p, linkOf)} characters`;
+    const rule = rules[p];
+    const most = rule.titleTarget !== undefined ? `a title line of at most ${rule.titleTarget} characters, a blank line, then the body, at most ${budget(source, p, linkOf, rules)} characters` : `at most ${budget(source, p, linkOf, rules)} characters`;
     return `- ${p}: ${most}. ${rule.style}`;
   });
-  const opening = source.platforms.filter((p) => PLATFORMS[p].hookFirst);
+  const opening = source.platforms.filter((p) => rules[p].hookFirst);
   return [
     ...factsLines(source),
     `Hook: one line of at most ${HOOK_MAX} characters, the line on the post's image.`,
@@ -481,13 +503,13 @@ function asideProblem(source: PostSource, aside: string | undefined, max: number
   return wordsProblem(source, a, honesty, "none", "aside");
 }
 
-function platformProblem(source: PostSource, platform: Platform, words: string | undefined, around: Around, honesty: HonestyCheck | undefined): string | null {
+function platformProblem(source: PostSource, platform: Platform, words: string | undefined, around: Around, honesty: HonestyCheck | undefined, rules: PlatformRules): string | null {
   const w = words?.trim() ?? "";
   if (!w) return "the AI wrote nothing for it";
   const wrong = wordsProblem(source, w, honesty, "facts", "words");
   if (wrong) return wrong;
-  const m = measure(platform, composeText(platform, w, around));
-  if (!m.fits) return m.title && m.title.length > m.title.max ? `the AI's title was too long (${m.title.length} of ${m.title.max})` : `too long for ${PLATFORMS[platform].name} (${m.length} of ${m.max})`;
+  const m = measure(platform, composeText(platform, w, around, null, null, rules), rules);
+  if (!m.fits) return m.title && m.title.length > m.title.max ? `the AI's title was too long (${m.title.length} of ${m.title.max})` : `too long for ${rules[platform].name} (${m.length} of ${m.max})`;
   return null;
 }
 
@@ -496,18 +518,21 @@ const joinNotes = (...notes: readonly (string | null)[]) => notes.filter(Boolean
 const failure = (error: unknown) => `the AI call failed: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`;
 
 /**
- * Every platform's draft for one post. Never throws: a failure anywhere is
- * a platform (or every platform) in the app's own words, with the reason.
+ * Every platform's draft for one post. Never throws on the AI's account: a
+ * failure anywhere is a platform (or every platform) in the app's own words,
+ * with the reason. It throws only on `platformRules` that aren't rules (an
+ * app's slip, ./platforms.ts resolvePlatformRules).
  */
 export async function writePost(source: PostSource, options: WriterOptions): Promise<WrittenPost[]> {
+  const rules = resolvePlatformRules(options.platformRules);
   const linkOf = linksFor(source, options.tagLinks === true);
-  const templates = new Map(source.platforms.map((p) => [p, assemble(source, p, source.hook, [], linkOf).text]));
+  const templates = new Map(source.platforms.map((p) => [p, assemble(source, p, source.hook, [], linkOf, rules).text]));
   const draft: Draft = (p, text, hook, writtenBy, note) => ({
     platform: p,
     text,
     templateText: templates.get(p)!,
     hook,
-    firstComment: firstCommentFor(p, linkOf(p), source.linkLabel),
+    firstComment: firstCommentFor(p, linkOf(p), source.linkLabel, rules),
     linkUrl: linkOf(p),
     images: source.images(p, hook),
     writtenBy,
@@ -515,24 +540,24 @@ export async function writePost(source: PostSource, options: WriterOptions): Pro
   });
   if (options.mode === "aside") {
     // A post with no AI voice is the app's words by design: nothing failed, so no note.
-    if (source.voice === null) return placeAsides(source, draft, codeOnly(source, null), linkOf);
-    if (!options.complete) return placeAsides(source, draft, codeOnly(source, "no AI is set up here"), linkOf);
-    return placeAsides(source, draft, await askAsides(source, options, options.complete), linkOf);
+    if (source.voice === null) return placeAsides(source, draft, codeOnly(source, null), linkOf, rules);
+    if (!options.complete) return placeAsides(source, draft, codeOnly(source, "no AI is set up here"), linkOf, rules);
+    return placeAsides(source, draft, await askAsides(source, options, options.complete), linkOf, rules);
   }
   const plain = (why: string | null) => source.platforms.map((p) => draft(p, templates.get(p)!, source.hook, "template", why && `Code's words: ${why}`));
   if (source.voice === null) return plain(null);
   if (!options.complete) return plain("no AI is set up here");
-  return writeWords(source, options, options.complete, draft, templates, plain, linkOf);
+  return writeWords(source, options, options.complete, draft, templates, plain, linkOf, rules);
 }
 
 /** "words" mode: the hook and every platform's words from the AI. */
-async function writeWords(source: PostSource, options: WriterOptions, complete: Complete, draft: Draft, templates: ReadonlyMap<Platform, string>, plain: (why: string) => WrittenPost[], linkOf: LinkOf): Promise<WrittenPost[]> {
+async function writeWords(source: PostSource, options: WriterOptions, complete: Complete, draft: Draft, templates: ReadonlyMap<Platform, string>, plain: (why: string) => WrittenPost[], linkOf: LinkOf, rules: PlatformRules): Promise<WrittenPost[]> {
   const platforms = source.platforms;
   const keys = ["hook", ...platforms];
-  const maxTokens = options.maxTokens ?? Math.min(4000, 200 + Math.ceil((HOOK_MAX + platforms.reduce((sum, p) => sum + budget(source, p, linkOf) + (PLATFORMS[p].titleTarget ?? 0), 0)) / 3));
+  const maxTokens = options.maxTokens ?? Math.min(4000, 200 + Math.ceil((HOOK_MAX + platforms.reduce((sum, p) => sum + budget(source, p, linkOf, rules) + (rules[p].titleTarget ?? 0), 0)) / 3));
   let raw: string;
   try {
-    raw = await complete({ system: `${source.voice}\n\n${WORDS_RULES}`, prompt: wordsPrompt(source, linkOf), maxTokens, schema: schema(keys) });
+    raw = await complete({ system: `${source.voice}\n\n${WORDS_RULES}`, prompt: wordsPrompt(source, linkOf, rules), maxTokens, schema: schema(keys) });
   } catch (error) {
     return plain(failure(error));
   }
@@ -543,13 +568,13 @@ async function writeWords(source: PostSource, options: WriterOptions, complete: 
   const hookNote = hookWhy ? `Code's hook: ${hookWhy}` : null;
   return platforms.map((p) => {
     const around = aroundOf(source, hook, linkOf(p));
-    const why = platformProblem(source, p, answer[p], around, options.honesty);
+    const why = platformProblem(source, p, answer[p], around, options.honesty, rules);
     if (why) return draft(p, templates.get(p)!, source.hook, "template", joinNotes(`Code's words: ${why}`, hookNote));
     // The banter after the AI's words where it fits; the AI's words are never cut for it.
     const words = answer[p]!.trim();
-    const banter = banterFor(source, p);
-    const withBanter = banter ? composeText(p, words, around, null, banter) : null;
-    return draft(p, withBanter && fits(p, withBanter) ? withBanter : composeText(p, words, around), hook, "ai", hookNote);
+    const banter = banterFor(source, p, rules);
+    const withBanter = banter ? composeText(p, words, around, null, banter, rules) : null;
+    return draft(p, withBanter && fits(p, withBanter, rules) ? withBanter : composeText(p, words, around, null, null, rules), hook, "ai", hookNote);
   });
 }
 
@@ -599,24 +624,24 @@ const distinct = (asides: readonly (FixedAside | null)[]): FixedAside[] =>
  * failed gives way to the short one: it fits wherever a full one would. So
  * does a full one with no room beside the facts and the banter.
  */
-function placeAsides(source: PostSource, draft: Draft, plan: AsidePlan, linkOf: LinkOf): WrittenPost[] {
+function placeAsides(source: PostSource, draft: Draft, plan: AsidePlan, linkOf: LinkOf, rules: PlatformRules): WrittenPost[] {
   const fixedFull = fixedAside(source.fallbackAsides?.full);
   const fixedShort = fixedAside(source.fallbackAsides?.short);
   return source.platforms.map((p) => {
-    const want = PLATFORMS[p].aside;
-    const name = PLATFORMS[p].name;
+    const want = rules[p].aside;
+    const name = rules[p].name;
     // The platform's asides, most wanted first: where it takes a full one, the short one is next, for when the full one has no room.
     const ai = want === "none" ? [] : distinct(want === "short" ? [plan.pick.short] : [plan.pick.full, plan.pick.short]);
     const why = (want === "short" ? plan.pick.shortWhy : plan.pick.fullWhy) ?? "";
     const fixed = want === "none" || ai.length ? [] : distinct(want === "short" ? [fixedShort] : [fixedFull, fixedShort]);
     const asides = ai.length ? ai : fixed;
-    const { text, withAside, withBanter } = assemble(source, p, plan.hook, asides, linkOf);
+    const { text, withAside, withBanter } = assemble(source, p, plan.hook, asides, linkOf, rules);
     // The AI's work is in this draft when its hook is (on the image, and first where the platform opens with it) or its aside is.
     const writtenBy = plan.aiHook || (ai.length > 0 && withAside) ? "ai-aside" : "template";
     // No AI voice by design: nothing failed, so no note.
     if (source.voice === null) return draft(p, text, plan.hook, writtenBy, null);
     if (plan.whole !== null) return draft(p, text, plan.hook, writtenBy, `Code's hook, ${fixed.length && withAside ? "fixed aside" : "no aside"}: ${plan.whole}`);
-    const banterLeft = banterFor(source, p) !== null && !withBanter;
+    const banterLeft = banterFor(source, p, rules) !== null && !withBanter;
     const asideRoom = asides.length > 0 && !withAside;
     const room = asideRoom && banterLeft ? `No aside or banter: no room on ${name}` : asideRoom ? `No aside: no room on ${name}` : banterLeft ? `No banter: no room on ${name}` : null;
     // No reason (the fixed aside by design): nothing to note.

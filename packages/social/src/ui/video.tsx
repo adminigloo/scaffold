@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PLATFORMS } from "../platforms.js";
-import type { DraftImage, Platform } from "../types.js";
+import type { DraftImage, Platform, UploadedMedia } from "../types.js";
+import type { ActionResult } from "./PostCard.js";
 import { canShareFiles, imageFileName } from "./share.js";
+import { KeepMadeVideo, type MediaUploader } from "./upload.js";
 
 /**
  * "MAKE A VIDEO" (social 0.3; on every platform with pictures since 0.5): a
@@ -47,9 +49,21 @@ export interface MakeVideoProps {
   readonly text?: string;
   /** The button's words; "Make a video" when left out. */
   readonly label?: string;
+  /**
+   * Keep the made video on the post (social 0.9): the draft's id, the app's
+   * uploader and the handler's media route. With all three (and a platform),
+   * a made video offers "Keep this video on the post", so it survives a reload
+   * and can be sent from a phone. Without them it lives only in its tab, and
+   * says so.
+   */
+  readonly postId?: string;
+  readonly uploadMedia?: MediaUploader;
+  readonly setMedia?: (id: string, media: UploadedMedia) => Promise<ActionResult>;
+  /** What the video shows, for the platforms that take alt text (the post's hook), when it's kept. */
+  readonly alt?: string;
 }
 
-export function MakeVideo({ postKey, platform, images, text = "", label = "Make a video" }: MakeVideoProps) {
+export function MakeVideo({ postKey, platform, images, text = "", label = "Make a video", postId, uploadMedia, setMedia, alt }: MakeVideoProps) {
   const size = videoSize(images);
   const width = size?.width ?? 0;
   const height = size?.height ?? 0;
@@ -57,6 +71,8 @@ export function MakeVideo({ postKey, platform, images, text = "", label = "Make 
   const [canShare, setCanShare] = useState(false);
   const [state, setState] = useState<State>({ kind: "idle" });
   const [note, setNote] = useState<string | null>(null);
+  /* The clip (by its object URL) that's been kept on the post (social 0.9): it no longer lives only in this tab. */
+  const [kept, setKept] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
   const name = platform ? PLATFORMS[platform].name : null;
@@ -143,10 +159,22 @@ export function MakeVideo({ postKey, platform, images, text = "", label = "Make 
   if (state.kind === "made") {
     const shareable = Boolean(name) && canShare && navigator.canShare?.({ files: [state.file] });
     const seconds = Math.round(state.seconds);
+    const keepable = platform !== undefined && postId !== undefined && uploadMedia !== undefined && setMedia !== undefined;
     return (
       <div className="social-video-made">
         {/* A preview: muted, looping, inline, as the app will show it. */}
         <video className="social-video" src={state.url} width={width} height={height} controls muted playsInline loop aria-label={`The ${name ? `${name} ` : ""}video, ${seconds} seconds`} />
+        {keepable ? (
+          // Keyed by the clip: a clip made again is a new one to keep.
+          <KeepMadeVideo key={state.url} file={state.file} width={width} height={height} seconds={state.seconds} postId={postId} platform={platform} uploadMedia={uploadMedia} setMedia={setMedia} {...(alt ? { alt } : {})} onKept={() => setKept(state.url)} />
+        ) : null}
+        {kept !== state.url ? (
+          <p className="social-note social-note-strong">
+            {keepable
+              ? "This video lives only in this tab: reload or close the page and it's gone. Keep it on the post to send it from your phone later."
+              : "This video lives only in this tab: reload or close the page and it's gone. Download it to keep it."}
+          </p>
+        ) : null}
         <div className="social-actions">
           {shareable ? (
             <button type="button" className="social-button social-button-primary" onClick={() => send(state)}>

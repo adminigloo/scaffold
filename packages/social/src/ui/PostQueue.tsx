@@ -1,5 +1,8 @@
 "use client";
 
+import { useMemo } from "react";
+import type { Workflow } from "../hints.js";
+import { PLATFORMS, resolvePlatformRules, type PlatformRuleOverrides, type PlatformRules } from "../platforms.js";
 import { groupPosts, type QueuePostView } from "../view.js";
 import type { LookChoices } from "../wire.js";
 import { PostCard, type QueueActions } from "./PostCard.js";
@@ -25,25 +28,45 @@ export interface PostQueueProps {
   readonly hookOnImages?: boolean;
   /**
    * The app's uploader (social 0.8): with it and `actions.setMedia`, each open
-   * platform with pictures offers "Use your own photo or video". None: no
-   * upload control.
+   * platform with pictures offers "Use your own photo or video", and a made
+   * video can be kept on the post (0.9). None: no upload control.
    */
   readonly uploadMedia?: MediaUploader;
+  /**
+   * The app's platform rules over PLATFORMS (social 0.9, the wire's
+   * `platformRules`): the preview, the count, the checklist and where the
+   * link goes follow them. Rules that aren't rules are read past (PLATFORMS).
+   */
+  readonly platformRules?: PlatformRuleOverrides | null;
+  /** The words for a post's steps (social 0.9): "solo" (Draft → Ready → Posted, "Mark ready"; the default) or "review" ("Approve"). */
+  readonly workflow?: Workflow;
+  /** The post just written (social 0.9): its card is marked New, for "Jump to it". */
+  readonly freshKey?: string | null;
 }
 
 const capitalized = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1);
 
+/** The app's rules for the screen: a slip in them never takes the queue down. */
+function screenRules(overrides: PlatformRuleOverrides | null | undefined): PlatformRules {
+  try {
+    return resolvePlatformRules(overrides);
+  } catch {
+    return PLATFORMS;
+  }
+}
+
 /**
  * THE QUEUE: one card per post (./PostCard.tsx), its platforms as tabs inside
- * it, with "Approve all" on each post. The app passes the rows and the
+ * it, with "Mark all ready" on each post. The app passes the rows and the
  * actions; nothing here fetches, so it works over a server action, tRPC or
  * plain fetch alike. Mobile first: the tabs and the images scroll sideways
  * inside their card, every button is a 44 px target, and nothing makes the
  * page scroll sideways.
  */
-export function PostQueue({ posts, actions, readOnly = false, kinds, empty = "Nothing here.", looks, hookOnImages = false, uploadMedia }: PostQueueProps) {
+export function PostQueue({ posts, actions, readOnly = false, kinds, empty = "Nothing here.", looks, hookOnImages = false, uploadMedia, platformRules, workflow = "solo", freshKey = null }: PostQueueProps) {
   const groups = groupPosts(posts);
   const allowed = readOnly ? undefined : actions;
+  const rules = useMemo(() => screenRules(platformRules), [platformRules]);
   return (
     <div className="social social-queue">
       <SocialStyles />
@@ -57,6 +80,9 @@ export function PostQueue({ posts, actions, readOnly = false, kinds, empty = "No
           {...(looks?.options.length ? { looks } : {})}
           hookOnImages={hookOnImages}
           {...(allowed && uploadMedia ? { uploadMedia } : {})}
+          rules={rules}
+          workflow={workflow}
+          fresh={freshKey !== null && g.key === freshKey}
         />
       ))}
     </div>

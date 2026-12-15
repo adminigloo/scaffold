@@ -72,7 +72,31 @@ export interface PlatformRule {
   readonly style: string;
   /** In "aside" mode: the author's aside, the short one where room is tight, or none where a joke doesn't belong. */
   readonly aside: "full" | "short" | "none";
+  /**
+   * About how many characters the platform's feed shows before it cuts the
+   * text with "…more" (social 0.9): what the phone preview cuts at, and where
+   * the caption checklist wants the hook. Left out: the feed shows it whole.
+   * Approximate by nature (a feed also cuts at a line break, and a phone's
+   * width moves it a little), so it's data an app can change
+   * (`platformRules`), never a limit.
+   */
+  readonly foldAt?: number;
 }
+
+/**
+ * Where each feed folds a post (social 0.9, `PlatformRule.foldAt`), as the
+ * caption guides of Dec 2026 agree on them: Instagram shows about 125
+ * characters of a caption before "…more"; TikTok about the first 80 to 100
+ * over the video (90 here); LinkedIn about 210 before "…see more" (about 140
+ * on a phone: an app that wants the phone's can pass `foldAt: 140`); Facebook
+ * about 477 before "See more". Sources: blotato.com/tools/post-preview,
+ * striphtml.com/text-tools/character-limits, postpane.com/tools/caption-length-checker
+ * (Instagram 125, TikTok ~100, LinkedIn ~210 desktop / ~140 mobile, Facebook
+ * 477); charcount.tools/platforms/tiktok-caption-limit and
+ * counterword.eu/guides/tiktok-character-limits.html (TikTok 80 to 100).
+ * X, Threads, Bluesky, Telegram, Discord and Reddit show a post whole.
+ */
+export const FOLD_AT: Readonly<Partial<Record<Platform, number>>> = { instagram: 125, tiktok: 90, linkedin: 210, facebook: 477 };
 
 export const PLATFORMS: Readonly<Record<Platform, PlatformRule>> = {
   x: { id: "x", name: "X", max: 280, target: 240, counting: "x", linkIn: "comment", hookFirst: false, hashtags: 2, image: { aspect: "1:1", carousel: false }, style: "Punchy: one or two short sentences.", aside: "short" },
@@ -80,10 +104,10 @@ export const PLATFORMS: Readonly<Record<Platform, PlatformRule>> = {
   bluesky: { id: "bluesky", name: "Bluesky", max: 300, target: 240, counting: "graphemes", linkIn: "card", hookFirst: false, hashtags: 3, image: { aspect: "1:1", carousel: false }, style: "A few short sentences.", aside: "short" },
   telegram: { id: "telegram", name: "Telegram", max: 4096, target: 600, counting: "chars", linkIn: "text", hookFirst: false, hashtags: 0, image: { aspect: "1:1", carousel: false }, style: "A short update, in a few short lines.", aside: "full" },
   discord: { id: "discord", name: "Discord", max: 2000, target: 600, counting: "chars", linkIn: "text", hookFirst: false, hashtags: 0, image: { aspect: "1:1", carousel: false }, style: "A short update, in a few short lines.", aside: "full" },
-  linkedin: { id: "linkedin", name: "LinkedIn", max: 3000, target: 900, counting: "chars", linkIn: "comment", hookFirst: true, hashtags: 5, image: { aspect: "4:5", carousel: false }, style: "Short paragraphs of one or two sentences each.", aside: "full" },
-  facebook: { id: "facebook", name: "Facebook", max: 63_206, target: 500, counting: "chars", linkIn: "text", hookFirst: true, hashtags: 2, image: { aspect: "4:5", carousel: true }, style: "A few short lines.", aside: "full" },
-  instagram: { id: "instagram", name: "Instagram", max: 2200, target: 400, counting: "chars", linkIn: "bio", hookFirst: true, hashtags: 5, image: { aspect: "4:5", carousel: true }, style: "A few short lines: a caption under a carousel.", aside: "full" },
-  tiktok: { id: "tiktok", name: "TikTok", max: 2200, target: 150, counting: "chars", linkIn: "bio", hookFirst: true, captionOnly: true, hashtags: 5, image: { aspect: "9:16", carousel: true }, style: "One short line: a caption under a photo carousel.", aside: "short" },
+  linkedin: { id: "linkedin", name: "LinkedIn", max: 3000, target: 900, counting: "chars", linkIn: "comment", hookFirst: true, hashtags: 5, image: { aspect: "4:5", carousel: false }, style: "Short paragraphs of one or two sentences each.", aside: "full", foldAt: FOLD_AT.linkedin },
+  facebook: { id: "facebook", name: "Facebook", max: 63_206, target: 500, counting: "chars", linkIn: "text", hookFirst: true, hashtags: 2, image: { aspect: "4:5", carousel: true }, style: "A few short lines.", aside: "full", foldAt: FOLD_AT.facebook },
+  instagram: { id: "instagram", name: "Instagram", max: 2200, target: 400, counting: "chars", linkIn: "bio", hookFirst: true, hashtags: 5, image: { aspect: "4:5", carousel: true }, style: "A few short lines: a caption under a carousel.", aside: "full", foldAt: FOLD_AT.instagram },
+  tiktok: { id: "tiktok", name: "TikTok", max: 2200, target: 150, counting: "chars", linkIn: "bio", hookFirst: true, captionOnly: true, hashtags: 5, image: { aspect: "9:16", carousel: true }, style: "One short line: a caption under a photo carousel.", aside: "short", foldAt: FOLD_AT.tiktok },
   reddit: {
     id: "reddit",
     name: "Reddit",
@@ -101,6 +125,88 @@ export const PLATFORMS: Readonly<Record<Platform, PlatformRule>> = {
     aside: "none",
   },
 };
+
+/** Every platform's rule, as an app has them (social 0.9): PLATFORMS, with the app's own changes over it. */
+export type PlatformRules = Readonly<Record<Platform, PlatformRule>>;
+
+/** An app's own change to one platform's rule (social 0.9): any of its fields but its id. */
+export type PlatformRuleOverride = Partial<Omit<PlatformRule, "id">>;
+
+/**
+ * AN APP'S OWN PLATFORM RULES (social 0.9): its changes over PLATFORMS, field
+ * by field, such as Facebook's link in the first comment
+ * (`{ facebook: { linkIn: "comment" } }`). Plain JSON, so the handler hands
+ * them to the screen as they are (`QueueWire.platformRules`).
+ */
+export type PlatformRuleOverrides = Partial<Readonly<Record<Platform, PlatformRuleOverride>>>;
+
+const LINK_PLACES: readonly PlatformRule["linkIn"][] = ["text", "comment", "card", "bio"];
+const COUNTINGS: readonly PlatformRule["counting"][] = ["x", "graphemes", "chars"];
+const ASIDES: readonly PlatformRule["aside"][] = ["full", "short", "none"];
+const ASPECTS: readonly ImageAspect[] = ["1:1", "4:5", "9:16"];
+const wholeAbove0 = (v: unknown): boolean => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+const wholeFrom0 = (v: unknown): boolean => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+const text1 = (v: unknown): boolean => typeof v === "string" && v.trim().length > 0;
+
+/** Each field an override may set, and what it must be. */
+const FIELD_CHECKS: Readonly<Record<keyof PlatformRuleOverride, readonly [(v: unknown) => boolean, string]>> = {
+  name: [text1, "some text"],
+  max: [wholeAbove0, "a whole number above 0"],
+  target: [wholeAbove0, "a whole number above 0"],
+  counting: [(v) => COUNTINGS.includes(v as PlatformRule["counting"]), `one of ${COUNTINGS.join(", ")}`],
+  titleMax: [wholeAbove0, "a whole number above 0"],
+  titleTarget: [wholeAbove0, "a whole number above 0"],
+  linkIn: [(v) => LINK_PLACES.includes(v as PlatformRule["linkIn"]), `one of ${LINK_PLACES.join(", ")}`],
+  captionOnly: [(v) => typeof v === "boolean", "true or false"],
+  hookFirst: [(v) => typeof v === "boolean", "true or false"],
+  hashtags: [wholeFrom0, "a whole number, 0 or more"],
+  image: [
+    (v) => v === null || (typeof v === "object" && ASPECTS.includes((v as { aspect?: ImageAspect }).aspect as ImageAspect) && typeof (v as { carousel?: unknown }).carousel === "boolean"),
+    `null, or { aspect: ${ASPECTS.join(" | ")}, carousel: true or false }`,
+  ],
+  style: [text1, "some text"],
+  aside: [(v) => ASIDES.includes(v as PlatformRule["aside"]), `one of ${ASIDES.join(", ")}`],
+  foldAt: [wholeAbove0, "a whole number above 0"],
+};
+
+/**
+ * The rules an app works with (social 0.9): PLATFORMS with its overrides on
+ * top, field by field. Throws (a TypeError naming the platform and the field)
+ * on an override that isn't a rule: an unknown platform or field, or a value
+ * of the wrong kind, so a slip fails where the app starts, not in a post. No
+ * overrides: PLATFORMS itself.
+ */
+export function resolvePlatformRules(overrides?: PlatformRuleOverrides | null, base: PlatformRules = PLATFORMS): PlatformRules {
+  if (overrides === undefined || overrides === null) return base;
+  if (typeof overrides !== "object" || Array.isArray(overrides)) throw new TypeError("platformRules: expected { [platform]: { field: value } }");
+  const out: Record<string, PlatformRule> = { ...base };
+  for (const [platform, change] of Object.entries(overrides)) {
+    if (change === undefined) continue;
+    const rule = base[platform as Platform];
+    if (!rule) throw new TypeError(`platformRules: "${platform}" isn't a platform (${Object.keys(base).join(", ")})`);
+    if (!change || typeof change !== "object" || Array.isArray(change)) throw new TypeError(`platformRules.${platform}: expected { field: value }`);
+    for (const [field, value] of Object.entries(change)) {
+      if (value === undefined) continue;
+      const check = FIELD_CHECKS[field as keyof PlatformRuleOverride];
+      if (!check) throw new TypeError(`platformRules.${platform}.${field}: not a field an app can change`);
+      if (!check[0](value)) throw new TypeError(`platformRules.${platform}.${field}: expected ${check[1]}`);
+    }
+    out[platform] = { ...rule, ...(change as PlatformRuleOverride), id: rule.id };
+  }
+  return out as PlatformRules;
+}
+
+/** Several layers of overrides as one, a later layer's field over an earlier's (the handler's, then the writer's). Null when there are none. */
+export function mergePlatformRuleOverrides(...layers: readonly (PlatformRuleOverrides | null | undefined)[]): PlatformRuleOverrides | null {
+  const out: Partial<Record<Platform, PlatformRuleOverride>> = {};
+  for (const layer of layers) {
+    if (!layer) continue;
+    for (const [platform, change] of Object.entries(layer) as [Platform, PlatformRuleOverride | undefined][]) {
+      if (change) out[platform] = { ...out[platform], ...change };
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 /** X counts every link as this many characters, however long it is. */
 export const X_LINK_LENGTH = 23;
@@ -130,9 +236,9 @@ function xCount(text: string): number {
   return n;
 }
 
-/** A text's length as a platform counts it (Reddit: the whole text; `measure` splits title and body). */
-export function textLength(platform: Platform, text: string): number {
-  const rule = PLATFORMS[platform];
+/** A text's length as a platform counts it (Reddit: the whole text; `measure` splits title and body). `rules`: the app's (social 0.9, `resolvePlatformRules`). */
+export function textLength(platform: Platform, text: string, rules: PlatformRules = PLATFORMS): number {
+  const rule = rules[platform];
   if (rule.counting === "x") return xCount(text);
   if (rule.counting === "graphemes") return graphemes(text).length;
   return [...text].length;
@@ -153,21 +259,21 @@ export interface Measure {
   readonly title?: { readonly length: number; readonly max: number };
 }
 
-/** How long a text is for a platform, and whether it fits: what the queue's live count shows. */
-export function measure(platform: Platform, text: string): Measure {
-  const rule = PLATFORMS[platform];
+/** How long a text is for a platform, and whether it fits: what the queue's live count shows. `rules`: the app's (social 0.9). */
+export function measure(platform: Platform, text: string, rules: PlatformRules = PLATFORMS): Measure {
+  const rule = rules[platform];
   if (rule.titleMax !== undefined) {
     const { title, body } = redditParts(text);
     const t = [...title].length;
     const b = [...body].length;
     return { length: b, max: rule.max, fits: t > 0 && t <= rule.titleMax && b <= rule.max, title: { length: t, max: rule.titleMax } };
   }
-  const length = textLength(platform, text);
+  const length = textLength(platform, text, rules);
   return { length, max: rule.max, fits: text.trim().length > 0 && length <= rule.max };
 }
 
-export function fits(platform: Platform, text: string): boolean {
-  return measure(platform, text).fits;
+export function fits(platform: Platform, text: string, rules: PlatformRules = PLATFORMS): boolean {
+  return measure(platform, text, rules).fits;
 }
 
 /**
