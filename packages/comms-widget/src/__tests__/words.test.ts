@@ -60,8 +60,16 @@ describe("released with comms", () => {
   it("names @adminigloo/comms at the server's current minor, as an optional peer", () => {
     const manifest = JSON.parse(readFileSync(resolve(here, "../../package.json"), "utf8")) as Record<string, any>;
     const server = JSON.parse(readFileSync(resolve(here, "../../../comms/package.json"), "utf8")) as { version: string };
-    const [major, minor] = server.version.split(".");
-    expect(manifest.peerDependencies?.["@adminigloo/comms"]).toBe(`^${major}.${minor}.0`);
+    // Any patch of the current minor as the floor: changesets raises it to the
+    // patch just released (^0.6.1 after comms 0.6.1, 2026-12-15), which made a
+    // fixed ".0" red on every patch release.
+    const [major, minor, patch] = server.version.split(".");
+    const range = manifest.peerDependencies?.["@adminigloo/comms"] as string;
+    expect(range.startsWith("^")).toBe(true);
+    const [floorMajor, floorMinor, floorPatch] = range.slice(1).split(".");
+    expect(`${floorMajor}.${floorMinor}`).toBe(`${major}.${minor}`);
+    // The floor is never above the server it names.
+    expect(Number(floorPatch)).toBeLessThanOrEqual(Number(patch));
     expect(manifest.peerDependenciesMeta?.["@adminigloo/comms"]?.optional).toBe(true);
   });
 });
