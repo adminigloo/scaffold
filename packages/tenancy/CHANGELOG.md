@@ -1,5 +1,11 @@
 # @adminigloo/tenancy
 
+## 0.9.1
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. The branding audit label and detail, the brand-color warnings, the setup checklist's "Add your logo and color" and the branding validation message say "color".
+
 ## 0.9.0
 
 ### Minor Changes

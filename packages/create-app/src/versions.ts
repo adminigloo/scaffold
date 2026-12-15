@@ -72,7 +72,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // all of them; none exist in 0.5.x.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company (deleteCompany, staff.tenants.delete).
   // 0.9.0: People invites someone to a staff role by email, and edits a name (staff_invitations).
-  tenancy: "0.9.0",
+  tenancy: "0.9.1",
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
   // 0.4.0 (create-app 0.39): the seed applies a seal over an allow row a
   // shipped role already held (`sealsApplied`, `withdrawn`) — what takes a
@@ -154,7 +154,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // `formatMinor`/`formatPrice` (a plans-only project installs no catalog),
   // and `planColumns`, the one plan presentation every plans page draws; and
   // subscriptions.price_minor, what each subscription is actually charged.
-  billing: "0.6.0",
+  billing: "0.6.1",
   // 0.2.0 (Tenancy 2b-3): the ledger moved into the package — the emitted
   // src/server/ai.ts and src/server/assistant.ts import recordAiUsage,
   // aiSpendSince and checkAiAllowance from ./server, which 0.1.x doesn't have.
@@ -166,7 +166,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0 (create-app 0.44, "the key pays only for the live site"): mayCallModels,
   // which the emitted src/server/ai.ts imports to gate the client it builds. Not
   // in 0.4.x.
-  ai: "0.5.0",
+  ai: "0.5.1",
   // 0.3.0 (Tenancy 2a, D8): a per-message From name and Reply-To, so a
   // company's email carries its name on the platform's verified address.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
@@ -186,7 +186,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0 (Tenancy 2b-4b): the search check per company — its handlers and
   // route table, the safe fetcher, the screen (./ui) — none of which 0.1 has.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  "seo-reports": "0.3.0",
+  "seo-reports": "0.3.1",
   // 0.2.0 (Tenancy 2b-1): alerts per company and per person. The emitted
   // src/server/alerts.ts builds createNotifications over the named tables,
   // the kind registry and the host seams, and the routes mount
@@ -259,7 +259,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.14.0: a report is never refused for long browser errors or click
   // trails, the ticket panel lists browser errors readably, and the optional
   // `findServerErrors` links a ticket to its server errors.
-  feedback: "0.14.0",
+  feedback: "0.14.1",
   // 0.2.1 — 0.2.0 brought the "My reports" view the thread endpoints exist
   // to serve; the patch is the glacier re-skin with the widget's own dark
   // theme, which a caret would cover anyway. Pinned at the workspace version
@@ -314,7 +314,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.1 (the customer list): its comms range moves to ^0.5.0 with comms 0.5 (onSent).
   // 0.6.0: startingPrices, the "from $X" on a company's public page (create-app 0.36).
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and past records with their real dates.
-  estimator: "0.7.0",
+  estimator: "0.7.1",
   // 0.2.0: the estimate page, the quote page and the four staff pages render
   // its components (EstimateTool, QuoteView, EstimatesQueue, EstimateEditor,
   // PriceBook, EstimatorSettings, EmbedKeys). It speaks 0.3's wire, so it
@@ -328,7 +328,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.7.0 (polish 3): `<EstimatesQueueActions>` — New estimate in the page header.
   // 0.7.1: the fill-time floor is met by the clock, not one timer, so a fast
   // customer isn't refused as spam by a millisecond (399 against a floor of 400).
-  "estimator-widget": "0.7.1",
+  "estimator-widget": "0.7.2",
   // 0.3.0: the emitted public procedures call findPublicSlots (PublicSlots only —
   // 0.2's slots route returned the previous customer's street address) and
   // requestPublicBooking with a requesterKey (server-derived times and crew,
@@ -358,7 +358,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // file record. The alerts and files glue imports all of them.
   // 0.6.1 (the customer list): its comms range moves to ^0.5.0 with comms 0.5.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and past records with their real dates.
-  scheduling: "0.7.1",
+  scheduling: "0.7.2",
   // First release. The booking page, the manage page and the three staff
   // pages render its components; it speaks 0.4's wire, so it moves with
   // scheduling 0.4 and never with 0.3.
@@ -368,7 +368,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // its photos and files, and today's route has a Photos button per stop.
   // 0.4.0: the setup card and showTechnical on the calendar and settings (create-app 0.36).
   // 0.5.0 (polish 3): `<ScheduleCalendarActions>` — New visit in the page header.
-  "scheduling-widget": "0.5.0",
+  "scheduling-widget": "0.5.1",
   // Tenancy 1's screens (onboarding, the switcher, the team page, company
   // settings, the operator console). In the BASE set: the team page is in
   // every project, single-business ones included.
@@ -381,7 +381,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // its numbers (create-app 0.36.1); a 0.3.x project's dashboard won't compile.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company (the console's Delete).
   // 0.6.0: <StaffPeople> gets Invite, the invitations waiting, and Edit name.
-  "tenancy-widget": "0.6.0",
+  "tenancy-widget": "0.6.1",
   // 0.2.0 (sweep): line items after creation, atomic idempotent payments,
   // reversals, a status transition table and tenant-scoped reads — the emitted
   // admin page and router call addInvoiceItem/reversePayment/markInvoiceViewed
@@ -398,7 +398,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.6.0 (the customer list): `invoice.created` and the phone on an event —
   // the customers glue links a staff-made invoice to its customer from it.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and past records with their real dates.
-  invoicing: "0.7.0",
+  invoicing: "0.7.1",
   // First release (Tenancy 2a): the ledger, one invoice's editor and the
   // customer's invoice page, over invoicing 0.3's wire. 0.1.1 (Tenancy 2b-1):
   // its invoicing peer is ^0.4.0 — pinned for the same lockfile reason.
@@ -421,13 +421,13 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0 (the customer list): `onSent` — each message that went lands on
   // its customer's timeline (src/server/comms-senders.ts).
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  comms: "0.6.0",
+  comms: "0.6.1",
   // First release (Tenancy 2a): the Messages console, over comms 0.3's wire.
   // 0.1.1 (Tenancy 2b-1): its comms peer is ^0.4.0, and it names the team
   // alert email — pinned for the same lockfile reason.
   // 0.1.2 (the customer list): its comms range moves to ^0.5.0 with comms 0.5.
   // 0.2.0: showTechnical on the messages console (create-app 0.36).
-  "comms-widget": "0.2.1",
+  "comms-widget": "0.2.2",
   // 0.2.0 (Tenancy 2b-4b): AI mentions per company — the handlers and route
   // table, the metered runner, the Anthropic engine (./anthropic), the screen.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
@@ -439,7 +439,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and importVisits.
   // 0.5.0 (create-app 0.39): a conversion that counts once (`once`) — a
   // sign-up and a first payment, once per person. Not in 0.4.x.
-  analytics: "0.5.0",
+  analytics: "0.5.1",
   // 0.2.0: one audience per company (createAudiences), its company handlers
   // and route table, and the drop-in "leave these people out" panel.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
@@ -455,12 +455,12 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // handlers and their route tables, the open/closed gate, the company caps,
   // reminders and the pinned calendar reader. 0.1 had none of these.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  booking: "0.3.1",
+  booking: "0.3.2",
   // 0.2.0: the fetch adapter over booking 0.2's admin routes, the honeypot and
   // the "closed" sentence; pinned in step with the workspace.
   // 0.3.0: title={false} on the calls screen (create-app 0.36).
   // 0.4.0 (polish 3): `<BookingAdmin actionsInHeader>` — the calls page puts "Open the booking page" in its own header.
-  "booking-widget": "0.4.0",
+  "booking-widget": "0.4.1",
   // First release (the customer list): one customer list per company —
   // find-or-create, the links every feature's glue writes, the timeline,
   // merge, CSV import and export, the directory seam, the backfill, the
@@ -483,7 +483,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.7.3: the switch back beside the dropdown, as its own button.
   // 0.7.4: each platform's panel starts afresh, its own video and pictures.
   // 0.7.5: the card formats' videos start afresh in another look.
-  social: "0.7.5",
+  social: "0.7.6",
   // create-app 0.43: spendable balances. Every shop installs it, because
   // fulfilment's `credits` grant credits the buyer's wallet and the grant kind
   // exists in every catalog: a product with a Credits grant in a project with

@@ -1,5 +1,11 @@
 # @adminigloo/analytics
 
+## 0.5.1
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. The admin note about a browser that couldn't be recognized says "recognized".
+
 ## 0.5.0
 
 ### Minor Changes

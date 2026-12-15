@@ -1,5 +1,13 @@
 # @adminigloo/invoicing
 
+## 0.7.1
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. The paid-on-a-void-invoice alert, the void-invoice payment error and the online-checkout refusal say "canceled".
+- Updated dependencies [c8e6b64]
+  - @adminigloo/comms@0.6.1
+
 ## 0.7.0
 
 ### Minor Changes

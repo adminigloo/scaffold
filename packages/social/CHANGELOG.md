@@ -1,5 +1,11 @@
 # @adminigloo/social
 
+## 0.7.6
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. The card-route error for a handle or color without a brand says "color".
+
 ## 0.7.5
 
 ### Patch Changes

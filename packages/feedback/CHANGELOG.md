@@ -1,5 +1,11 @@
 # @adminigloo/feedback
 
+## 0.14.1
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. Color swatch labels, the epic dialog's "Color", "Pick one of the colors.", the "Unrecognized status" column and the website-key error say "color"/"unrecognized"/"recognized".
+
 ## 0.14.0
 
 ### Minor Changes

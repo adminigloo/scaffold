@@ -1,5 +1,11 @@
 # @adminigloo/billing
 
+## 0.6.1
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. The plan permission's description says "organization".
+
 ## 0.6.0
 
 ### Minor Changes

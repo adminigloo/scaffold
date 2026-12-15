@@ -1,5 +1,13 @@
 # @adminigloo/tenancy-widget
 
+## 0.6.1
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. The branding section ("Logo and color", "Brand color", its hint, errors, contrast notes, "Clear color", "No color chosen") and the brand-color warnings say "color". CSS classes and data attributes spelled `colour` are unchanged.
+- Updated dependencies [c8e6b64]
+  - @adminigloo/tenancy@0.9.1
+
 ## 0.6.0
 
 ### Minor Changes

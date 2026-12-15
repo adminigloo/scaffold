@@ -1,5 +1,13 @@
 # @adminigloo/comms-widget
 
+## 0.2.2
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. The `visit_cancelled` template's label and description, the "Canceled" message status and the run-due sentence say "canceled". The `cancelled` message status on the wire is unchanged.
+- Updated dependencies [c8e6b64]
+  - @adminigloo/comms@0.6.1
+
 ## 0.2.1
 
 ### Patch Changes

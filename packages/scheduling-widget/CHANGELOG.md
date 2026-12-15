@@ -1,5 +1,11 @@
 # @adminigloo/scheduling-widget
 
+## 0.5.1
+
+### Patch Changes
+
+- c8e6b64: Visible text now uses American spelling; no identifiers, stored values or event names changed. Status labels, the manage page's heading, notices and "Canceling…" say "canceled"/"canceling". The `cancelled` status the widget reads is unchanged.
+
 ## 0.5.0
 
 ### Minor Changes
