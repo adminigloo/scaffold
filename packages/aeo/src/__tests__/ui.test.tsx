@@ -86,6 +86,20 @@ describe("<AiMentions>", () => {
     expect(markup).not.toContain("Add a question");
   });
 
+  it("with no questions, describes a good one instead of naming another trade's", () => {
+    const markup = renderToStaticMarkup(<AiMentions transport={transport} initial={{ ...overview, questions: [] }} />);
+    expect(markup).toContain("No questions yet. Add one a customer might type: what they&#x27;d search for, with their city.");
+    expect(markup).toContain('placeholder="What customers search for, with their city"');
+    expect(markup).not.toContain("wheelchair");
+  });
+
+  it("quotes the host's own example question on the empty screen and in the Add box", () => {
+    const markup = renderToStaticMarkup(<AiMentions transport={transport} initial={{ ...overview, questions: [] }} exampleQuestion=" snow plowing Bozeman " />);
+    expect(markup).toContain("Add one a customer might type, like “snow plowing Bozeman”.");
+    expect(markup).toContain('placeholder="snow plowing Bozeman"');
+    expect(markup).not.toContain("with their city");
+  });
+
   it("says a question nobody's checked lately hasn't been", () => {
     expect(trendSentence({ ...question, trend: [{ week: "x", checks: 0, cited: 0 }] })).toBe("Not checked in the last 8 weeks.");
   });

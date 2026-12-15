@@ -552,6 +552,8 @@ describe("by hand, devices, backfill, maintenance", () => {
     });
     const first = await later.maintain();
     expect(first).toMatchObject({ roleUsers: 1, subjectsChanged: 2 });
+    // The History line, the way a person says it: plural marks, singular person.
+    expect(first.run?.summary).toBe("Maintenance: 2 new marks (0 rules re-applied; 1 person by your developer's rule)");
     expect(await counted(later, rows)).toBe(0);
     expect(await later.maintain()).toMatchObject({ subjectsChanged: 0, run: null });
   });
@@ -675,7 +677,7 @@ describe("review: a removed rule stays removed on every instance", () => {
     expect(await counted(audience, rows)).toBe(0);
     const result = await audience.maintain();
     expect(result.orphansCleared).toBe(1);
-    expect(result.run?.summary).toMatch(/1 marks of removed rules cleared/);
+    expect(result.run?.summary).toBe("Maintenance: 0 new marks (0 rules re-applied; 0 people by your developer's rule); 1 mark of removed rules cleared");
     expect(await counted(audience, rows)).toBe(1);
   });
 
@@ -821,6 +823,7 @@ describe("review: wrongly excluded people can be restored", () => {
     expect(await counted(audience, rows)).toBe(0);
     const pruned = await audience.maintain({ pruneRoleMarks: true });
     expect(pruned.roleMarksCleared).toBe(2); // Sam's user mark and his device's
+    expect(pruned.run?.summary).toContain("; 2 marks of people no longer internal cleared");
     expect(await counted(audience, rows)).toBe(1); // Ana is still on staff
   });
 });

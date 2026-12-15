@@ -13,6 +13,11 @@ import type { MentionCheckWire, MentionsOverviewWire, ProfileWire, QuestionWire,
  *
  * WHAT AN AI SAID IS SHOWN AS TEXT, never as markup: React escapes the quote,
  * and only http(s) sources become links (rel="nofollow noopener noreferrer").
+ *
+ * THE EXAMPLE QUESTION IS THE HOST'S (`exampleQuestion`): one from the
+ * business's own trade, quoted on the empty screen and shown in the Add box.
+ * Without one the screen describes a good question instead of naming another
+ * trade's.
  */
 
 export interface AiMentionsTransport {
@@ -175,7 +180,17 @@ export interface AiMentionsProps {
   transport: AiMentionsTransport;
   initial?: MentionsOverviewWire | null;
   headingLevel?: 2 | 3;
+  /**
+   * An example question from the business's own trade ("wheelchair ramp
+   * rental Raleigh"): quoted on the empty screen and shown in the Add box
+   * before anything is typed. Absent: the screen says what a good question
+   * is, "what they'd search for, with their city".
+   */
+  exampleQuestion?: string;
 }
+
+/** The Add box's hint when the host gives no example. */
+const EXAMPLE_HINT = "What customers search for, with their city";
 
 export function AiMentions(props: AiMentionsProps): ReactElement {
   useStyles();
@@ -248,6 +263,7 @@ export function AiMentions(props: AiMentionsProps): ReactElement {
   }
 
   const Heading = props.headingLevel === 3 ? "h3" : "h2";
+  const example = props.exampleQuestion?.trim() || null;
   const profile = data?.profile ?? null;
   const manage = data?.canManage ?? false;
   const showForm = manage && (profile === null || editing);
@@ -368,12 +384,16 @@ export function AiMentions(props: AiMentionsProps): ReactElement {
           You're tracking {data.maxQuestions} question{data.maxQuestions === 1 ? "" : "s"}, the most your plan includes. Remove one to add another.
         </p>
       ) : null}
-      {data && data.questions.length === 0 ? <p className="aiam-sub">No questions yet. Add one a customer might type, like “wheelchair ramp rental Raleigh”.</p> : null}
+      {data && data.questions.length === 0 ? (
+        <p className="aiam-sub">
+          {example ? `No questions yet. Add one a customer might type, like “${example}”.` : "No questions yet. Add one a customer might type: what they'd search for, with their city."}
+        </p>
+      ) : null}
       {data && manage && transport.addQuestion && data.questions.length < data.maxQuestions ? (
         <form className="aiam-row" onSubmit={onAdd}>
           <label className="aiam-field" style={{ flex: "1 1 260px" }}>
             Add a question customers ask
-            <input className="aiam-input" value={question} maxLength={300} placeholder="wheelchair ramp rental Raleigh" onChange={(e) => setQuestion(e.target.value)} />
+            <input className="aiam-input" value={question} maxLength={300} placeholder={example ?? EXAMPLE_HINT} onChange={(e) => setQuestion(e.target.value)} />
           </label>
           <button type="submit" className="aiam-button" disabled={busy !== null || question.trim() === ""} style={{ alignSelf: "flex-end" }}>
             {busy === "add" ? "Adding…" : "Add"}

@@ -23,7 +23,7 @@ export const aeoProfiles = pgTable("aeo_profiles", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** A question a customer might ask: "wheelchair ramp rental Raleigh". */
+/** A question a customer might ask an AI assistant: what they'd search for, with their city. */
 export const aeoQueries = pgTable(
   "aeo_queries",
   {

@@ -1499,8 +1499,8 @@ export function createAudienceCore<TUser extends AudienceUser = AudienceUser>(op
     const subjectsChanged = await insertAll(marks);
     const changed = subjectsChanged + orphansCleared + roleMarksCleared;
     const extra = [
-      orphansCleared ? `${orphansCleared} marks of removed rules cleared` : "",
-      roleMarksCleared ? `${roleMarksCleared} marks of people no longer internal cleared` : "",
+      orphansCleared ? `${count(orphansCleared, "mark")} of removed rules cleared` : "",
+      roleMarksCleared ? `${count(roleMarksCleared, "mark")} of people no longer internal cleared` : "",
     ].filter(Boolean);
     const run =
       changed > 0
@@ -1513,7 +1513,8 @@ export function createAudienceCore<TUser extends AudienceUser = AudienceUser>(op
             rangeTo: null,
             runBy: by,
             runAt: at,
-            summary: `Maintenance: ${subjectsChanged} new marks (${rules.length} rules re-applied${options.isInternal ? `, ${roleUsers} people by the code rule` : ""})${extra.length ? `; ${extra.join("; ")}` : ""}`,
+            // "Maintenance: 2 new marks (3 rules re-applied; 1 person by your developer's rule)": the panel's History line, in a person's words.
+            summary: `Maintenance: ${count(subjectsChanged, "new mark")} (${count(rules.length, "rule")} re-applied${options.isInternal ? `; ${count(roleUsers, "person", "people")} by your developer's rule` : ""})${extra.length ? `; ${extra.join("; ")}` : ""}`,
           })
         : null;
     return { rulesApplied: rules.length, roleUsers, subjectsChanged, orphansCleared, roleMarksCleared, run };
@@ -1632,5 +1633,10 @@ function laterOf(a: Date | null, b: Date | null): Date | null {
   if (!a) return b;
   if (!b) return a;
   return a.getTime() >= b.getTime() ? a : b;
+}
+
+/** A count with its noun, for a History line: "1 rule", "2 rules"; "1 person", "3 people". */
+function count(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 }
 
