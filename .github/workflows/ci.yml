@@ -1,9 +1,32 @@
 name: CI
 
+# NOT FOR WORDS ALONE. A change only to docs/, to changelogs or to e2e/ (the
+# browser tests don't run here) starts no run: nothing it could test has
+# moved.
 on:
   pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**/CHANGELOG.md"
+      - "!e2e/**"
   push:
     branches: [main]
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**/CHANGELOG.md"
+      - "!e2e/**"
+
+# ONE RUN PER BRANCH AT A TIME. A newer push to the same pull request (or to
+# main) cancels the run it replaces: the newer commit holds everything the older
+# one did, and the old run's minutes buy nothing. The kit (millatix/kit) spent
+# its whole free Actions allowance for December 2026 by the 15th, most of it on
+# runs a later push had already superseded and on full suites for one-package
+# changes (see `changes` below); this is the same change, made here too.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 # THE TOKEN THE REPOSITORY'S OWN `.npmrc` ASKS FOR, supplied where it is asked
 # for rather than in the two steps that happened to need it.
@@ -33,9 +56,16 @@ jobs:
   check:
     name: typecheck, test, build
     runs-on: ubuntu-latest
+    # A stuck run stops here instead of spending the month's minutes. A full
+    # suite takes 30-50 minutes on a two-core runner.
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
+    # What the other two jobs need to know about this change (the `changes` step).
+    outputs:
+      generator: ${{ steps.changes.outputs.generator }}
+      surface: ${{ steps.changes.outputs.surface }}
     steps:
       # FULL HISTORY, for the changeset-coverage step at the end. `changeset
       # status --since` needs the base ref present, and a shallow clone has
@@ -65,13 +95,91 @@ jobs:
         id: build
       - run: pnpm typecheck
         id: typecheck
+      # WHAT CHANGED, and so what to test. The suite of one package is minutes;
+      # all of them is 30-50, and most changes touch one package. So a change
+      # inside packages/ tests that package and every package that depends on
+      # it (pnpm's `...name`), and anything that can't be put down to one
+      # package tests everything, as before:
+      #   - a file outside packages/ (root config, the lockfile, CI, scripts/,
+      #     the root README a generator test reads), except docs/, e2e/ (not
+      #     run here) and .changeset/ (checked by its own step);
+      #   - any packages/*/package.json (a version or a range moved: the
+      #     generator's versions.test and the peer-range tests read every
+      #     manifest, and the release commit changes them all);
+      #   - no usable base (a first push, a force push, a missing commit).
+      # A package's own README counts as that package changing: tests read them.
+      - name: What changed
+        id: changes
+        run: |
+          zero=0000000000000000000000000000000000000000
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags origin "${{ github.base_ref }}"
+            base="$(git merge-base HEAD "origin/${{ github.base_ref }}" || true)"
+          else
+            base="${{ github.event.before }}"
+          fi
+          if [ -z "$base" ] || [ "$base" = "$zero" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "No usable base to compare with: testing every package."
+            { echo "all=true"; echo "generator=true"; echo "surface=true"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$base" HEAD)"
+          printf 'Changed since %s:\n%s\n' "$base" "$changed"
+          outside="$(printf '%s\n' "$changed" | grep -v -E '^(packages/|\.changeset/|e2e/|docs/)' | grep -v '^$' || true)"
+          manifests="$(printf '%s\n' "$changed" | grep -E '^packages/[^/]+/package\.json$' || true)"
+          if [ -n "$outside$manifests" ]; then
+            printf 'Testing every package, because of:\n%s\n' "$(printf '%s\n%s\n' "$outside" "$manifests" | grep -v '^$')"
+            echo "all=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "all=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The packages that changed, by name, from the paths themselves (not
+          # pnpm's own "[ref]" filter, which matched nothing on a Windows check
+          # out, 2026-12-15, and can't be tried here before CI runs).
+          names=""
+          for dir in $(printf '%s\n' "$changed" | cut -d/ -f1-2 | grep '^packages/' | cut -d/ -f2 | sort -u); do
+            if [ -f "packages/$dir/package.json" ]; then
+              names="$names $(node -p "require('./packages/$dir/package.json').name")"
+            fi
+          done
+          echo "packages=${names# }" >> "$GITHUB_OUTPUT"
+          # The generated-project job installs the PUBLISHED packages, so it can
+          # only test the generator itself and the versions it pins.
+          if [ -n "$outside$manifests" ] || printf '%s\n' "$changed" | grep -q '^packages/create-app/'; then
+            echo "generator=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "generator=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The API check compares published packages' type surface: only a
+          # change to a published package's source can move it.
+          if [ -n "$outside$manifests" ] || printf '%s\n' "$changed" | grep -E '^packages/[^/]+/src/' | grep -v -E '/__tests__/|\.test\.tsx?$' | grep -v '^packages/create-app/' | grep -q .; then
+            echo "surface=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "surface=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # ONE PACKAGE AT A TIME. Every package's suite at once on a two-core
       # runner starved the clock: hooks timed out at 10 s, widgets missed their
       # 1 s waits, a 100 ms budget read 102 ms. A different test failed on each
       # push (2026-10-12 to 10-18) while every one passed alone. Slower, but red
       # means something again.
-      - run: pnpm -r --workspace-concurrency=1 test
+      - name: Test (what changed, and what depends on it)
         id: test
+        env:
+          ALL: ${{ steps.changes.outputs.all }}
+          PACKAGES: ${{ steps.changes.outputs.packages }}
+        run: |
+          if [ "$ALL" = "true" ]; then
+            pnpm -r --workspace-concurrency=1 test
+          elif [ -z "$PACKAGES" ]; then
+            echo "No package changed: nothing to test."
+          else
+            # "...name": the package and every package that depends on it.
+            filters=()
+            for name in $PACKAGES; do filters+=(--filter "...$name"); done
+            echo "Testing: $PACKAGES, and what depends on them."
+            pnpm -r --workspace-concurrency=1 "${filters[@]}" test
+          fi
 
       # EVERY CHANGED PACKAGE CARRIES A CHANGESET, checked rather than
       # remembered. "Changeset per package touched" is a house rule with
@@ -106,10 +214,13 @@ jobs:
   api-surface:
     name: what the published API gained and lost
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: check
     # Only on a pull request: the check is a comparison against the base of a
     # proposed change, and there is nothing to compare a push to main against.
-    if: github.event_name == 'pull_request'
+    # And only when a published package's source moved (the `changes` step):
+    # a test, a README or the generator can't change a type surface.
+    if: github.event_name == 'pull_request' && needs.check.outputs.surface == 'true'
     permissions:
       contents: read
       pull-requests: write
@@ -175,7 +286,12 @@ jobs:
   generate:
     name: generate a project, build it, and run its suite
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: check
+    # Only when the generator or a version it pins changed (the `changes`
+    # step). It installs the PUBLISHED packages, so a change elsewhere isn't in
+    # what it builds; the nightly generator matrix still covers that side.
+    if: needs.check.outputs.generator == 'true'
     permissions:
       contents: read
       packages: read
