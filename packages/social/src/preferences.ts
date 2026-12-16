@@ -14,13 +14,14 @@ import type { SocialPreferences } from "./wire.js";
  */
 export function socialPreferencesOf(value: unknown): SocialPreferences {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const raw = value as { readonly hidden?: unknown; readonly calendar?: unknown };
-  const out: { hidden?: Platform[]; calendar?: "week" | "month" } = {};
+  const raw = value as { readonly hidden?: unknown; readonly calendar?: unknown; readonly reminders?: unknown };
+  const out: { hidden?: Platform[]; calendar?: "week" | "month"; reminders?: boolean } = {};
   if (Array.isArray(raw.hidden)) {
     const asked = new Set(raw.hidden.filter((p): p is string => typeof p === "string"));
     out.hidden = PLATFORM_IDS.filter((p) => asked.has(p));
   }
   if (raw.calendar === "week" || raw.calendar === "month") out.calendar = raw.calendar;
+  if (typeof raw.reminders === "boolean") out.reminders = raw.reminders;
   return out;
 }
 

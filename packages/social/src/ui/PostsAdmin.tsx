@@ -60,6 +60,14 @@ export interface PostsAdminProps {
    * set either way. None: the screen goes to the write-a-post form.
    */
   readonly onPlanDay?: (day: string) => void;
+  /**
+   * The app emails each person a reminder on a day there's something to post
+   * or numbers to add (social 0.12, `postingReminder`): the screen offers the
+   * person a checkbox for it, saved with their choices. `defaultOn` is what a
+   * person who hasn't chosen gets; `when` says when it goes ("at 8 AM
+   * Mountain"). Shown only where choices are kept to the account.
+   */
+  readonly reminders?: { readonly defaultOn: boolean; readonly when?: string };
 }
 
 function dayWords(day: string): string {
@@ -126,7 +134,7 @@ function writeLocal(baseUrl: string, preferences: SocialPreferences): boolean {
  * NOTHING ON THIS SCREEN POSTS ANYTHING. Posts marked ready are posted by
  * hand (Copy text, Open X, the images) and marked posted with their link.
  */
-export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMedia, workflow = "solo", between, refresh, onPlanDay }: PostsAdminProps) {
+export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMedia, workflow = "solo", between, refresh, onPlanDay, reminders }: PostsAdminProps) {
   const client = useMemo(() => createSocialClient(baseUrl, fetcher), [baseUrl, fetcher]);
   const uid = useId();
   const [queue, setQueue] = useState<QueueWire | null>(null);
@@ -345,6 +353,21 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
             rules={rules}
             savedTo={queue.canSavePreferences ? "account" : "browser"}
             status={filterStatus}
+            extra={
+              reminders && queue.canSavePreferences ? (
+                <label className="social-check social-check-wide" data-on={(preferences?.reminders ?? reminders.defaultOn) || undefined}>
+                  <input
+                    type="checkbox"
+                    checked={preferences?.reminders ?? reminders.defaultOn}
+                    onChange={() => {
+                      const on = !(preferences?.reminders ?? reminders.defaultOn);
+                      void savePreferences({ ...preferences, reminders: on }, on ? "You'll get the reminder email. Saved." : "No reminder emails. Saved.", "filter");
+                    }}
+                  />
+                  <span>Email me on days there&rsquo;s something to post or numbers to add{reminders.when ? `, ${reminders.when}` : ""}</span>
+                </label>
+              ) : null
+            }
             onChange={(next) => {
               const hidden = appPlatforms.filter((p) => !next.includes(p));
               void savePreferences({ ...preferences, hidden }, hidden.length ? `Showing ${next.map((p) => rules[p].name).join(", ")}. Saved.` : "Showing every platform. Saved.", "filter");

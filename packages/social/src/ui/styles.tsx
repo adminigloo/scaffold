@@ -816,6 +816,7 @@ export const socialCss = `
 .social-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--_accent); }
 .social-check:has(input:disabled) { cursor: default; }
 .social-check:focus-within { outline: 2px solid var(--_accent); outline-offset: 2px; }
+.social-check-wide { display: flex; margin-top: 10px; border-radius: calc(var(--_radius) - 2px); }
 
 .social-move { margin-top: 8px; }
 .social-move summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--_accent-text); font-weight: 500; cursor: pointer; }

@@ -401,3 +401,36 @@ describe("how a post did (social 0.11)", () => {
   });
 });
 
+describe("the reminder email choice (social 0.12)", () => {
+  it("offers it where choices are kept to the account, on by the app's default, and saves a change", async () => {
+    const saved = new Map<string, SocialPreferences>();
+    const { handle } = createSocialAdminHandlers({
+      db: test.db,
+      tenantId: "alpha",
+      authorize: () => ({ userId: "rachel" }),
+      compose: () => {
+        throw new Error("never");
+      },
+      writer: () => ({ complete: null }),
+      platforms: ["facebook", "instagram"],
+      today: () => "2026-12-16",
+      preferences: { read: ({ userId }) => saved.get(userId) ?? null, write: ({ userId }, chosen) => void saved.set(userId, chosen) },
+    });
+    const fetcher = ((input: RequestInfo | URL, init?: RequestInit) => handle(new Request(new URL(String(input), "http://localhost"), init))) as typeof fetch;
+    const m = await mount(<PostsAdmin baseUrl="/api/admin/posts" canManage fetcher={fetcher} reminders={{ defaultOn: true, when: "at 8 AM Mountain" }} />);
+    await settle(() => m.container.querySelector(".social-check-wide") !== null, "the reminder choice showed");
+    const box = m.container.querySelector<HTMLInputElement>(".social-check-wide input")!;
+    expect(m.container.querySelector(".social-check-wide")?.textContent).toBe("Email me on days there’s something to post or numbers to add, at 8 AM Mountain");
+    expect(box.checked).toBe(true);
+    await act(async () => box.click());
+    await settle(() => saved.get("rachel")?.reminders === false, "saved off");
+    await m.unmount();
+
+    // Without the app sending reminders, or with choices kept only in the browser: no box.
+    const none = await mount(<PostsAdmin baseUrl="/api/admin/posts" canManage fetcher={fetcher} />);
+    await settle(() => none.container.querySelector(".social-filter") !== null, "the filter showed");
+    expect(none.container.querySelector(".social-check-wide")).toBeNull();
+    await none.unmount();
+  });
+});
+

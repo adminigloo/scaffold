@@ -101,6 +101,12 @@ export interface SocialPreferences {
   readonly hidden?: readonly Platform[];
   /** The calendar's view. Left out: "week". */
   readonly calendar?: "week" | "month";
+  /**
+   * Email this person on a day there's something to post or numbers to add
+   * (social 0.12), when the app sends reminders (`<PostsAdmin reminders>`).
+   * Left out: the app's default.
+   */
+  readonly reminders?: boolean;
 }
 
 /** One platform of one post on the calendar (social 0.10): enough to show and move it, no words but its hook. */

@@ -45,6 +45,18 @@ posting-session list) and marks each one posted with its link.
   read and write is inside it: one company never sees, approves or forgets
   another's posts, even under the same key. `"*"` is the site's own posts.
 
+## New in 0.12: a reminder when there's something to do
+
+`postingReminder(rows, { today, now, hidden, life })` works out what one
+person has to do today — posts planned for today with a platform still to
+do, earlier ones still waiting, and posted platforms whose 24-hour or 7-day
+numbers are due (asked for until day 3 and day 10, `ASK_UNTIL_DAYS`) — with
+their hidden platforms left out, or `null` when nothing is due. The package
+sends nothing: the app's own job emails (or pushes) it. `<PostsAdmin
+reminders={{ defaultOn, when }}>` gives each person a checkbox for it, saved
+with their choices (`SocialPreferences.reminders`), where choices are kept to
+the account.
+
 ## New in 0.11: how each post did
 
 Each post that went out now shows how it did, from two places kept apart:

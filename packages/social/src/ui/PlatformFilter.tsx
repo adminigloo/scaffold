@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { PlatformRules } from "../platforms.js";
 import type { Platform } from "../types.js";
 
@@ -17,6 +18,7 @@ export function PlatformFilter({
   onChange,
   savedTo,
   status = null,
+  extra = null,
 }: {
   /** Every platform the app posts to, in its order. */
   readonly platforms: readonly Platform[];
@@ -28,8 +30,10 @@ export function PlatformFilter({
   readonly savedTo: "account" | "browser";
   /** What just happened to them ("Saved.", or why not), read out once. */
   readonly status?: string | null;
+  /** More of the person's choices, under the checkboxes (social 0.12: the reminder email). */
+  readonly extra?: ReactNode;
 }) {
-  if (platforms.length < 2) return null;
+  if (platforms.length < 2 && !extra) return null;
   return (
     <fieldset className="social social-filter">
       <legend>Show posts for</legend>
@@ -51,6 +55,7 @@ export function PlatformFilter({
           );
         })}
       </div>
+      {extra}
       <p className="social-note">
         Unchecked platforms still get their drafts, so checking one again shows them.{" "}
         {savedTo === "account" ? "Your checkmarks are saved to your account, on every device you sign in on." : "Your checkmarks are saved in this browser."}
