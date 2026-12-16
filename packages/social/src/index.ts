@@ -123,6 +123,9 @@ export {
   type Fold,
 } from "./caption.js";
 export { composeHint, hashtagHint, listOf, type Workflow } from "./hints.js";
+// social 0.10: planning posts by day, and a person's own choices for the screen.
+export { addDays, addMonths, CALENDAR_MAX_DAYS, calendarRange, daysBetween, daysFrom, isDay, monthStart, PLAN_AHEAD_DAYS, plannable, weekdayOf, weekStart } from "./days.js";
+export { shownPlatforms, socialPreferencesOf } from "./preferences.js";
 export { SOCIAL_ADMIN_ROUTES, SOCIAL_ADMIN_ROUTE_PERMISSIONS, type SocialAdminRouteKind, type SocialRoute } from "./routes.js";
 export { SOCIAL_PERMISSION_KEYS, socialPermissions, type SocialPermission, type SocialPermissionDefinition } from "./permissions.js";
 export type * from "./wire.js";

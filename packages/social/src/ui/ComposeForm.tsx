@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { addDays, PLAN_AHEAD_DAYS, plannable } from "../days.js";
+import { dayText } from "../view.js";
 import { jumpToPost } from "./jump.js";
 import type { ActionResult } from "./PostCard.js";
 import { SocialStyles } from "./styles.js";
@@ -12,6 +14,8 @@ export interface ComposeInput {
   readonly link: string;
   /** Hashtags as typed ("#bakery new-menu"); empty for none. */
   readonly hashtags: string;
+  /** The day it's planned for (social 0.10), YYYY-MM-DD: present when the form offers a day. */
+  readonly day?: string;
 }
 
 /**
@@ -37,6 +41,9 @@ export function ComposeForm({
   hashtags = true,
   hashtagsLabel = HASHTAGS_HINT,
   onJump = (key) => void jumpToPost(key),
+  today,
+  day: dayProp,
+  onDay,
 }: {
   readonly onCompose: (input: ComposeInput) => Promise<ComposeResult>;
   readonly heading?: string;
@@ -47,7 +54,16 @@ export function ComposeForm({
   readonly hashtagsLabel?: string;
   /** "Jump to it" (social 0.9): `jumpToPost` by default, to the card the queue shows for the key. */
   readonly onJump?: (key: string) => void;
+  /** The business's today (social 0.10): with it, the form offers "Post it on", today up to a year ahead. */
+  readonly today?: string;
+  /** The day picked, when the screen holds it (the calendar's "Plan a post" sets it); with `onDay`. */
+  readonly day?: string;
+  readonly onDay?: (day: string) => void;
 }) {
+  const [ownDay, setOwnDay] = useState(today ?? "");
+  const day = dayProp ?? ownDay;
+  const setDay = (next: string) => (onDay ? onDay(next) : setOwnDay(next));
+  const dayOk = !today || plannable(day, today);
   const [facts, setFacts] = useState("");
   const [link, setLink] = useState("");
   const [tags, setTags] = useState("");
@@ -62,7 +78,7 @@ export function ComposeForm({
         setMessage(null);
         let result: ComposeResult;
         try {
-          result = await onCompose({ facts, link, hashtags: tags });
+          result = await onCompose({ facts, link, hashtags: tags, ...(today ? { day } : {}) });
         } catch {
           result = { error: "That didn't work. Try again." };
         }
@@ -71,7 +87,13 @@ export function ComposeForm({
           setFacts("");
           setLink("");
           setTags("");
-          setMessage({ ok: true, text: "Written. The drafts are in today's queue.", ...(result && "key" in result ? { key: result.key } : {}) });
+          const later = today !== undefined && day > today;
+          setMessage({
+            ok: true,
+            text: later ? `Written for ${dayText(day)}. The drafts are under Upcoming.` : "Written. The drafts are in today's queue.",
+            ...(result && "key" in result ? { key: result.key } : {}),
+          });
+          if (today) setDay(today);
         }
         setBusy(false);
       }}
@@ -93,8 +115,15 @@ export function ComposeForm({
           <input value={tags} placeholder="#yourtown #yourtrade" onChange={(e) => setTags(e.target.value)} />
         </label>
       ) : null}
+      {today ? (
+        <label className="social-field">
+          <span>Post it on</span>
+          <input type="date" required min={today} max={addDays(today, PLAN_AHEAD_DAYS)} value={day} onChange={(e) => setDay(e.target.value)} aria-invalid={!dayOk || undefined} />
+          {!dayOk ? <span className="social-error">Pick a day from today to a year ahead.</span> : null}
+        </label>
+      ) : null}
       <div className="social-actions">
-        <button type="submit" className="social-button social-button-primary" disabled={busy || !facts.trim()}>
+        <button type="submit" className="social-button social-button-primary" disabled={busy || !facts.trim() || !dayOk}>
           {busy ? "Writing…" : "Write the posts"}
         </button>
       </div>

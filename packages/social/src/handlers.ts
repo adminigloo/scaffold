@@ -9,7 +9,9 @@ import { drawnCardsOf, imagesToPost, readUploadedMedia, uploadOf, withDrawnCards
 import { PLATFORM_IDS, type DraftImage, type Platform, type PostLife, type PostSource } from "./types.js";
 import { postView } from "./view.js";
 import { lookKeys } from "./look-choices.js";
-import type { CardFormatSet, ComposeWire, LookChoices, PostingSessionWire, QueueWire } from "./wire.js";
+import type { CalendarEntry, CalendarWire, CardFormatSet, ComposeWire, LookChoices, PostingSessionWire, QueueWire, SocialPreferences } from "./wire.js";
+import { CALENDAR_MAX_DAYS, calendarRange, daysBetween, isDay, PLAN_AHEAD_DAYS, plannable } from "./days.js";
+import { socialPreferencesOf } from "./preferences.js";
 import { aiWritesOf, writePost, type AiWrites, type WriterOptions } from "./writer.js";
 
 /**
@@ -67,6 +69,7 @@ class HttpRefusal extends Error {
 }
 
 const NOT_HERE = "That isn't here.";
+const PLAN_REFUSAL = `Pick a day from today to a year ahead (${PLAN_AHEAD_DAYS} days).`;
 const INTERNAL = "Something went wrong. Please try again.";
 
 function json(body: unknown, status = 200): Response {
@@ -156,10 +159,12 @@ function adminRoute(method: string, pathname: string): { kind: SocialAdminRouteK
     if (n === 1 && a === "posts") return { kind: "list", id: null };
     if (n === 1 && a === "approved") return { kind: "approved", id: null };
     if (n === 1 && a === "card-formats") return { kind: "card-formats", id: null };
+    if (n === 1 && a === "calendar") return { kind: "calendar", id: null };
     return null;
   }
   if (method !== "POST") return null;
   if (n === 1 && a === "compose") return { kind: "compose", id: null };
+  if (n === 1 && a === "preferences") return { kind: "preferences", id: null };
   if (n === 1 && a === "approve") return { kind: "approve", id: null };
   if (n === 2 && a === "posts") return { kind: "edit", id: b! };
   if (n === 3 && a === "posts" && c === "posted") return { kind: "posted", id: b! };
@@ -167,6 +172,7 @@ function adminRoute(method: string, pathname: string): { kind: SocialAdminRouteK
   if (n === 3 && a === "posts" && c === "look") return { kind: "look", id: b! };
   if (n === 3 && a === "posts" && c === "media") return { kind: "media", id: b! };
   if (n === 3 && a === "posts" && c === "cards") return { kind: "cards", id: b! };
+  if (n === 3 && a === "posts" && c === "day") return { kind: "day", id: b! };
   return null;
 }
 
@@ -202,9 +208,15 @@ export interface ComposeRequest {
   readonly hashtags: readonly string[];
   /** The post's key, new for every compose: "launch:<time><random>". */
   readonly key: string;
-  /** Today in the business's own time zone. */
+  /** The day it's planned for, in the business's own time zone: today unless the person picked a later one (social 0.10). */
   readonly day: string;
   readonly now: Date;
+}
+
+/** Who a person's choices are kept for (social 0.10): one person, in one company. */
+export interface PreferencesContext {
+  readonly tenantId: string;
+  readonly userId: string;
 }
 
 export interface CreateSocialAdminHandlersOptions {
@@ -282,6 +294,17 @@ export interface CreateSocialAdminHandlersOptions {
    * hashtag hint (`QueueWire.platforms`). None: the platforms its posts have.
    */
   readonly platforms?: readonly Platform[];
+  /**
+   * Where the app keeps each person's choices for the screen (social 0.10):
+   * the platforms they hide, the calendar's view. `read` answers what was
+   * written (anything: it's cleaned on the way out); `write` stores it. Kept
+   * per person, so the same checkmarks show on their phone and their
+   * computer. None: the screen keeps them in the browser.
+   */
+  readonly preferences?: {
+    readonly read: (ctx: PreferencesContext) => unknown;
+    readonly write: (ctx: PreferencesContext, preferences: SocialPreferences) => void | Promise<void>;
+  };
   /** Today for the company (YYYY-MM-DD), in its own time zone. Default UTC. */
   readonly today?: (tenantId: string, now: Date) => string | Promise<string>;
   /**
@@ -380,6 +403,15 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           } catch (error) {
             report(error, scoped, "list:writer");
           }
+          // This person's choices (social 0.10): a slip reading them never takes the queue down.
+          let preferences: SocialPreferences | null = null;
+          if (options.preferences && userId) {
+            try {
+              preferences = socialPreferencesOf(await options.preferences.read({ tenantId: scoped, userId }));
+            } catch (error) {
+              report(error, scoped, "list:preferences");
+            }
+          }
           const wire: QueueWire = {
             today: day,
             ...(looks?.options.length ? { looks } : {}),
@@ -387,7 +419,9 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
             ...(platformRules && Object.keys(platformRules).length ? { platformRules } : {}),
             ...(aiWrites ? { aiWrites } : {}),
             ...(options.platforms?.length ? { platforms: [...options.platforms] } : {}),
-            sections: { today: view(sections.today), earlier: view(sections.earlier), ready: view(sections.ready), history: view(sections.history), expired: view(sections.expired) },
+            ...(preferences && Object.keys(preferences).length ? { preferences } : {}),
+            ...(options.preferences && userId ? { canSavePreferences: true } : {}),
+            sections: { today: view(sections.today), upcoming: view(sections.upcoming), earlier: view(sections.earlier), ready: view(sections.ready), history: view(sections.history), expired: view(sections.expired) },
           };
           return json(wire);
         }
@@ -399,8 +433,12 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           const linkText = typeof body.link === "string" ? body.link.trim() : "";
           if (linkText && !isWebAddress(linkText)) throw new HttpRefusal("invalid", 400, "The link has to be a web address (https://…).");
           const hashtags = parseHashtags(typeof body.hashtags === "string" ? body.hashtags : "");
+          // A later day, when the person planned one (social 0.10): today up to a year ahead.
+          const todayIs = await today();
+          const asked = typeof body.day === "string" && body.day.trim() !== "" ? body.day.trim() : todayIs;
+          if (!plannable(asked, todayIs)) throw new HttpRefusal("invalid", 400, PLAN_REFUSAL);
           const key = composeKey(now);
-          const source = await options.compose({ tenantId: scoped, userId, facts, link: linkText || null, hashtags, key, day: await today(), now });
+          const source = await options.compose({ tenantId: scoped, userId, facts, link: linkText || null, hashtags, key, day: asked, now });
           const drafts = await writePost(source, await writerFor({ tenantId: scoped, userId }));
           let written = 0;
           let kept = 0;
@@ -512,6 +550,48 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
             }
           }
           return json({ post: postView(await own(post.id), options.life, now) });
+        }
+        case "day": {
+          // Planned for another day (social 0.10): every platform of the post still to do moves together.
+          const post = await own(matched.id ?? "");
+          const body = await readJson(req);
+          const day = typeof body.day === "string" ? body.day.trim() : "";
+          if (!plannable(day, await today())) throw new HttpRefusal("invalid", 400, PLAN_REFUSAL);
+          if (!(await queue.reschedule(post.key, day))) throw new HttpRefusal("conflict", 409, "That post can't move now: it's been posted or skipped.");
+          return json({ post: postView(await own(post.id), options.life, now) });
+        }
+        case "calendar": {
+          // Every post on a run of days (social 0.10), each platform's status as of now; this week when no days are given.
+          const params = new URL(req.url).searchParams;
+          const todayIs = await today();
+          const week = calendarRange("week", todayIs);
+          const from = params.get("from")?.trim() || week.from;
+          const to = params.get("to")?.trim() || week.to;
+          if (!isDay(from) || !isDay(to) || to < from) throw new HttpRefusal("invalid", 400, "Pick the days as YYYY-MM-DD, the first no later than the last.");
+          if (daysBetween(from, to) >= CALENDAR_MAX_DAYS) throw new HttpRefusal("invalid", 400, `Ask for ${CALENDAR_MAX_DAYS} days at most.`);
+          const rows = asOf(await queue.list({ from, to, limit: 500 }), options.life, now);
+          const entries: CalendarEntry[] = rows.map((r) => ({
+            id: r.id,
+            key: r.key,
+            kind: r.kind,
+            day: r.day,
+            title: r.facts.title,
+            hook: r.hook,
+            platform: r.platform,
+            status: r.status,
+            thumb: imagesToPost(r.images)[0] ?? null,
+            postedUrl: r.postedUrl,
+          }));
+          const wire: CalendarWire = { from, to, today: todayIs, entries };
+          return json(wire);
+        }
+        case "preferences": {
+          // A person's own choices for the screen (social 0.10), kept by the app for them.
+          if (!options.preferences) throw notFound();
+          if (!userId) throw new HttpRefusal("invalid", 400, "These choices are kept for a signed-in person, so they can't be saved here.");
+          const chosen = socialPreferencesOf(await readJson(req));
+          await options.preferences.write({ tenantId: scoped, userId }, chosen);
+          return json({ preferences: chosen });
         }
         case "approved": {
           // Never a post that's gone stale, whether or not anything has marked it expired yet.

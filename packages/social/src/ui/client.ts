@@ -1,5 +1,5 @@
 import type { PostEdit, UploadedMedia } from "../types.js";
-import type { CardFormatSet, ComposeWire, QueueWire } from "../wire.js";
+import type { CalendarWire, CardFormatSet, ComposeWire, QueueWire, SocialPreferences } from "../wire.js";
 import type { ActionResult, QueueActions } from "./PostCard.js";
 
 /**
@@ -52,8 +52,12 @@ export interface SocialClient {
   readonly cardFormats: (look?: string | null) => Promise<readonly CardFormatSet[]>;
   /** What the cards' buttons do, the Look picker's included. */
   readonly actions: Required<QueueActions>;
-  /** A post from a person's own facts. */
-  readonly compose: (input: { readonly facts: string; readonly link: string; readonly hashtags?: string }) => Promise<ActionResult | { readonly written: ComposeWire }>;
+  /** A post from a person's own facts, for today or (social 0.10) a later day. */
+  readonly compose: (input: { readonly facts: string; readonly link: string; readonly hashtags?: string; readonly day?: string }) => Promise<ActionResult | { readonly written: ComposeWire }>;
+  /** Every post on a run of days, for the calendar (social 0.10). Throws with a sentence when it can't be read. */
+  readonly calendar: (from: string, to: string) => Promise<CalendarWire>;
+  /** This person's choices for the screen, kept to their account (social 0.10). */
+  readonly savePreferences: (preferences: SocialPreferences) => Promise<ActionResult>;
   /** The posting session's list (JSON), for a link. */
   readonly approvedUrl: string;
 }
@@ -83,9 +87,19 @@ export function createSocialClient(baseUrl: string, fetcher: typeof fetch = (inp
       restyle: async (postId: string, look: string) => done(await post(`posts/${id(postId)}/look`, { look })),
       setMedia: async (postId: string, media: UploadedMedia) => done(await post(`posts/${id(postId)}/media`, { media })),
       restoreCards: async (postId: string) => done(await post(`posts/${id(postId)}/cards`, {})),
+      reschedule: async (postId: string, day: string) => done(await post(`posts/${id(postId)}/day`, { day })),
     },
+    async calendar(from, to) {
+      const answer = await call<CalendarWire>(fetcher, `${base}/v1/admin/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+      if (!answer.ok) throw new Error(answer.message);
+      return answer.body;
+    },
+    savePreferences: async (preferences) => done(await post("preferences", preferences)),
     async compose(input) {
-      const answer = await call<ComposeWire>(fetcher, `${base}/v1/admin/compose`, { method: "POST", body: JSON.stringify({ facts: input.facts, link: input.link, hashtags: input.hashtags ?? "" }) });
+      const answer = await call<ComposeWire>(fetcher, `${base}/v1/admin/compose`, {
+        method: "POST",
+        body: JSON.stringify({ facts: input.facts, link: input.link, hashtags: input.hashtags ?? "", ...(input.day ? { day: input.day } : {}) }),
+      });
       return answer.ok ? { written: answer.body } : { error: answer.message };
     },
   };

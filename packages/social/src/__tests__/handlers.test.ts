@@ -71,8 +71,14 @@ function handlerFor(options: { readonly can?: readonly SocialPermission[]; reado
     restyle: (images, look) => (LOOK_KEYS.includes(look) ? images.map((i) => ({ ...i, url: `${i.url.replace(/&look=[^&]*/, "")}&look=${look}` })) : null),
     today: () => "2026-10-27",
     now: () => NOW,
+    // A person's choices for the screen (social 0.10), kept in memory per company and person.
+    preferences: {
+      read: ({ tenantId, userId }) => SAVED.get(`${tenantId}:${userId}`) ?? null,
+      write: ({ tenantId, userId }, chosen) => void SAVED.set(`${tenantId}:${userId}`, chosen),
+    },
   });
 }
+const SAVED = new Map<string, unknown>();
 
 const base = (tenantId: string) => `http://localhost/api/app/${tenantId}/posts/`;
 const get = (tenantId: string, path: string) => new Request(`${base(tenantId)}${path}`, { headers: { "sec-fetch-site": "same-origin" } });
@@ -411,7 +417,7 @@ describe("one company never reaches another's posts through any route (the isola
     // A draft of its own for each route: marking one posted mustn't stop the next being skipped.
     const own = await postStore(test.db, { tenantId: "alpha" }).list();
     for (const [i, route] of SOCIAL_ADMIN_ROUTES.entries()) {
-      const res = await handle(requestFor("alpha", route, { post: own[i % own.length]!.id }));
+      const res = await handle(requestFor("alpha", route, { post: own[i % own.length]!.id, day: "2026-10-30" }));
       expect(res.status, `${route.kind}: ${await res.clone().text()}`).toBeLessThan(300);
     }
   });

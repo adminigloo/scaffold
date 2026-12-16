@@ -1,5 +1,5 @@
 import type { PlatformRuleOverrides } from "./platforms.js";
-import type { DraftImage, Platform } from "./types.js";
+import type { DraftImage, Platform, PostStatus } from "./types.js";
 import type { QueuePostView } from "./view.js";
 import type { AiWrites } from "./writer.js";
 
@@ -52,8 +52,18 @@ export interface QueueWire {
   readonly aiWrites?: AiWrites;
   /** The platforms the app posts to (social 0.9: the handler's `platforms`), for the hashtag field's hint. Left out: the ones its posts have. */
   readonly platforms?: readonly Platform[];
+  /**
+   * What this person chose for the screen (social 0.10: the platforms they
+   * see, the calendar's view), as the app keeps it for them. Left out: none
+   * saved yet, or the app keeps none.
+   */
+  readonly preferences?: SocialPreferences;
+  /** Can this person's choices be saved to their account (social 0.10: the handler has `preferences` and knows who they are)? Left out: the screen keeps them in this browser. */
+  readonly canSavePreferences?: boolean;
   readonly sections: {
     readonly today: readonly QueuePostView[];
+    /** Posts planned for a later day than today with something still to do, soonest first (social 0.10). */
+    readonly upcoming: readonly QueuePostView[];
     readonly earlier: readonly QueuePostView[];
     readonly ready: readonly QueuePostView[];
     readonly history: readonly QueuePostView[];
@@ -70,6 +80,44 @@ export interface ComposeBody {
   readonly link?: string;
   /** Hashtags as typed ("#bakery new-menu"): five at most, code's, never the AI's. */
   readonly hashtags?: string;
+  /** The day it's planned for (social 0.10): today up to a year ahead, YYYY-MM-DD. Left out: today. */
+  readonly day?: string;
+}
+
+/**
+ * WHAT A PERSON CHOSE FOR THE POSTS SCREEN (social 0.10), kept per person by
+ * the app (`createSocialAdminHandlers({ preferences })`). `hidden` are the
+ * platforms they don't post to: still drafted, only kept out of sight, so
+ * checking one again shows its drafts. Left out: every platform shows.
+ */
+export interface SocialPreferences {
+  readonly hidden?: readonly Platform[];
+  /** The calendar's view. Left out: "week". */
+  readonly calendar?: "week" | "month";
+}
+
+/** One platform of one post on the calendar (social 0.10): enough to show and move it, no words but its hook. */
+export interface CalendarEntry {
+  readonly id: string;
+  readonly key: string;
+  readonly kind: string;
+  readonly day: string;
+  readonly title: string;
+  readonly hook: string;
+  readonly platform: Platform;
+  /** As of now: a draft past its life reads expired. */
+  readonly status: PostStatus;
+  /** Its first picture (a person's own photo or video included), for a small preview; null: words only. */
+  readonly thumb: DraftImage | null;
+  readonly postedUrl: string | null;
+}
+
+/** GET v1/admin/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD: every post on those days (six weeks at most). */
+export interface CalendarWire {
+  readonly from: string;
+  readonly to: string;
+  readonly today: string;
+  readonly entries: readonly CalendarEntry[];
 }
 
 /** What composing did: drafts written, and drafts that stayed as a person left them (a repeat of the same key). */

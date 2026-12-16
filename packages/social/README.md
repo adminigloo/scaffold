@@ -45,6 +45,41 @@ posting-session list) and marks each one posted with its link.
   read and write is inside it: one company never sees, approves or forgets
   another's posts, even under the same key. `"*"` is the site's own posts.
 
+## New in 0.10: plan posts by day, and see only your platforms
+
+The posts screen now plans ahead. Everything new is optional: an app that
+changes nothing gets the calendar, the Upcoming section and Change day, and the
+platform filter keeps its checkmarks in the browser.
+
+- **A day for every post.** "Post it on" on the write-a-post form (today up to
+  a year ahead: `PLAN_AHEAD_DAYS`, `plannable`); `POST v1/admin/compose` takes
+  an optional `day`, and `ComposeRequest.day` is the day picked. A post planned
+  for a later day sits under **Upcoming** (`QueueWire.sections.upcoming`,
+  soonest first), never under "Still waiting from earlier days".
+- **Change day.** Each open post's card offers it (`<MoveDay>`): every
+  platform still a draft or ready moves together, and what's been posted or
+  skipped keeps its day (`POST v1/admin/posts/{post}/day` with `{ day }`,
+  `store.reschedule(key, day)`; `QueueActions.reschedule`).
+- **The calendar** (`<PostCalendar>`, on `<PostsAdmin>` under "Plan your
+  posts"): a week or a month, each post once with its platforms and where they
+  stand, from `GET v1/admin/calendar?from=&to=` (six weeks at most;
+  `CalendarWire`, `CalendarEntry`). A post opens its card; on a computer one
+  still to do can be dragged to another day; "Plan a post" on a day from today
+  on fills in the write-a-post form. A week is a list of days on a phone and
+  seven columns on a wide screen; a month is a grid of dates with the day
+  picked listed under it.
+- **The Instagram grid** (`<InstagramGrid>`, `gridTiles`): the next posts
+  planned for Instagram set in the profile grid with what's already up, the
+  newest top left.
+- **"Show posts for"** (`<PlatformFilter>`): a checkbox per platform. An
+  unchecked platform's drafts are hidden from the cards, their counts, Mark all
+  ready, the calendar and the grid, and still written, so checking it again
+  shows them. What's kept is what's hidden (`SocialPreferences.hidden`), so a
+  platform the app adds later shows up. Kept per person by the app:
+  `createSocialAdminHandlers({ preferences: { read, write } })`, read into
+  `QueueWire.preferences` and saved by `POST v1/admin/preferences`; with none,
+  the screen keeps them in the browser (`localStorage`).
+
 ## New in 0.9: the post builder
 
 Each platform's draft on the posts screen now has a phone preview and a
@@ -450,7 +485,7 @@ that same shape. `null` means no AI: every post is your own words.
 | … `@adminigloo/social` (the root) | Each platform's format and limits, the number guard, the writer (`writePost`), the AI-smell check (`smell`), tagged links (`taggedLink`), what goes stale (`effectiveStatus`, `asOf`), the queue in sections (`queueSectionsOf`), one view a post (`groupPosts`), the generic honesty list, the launch and release sources, the view, `SOCIAL_ADMIN_ROUTES` and the permission keys. Pure: safe anywhere, a browser included. |
 | … `@adminigloo/social/schema` | The table (`social_posts`, or your own prefix with `defineSocialTables({ prefix })`). |
 | … `@adminigloo/social/server` | The queue (`postStore(db, { tenantId })`), the HTTP handler the screens talk to (`createSocialAdminHandlers`), and `forgetTenant`. |
-| … `@adminigloo/social/ui` | The screens: `<PostsAdmin>` (the whole page), `<PostQueue>`, `<PostCard>`, `<ComposeForm>`, `<CardFormats>`, `<MakeVideo>`, the pictures' pop-up `<ImageViewer>` (0.5), a person's own photo or video on a post (`uploadMedia`, `<OwnMedia>`, 0.8), and the post builder's `<PhonePreview>`, `<CaptionChecklist>`, `<KeepMadeVideo>` and `jumpToPost` (0.9). Their CSS comes with them. |
+| … `@adminigloo/social/ui` | The screens: `<PostsAdmin>` (the whole page), `<PostQueue>`, `<PostCard>`, `<ComposeForm>`, `<CardFormats>`, `<MakeVideo>`, the pictures' pop-up `<ImageViewer>` (0.5), a person's own photo or video on a post (`uploadMedia`, `<OwnMedia>`, 0.8), and the post builder's `<PhonePreview>`, `<CaptionChecklist>`, `<KeepMadeVideo>` and `jumpToPost` (0.9), and planning by day: `<PostCalendar>`, `<PlatformFilter>`, `<InstagramGrid>` and `<MoveDay>` (0.10). Their CSS comes with them. |
 | … `@adminigloo/social/cards` | The card images: quote cards and carousels from plain specs, signed addresses, the layout that never lets words run off, the looks (0.5), and `createCardRoute` for the image route and the parts a video moves. |
 | … `@adminigloo/social/video` | The clip made in the browser: `makeCardVideo` (each card's parts moving, at the cards' size, 0.5) and `makeSlideshowVideo`. |
 | … `@adminigloo/social/fonts` | The cards' fonts, embedded (DM Serif Display and Inter): no file to trace, for the card route alone. |

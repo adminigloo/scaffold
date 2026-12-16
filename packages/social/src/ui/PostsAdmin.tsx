@@ -1,14 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { calendarRange } from "../days.js";
 import { composeHint, hashtagHint, type Workflow } from "../hints.js";
 import { firstLook } from "../look-choices.js";
 import { PLATFORMS, resolvePlatformRules, type PlatformRules } from "../platforms.js";
+import { shownPlatforms, socialPreferencesOf } from "../preferences.js";
 import { PLATFORM_IDS, type Platform } from "../types.js";
-import type { CardFormatSet, QueueWire } from "../wire.js";
+import { dayText, type QueuePostView } from "../view.js";
+import type { CalendarWire, CardFormatSet, QueueWire, SocialPreferences } from "../wire.js";
 import { CardFormats } from "./CardFormats.js";
 import { createSocialClient } from "./client.js";
 import { ComposeForm } from "./ComposeForm.js";
+import { InstagramGrid } from "./InstagramGrid.js";
+import { jumpToPost } from "./jump.js";
+import { PlatformFilter } from "./PlatformFilter.js";
+import { PostCalendar } from "./PostCalendar.js";
 import { PostQueue } from "./PostQueue.js";
 import { SocialStyles } from "./styles.js";
 import type { MediaUploader } from "./upload.js";
@@ -53,12 +60,41 @@ function screenRules(queue: QueueWire | null): PlatformRules {
   }
 }
 
+/** Every row the queue shows, once (a ready post is in "ready" and in its day's section too). */
+function rowsOf(queue: QueueWire | null): readonly QueuePostView[] {
+  if (!queue) return [];
+  const s = queue.sections;
+  return [...s.today, ...(s.upcoming ?? []), ...s.earlier, ...s.history, ...s.expired];
+}
+
 /** The platforms the app posts to: the handler's list, else the ones its posts have, else every one. */
 function platformsOf(queue: QueueWire | null): readonly Platform[] {
   if (queue?.platforms?.length) return queue.platforms;
   const seen = new Set<Platform>();
-  for (const rows of Object.values(queue?.sections ?? {})) for (const row of rows) seen.add(row.platform);
+  for (const rows of Object.values(queue?.sections ?? {})) for (const row of rows ?? []) seen.add(row.platform);
   return seen.size ? PLATFORM_IDS.filter((p) => seen.has(p)) : PLATFORM_IDS;
+}
+
+/** Where the checkmarks live when the app keeps none for the person (social 0.10): this browser, per screen. */
+const storageKey = (baseUrl: string) => `adminigloo-social:preferences:${baseUrl}`;
+
+/** This browser's copy of the person's choices; nothing when storage is off or blocked (a private window). */
+function readLocal(baseUrl: string): SocialPreferences | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(storageKey(baseUrl));
+    return raw ? socialPreferencesOf(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(baseUrl: string, preferences: SocialPreferences): boolean {
+  try {
+    globalThis.localStorage?.setItem(storageKey(baseUrl), JSON.stringify(preferences));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -76,8 +112,20 @@ function platformsOf(queue: QueueWire | null): readonly Platform[] {
  */
 export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMedia, workflow = "solo" }: PostsAdminProps) {
   const client = useMemo(() => createSocialClient(baseUrl, fetcher), [baseUrl, fetcher]);
+  const uid = useId();
   const [queue, setQueue] = useState<QueueWire | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /* The person's choices (social 0.10): the platforms they hide and the calendar's view, read once from their account or this browser. */
+  const [preferences, setPreferences] = useState<SocialPreferences | null>(null);
+  const [filterStatus, setFilterStatus] = useState<string | null>(null);
+  /* The calendar (social 0.10): its view, a day in the week or month it shows, and the posts on those days. */
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [calendar, setCalendar] = useState<CalendarWire | null>(null);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
+  const [calendarStatus, setCalendarStatus] = useState<string | null>(null);
+  /* The day on the write-a-post form, which the calendar's "Plan a post" fills in. */
+  const [composeDay, setComposeDay] = useState<string | null>(null);
+  const calendarAsk = useRef(0);
   const [formats, setFormats] = useState<readonly CardFormatSet[] | null>(null);
   const [formatsError, setFormatsError] = useState<string | null>(null);
   /* The look the card formats show in (social 0.7), and whether another's are loading. */
@@ -88,16 +136,50 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
 
   const reload = useCallback(async () => {
     try {
-      setQueue(await client.queue());
+      const next = await client.queue();
+      setQueue(next);
       setError(null);
+      // The first read sets the person's choices: their account's, else this browser's.
+      setPreferences((had) => had ?? (next.canSavePreferences ? (next.preferences ?? {}) : (readLocal(baseUrl) ?? {})));
+      setAnchor((had) => had ?? next.today);
+      setComposeDay((had) => had ?? next.today);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The posts couldn't be read. Try again.");
     }
-  }, [client]);
+  }, [client, baseUrl]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const view = preferences?.calendar ?? "week";
+  /* The calendar's posts, read again whenever the queue is (so a change shows on both) or the days shown change. */
+  useEffect(() => {
+    if (!queue || !anchor) return;
+    const ask = ++calendarAsk.current;
+    const { from, to } = calendarRange(view, anchor);
+    client.calendar(from, to).then(
+      (wire) => {
+        if (ask !== calendarAsk.current) return;
+        setCalendar(wire);
+        setCalendarError(null);
+      },
+      (e: unknown) => {
+        if (ask !== calendarAsk.current) return;
+        setCalendarError(e instanceof Error ? e.message : "The calendar couldn't be read. Try again.");
+      },
+    );
+  }, [client, queue, anchor, view]);
+
+  const savePreferences = async (next: SocialPreferences, said: string) => {
+    setPreferences(next);
+    if (queue?.canSavePreferences) {
+      const result = await client.savePreferences(next);
+      setFilterStatus(result && "error" in result ? `Not saved: ${result.error}` : said);
+    } else {
+      setFilterStatus(writeLocal(baseUrl, next) ? said : `${said} This browser won't keep it after you leave.`);
+    }
+  };
 
   const actions = useMemo(
     () => ({
@@ -136,8 +218,19 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
         await reload();
         return result;
       },
+      reschedule: async (id: string, day: string) => {
+        const key = rowsOf(queue).find((r) => r.id === id)?.key ?? null;
+        const result = await client.actions.reschedule(id, day);
+        await reload();
+        if (!result && key) {
+          setCalendarStatus(`Moved to ${dayText(day)}.`);
+          // The card moved to another section: bring it back into view where it landed.
+          requestAnimationFrame(() => jumpToPost(key));
+        }
+        return result;
+      },
     }),
-    [client, reload],
+    [client, reload, queue],
   );
 
   const loadFormats = async (look?: string | null) => {
@@ -158,9 +251,30 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
 
   const readOnly = !canManage;
   const rules = useMemo(() => screenRules(queue), [queue]);
-  const tagsHint = useMemo(() => hashtagHint(platformsOf(queue), rules), [queue, rules]);
+  const appPlatforms = useMemo(() => platformsOf(queue), [queue]);
+  const shown = useMemo(() => shownPlatforms(preferences, appPlatforms), [preferences, appPlatforms]);
+  const tagsHint = useMemo(() => hashtagHint(appPlatforms, rules), [appPlatforms, rules]);
   const review = workflow === "review";
-  const shared = queue ? { looks: queue.looks, hookOnImages: queue.hookOnImages === true, uploadMedia, platformRules: queue.platformRules ?? null, workflow, freshKey: fresh, actions, readOnly } : null;
+  const shared = queue
+    ? { looks: queue.looks, hookOnImages: queue.hookOnImages === true, uploadMedia, platformRules: queue.platformRules ?? null, workflow, freshKey: fresh, actions, readOnly, shown, today: queue.today }
+    : null;
+  const onPage = useMemo(() => new Set(rowsOf(queue).map((r) => r.key)), [queue]);
+  const ready = queue ? queue.sections.ready.filter((r) => shown.includes(r.platform)) : [];
+  const composeId = `${uid}-compose`;
+  const planOn = (day: string) => {
+    setComposeDay(day);
+    const form = document.getElementById(composeId);
+    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    form?.scrollIntoView?.({ block: "start", behavior: still ? "auto" : "smooth" });
+    form?.querySelector("textarea")?.focus({ preventScroll: true });
+  };
+  const moveOnCalendar = (key: string, day: string) => {
+    const row = calendar?.entries.find((e) => e.key === key && (e.status === "draft" || e.status === "approved"));
+    if (!row || row.day === day) return;
+    void actions.reschedule(row.id, day).then((result) => {
+      if (result && "error" in result) setCalendarStatus(`Not moved: ${result.error}`);
+    });
+  };
   return (
     <div className="social social-admin">
       <SocialStyles />
@@ -175,6 +289,48 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
       {!queue && !error ? <p className="social-empty">Loading the posts…</p> : null}
       {queue && shared ? (
         <>
+          <PlatformFilter
+            platforms={appPlatforms}
+            shown={shown}
+            rules={rules}
+            savedTo={queue.canSavePreferences ? "account" : "browser"}
+            status={filterStatus}
+            onChange={(next) => {
+              const hidden = appPlatforms.filter((p) => !next.includes(p));
+              void savePreferences({ ...preferences, hidden }, hidden.length ? `Showing ${next.map((p) => rules[p].name).join(", ")}. Saved.` : "Showing every platform. Saved.");
+            }}
+          />
+
+          <section className="social-section" aria-labelledby="social-plan">
+            <div className="social-section-head">
+              <h2 id="social-plan" className="social-section-title">
+                Plan your posts
+              </h2>
+              <p className="social-section-hint">Every post by the day it's planned for. Open one to edit it, change its day or mark it ready{canManage ? ", or drag one to another day" : ""}.</p>
+            </div>
+            {anchor ? (
+              <PostCalendar
+                today={queue.today}
+                view={view}
+                onView={(next) => void savePreferences({ ...preferences, calendar: next }, next === "week" ? "Showing a week. Saved." : "Showing a month. Saved.")}
+                anchor={anchor}
+                onAnchor={setAnchor}
+                data={calendar}
+                error={calendarError}
+                shown={shown}
+                rules={rules}
+                workflow={workflow}
+                canOpen={(key) => onPage.has(key)}
+                onOpen={(key) => void jumpToPost(key)}
+                {...(canManage ? { onMove: moveOnCalendar, onPlan: planOn } : {})}
+                status={calendarStatus}
+              />
+            ) : null}
+            {shown.includes("instagram") ? (
+              <InstagramGrid rows={[...queue.sections.today, ...queue.sections.upcoming, ...queue.sections.history]} today={queue.today} onOpen={(key) => void jumpToPost(key)} />
+            ) : null}
+          </section>
+
           <section className="social-section" aria-labelledby="social-today">
             <div className="social-section-head">
               <h2 id="social-today" className="social-section-title">
@@ -187,6 +343,16 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
               empty={canManage ? "Nothing for today yet. Write a post from your own facts below, and a draft for each platform lands here." : "Nothing for today yet."}
             />
           </section>
+
+          {queue.sections.upcoming.length ? (
+            <section className="social-section" aria-labelledby="social-upcoming">
+              <h2 id="social-upcoming" className="social-section-title">
+                Upcoming
+              </h2>
+              <p className="social-section-hint">Planned for a later day, soonest first.</p>
+              <PostQueue {...shared} posts={queue.sections.upcoming} />
+            </section>
+          ) : null}
 
           {queue.sections.earlier.length ? (
             <section className="social-section" aria-labelledby="social-earlier">
@@ -203,10 +369,10 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
                 Ready to post
               </h2>
               <p className="social-section-hint">
-                {queue.sections.ready.length
+                {ready.length
                   ? review
-                    ? `${queue.sections.ready.length} approved, not posted yet (marked Approved on their cards above). Post each by hand, then paste its link.`
-                    : `${queue.sections.ready.length} ready, not posted yet (marked Ready on their cards above). Post each by hand, then paste its link.`
+                    ? `${ready.length} approved, not posted yet (marked Approved on their cards above). Post each by hand, then paste its link.`
+                    : `${ready.length} ready, not posted yet (marked Ready on their cards above). Post each by hand, then paste its link.`
                   : review
                     ? "Nothing approved and waiting."
                     : "Nothing marked ready and waiting."}
@@ -226,8 +392,11 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
           </section>
 
           {canManage ? (
-            <section className="social-section" aria-label="A post from your own facts">
+            <section className="social-section" aria-label="A post from your own facts" id={composeId}>
               <ComposeForm
+                today={queue.today}
+                day={composeDay ?? queue.today}
+                onDay={setComposeDay}
                 heading="A launch or announcement, from your own facts"
                 hint={composeHint({ businessName: businessName ?? null, aiWrites: queue.aiWrites ?? null, workflow })}
                 hashtags={tagsHint !== null}

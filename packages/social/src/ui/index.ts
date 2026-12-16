@@ -12,6 +12,9 @@
  *   <PostsAdmin … uploadMedia={yourUploader} />                     a person's own photo or video on a post (0.8)
  *   <PhonePreview platform rule author text images />               a draft in a phone, as its feed shows it (0.9)
  *   <CaptionChecklist checks={captionChecks(platform, input)} />    the soft checks beside the editor (0.9)
+ *   <PostCalendar today view anchor data … />                       every post by its day, a week or a month (0.10)
+ *   <PlatformFilter platforms shown onChange />                     "Show posts for", remembered per person (0.10)
+ *   <InstagramGrid rows today />                                    the profile grid once the planned posts go up (0.10)
  */
 export { PostsAdmin, type PostsAdminProps } from "./PostsAdmin.js";
 export { PostQueue, type PostQueueProps } from "./PostQueue.js";
@@ -33,6 +36,13 @@ export { handleOf, PhonePreview, previewLayout, type PhonePreviewProps } from ".
 export { CaptionChecklist } from "./checklist.js";
 export { KeepMadeVideo, type KeepMadeVideoProps } from "./upload.js";
 export { jumpToPost } from "./jump.js";
+// social 0.10: planning posts by day, the platform filter, the Instagram grid.
+export { PostCalendar, postsByDay, rangeTitle, type PostCalendarProps } from "./PostCalendar.js";
+export { PlatformFilter } from "./PlatformFilter.js";
+export { gridTiles, GRID_POSTS, InstagramGrid, type GridTile } from "./InstagramGrid.js";
+export { MoveDay } from "./MoveDay.js";
+export { addDays, calendarRange, PLAN_AHEAD_DAYS, plannable } from "../days.js";
+export { shownPlatforms, socialPreferencesOf } from "../preferences.js";
 export { captionChecks, foldCaption, type CaptionCheck, type CaptionInput, type CheckLevel, type Fold } from "../caption.js";
 export { composeHint, hashtagHint, type Workflow } from "../hints.js";
 export { resolvePlatformRules, type PlatformRuleOverrides, type PlatformRules } from "../platforms.js";

@@ -5,6 +5,7 @@ import type { Workflow } from "../hints.js";
 import { PLATFORMS, resolvePlatformRules, type PlatformRuleOverrides, type PlatformRules } from "../platforms.js";
 import { groupPosts, type QueuePostView } from "../view.js";
 import type { LookChoices } from "../wire.js";
+import type { Platform } from "../types.js";
 import { PostCard, type QueueActions } from "./PostCard.js";
 import { SocialStyles } from "./styles.js";
 import type { MediaUploader } from "./upload.js";
@@ -42,6 +43,17 @@ export interface PostQueueProps {
   readonly workflow?: Workflow;
   /** The post just written (social 0.9): its card is marked New, for "Jump to it". */
   readonly freshKey?: string | null;
+  /**
+   * The platforms this person sees (social 0.10: the screen's platform
+   * filter). A platform left out is hidden from every card, its tab, its
+   * count and Mark all ready; a post with none of them left isn't shown.
+   * None: every platform.
+   */
+  readonly shown?: readonly Platform[] | null;
+  /** The business's today (social 0.10): with `actions.reschedule`, each open post offers "Change day". */
+  readonly today?: string;
+  /** What to say when posts are here but every one is on a hidden platform. */
+  readonly allHidden?: string;
 }
 
 const capitalized = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1);
@@ -63,14 +75,30 @@ function screenRules(overrides: PlatformRuleOverrides | null | undefined): Platf
  * inside their card, every button is a 44 px target, and nothing makes the
  * page scroll sideways.
  */
-export function PostQueue({ posts, actions, readOnly = false, kinds, empty = "Nothing here.", looks, hookOnImages = false, uploadMedia, platformRules, workflow = "solo", freshKey = null }: PostQueueProps) {
-  const groups = groupPosts(posts);
+export function PostQueue({
+  posts,
+  actions,
+  readOnly = false,
+  kinds,
+  empty = "Nothing here.",
+  looks,
+  hookOnImages = false,
+  uploadMedia,
+  platformRules,
+  workflow = "solo",
+  freshKey = null,
+  shown = null,
+  today,
+  allHidden = "Nothing here for the platforms you're showing.",
+}: PostQueueProps) {
+  const visible = shown ? posts.filter((p) => shown.includes(p.platform)) : posts;
+  const groups = groupPosts(visible);
   const allowed = readOnly ? undefined : actions;
   const rules = useMemo(() => screenRules(platformRules), [platformRules]);
   return (
     <div className="social social-queue">
       <SocialStyles />
-      {groups.length === 0 ? <p className="social-empty">{empty}</p> : null}
+      {groups.length === 0 ? <p className="social-empty">{posts.length > 0 && visible.length === 0 ? allHidden : empty}</p> : null}
       {groups.map((g) => (
         <PostCard
           key={g.key}
@@ -83,6 +111,7 @@ export function PostQueue({ posts, actions, readOnly = false, kinds, empty = "No
           rules={rules}
           workflow={workflow}
           fresh={freshKey !== null && g.key === freshKey}
+          {...(today ? { today } : {})}
         />
       ))}
     </div>

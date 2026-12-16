@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { socialPosts, type SocialPostRow, type SocialPostTable } from "./schema.js";
 import { queueSectionsOf, type QueueSections } from "./sections.js";
@@ -49,6 +49,9 @@ export interface DraftInput {
 export interface ListFilter {
   readonly statuses?: readonly PostStatus[];
   readonly day?: string;
+  /** Days from `from` to `to`, both included (social 0.10: the calendar's range). */
+  readonly from?: string;
+  readonly to?: string;
   /** Only these posts (every platform of each). */
   readonly keys?: readonly string[];
   /** Only these rows. */
@@ -114,6 +117,8 @@ export function postStore(db: SocialDb, options: PostStoreOptions) {
       mine,
       filter.statuses ? inArray(t.status, [...filter.statuses]) : undefined,
       filter.day ? eq(t.day, filter.day) : undefined,
+      filter.from ? gte(t.day, filter.from) : undefined,
+      filter.to ? lte(t.day, filter.to) : undefined,
       filter.keys ? inArray(t.key, [...filter.keys]) : undefined,
       filter.ids ? inArray(t.id, [...filter.ids]) : undefined,
     );
@@ -283,6 +288,22 @@ export function postStore(db: SocialDb, options: PostStoreOptions) {
         .where(and(mine, eq(t.id, id), postable))
         .returning({ id: t.id });
       return rows.length > 0;
+    },
+
+    /**
+     * A post planned for another day (social 0.10): every platform of it
+     * still a draft or approved moves together, so the post stays one post.
+     * What's been posted or skipped keeps the day it had. How many moved.
+     * The day is the caller's to check (`plannable`): the store takes any.
+     */
+    async reschedule(key: string, day: string): Promise<number> {
+      if (typeof key !== "string" || key === "") return 0;
+      const rows = await db
+        .update(t)
+        .set({ day, updatedAt: new Date() })
+        .where(and(mine, eq(t.key, key), inArray(t.status, ["draft", "approved"])))
+        .returning({ id: t.id });
+      return rows.length;
     },
 
     /** Not going out: kept for the record, never rebuilt. */

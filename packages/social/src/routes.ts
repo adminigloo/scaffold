@@ -16,7 +16,21 @@ export interface SocialRoute<K extends string = string> {
   readonly body?: unknown;
 }
 
-export type SocialAdminRouteKind = "list" | "compose" | "approve" | "edit" | "posted" | "skip" | "look" | "media" | "cards" | "approved" | "card-formats";
+export type SocialAdminRouteKind =
+  | "list"
+  | "compose"
+  | "approve"
+  | "edit"
+  | "posted"
+  | "skip"
+  | "look"
+  | "media"
+  | "cards"
+  | "day"
+  | "approved"
+  | "card-formats"
+  | "calendar"
+  | "preferences";
 
 export const SOCIAL_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<SocialAdminRouteKind, SocialPermission>> = {
   list: "social.view",
@@ -28,8 +42,12 @@ export const SOCIAL_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<SocialAdminRouteKin
   look: "social.manage",
   media: "social.manage",
   cards: "social.manage",
+  day: "social.manage",
   approved: "social.view",
   "card-formats": "social.view",
+  calendar: "social.view",
+  // A person's own choices for the screen (the platforms they see): anyone who may look keeps their own.
+  preferences: "social.view",
 };
 
 function freeze<T extends readonly SocialRoute[]>(routes: T): T {
@@ -64,8 +82,14 @@ export const SOCIAL_ADMIN_ROUTES: readonly SocialRoute<SocialAdminRouteKind>[] =
   },
   // The drawn cards back in place of the person's own photo or video (social 0.8): nothing to do on a draft showing its cards.
   { kind: "cards", method: "POST", path: "v1/admin/posts/{post}/cards", permission: "social.manage", body: {} },
+  // A post planned for another day (social 0.10): every platform of it not yet posted or skipped moves together.
+  { kind: "day", method: "POST", path: "v1/admin/posts/{post}/day", permission: "social.manage", body: { day: "{day}" } },
   // The posting session's list: every approved post with what to paste and attach.
   { kind: "approved", method: "GET", path: "v1/admin/approved", permission: "social.view" },
   // Every card format, as samples, in the company's own brand.
   { kind: "card-formats", method: "GET", path: "v1/admin/card-formats", permission: "social.view" },
+  // Every post on a run of days, for the calendar (social 0.10): this week when no days are given.
+  { kind: "calendar", method: "GET", path: "v1/admin/calendar", permission: "social.view" },
+  // What this person chose for the screen (social 0.10): the platforms they see, the calendar's view.
+  { kind: "preferences", method: "POST", path: "v1/admin/preferences", permission: "social.view", body: { hidden: ["x"] } },
 ] as const);

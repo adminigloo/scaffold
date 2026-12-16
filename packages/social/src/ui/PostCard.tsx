@@ -8,6 +8,7 @@ import { drawnCardsOf, mediaWarnings, uploadOf } from "../media.js";
 import { composeUrl, HOOK_MAX, measure, PLATFORMS, type PlatformRule, type PlatformRules } from "../platforms.js";
 import type { DraftImage, Platform, PostEdit, PostStatus, UploadedMedia } from "../types.js";
 import { dayText, postAnchor, type PostGroupView, type QueuePostView } from "../view.js";
+import { MoveDay } from "./MoveDay.js";
 import { CaptionChecklist } from "./checklist.js";
 import { PhonePreview } from "./preview.js";
 import { ShareImages, ShareVideoFile } from "./share.js";
@@ -41,6 +42,8 @@ export interface QueueActions {
   readonly setMedia?: (id: string, media: UploadedMedia) => Promise<ActionResult>;
   /** The drawn cards back in place of the person's own photo or video (social 0.8). */
   readonly restoreCards?: (id: string) => Promise<ActionResult>;
+  /** The post planned for another day (social 0.10): `id` is any one of its platforms; every one still to do moves. */
+  readonly reschedule?: (id: string, day: string) => Promise<ActionResult>;
 }
 
 /** The site a picture comes from ("staging.example.com"), or "" when it has none. */
@@ -260,6 +263,7 @@ export function PostCard({
   rules = PLATFORMS,
   workflow = "solo",
   fresh = false,
+  today,
 }: {
   readonly post: PostGroupView;
   readonly actions?: QueueActions;
@@ -275,6 +279,8 @@ export function PostCard({
   readonly workflow?: Workflow;
   /** The post was just written here (social 0.9): marked New, for "Jump to it". */
   readonly fresh?: boolean;
+  /** The business's today (social 0.10): with `actions.reschedule`, an open post offers "Change day". */
+  readonly today?: string;
 }) {
   const uid = useId();
   const words = WORKFLOW_WORDS[workflow] ?? WORKFLOW_WORDS.solo;
@@ -308,6 +314,8 @@ export function PostCard({
   };
 
   const waiting = post.platforms.filter((p) => p.status === "draft");
+  // Any platform still to do (social 0.10): moving it moves every one of them.
+  const movable = post.platforms.find((p) => p.status === "draft" || p.status === "approved");
   const over = waiting.filter((p) => !fitsAsTyped(p, typedOn(p), rules));
   const approveAll = (can: QueueActions) =>
     run("all", "approve", async () => {
@@ -369,6 +377,21 @@ export function PostCard({
           ))}
         </ul>
         {post.open && post.expiresLabel ? <p className="social-note">{post.expiresLabel}.</p> : null}
+        {movable && today && actions?.reschedule ? (
+          <MoveDay
+            id={`${uid}-day`}
+            day={post.day}
+            today={today}
+            disabled={busy !== null}
+            moving={busy === "day:move"}
+            onMove={(day) => void run("day", "move", () => actions.reschedule!(movable.id, day))}
+          />
+        ) : null}
+        {error?.where === "day" ? (
+          <p className="social-error" role="alert">
+            {error.message}
+          </p>
+        ) : null}
       </header>
 
       {post.imageSets.length ? (

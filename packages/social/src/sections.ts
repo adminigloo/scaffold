@@ -10,6 +10,8 @@ import { PLATFORM_IDS, type PostLife } from "./types.js";
  * reads the rows, this sorts them.
  *
  *   today    the app's today's posts, whatever their status
+ *   upcoming posts planned for a later day with something still to do,
+ *            soonest first (social 0.10)
  *   earlier  earlier days' posts with something still to do
  *   history  earlier days' posts with nothing left to do and something
  *            posted or skipped, newest first
@@ -19,6 +21,7 @@ import { PLATFORM_IDS, type PostLife } from "./types.js";
  */
 export interface QueueSections {
   readonly today: readonly QueuedPost[];
+  readonly upcoming: readonly QueuedPost[];
   readonly earlier: readonly QueuedPost[];
   readonly ready: readonly QueuedPost[];
   readonly history: readonly QueuedPost[];
@@ -47,16 +50,21 @@ export function queueSectionsOf(rows: readonly QueuedPost[], { today, life, now,
     if (post) post.push(row);
     else posts.set(row.key, [row]);
   }
-  const out = { today: [] as QueuedPost[], earlier: [] as QueuedPost[], ready: [] as QueuedPost[], history: [] as QueuedPost[], expired: [] as QueuedPost[] };
+  const out = { today: [] as QueuedPost[], upcoming: [] as QueuedPost[], earlier: [] as QueuedPost[], ready: [] as QueuedPost[], history: [] as QueuedPost[], expired: [] as QueuedPost[] };
+  const upcoming: QueuedPost[][] = [];
   let history = 0;
   let expired = 0;
   for (const post of posts.values()) {
     out.ready.push(...post.filter((r) => r.status === "approved"));
     if (post.some((r) => r.day === today)) out.today.push(...post);
+    else if (post.some((r) => r.day > today) && post.some((r) => isOpen(r.status))) upcoming.push(post);
     else if (post.some((r) => isOpen(r.status))) out.earlier.push(...post);
     else if (post.some((r) => r.status === "posted" || r.status === "skipped")) {
       if (history++ < pastPosts) out.history.push(...post);
     } else if (expired++ < pastPosts) out.expired.push(...post);
   }
+  // Soonest first: the next thing to post leads (the rows came newest day first).
+  upcoming.sort((a, b) => a[0]!.day.localeCompare(b[0]!.day) || a[0]!.createdAt.getTime() - b[0]!.createdAt.getTime());
+  for (const post of upcoming) out.upcoming.push(...post);
   return out;
 }
