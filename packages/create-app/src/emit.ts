@@ -5603,6 +5603,12 @@ export const adminAuditedActions = {
   "permission.override.cleared": {
     label: "Removed an override, returning the person to their role template",
   },
+  // The Errors page's one write. Not sensitive: nothing was read and nobody's
+  // access changed; it is here so "who decided this bug was fixed, and when"
+  // has an answer when the same error comes back.
+  "error.resolved": {
+    label: "Marked an error resolved",
+  },
 } as const;
 
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { isDbConfigured } from "__SCOPE__/db";
+import { ResolveErrorButton } from "@/components/admin/ResolveErrorButton";
 import { db } from "@/db";
 import { currentPrincipal } from "@/server/auth";
 import { loadStaffPermissions } from "@/server/permissions";
@@ -28,9 +29,13 @@ import {
  * so if this list ever grows a hundred copies of the same message, the reporter
  * is what to fix.
  *
+ * The same upsert clears `resolved_at` on a repeat, which is what makes the
+ * Resolve button safe to press: a bug marked fixed that fires again comes back
+ * to the top of the list on its own.
+ *
  * Gated on `staff.audit.view`: stack traces and error context routinely contain
  * customer data, so this is the same privilege as reading the audit log rather
- * than a lesser one.
+ * than a lesser one. Resolving is on the same key (`admin.resolveError`).
  */
 export default async function ErrorsPage() {
   if (!isDbConfigured(db)) return <NotConfigured />;
@@ -52,19 +57,13 @@ export default async function ErrorsPage() {
     <>
       <PageHeader
         title="Errors"
-        description="Unresolved first. The occurrence count is the triage signal — it is what separates a bug that fired once from one firing every second, and it exists only because repeated errors increment a row instead of inserting a new one."
+        description="Every problem the site has caught, one row per distinct error, unresolved first; the count is how many times it has happened."
       />
 
       {errors.length === 0 ? (
-        <EmptyState title="Nothing recorded">
-          Rows appear when something catches an error, computes a stable key with{" "}
-          <code className="font-mono">errorFingerprint</code>, and upserts into{" "}
-          <code className="font-mono">error_log</code> on that key. Nothing in the
-          scaffold does that for you yet: an empty table here means either a
-          healthy app or an unwired reporter, and the place to wire it is the{" "}
-          <code className="font-mono">errorFormatter</code> in{" "}
-          <code className="font-mono">src/server/trpc.ts</code> plus each webhook
-          route.
+        <EmptyState title="Nothing has gone wrong">
+          When the site catches a problem it lands here, with how many times it
+          has happened and when it was last seen.
         </EmptyState>
       ) : (
         <Card>
@@ -75,6 +74,9 @@ export default async function ErrorsPage() {
                 <TH>Error</TH>
                 <TH className="w-40">Source</TH>
                 <TH className="w-44">Last seen</TH>
+                <TH className="w-32">
+                  <span className="sr-only">Resolve</span>
+                </TH>
               </TR>
             </THead>
             <TBody>
@@ -87,25 +89,35 @@ export default async function ErrorsPage() {
                       row.occurrences > 1 && !row.resolvedAt && "font-semibold",
                     )}
                   >
-                    {row.occurrences.toLocaleString()}
+                    {row.occurrences.toLocaleString("en-US")}
                   </TD>
                   <TD className="min-w-0">
                     <span className={row.resolvedAt ? "text-ink-muted" : "text-ink"}>
                       {row.message}
                     </span>
                     {row.resolvedAt && (
-                      <Badge tone="accent" className="ml-2">
-                        Resolved
+                      <Badge tone="ok" className="ml-2">
+                        Resolved {day(row.resolvedAt)}
                       </Badge>
                     )}
-                    <span className="mt-0.5 block break-all font-mono text-xs text-ink-muted">
-                      {row.fingerprint} · first seen{" "}
-                      {row.firstSeenAt.toISOString().slice(0, 10)}
-                    </span>
+                    {row.resolvedAt ? (
+                      <span className="mt-0.5 block text-xs text-ink-muted">
+                        Comes back as unresolved on its own if it happens again.
+                      </span>
+                    ) : (
+                      <span className="mt-0.5 block break-all font-mono text-xs text-ink-muted">
+                        {row.fingerprint} · first seen {day(row.firstSeenAt)}
+                      </span>
+                    )}
                   </TD>
                   <TD className="text-ink-muted">{row.source ?? "—"}</TD>
                   <TD className="whitespace-nowrap font-mono text-xs text-ink-muted">
                     {row.lastSeenAt.toISOString().replace("T", " ").slice(0, 19)}
+                  </TD>
+                  <TD>
+                    {!row.resolvedAt && (
+                      <ResolveErrorButton id={String(row.id)} label={row.message.slice(0, 80)} />
+                    )}
                   </TD>
                 </TR>
               ))}
@@ -115,6 +127,11 @@ export default async function ErrorsPage() {
       )}
     </>
   );
+}
+
+/** A calendar day, as the rest of the row's dates are written. */
+function day(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
 function NotConfigured() {

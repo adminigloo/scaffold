@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { isDbConfigured } from "__SCOPE__/db";
 import { db } from "@/db";
+import { describeAuditEntry, describeAuditTarget } from "@/server/audit-words";
 import { currentPrincipal } from "@/server/auth";
 import { loadStaffPermissions } from "@/server/permissions";
 import { api } from "@/trpc/server";
@@ -30,6 +31,11 @@ import {
  * Sensitive reads have their own filter because "who looked at customer data"
  * is the question a compliance review actually asks, and it is a small slice of
  * a very large table with a partial index behind it.
+ *
+ * Each row is rendered in plain words first (src/server/audit-words.ts), with
+ * the raw action key, target id and metadata behind a disclosure: the person
+ * running the site reads the sentence, and whoever needs the exact value still
+ * has it.
  */
 export default async function AuditPage({
   searchParams,
@@ -59,7 +65,7 @@ export default async function AuditPage({
     <>
       <PageHeader
         title="Audit log"
-        description="Append-only. Nothing in the app updates or deletes a row here — a trail that can be edited answers a different question than the one it is kept for."
+        description="Who changed what, newest first. Rows are written as things happen and are never edited or removed, so what you read here is what happened."
       />
 
       {/* Links, not buttons: the filter is in the URL, so it survives a reload,
@@ -76,8 +82,8 @@ export default async function AuditPage({
       {entries.length === 0 ? (
         <EmptyState title={sensitiveOnly ? "No sensitive access recorded" : "Nothing recorded yet"}>
           {sensitiveOnly
-            ? "Actions land here when their key is declared with `sensitive: true` in a defineAuditedActions registry — impersonation and permission grants, for example."
-            : "A row is written whenever an audited action runs; changing someone's permissions on the Roles page writes one immediately. Actions must be declared with defineAuditedActions — one named with a bare string literal at the call site is invisible to every query written against this table."}
+            ? "Nobody has done anything recorded as sensitive access yet: giving someone a staff role or an extra permission, handing a __TENANT_LABEL_LOWER__ to a new owner, or signing in as someone else."
+            : "A row is written the moment someone changes a role, a permission, a __TENANT_LABEL_LOWER__ or a person's name."}
         </EmptyState>
       ) : (
         <Card>
@@ -85,53 +91,49 @@ export default async function AuditPage({
             <THead>
               <TR>
                 <TH className="w-44">When</TH>
-                <TH>Actor</TH>
-                <TH>Action</TH>
-                <TH>Target</TH>
+                <TH>Who</TH>
+                <TH>What happened</TH>
+                <TH>Details</TH>
               </TR>
             </THead>
             <TBody>
-              {entries.map((entry) => (
-                <TR key={String(entry.id)}>
-                  <TD className="whitespace-nowrap font-mono text-xs text-ink-muted">
-                    {entry.createdAt.toISOString().replace("T", " ").slice(0, 19)}
-                  </TD>
-                  <TD>
-                    {/* The audit tables carry no foreign keys, so the join misses
-                        for a deleted user. Showing the raw id is the honest answer;
-                        showing nothing would make the row look actorless. */}
-                    <span className="text-ink">
-                      {entry.actorName ?? entry.actorEmail ?? entry.actorUserId ?? "system"}
-                    </span>
-                    {entry.actorImpersonatedBy && (
-                      <span className="mt-0.5 block text-xs text-danger">
-                        impersonated by {entry.actorImpersonatedBy}
+              {entries.map((entry) => {
+                const words = describeAuditEntry(entry);
+                const target = describeAuditTarget(entry);
+                return (
+                  <TR key={String(entry.id)}>
+                    <TD className="whitespace-nowrap font-mono text-xs text-ink-muted">
+                      {entry.createdAt.toISOString().replace("T", " ").slice(0, 19)}
+                    </TD>
+                    <TD>
+                      {/* The audit tables carry no foreign keys, so the join misses
+                          for a deleted user. Showing the raw id is the honest answer;
+                          showing nothing would make the row look actorless. */}
+                      <span className="text-ink">
+                        {entry.actorName ?? entry.actorEmail ?? entry.actorUserId ?? "The site itself"}
                       </span>
-                    )}
-                  </TD>
-                  <TD>
-                    <span className="text-ink">{entry.label}</span>
-                    {entry.isSensitive && (
-                      <Badge tone="danger" className="ml-2" title="Recorded as sensitive access">
-                        Sensitive
-                      </Badge>
-                    )}
-                    <span className="mt-0.5 block font-mono text-xs text-ink-muted">
-                      {entry.action}
-                    </span>
-                  </TD>
-                  <TD className="font-mono text-xs text-ink-muted">
-                    {entry.resourceType
-                      ? `${entry.resourceType} ${entry.resourceId ?? ""}`
-                      : "—"}
-                    {entry.metadata !== null && (
-                      <span className="mt-0.5 block break-all">
-                        {summarise(entry.metadata)}
-                      </span>
-                    )}
-                  </TD>
-                </TR>
-              ))}
+                      {entry.actorImpersonatedBy && (
+                        <span className="mt-0.5 block text-xs text-danger">
+                          while {entry.actorImpersonatedBy} was signed in as them
+                        </span>
+                      )}
+                    </TD>
+                    <TD>
+                      <span className="text-ink">{entry.label}</span>
+                      {entry.isSensitive && (
+                        <Badge tone="danger" className="ml-2" title="Recorded as sensitive access">
+                          Sensitive
+                        </Badge>
+                      )}
+                      {words && <span className="mt-0.5 block text-sm text-ink-muted">{words}</span>}
+                    </TD>
+                    <TD className="text-sm text-ink-muted">
+                      {target && <span className="block">{target}</span>}
+                      <RawDetail entry={entry} />
+                    </TD>
+                  </TR>
+                );
+              })}
             </TBody>
           </Table>
         </Card>
@@ -166,17 +168,52 @@ function FilterLink({
 }
 
 /**
- * `metadata` is `jsonb`, so it is `unknown` and stays that way.
+ * The row as it was written: action key, target type and id, metadata.
  *
- * Casting it to a shape would be a lie: the column holds whatever the action
- * that wrote it put there, including rows written by a version of the code that
- * no longer exists. Truncated, because one redacted Stripe payload would
- * otherwise take the whole row.
+ * A native <details>, so it works from a server component with no script and
+ * stays closed until someone wants it. `metadata` is `jsonb`, so it is
+ * `unknown` and stays that way: casting it to a shape would be a lie, because
+ * the column holds whatever the action that wrote it put there, including rows
+ * written by a version of the code that no longer exists.
  */
-function summarise(metadata: unknown): string {
-  const json = JSON.stringify(metadata);
-  if (!json) return "";
-  return json.length > 120 ? `${json.slice(0, 120)}…` : json;
+function RawDetail({
+  entry,
+}: {
+  readonly entry: {
+    readonly action: string;
+    readonly resourceType: string | null;
+    readonly resourceId: string | null;
+    readonly metadata: unknown;
+  };
+}) {
+  const json = entry.metadata === null ? null : JSON.stringify(entry.metadata, null, 1);
+  return (
+    <details className="mt-0.5">
+      <summary className="cursor-pointer text-xs text-ink-muted hover:text-ink">Raw detail</summary>
+      <dl className="mt-1 space-y-0.5 break-all font-mono text-xs text-ink-muted">
+        <div>
+          <dt className="sr-only">Action key</dt>
+          <dd>{entry.action}</dd>
+        </div>
+        {entry.resourceType && (
+          <div>
+            <dt className="sr-only">Target</dt>
+            <dd>
+              {entry.resourceType} {entry.resourceId ?? ""}
+            </dd>
+          </div>
+        )}
+        {json && (
+          <div>
+            <dt className="sr-only">Metadata</dt>
+            <dd>
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap">{json}</pre>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </details>
+  );
 }
 
 function NotConfigured() {
