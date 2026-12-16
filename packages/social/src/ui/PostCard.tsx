@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import { captionChecks } from "../caption.js";
+import { captionChecks, linksIn, moveLinksToComment } from "../caption.js";
 import { isOpen } from "../expiry.js";
 import type { Workflow } from "../hints.js";
 import { drawnCardsOf, mediaWarnings, uploadOf } from "../media.js";
@@ -537,6 +537,8 @@ function PlatformPanel({
   const open = isOpen(post.status);
   const editing = open && actions !== undefined;
   const dirty = editing && edited(typed, post);
+  // Where the platform wants the link in the first comment but the text still carries it (a draft from before the rule, or typed there).
+  const linkInText = rule.linkIn === "comment" && linksIn(editing ? typed.text : post.text).length > 0;
   const m = measure(post.platform, typed.text, rules);
   const hookLength = [...typed.hook.trim()].length;
   const compose = editing ? composeUrl(post.platform, typed.text) : null;
@@ -643,6 +645,12 @@ function PlatformPanel({
               <CopyButton text={typed.comment} label="Copy comment" />
             </div>
           ) : null}
+          {/* A draft written before its link moved to the first comment (social 0.9.1): one tap moves it. */}
+          {editing && linkInText ? (
+            <button type="button" className="social-button social-button-quiet" disabled={anyBusy} onClick={() => onType(moveLinksToComment(typed.text, typed.comment))}>
+              Move the link to the first comment
+            </button>
+          ) : null}
           {/* The caption checklist (social 0.9): soft, never a block, for a draft still to post. */}
           {open ? <CaptionChecklist checks={captionChecks(post.platform, { text: typed.text, firstComment: typed.comment || null, linkUrl: post.linkUrl }, rules)} /> : null}
         </div>
@@ -657,7 +665,9 @@ function PlatformPanel({
             {post.linkUrl.replace(/^https?:\/\//, "").replace(/\?.*$/, "")}
           </a>
           {rule.linkIn === "comment"
-            ? ", in the first comment"
+            ? linkInText
+              ? `, in the text for now: on ${rule.name} it goes in the first comment`
+              : ", in the first comment"
             : rule.linkIn === "bio"
               ? ", from the profile's bio"
               : rule.linkIn === "card"

@@ -73,6 +73,21 @@ describe("a post's card", () => {
     for (const word of [">Mark ready<", ">Skip<", "Mark posted", "Copy text"]) expect(html).toContain(word);
   });
 
+  it("offers to move a link still in the text to the first comment where the app's rules put it there (social 0.9.1)", () => {
+    const old = view({ platform: "facebook", text: "Open Saturdays.\n\nhttps://example.com/hours", firstComment: null });
+    const rules = { facebook: { linkIn: "comment" as const } };
+    const html = renderToStaticMarkup(<PostQueue posts={[old]} actions={noActions} platformRules={rules} />);
+    expect(html).toContain(">Move the link to the first comment<");
+    expect(html).toContain("in the text for now: on Facebook it goes in the first comment");
+    // Without the rule, Facebook's link belongs in the text: nothing to move.
+    const plain = renderToStaticMarkup(<PostQueue posts={[old]} actions={noActions} />);
+    expect(plain).not.toContain("Move the link");
+    // Once it's in the comment, the line says so and the button is gone.
+    const moved = renderToStaticMarkup(<PostQueue posts={[view({ platform: "facebook", text: "Open Saturdays.", firstComment: "https://example.com/hours" })]} actions={noActions} platformRules={rules} />);
+    expect(moved).toContain(", in the first comment");
+    expect(moved).not.toContain("Move the link");
+  });
+
   it("is read-only once posted (with its link), and for someone who may only look", () => {
     const posted = card(view({ status: "posted", postedUrl: "https://x.com/maplerye/status/1" }));
     expect(posted).not.toContain("<textarea");

@@ -56,6 +56,29 @@ export function linksIn(text: string): string[] {
   return text.match(URL_PATTERN) ?? [];
 }
 
+/**
+ * The text with its web addresses moved to the first comment (social 0.9.1):
+ * for a draft written before a platform's link moved there (an app's
+ * `{ facebook: { linkIn: "comment" } }`), one tap instead of cutting a long
+ * tagged link by hand. The text keeps everything else, with the blank lines
+ * a removed link leaves closed up; each link joins the comment on its own
+ * line, once.
+ */
+export function moveLinksToComment(text: string, comment: string): { readonly text: string; readonly comment: string } {
+  const links = linksIn(text);
+  if (!links.length) return { text, comment };
+  const rest = text
+    .replace(URL_PATTERN, "")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/u, ""))
+    .join("\n")
+    .replace(/\n{3,}/gu, "\n\n")
+    .trim();
+  const lines = comment.trim() ? [comment.trim()] : [];
+  for (const link of links) if (!lines.some((line) => line.includes(link))) lines.push(link);
+  return { text: rest, comment: lines.join("\n") };
+}
+
 /** The hashtags in a text, each once (in any case), in order; a link's #fragment isn't one. */
 export function hashtagsIn(text: string): string[] {
   const seen = new Set<string>();

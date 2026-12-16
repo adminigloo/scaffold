@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSocialAdminHandlers } from "../handlers.js";
-import { callToActionIn, captionChecks, foldCaption, hashtagsIn, linksIn, openingLine, type CaptionCheck } from "../caption.js";
+import { callToActionIn, captionChecks, foldCaption, hashtagsIn, linksIn, moveLinksToComment, openingLine, type CaptionCheck } from "../caption.js";
 import { composeHint, hashtagHint, listOf } from "../hints.js";
 import { FOLD_AT, measure, mergePlatformRuleOverrides, PLATFORMS, resolvePlatformRules } from "../platforms.js";
 import { launchSource } from "../sources.js";
@@ -62,6 +62,22 @@ describe("reading a caption", () => {
     expect(callToActionIn("Which pie wins this fall?")).toBe("Which pie wins this fall?");
     expect(callToActionIn("Open Saturdays.\n\nLink in bio.")).toBeNull();
     expect(callToActionIn("Open Saturdays: https://example.com/hours")).toBeNull();
+  });
+});
+
+describe("moving a draft's link to the first comment (social 0.9.1)", () => {
+  it("takes every link out of the text, closes up the blank lines it leaves, and puts each in the comment once", () => {
+    const text = "Open Saturdays.\n\nNine to one.\n\nhttps://example.com/hours?utm_source=facebook\n\n#bakery";
+    expect(moveLinksToComment(text, "")).toEqual({ text: "Open Saturdays.\n\nNine to one.\n\n#bakery", comment: "https://example.com/hours?utm_source=facebook" });
+    // A comment already there stays first; a link already in it isn't added twice.
+    expect(moveLinksToComment("See www.example.com and https://example.com/a", "Details: https://example.com/a")).toEqual({
+      text: "See  and",
+      comment: "Details: https://example.com/a\nwww.example.com",
+    });
+  });
+
+  it("changes nothing where the text has no link", () => {
+    expect(moveLinksToComment("No link here.", "c")).toEqual({ text: "No link here.", comment: "c" });
   });
 });
 

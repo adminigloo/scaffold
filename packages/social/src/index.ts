@@ -114,6 +114,7 @@ export {
   foldCaption,
   hashtagsIn,
   linksIn,
+  moveLinksToComment,
   openingLine,
   type CaptionCheck,
   type CaptionCheckId,
