@@ -139,11 +139,27 @@ describe("FilesManager", () => {
     await m.unmount();
   });
 
-  it("empty: says where files come from", async () => {
+  it("empty: says where files come from, in words true for any trade", async () => {
     const { transport } = fakeTransport({ files: () => ok(list()) });
     const m = await mount(<FilesManager transport={transport} />);
     expect(text(m.container)).toContain("No photos or files yet");
-    expect(text(m.container)).toContain("adds to a visit, an estimate or an invoice lands here");
+    expect(text(m.container)).toContain(
+      "Once you're using it, every photo and file your team attaches to a job, an estimate or an invoice lands here, so nothing stays in someone's camera roll.",
+    );
+    expect(text(m.container)).not.toContain("a visit");
     await m.unmount();
+  });
+
+  it("empty: a host says it in its own trade's words with emptyText; blank falls back", async () => {
+    const { transport } = fakeTransport({ files: () => ok(list()) });
+    const own = "Every photo your crew takes on a visit lands here, with the signed paperwork.";
+    const m = await mount(<FilesManager transport={transport} emptyText={own} />);
+    expect(text(m.container)).toContain("No photos or files yet");
+    expect(text(m.container)).toContain(own);
+    expect(text(m.container)).not.toContain("camera roll");
+    await m.unmount();
+    const blank = await mount(<FilesManager transport={transport} emptyText="  " />);
+    expect(text(blank.container)).toContain("so nothing stays in someone's camera roll.");
+    await blank.unmount();
   });
 });

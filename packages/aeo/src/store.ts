@@ -47,7 +47,7 @@ export const profileSchema = z.object({
 export type ProfileInput = z.input<typeof profileSchema>;
 
 export const questionSchema = z.object({
-  question: z.string().trim().min(3, "Type a question a customer might ask, like “wheelchair ramp rental Raleigh”.").max(300, "Keep the question under 300 characters."),
+  question: z.string().trim().min(3, "Type a question a customer might ask: what they'd search for, with their city.").max(300, "Keep the question under 300 characters."),
 });
 
 /** A web address as the profile keeps it: "greenacres.com". Null for nothing; refused for something that isn't one. */

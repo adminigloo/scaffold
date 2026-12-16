@@ -139,10 +139,10 @@ export const WORDS = {
   loadMore: "Load more",
   notAvailable: "These files aren't available to you.",
   empty: "Nothing here yet.",
-  filesEmpty: "No files yet. Photos and files added to visits, estimates and invoices show up here.",
+  filesEmpty: "No files yet. Photos and files your team attaches to a job, an estimate or an invoice show up here.",
   filesEmptyTitle: "No photos or files yet",
-  filesEmptyText:
-    "Once you're using it, every photo and file your team adds to a visit, an estimate or an invoice lands here, so the before-and-after shots and the signed paperwork are never in someone's camera roll.",
+  /** Under the title, for any trade; a host says it in its own words with `<FilesManager emptyText>`. */
+  filesEmptyText: "Once you're using it, every photo and file your team attaches to a job, an estimate or an invoice lands here, so nothing stays in someone's camera roll.",
   notYetAdded: "A photo hasn't been added yet.",
   uploading: "Sending…",
   making: "Making it smaller…",

@@ -125,6 +125,7 @@ still here.", never a status code.
 | `supportEmail` | none | the address to write to for more room, shown as a link: "…or write to Igloo Back Office at help@igloo.example for more room." |
 | `title` | "Files" | the card's heading; `false` on a page that has its own |
 | `logoSettings` | none | where your logo is changed ("company settings"): "Change it in company settings." Without it: "Change it where you set your logo." |
+| `emptyText` | a sentence for any trade | what the empty screen says under "No photos or files yet", in your own words: "Every photo your crew takes on a visit lands here, with the signed paperwork." Without it: "Once you're using it, every photo and file your team attaches to a job, an estimate or an invoice lands here, so nothing stays in someone's camera roll." |
 | `locale`, `theme`, `nonce`, `className`, `style` | | as above |
 
 The usage at the top; filters "All", each kind of record ("Visits",

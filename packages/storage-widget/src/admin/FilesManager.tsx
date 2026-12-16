@@ -40,6 +40,14 @@ export interface FilesManagerProps extends ChromeProps {
   title?: string | false;
   /** Review FH-11: where the logo is changed, in a few words ("company settings"). Absent: "Change it where you set your logo." */
   logoSettings?: string;
+  /**
+   * What the empty screen says under "No photos or files yet", in your own
+   * trade's words ("Every photo your crew takes on a visit lands here, with
+   * the signed paperwork."). Absent: "Once you're using it, every photo and
+   * file your team attaches to a job, an estimate or an invoice lands here,
+   * so nothing stays in someone's camera roll."
+   */
+  emptyText?: string;
   locale?: string;
 }
 
@@ -59,7 +67,7 @@ async function safely<T>(call: () => Promise<Result<T>>): Promise<Result<T>> {
 }
 
 export function FilesManager(props: FilesManagerProps) {
-  const { baseUrl, transport: given, platformName, supportEmail, title = "Files", logoSettings, locale, ...chrome } = props;
+  const { baseUrl, transport: given, platformName, supportEmail, title = "Files", logoSettings, emptyText, locale, ...chrome } = props;
   const transport = useMemo(() => given ?? (baseUrl ? createFilesClient({ baseUrl }) : missingTransport()), [given, baseUrl]);
   const [filter, setFilter] = useState<Filter>({ kind: "all" });
   const [sort, setSort] = useState<"newest" | "size">("newest");
@@ -242,7 +250,7 @@ export function FilesManager(props: FilesManagerProps) {
         {data.files.length === 0 ? (
           <div className="aifw-empty" data-aifw-empty="">
             <p className="aifw-empty-title">{WORDS.filesEmptyTitle}</p>
-            <p className="aifw-empty-text">{WORDS.filesEmptyText}</p>
+            <p className="aifw-empty-text">{emptyText?.trim() || WORDS.filesEmptyText}</p>
           </div>
         ) : (
           <>

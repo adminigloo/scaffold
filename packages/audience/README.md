@@ -382,7 +382,7 @@ The digest and the AI report use the same words on the server: `excludedSentence
 await audience.maintain();
 ```
 
-It clears marks a removed rule left behind (see [Several server instances](#several-server-instances)), re-applies every rule (catching devices linked since), and marks everyone `isInternal` names, with their devices. Run it inside the existing `analytics-digest` cron or its own daily job.
+It clears marks a removed rule left behind (see [Several server instances](#several-server-instances)), re-applies every rule (catching devices linked since), and marks everyone `isInternal` names, with their devices. Run it inside the existing `analytics-digest` cron or its own daily job. A run that changed something leaves a line in the panel's History, in a person's words: "Maintenance: 2 new marks (3 rules re-applied; 1 person by your developer's rule)".
 
 People who leave the staff keep their marks by default: their browsing while on staff was internal, and clearing the mark would count it again. `maintain({ pruneRoleMarks: true })` clears the code rule's marks for anyone it no longer names (and their devices). Use that when "left the team" should mean "never internal"; otherwise restore one person by hand (below).
 
