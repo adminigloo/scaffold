@@ -79,6 +79,10 @@ platform filter keeps its checkmarks in the browser.
   `createSocialAdminHandlers({ preferences: { read, write } })`, read into
   `QueueWire.preferences` and saved by `POST v1/admin/preferences`; with none,
   the screen keeps them in the browser (`localStorage`).
+- **Readable accent words** (0.10.1): `--social-accent-text` colors every
+  word drawn in the accent (links, the folding summaries, a preview's
+  hashtags). Set it darker when the accent is a light brand color that's fine
+  as a button but too light to read as text; without it, words take the accent.
 - **One screen to plan on.** `<PostsAdmin between={…} refresh={n} onPlanDay={…}>`:
   the app's own panel (a library of ready-made posts) sits between the plan
   and today's posts, outside the package's styles; changing `refresh` reads

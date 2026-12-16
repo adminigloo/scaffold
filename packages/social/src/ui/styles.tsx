@@ -30,6 +30,9 @@ export const socialCss = `
   --_line: var(--social-line, var(--color-line, #dfe3e8));
   --_accent: var(--social-accent, var(--color-accent, #1e3a5f));
   --_accent-ink: var(--social-accent-ink, var(--color-surface, #ffffff));
+  /* The accent as words on the surface (social 0.10.1): links, the folding summaries, a preview's tags. An app whose
+     accent is too light to read as text (a brand green) sets a darker one here; none: the accent. */
+  --_accent-text: var(--social-accent-text, var(--social-accent, var(--color-accent, #1e3a5f)));
   --_ok: var(--social-ok, var(--color-ok, #1c6b3a));
   --_ok-soft: var(--social-ok-soft, var(--color-ok-soft, #dff1e5));
   --_warn: var(--social-warn, var(--color-warn, #8a5a00));
@@ -56,6 +59,7 @@ export const socialCss = `
     --_line: var(--social-line, var(--color-line, #232d35));
     --_accent: var(--social-accent, var(--color-accent, #45c4ad));
     --_accent-ink: var(--social-accent-ink, var(--color-surface, #12181d));
+    --_accent-text: var(--social-accent-text, var(--social-accent, var(--color-accent, #45c4ad)));
     --_ok: var(--social-ok, var(--color-ok, #56c586));
     --_ok-soft: var(--social-ok-soft, var(--color-ok-soft, #10301d));
     --_warn: var(--social-warn, var(--color-warn, #cfa14e));
@@ -342,7 +346,7 @@ export const socialCss = `
 
 .social-post a,
 .social-compose a {
-  color: var(--_accent);
+  color: var(--_accent-text);
 }
 
 /* A platform's images in posting order: small, a strip that scrolls sideways for a carousel. */
@@ -529,13 +533,13 @@ export const socialCss = `
 /* The clip's own shape (social 0.5: 9:16, 4:5 or 1:1), from its width and height attributes. */
 .social-video { display: block; width: 220px; max-width: 100%; height: auto; border-radius: var(--_radius); background: #000; }
 /* A plain link (the posting session's) in the theme's accent, not the browser's blue. */
-.social a { color: var(--_accent); }
+.social a { color: var(--_accent-text); }
 .social-section { display: flex; flex-direction: column; gap: 12px; }
 .social-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
 .social-section-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--_ink); }
 .social-section-hint { margin: 0; max-width: 72ch; color: var(--_muted); font-size: 13px; }
 .social-formats { display: flex; flex-direction: column; gap: 24px; }
-.social-formats > summary { cursor: pointer; font-weight: 600; color: var(--_accent); }
+.social-formats > summary { cursor: pointer; font-weight: 600; color: var(--_accent-text); }
 .social-format-set { display: flex; flex-direction: column; gap: 6px; }
 .social-format-images { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .social-format-images li { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--_muted); font-variant-numeric: tabular-nums; }
@@ -733,7 +737,7 @@ export const socialCss = `
 /* The phone preview: a plain mock in the theme's own colors (a feed's chrome, drawn), the bezel fixed. */
 .social-preview { min-width: 0; }
 .social-preview > summary,
-.social-dev > summary { padding: 11px 0; cursor: pointer; color: var(--_accent); font-weight: 600; }
+.social-dev > summary { padding: 11px 0; cursor: pointer; color: var(--_accent-text); font-weight: 600; }
 .social-dev > summary { color: var(--_muted); font-size: 13px; font-weight: 500; }
 .social-preview > summary:focus-visible,
 .social-dev > summary:focus-visible,
@@ -758,7 +762,7 @@ export const socialCss = `
 .social-phone-caption { margin: 0; padding: 4px 10px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .social-phone-title { margin: 0; padding: 0 10px 4px; font-weight: 700; overflow-wrap: anywhere; }
 .social-phone-more { color: var(--_muted); white-space: nowrap; }
-.social-phone-tag { color: var(--_accent); }
+.social-phone-tag { color: var(--_accent-text); }
 .social-phone-buttons { display: flex; justify-content: space-around; padding: 7px 4px; border-top: 1px solid var(--_line); color: var(--_muted); font-size: 12px; font-weight: 600; }
 .social-phone-comment { margin: 0 10px 10px; padding: 6px 10px; border-radius: 14px; background: var(--_canvas); font-size: 12px; overflow-wrap: anywhere; }
 .social-phone[data-layout="card"] .social-phone-caption { padding: 0 10px 8px; }
@@ -813,7 +817,7 @@ export const socialCss = `
 .social-check:focus-within { outline: 2px solid var(--_accent); outline-offset: 2px; }
 
 .social-move { margin-top: 8px; }
-.social-move summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--_accent); font-weight: 500; cursor: pointer; }
+.social-move summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--_accent-text); font-weight: 500; cursor: pointer; }
 .social-move summary:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .social-move-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .social-move-row .social-field { flex: 0 1 220px; }
@@ -874,7 +878,7 @@ div.social-cal-post { cursor: default; flex-wrap: wrap; }
 .social-cal-mark[data-status="posted"] { border-color: transparent; background: var(--_accent); color: var(--_accent-ink); }
 .social-cal-mark[data-status="skipped"],
 .social-cal-mark[data-status="expired"] { border-style: dashed; }
-.social-cal-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--_accent); font-size: 12px; }
+.social-cal-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--_accent-text); font-size: 12px; }
 .social-cal-plan {
   display: inline-flex;
   align-items: center;
@@ -919,7 +923,7 @@ div.social-cal-post { cursor: default; flex-wrap: wrap; }
 .social-cal-date[aria-pressed="true"] { background: var(--_accent); color: var(--_accent-ink); }
 .social-cal-date:focus-visible { outline: 2px solid var(--_accent); outline-offset: 1px; }
 .social-cal-count { min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--_ok-soft); color: var(--_ok); font-size: 10px; font-weight: 600; line-height: 16px; }
-.social-cal-date[aria-pressed="true"] .social-cal-count { background: var(--_accent-ink); color: var(--_accent); }
+.social-cal-date[aria-pressed="true"] .social-cal-count { background: var(--_accent-ink); color: var(--_accent-text); }
 .social-cal-wide { display: none; }
 @container (min-width: 760px) {
   .social-cal-wide { display: flex; margin: 4px 0 0; }
