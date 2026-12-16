@@ -1,5 +1,11 @@
 # @adminigloo/social
 
+## 0.11.1
+
+### Patch Changes
+
+- 3ec45de: social 0.11.1: the small "posted" badges (a card's "1 posted", the Posted step, the calendar's posted marks) sit on `--social-accent-text` instead of the accent, so their white words stay readable where the accent is a light brand color.
+
 ## 0.11.0
 
 ### Minor Changes
