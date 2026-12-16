@@ -1,5 +1,11 @@
 # @adminigloo/storage-widget
 
+## 0.1.3
+
+### Patch Changes
+
+- 33476d0: The empty Files screen no longer assumes visits. It reads "Once you're using it, every photo and file your team attaches to a job, an estimate or an invoice lands here, so nothing stays in someone's camera roll.", and `<FilesManager emptyText="…">` lets a host say it in its own trade's words (README, Props).
+
 ## 0.1.2
 
 ### Patch Changes

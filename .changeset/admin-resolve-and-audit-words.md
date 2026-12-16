@@ -1,5 +1,0 @@
----
-"@adminigloo/create-app": minor
----
-
-Admin: Resolve on Errors, an Audit log in plain words. Every unresolved row on `/admin/errors` has a Resolve button (`admin.resolveError`, on the page's own `staff.audit.view` key): it stamps `resolved_at` in one transaction with an `error.resolved` audit row, a second press changes nothing, and the row says it comes back on its own if the error happens again, which the observability package's upsert already did. The page's description and empty state are plain words instead of a code comment. On `/admin/audit`, each row now says what happened in words (`src/server/audit-words.ts`: a rename, the first administrator, a permission override with the catalog's label and the reason, an error resolved, and the tenancy package's own actions), names the person it was done to when their account still exists (`recentAudit` joins `users` a second time), reads "The site itself" instead of "system", and keeps the raw action key, target and metadata behind a "Raw detail" disclosure. Two new tests ship in the project: `admin-errors.test.ts` (on an in-process Postgres) and `audit-words.test.ts`.

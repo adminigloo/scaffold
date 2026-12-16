@@ -206,7 +206,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   storage: "0.3.0",
   // First release (Tenancy 2b-1): photos and files on a record, the Files
   // screen and the usage meter, over storage 0.2's wire.
-  "storage-widget": "0.1.2",
+  "storage-widget": "0.1.3",
   // 0.2.0 was the answering engine (loop, registry, chat handler, conversations
   // + page-doc + pending-action tables); 0.2.1-0.2.2 hardened it; 0.3.x knowledge retrieval; 0.4.0 write-action confirm flow; 0.5.0 retention + erasure; 0.6.0 eval loop; 0.7.0 embeddings+RRF — valid history
   // replay for tool-using turns, type-based abort detection, neutral provider
@@ -431,7 +431,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0 (Tenancy 2b-4b): AI mentions per company — the handlers and route
   // table, the metered runner, the Anthropic engine (./anthropic), the screen.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  aeo: "0.3.0",
+  aeo: "0.3.1",
   // Tenancy 2b-4a: each company's website numbers. 0.3.0 has the site
   // register, the company handlers and route tables, the drop-in screens
   // (./dashboard: WebsiteTraffic, WebsitesSettings) and the snippet's script,
@@ -443,7 +443,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0: one audience per company (createAudiences), its company handlers
   // and route table, and the drop-in "leave these people out" panel.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  audience: "0.3.0",
+  audience: "0.3.1",
   // 0.2.0: a whole-segment * in the path list (a company's token pages,
   // /t/{web address}/quote/…) and a LocalBusiness without an address.
   // 0.3.0 (create-app 0.40): `dataset()`, `pageMetadata({ ownImage })` and

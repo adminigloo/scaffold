@@ -1,5 +1,11 @@
 # @adminigloo/aeo
 
+## 0.3.1
+
+### Patch Changes
+
+- 33476d0: The AI mentions screen no longer shows one app's "wheelchair ramp rental Raleigh" as its example. `<AiMentions exampleQuestion="…">` takes an example from the business's own trade for the empty screen and the Add box; without one the screen says what a good question is ("what they'd search for, with their city"), and so does the too-short-question message.
+
 ## 0.3.0
 
 ### Minor Changes
