@@ -281,9 +281,10 @@ export const socialCss = `
   color: var(--_ok);
 }
 
+/* Small words on the accent (social 0.11.1): the accent-text shade behind them, readable where the accent is a light brand color. */
 .social-chip[data-status="posted"] {
   border-color: transparent;
-  background: var(--_accent);
+  background: var(--_accent-text);
   color: var(--_accent-ink);
 }
 
@@ -721,7 +722,7 @@ export const socialCss = `
 .social-steps li[data-done] .social-steps-name { color: var(--_ink); }
 .social-steps li[aria-current="step"] .social-steps-name { border-color: var(--_line); color: var(--_ink); font-weight: 600; }
 .social-steps li[aria-current="step"][data-status="approved"] .social-steps-name { border-color: transparent; background: var(--_ok-soft); color: var(--_ok); }
-.social-steps li[aria-current="step"][data-status="posted"] .social-steps-name { border-color: transparent; background: var(--_accent); color: var(--_accent-ink); }
+.social-steps li[aria-current="step"][data-status="posted"] .social-steps-name { border-color: transparent; background: var(--_accent-text); color: var(--_accent-ink); }
 
 /* The caption checklist: a line a check, its mark drawn (fine, a tip, worth a look). */
 .social-checklist { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--_line); border-radius: calc(var(--_radius) - 2px); background: var(--_canvas); color: var(--_ink); }
@@ -875,7 +876,7 @@ div.social-cal-post { cursor: default; flex-wrap: wrap; }
 .social-cal-marks { display: flex; flex-wrap: wrap; gap: 3px; }
 .social-cal-mark { padding: 0 4px; border: 1px solid var(--_line); border-radius: 4px; color: var(--_muted); font-size: 10px; font-weight: 600; line-height: 16px; }
 .social-cal-mark[data-status="approved"] { border-color: transparent; background: var(--_ok-soft); color: var(--_ok); }
-.social-cal-mark[data-status="posted"] { border-color: transparent; background: var(--_accent); color: var(--_accent-ink); }
+.social-cal-mark[data-status="posted"] { border-color: transparent; background: var(--_accent-text); color: var(--_accent-ink); }
 .social-cal-mark[data-status="skipped"],
 .social-cal-mark[data-status="expired"] { border-style: dashed; }
 .social-cal-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--_accent-text); font-size: 12px; }
