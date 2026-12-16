@@ -241,7 +241,7 @@ export function PostCalendar({ today, view, onView, anchor, onAnchor, data, erro
         </div>
         <div className="social-cal-views" role="group" aria-label="Calendar view">
           {(["week", "month"] as const).map((v) => (
-            <button key={v} type="button" className="social-button" aria-pressed={view === v} onClick={() => onView(v)}>
+            <button key={v} type="button" className={view === v ? "social-button social-button-primary" : "social-button"} aria-pressed={view === v} onClick={() => onView(v)}>
               {v === "week" ? "Week" : "Month"}
             </button>
           ))}
@@ -304,7 +304,7 @@ export function PostCalendar({ today, view, onView, anchor, onAnchor, data, erro
                           onClick={() => setPicked(day)}
                           aria-label={`${dayText(day)}${day === today ? ", today" : ""}: ${list.length === 0 ? "no posts" : list.length === 1 ? "1 post" : `${list.length} posts`}`}
                         >
-                          <span>{Number(day.slice(8, 10))}</span>
+                          {Number(day.slice(8, 10))}
                           {list.length ? (
                             <span className="social-cal-count" aria-hidden="true">
                               {list.length}

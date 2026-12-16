@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { calendarRange } from "../days.js";
 import { composeHint, hashtagHint, type Workflow } from "../hints.js";
 import { firstLook } from "../look-choices.js";
@@ -44,6 +44,20 @@ export interface PostsAdminProps {
    * change: the statuses and the routes are the same.
    */
   readonly workflow?: Workflow;
+  /**
+   * The app's own panel between the plan and today's posts (social 0.10): a
+   * library of ready-made posts, say, so planning, picking and posting are
+   * one screen. Rendered outside the package's styles, so it keeps the app's.
+   */
+  readonly between?: ReactNode;
+  /** Change it to have the screen read the queue again: after the app drafts posts itself (from `between`), say. */
+  readonly refresh?: number;
+  /**
+   * "Plan a post" on a day, the app's way (social 0.10): it may start the post
+   * from its own panel (`between`) on that day. The write-a-post form's day is
+   * set either way. None: the screen goes to the write-a-post form.
+   */
+  readonly onPlanDay?: (day: string) => void;
 }
 
 function dayWords(day: string): string {
@@ -110,7 +124,7 @@ function writeLocal(baseUrl: string, preferences: SocialPreferences): boolean {
  * NOTHING ON THIS SCREEN POSTS ANYTHING. Posts marked ready are posted by
  * hand (Copy text, Open X, the images) and marked posted with their link.
  */
-export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMedia, workflow = "solo" }: PostsAdminProps) {
+export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMedia, workflow = "solo", between, refresh, onPlanDay }: PostsAdminProps) {
   const client = useMemo(() => createSocialClient(baseUrl, fetcher), [baseUrl, fetcher]);
   const uid = useId();
   const [queue, setQueue] = useState<QueueWire | null>(null);
@@ -150,7 +164,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
 
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload, refresh]);
 
   const view = preferences?.calendar ?? "week";
   /* The calendar's posts, read again whenever the queue is (so a change shows on both) or the days shown change. */
@@ -171,13 +185,15 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
     );
   }, [client, queue, anchor, view]);
 
-  const savePreferences = async (next: SocialPreferences, said: string) => {
+  /** Saves the person's choices and says so where they made them: the filter, or the calendar. */
+  const savePreferences = async (next: SocialPreferences, said: string, where: "filter" | "calendar") => {
     setPreferences(next);
+    const say = where === "filter" ? setFilterStatus : setCalendarStatus;
     if (queue?.canSavePreferences) {
       const result = await client.savePreferences(next);
-      setFilterStatus(result && "error" in result ? `Not saved: ${result.error}` : said);
+      say(result && "error" in result ? `Not saved: ${result.error}` : said);
     } else {
-      setFilterStatus(writeLocal(baseUrl, next) ? said : `${said} This browser won't keep it after you leave.`);
+      say(writeLocal(baseUrl, next) ? said : `${said} This browser won't keep it after you leave.`);
     }
   };
 
@@ -263,6 +279,10 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
   const composeId = `${uid}-compose`;
   const planOn = (day: string) => {
     setComposeDay(day);
+    if (onPlanDay) {
+      onPlanDay(day);
+      return;
+    }
     const form = document.getElementById(composeId);
     const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     form?.scrollIntoView?.({ block: "start", behavior: still ? "auto" : "smooth" });
@@ -276,6 +296,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
     });
   };
   return (
+    <>
     <div className="social social-admin">
       <SocialStyles />
       {error ? (
@@ -297,7 +318,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
             status={filterStatus}
             onChange={(next) => {
               const hidden = appPlatforms.filter((p) => !next.includes(p));
-              void savePreferences({ ...preferences, hidden }, hidden.length ? `Showing ${next.map((p) => rules[p].name).join(", ")}. Saved.` : "Showing every platform. Saved.");
+              void savePreferences({ ...preferences, hidden }, hidden.length ? `Showing ${next.map((p) => rules[p].name).join(", ")}. Saved.` : "Showing every platform. Saved.", "filter");
             }}
           />
 
@@ -312,7 +333,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
               <PostCalendar
                 today={queue.today}
                 view={view}
-                onView={(next) => void savePreferences({ ...preferences, calendar: next }, next === "week" ? "Showing a week. Saved." : "Showing a month. Saved.")}
+                onView={(next) => void savePreferences({ ...preferences, calendar: next }, next === "week" ? "Showing a week. Saved." : "Showing a month. Saved.", "calendar")}
                 anchor={anchor}
                 onAnchor={setAnchor}
                 data={calendar}
@@ -330,7 +351,16 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
               <InstagramGrid rows={[...queue.sections.today, ...queue.sections.upcoming, ...queue.sections.history]} today={queue.today} onOpen={(key) => void jumpToPost(key)} />
             ) : null}
           </section>
+        </>
+      ) : null}
+    </div>
 
+    {between}
+
+    <div className="social social-admin">
+      <SocialStyles />
+      {queue && shared ? (
+        <>
           <section className="social-section" aria-labelledby="social-today">
             <div className="social-section-head">
               <h2 id="social-today" className="social-section-title">
@@ -452,5 +482,6 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
         )}
       </details>
     </div>
+    </>
   );
 }

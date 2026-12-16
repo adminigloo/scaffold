@@ -79,6 +79,12 @@ platform filter keeps its checkmarks in the browser.
   `createSocialAdminHandlers({ preferences: { read, write } })`, read into
   `QueueWire.preferences` and saved by `POST v1/admin/preferences`; with none,
   the screen keeps them in the browser (`localStorage`).
+- **One screen to plan on.** `<PostsAdmin between={…} refresh={n} onPlanDay={…}>`:
+  the app's own panel (a library of ready-made posts) sits between the plan
+  and today's posts, outside the package's styles; changing `refresh` reads
+  the queue again after the app drafts posts itself; and "Plan a post" on a
+  day calls `onPlanDay(day)`, so the app can start the post from its panel
+  (the write-a-post form's day is set either way).
 
 ## New in 0.9: the post builder
 

@@ -11,7 +11,8 @@
   - **The calendar** (`<PostCalendar>`, `GET v1/admin/calendar?from=&to=`, `CalendarWire`): a week or a month of posts by day, drag to another day on a computer, "Plan a post" on a day; a day list on a phone.
   - **The Instagram grid** (`<InstagramGrid>`, `gridTiles`): the next Instagram posts as the profile grid will show them.
   - **"Show posts for"** (`<PlatformFilter>`): an unchecked platform is hidden everywhere on the screen and still drafted; the checkmarks are kept per person through `createSocialAdminHandlers({ preferences: { read, write } })` (`QueueWire.preferences`, `POST v1/admin/preferences`), or in the browser when the app keeps none.
-  - `days.ts` (`addDays`, `calendarRange`, `plannable`, …) and `preferences.ts` (`socialPreferencesOf`, `shownPlatforms`) at the root.
+  - **One screen to plan on**: `<PostsAdmin between refresh onPlanDay>` puts the app's own panel (a library of ready-made posts) between the plan and today's posts, reads the queue again when `refresh` changes, and hands "Plan a post"'s day to the app.
+- `days.ts` (`addDays`, `calendarRange`, `plannable`, …) and `preferences.ts` (`socialPreferencesOf`, `shownPlatforms`) at the root.
 
 ## 0.9.1
 

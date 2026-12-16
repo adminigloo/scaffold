@@ -290,3 +290,36 @@ describe("the posts screen with planning, over the real handler", () => {
     await again.unmount();
   });
 });
+
+describe("the app's own panel on the posts screen (social 0.10)", () => {
+  it("sits between the plan and today's posts, outside the package's styles, and gets the day from Plan a post", async () => {
+    const { handle } = createSocialAdminHandlers({
+      db: test.db,
+      tenantId: "alpha",
+      authorize: () => ({ userId: "rachel" }),
+      compose: () => {
+        throw new Error("never");
+      },
+      writer: () => ({ complete: null }),
+      platforms: ["facebook", "instagram"],
+      today: () => "2026-12-16",
+    });
+    const fetcher = ((input: RequestInfo | URL, init?: RequestInit) => handle(new Request(new URL(String(input), "http://localhost"), init))) as typeof fetch;
+    const planned: string[] = [];
+    const m = await mount(<PostsAdmin baseUrl="/api/admin/posts" canManage fetcher={fetcher} between={<section id="app-library">The app's library</section>} onPlanDay={(day) => planned.push(day)} />);
+    await settle(() => m.container.querySelectorAll(".social-cal-day").length === 7, "the week loaded");
+
+    const library = m.container.querySelector("#app-library")!;
+    expect(library.closest(".social")).toBeNull();
+    const plan = m.container.querySelector('[aria-labelledby="social-plan"]')!;
+    const today = m.container.querySelector('[aria-labelledby="social-today"]')!;
+    expect(plan.compareDocumentPosition(library) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(library.compareDocumentPosition(today) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await act(async () => (m.container.querySelectorAll(".social-cal-day")[5]!.querySelector(".social-cal-plan") as HTMLButtonElement).click());
+    expect(planned).toEqual(["2026-12-18"]);
+    // The write-a-post form's day is set too.
+    expect((m.container.querySelector('form.social-compose input[type="date"]') as HTMLInputElement).value).toBe("2026-12-18");
+    await m.unmount();
+  });
+});

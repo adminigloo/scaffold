@@ -828,8 +828,9 @@ export const socialCss = `
 .social-cal-views .social-button:first-child { border-radius: calc(var(--_radius) - 2px) 0 0 calc(var(--_radius) - 2px); }
 .social-cal-views .social-button:last-child { border-radius: 0 calc(var(--_radius) - 2px) calc(var(--_radius) - 2px) 0; border-left: 0; }
 .social-cal-views .social-button[aria-pressed="true"] { border-color: var(--_accent); background: var(--_accent); color: var(--_accent-ink); }
-.social-cal-date-head { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--_ink); }
-.social-cal-date-head .social-chip-new { margin: 0; }
+.social-cal-date-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--_ink); }
+.social-cal-date-head .social-chip-new { margin: 0; white-space: nowrap; }
+.social-admin + .social-admin { margin-top: 24px; }
 .social-cal-week { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; }
 @container (min-width: 760px) {
   .social-cal-week { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
