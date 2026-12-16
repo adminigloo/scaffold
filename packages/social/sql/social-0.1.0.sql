@@ -7,7 +7,9 @@
 -- One row per post per platform, per company: every row carries its company in
 -- tenant_id ('*' is the site's own posts), and the package reads and writes
 -- inside one company only. New table only; nothing of any other package is
--- changed. Safe to run twice.
+-- changed. Safe to run twice. Since 0.11 the table has "metrics" (a posted
+-- platform's own numbers); a table made from an earlier copy of this file gets
+-- it from sql/social-0.11.0.sql.
 --
 -- Under another prefix (`defineSocialTables({ prefix: "aig_social_" })`),
 -- replace "social_" throughout.
@@ -31,6 +33,7 @@ create table if not exists "social_posts" (
   "facts" jsonb not null,
   "status" text not null default 'draft',
   "posted_url" text,
+  "metrics" jsonb,
   "created_by" text,
   "approved_by" text,
   "posted_by" text,

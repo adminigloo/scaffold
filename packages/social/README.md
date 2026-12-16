@@ -45,6 +45,29 @@ posting-session list) and marks each one posted with its link.
   read and write is inside it: one company never sees, approves or forgets
   another's posts, even under the same key. `"*"` is the site's own posts.
 
+## New in 0.11: how each post did
+
+Each post that went out now shows how it did, from two places kept apart:
+
+- **The site's own numbers.** `createSocialAdminHandlers({ results })` is asked
+  for the keys of posts with something posted, and answers what the app
+  measured from each one's tagged link (`utm_content` is the post's key):
+  visits, and what those visitors did, as `PostResults` (`measures`, each a
+  label and a value, and a `note` on how they're counted). Shown on the card as
+  "From this post, on the site" (`QueueWire.results`, `<PostResultsBlock>`).
+- **The platform's own numbers**, typed in. Each posted platform's panel has
+  boxes for reach, likes, comments, shares and saves "At 24 hours" and "At 7
+  days" (`<PostNumbers>`, `POST v1/admin/posts/{post}/metrics` with `{ at,
+  …numbers }`, stored on the row's new `metrics` column, `store.setMetrics`).
+  The boxes open by themselves when a reading is due ("It's been a day: add
+  what Instagram shows for it now", `readingDue`). No platform API is read.
+- **What worked** (`<WhatWorked>`, `GET v1/admin/results?days=90`,
+  `ResultsWire`): the posts that went out lately, ordered by visits, reach or
+  date, each with the site's numbers and every platform's latest reading.
+
+A table made before 0.11 gets the column from `sql/social-0.11.0.sql`
+(`pnpm db:generate` in a create-app project).
+
 ## New in 0.10: plan posts by day, and see only your platforms
 
 The posts screen now plans ahead. Everything new is optional: an app that

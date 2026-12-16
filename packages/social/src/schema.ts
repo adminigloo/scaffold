@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { date, index, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import type { PostMetrics } from "./results.js";
 import type { DraftImage, Facts, Platform, PostKind, PostStatus, WrittenBy } from "./types.js";
 
 /**
@@ -100,6 +101,12 @@ export function defineSocialTables(options: DefineSocialTablesOptions = {}) {
       status: text("status").$type<PostStatus>().notNull().default("draft"),
       /** The post itself, on the platform, once it's up. */
       postedUrl: text("posted_url"),
+      /**
+       * The platform's own numbers for the post, as a person read them off it
+       * at 24 hours and 7 days (social 0.11, ./results.ts). Null until one is
+       * typed. sql/social-0.11.0.sql adds it to a table made before.
+       */
+      metrics: jsonb("metrics").$type<PostMetrics>(),
       /** Who wrote it (composed it, or the builder: null), who approved it, who marked it posted. */
       createdBy: text("created_by"),
       approvedBy: text("approved_by"),

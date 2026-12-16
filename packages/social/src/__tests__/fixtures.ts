@@ -29,6 +29,7 @@ export function row(over: Partial<QueuedPost> & { readonly platform: Platform })
     facts: { title: "How the daily highs settled on Oct 27", lines: [] },
     status: "draft",
     postedUrl: null,
+    metrics: null,
     createdBy: null,
     approvedBy: null,
     postedBy: null,

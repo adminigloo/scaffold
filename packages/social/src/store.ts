@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, sql } from "drizz
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { socialPosts, type SocialPostRow, type SocialPostTable } from "./schema.js";
 import { queueSectionsOf, type QueueSections } from "./sections.js";
+import type { MetricField, MetricTime } from "./results.js";
 import type { DraftImage, Facts, Platform, PostEdit, PostKind, PostLife, PostStatus, WrittenBy } from "./types.js";
 
 /**
@@ -52,6 +53,8 @@ export interface ListFilter {
   /** Days from `from` to `to`, both included (social 0.10: the calendar's range). */
   readonly from?: string;
   readonly to?: string;
+  /** Posted at or after this moment (social 0.11: what worked, lately). */
+  readonly postedSince?: Date;
   /** Only these posts (every platform of each). */
   readonly keys?: readonly string[];
   /** Only these rows. */
@@ -119,6 +122,7 @@ export function postStore(db: SocialDb, options: PostStoreOptions) {
       filter.day ? eq(t.day, filter.day) : undefined,
       filter.from ? gte(t.day, filter.from) : undefined,
       filter.to ? lte(t.day, filter.to) : undefined,
+      filter.postedSince ? gte(t.postedAt, filter.postedSince) : undefined,
       filter.keys ? inArray(t.key, [...filter.keys]) : undefined,
       filter.ids ? inArray(t.id, [...filter.ids]) : undefined,
     );
@@ -304,6 +308,21 @@ export function postStore(db: SocialDb, options: PostStoreOptions) {
         .where(and(mine, eq(t.key, key), inArray(t.status, ["draft", "approved"])))
         .returning({ id: t.id });
       return rows.length;
+    },
+
+    /**
+     * The platform's own numbers for a posted row, read at 24 hours or 7 days
+     * (social 0.11): that reading replaces any earlier one for the same time,
+     * the other time's stays. False for a row that isn't posted.
+     */
+    async setMetrics(id: string, at: MetricTime, numbers: Readonly<Partial<Record<MetricField, number>>>, savedAt: Date = new Date()): Promise<boolean> {
+      const reading = { ...numbers, savedAt: savedAt.toISOString() };
+      const rows = await db
+        .update(t)
+        .set({ metrics: sql`coalesce(${t.metrics}, '{}'::jsonb) || jsonb_build_object(${at}::text, ${JSON.stringify(reading)}::jsonb)` })
+        .where(and(mine, eq(t.id, id), eq(t.status, "posted")))
+        .returning({ id: t.id });
+      return rows.length > 0;
     },
 
     /** Not going out: kept for the record, never rebuilt. */

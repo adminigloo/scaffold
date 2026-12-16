@@ -9,6 +9,8 @@ import { composeUrl, HOOK_MAX, measure, PLATFORMS, type PlatformRule, type Platf
 import type { DraftImage, Platform, PostEdit, PostStatus, UploadedMedia } from "../types.js";
 import { dayText, postAnchor, type PostGroupView, type QueuePostView } from "../view.js";
 import { MoveDay } from "./MoveDay.js";
+import { PostNumbers, PostResultsBlock } from "./PostNumbers.js";
+import type { MetricField, MetricTime, PostResults } from "../results.js";
 import { CaptionChecklist } from "./checklist.js";
 import { PhonePreview } from "./preview.js";
 import { ShareImages, ShareVideoFile } from "./share.js";
@@ -44,6 +46,8 @@ export interface QueueActions {
   readonly restoreCards?: (id: string) => Promise<ActionResult>;
   /** The post planned for another day (social 0.10): `id` is any one of its platforms; every one still to do moves. */
   readonly reschedule?: (id: string, day: string) => Promise<ActionResult>;
+  /** A posted platform's own numbers, read at 24 hours or 7 days (social 0.11). */
+  readonly saveMetrics?: (id: string, at: MetricTime, numbers: Readonly<Partial<Record<MetricField, number>>>) => Promise<ActionResult>;
 }
 
 /** The site a picture comes from ("staging.example.com"), or "" when it has none. */
@@ -264,6 +268,7 @@ export function PostCard({
   workflow = "solo",
   fresh = false,
   today,
+  results = null,
 }: {
   readonly post: PostGroupView;
   readonly actions?: QueueActions;
@@ -281,6 +286,8 @@ export function PostCard({
   readonly fresh?: boolean;
   /** The business's today (social 0.10): with `actions.reschedule`, an open post offers "Change day". */
   readonly today?: string;
+  /** What the app measured for this post (social 0.11): visits through its link and what those visitors did. */
+  readonly results?: PostResults | null;
 }) {
   const uid = useId();
   const words = WORKFLOW_WORDS[workflow] ?? WORKFLOW_WORDS.solo;
@@ -392,6 +399,7 @@ export function PostCard({
             {error.message}
           </p>
         ) : null}
+        {results && post.platforms.some((p) => p.status === "posted") ? <PostResultsBlock results={results} /> : null}
       </header>
 
       {post.imageSets.length ? (
@@ -706,6 +714,9 @@ function PlatformPanel({
             {post.postedUrl.replace(/^https?:\/\//, "")}
           </a>
         </p>
+      ) : null}
+      {post.status === "posted" ? (
+        <PostNumbers key={`${post.id}:${post.updatedAt}`} postId={post.id} platformName={rule.name} postedAt={post.postedAt} metrics={post.metrics} {...(actions?.saveMetrics ? { onSave: actions.saveMetrics } : {})} />
       ) : null}
       {post.status === "expired" ? <p className="social-note">Expired{post.expiresLabel ? ` (it was ${post.expiresLabel.charAt(0).toLowerCase()}${post.expiresLabel.slice(1)})` : ""}: it&rsquo;s no longer offered for posting.</p> : null}
 

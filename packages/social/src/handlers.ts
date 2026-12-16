@@ -9,7 +9,8 @@ import { drawnCardsOf, imagesToPost, readUploadedMedia, uploadOf, withDrawnCards
 import { PLATFORM_IDS, type DraftImage, type Platform, type PostLife, type PostSource } from "./types.js";
 import { postView } from "./view.js";
 import { lookKeys } from "./look-choices.js";
-import type { CalendarEntry, CalendarWire, CardFormatSet, ComposeWire, LookChoices, PostingSessionWire, QueueWire, SocialPreferences } from "./wire.js";
+import type { CalendarEntry, CalendarWire, CardFormatSet, ComposeWire, LookChoices, PostingSessionWire, QueueWire, ResultRow, ResultsWire, SocialPreferences } from "./wire.js";
+import { METRIC_TIMES, postMetricsOf, readPostNumbers, type MetricTime, type PostResults } from "./results.js";
 import { CALENDAR_MAX_DAYS, calendarRange, daysBetween, isDay, PLAN_AHEAD_DAYS, plannable } from "./days.js";
 import { socialPreferencesOf } from "./preferences.js";
 import { aiWritesOf, writePost, type AiWrites, type WriterOptions } from "./writer.js";
@@ -160,6 +161,7 @@ function adminRoute(method: string, pathname: string): { kind: SocialAdminRouteK
     if (n === 1 && a === "approved") return { kind: "approved", id: null };
     if (n === 1 && a === "card-formats") return { kind: "card-formats", id: null };
     if (n === 1 && a === "calendar") return { kind: "calendar", id: null };
+    if (n === 1 && a === "results") return { kind: "results", id: null };
     return null;
   }
   if (method !== "POST") return null;
@@ -173,6 +175,7 @@ function adminRoute(method: string, pathname: string): { kind: SocialAdminRouteK
   if (n === 3 && a === "posts" && c === "media") return { kind: "media", id: b! };
   if (n === 3 && a === "posts" && c === "cards") return { kind: "cards", id: b! };
   if (n === 3 && a === "posts" && c === "day") return { kind: "day", id: b! };
+  if (n === 3 && a === "posts" && c === "metrics") return { kind: "metrics", id: b! };
   return null;
 }
 
@@ -305,6 +308,15 @@ export interface CreateSocialAdminHandlersOptions {
     readonly read: (ctx: PreferencesContext) => unknown;
     readonly write: (ctx: PreferencesContext, preferences: SocialPreferences) => void | Promise<void>;
   };
+  /**
+   * What the app measured for its posts that went out (social 0.11), by post
+   * key: visits through the post's tagged link (`utm_content` is the key) and
+   * what those visitors did, from the app's own analytics. Asked for the keys
+   * of posts with something posted; a key left out shows nothing. Never a
+   * platform's API: those numbers are typed in (`metrics`). None: no app
+   * numbers on the screen.
+   */
+  readonly results?: (ctx: { readonly tenantId: string }, keys: readonly string[]) => Readonly<Record<string, PostResults>> | Promise<Readonly<Record<string, PostResults>>>;
   /** Today for the company (YYYY-MM-DD), in its own time zone. Default UTC. */
   readonly today?: (tenantId: string, now: Date) => string | Promise<string>;
   /**
@@ -353,6 +365,16 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
     }
   };
   const clock = options.now ?? (() => new Date());
+  /** The app's own numbers for these posts (social 0.11); null when it measures none or can't say right now. */
+  const resultsFor = async (tenantId: string, keys: readonly string[], route: string): Promise<Readonly<Record<string, PostResults>> | null> => {
+    if (!options.results || !keys.length) return null;
+    try {
+      return await options.results({ tenantId }, keys);
+    } catch (error) {
+      report(error, tenantId, route);
+      return null;
+    }
+  };
   const notFound = () => new HttpRefusal("not_found", 404, NOT_HERE);
 
   async function handle(req: Request): Promise<Response> {
@@ -412,6 +434,9 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
               report(error, scoped, "list:preferences");
             }
           }
+          // What the app measured for the posts that went out (social 0.11): a slip never takes the queue down.
+          const postedKeys = [...new Set([...sections.today, ...sections.upcoming, ...sections.earlier, ...sections.history].filter((r) => r.status === "posted").map((r) => r.key))];
+          const results = await resultsFor(scoped, postedKeys, "list:results");
           const wire: QueueWire = {
             today: day,
             ...(looks?.options.length ? { looks } : {}),
@@ -421,6 +446,7 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
             ...(options.platforms?.length ? { platforms: [...options.platforms] } : {}),
             ...(preferences && Object.keys(preferences).length ? { preferences } : {}),
             ...(options.preferences && userId ? { canSavePreferences: true } : {}),
+            ...(results && Object.keys(results).length ? { results } : {}),
             sections: { today: view(sections.today), upcoming: view(sections.upcoming), earlier: view(sections.earlier), ready: view(sections.ready), history: view(sections.history), expired: view(sections.expired) },
           };
           return json(wire);
@@ -583,6 +609,43 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
             postedUrl: r.postedUrl,
           }));
           const wire: CalendarWire = { from, to, today: todayIs, entries };
+          return json(wire);
+        }
+        case "metrics": {
+          // The platform's own numbers, read off a posted platform at 24 hours or 7 days (social 0.11).
+          const post = await own(matched.id ?? "");
+          const body = await readJson(req);
+          const at = METRIC_TIMES.find((t) => t === body.at);
+          if (!at) throw new HttpRefusal("invalid", 400, 'Say when they were read: "24h" or "7d".');
+          const read = readPostNumbers(body);
+          if (!read.ok) throw new HttpRefusal("invalid", 400, read.error);
+          if (!(await queue.setMetrics(post.id, at as MetricTime, read.numbers, now))) throw new HttpRefusal("conflict", 409, "Numbers go on a post that's been posted: mark it posted first.");
+          return json({ post: postView(await own(post.id), options.life, now) });
+        }
+        case "results": {
+          // What worked (social 0.11): the posts that went out lately, each platform's numbers and the app's own.
+          const asked = Number(new URL(req.url).searchParams.get("days") ?? "90");
+          const days = Number.isInteger(asked) && asked >= 1 && asked <= 365 ? asked : 90;
+          const rows = await queue.list({ statuses: ["posted"], postedSince: new Date(now.getTime() - days * 86_400_000), limit: 500 });
+          const byKey = new Map<string, typeof rows>();
+          for (const r of rows) byKey.set(r.key, [...(byKey.get(r.key) ?? []), r]);
+          const results = (await resultsFor(scoped, [...byKey.keys()], "results")) ?? {};
+          const latest = (list: typeof rows) => Math.max(...list.map((r) => r.postedAt?.getTime() ?? 0));
+          const out: ResultRow[] = [...byKey.values()]
+            .sort((a, b) => latest(b) - latest(a))
+            .map((list) => {
+              const first = list[0]!;
+              return {
+                key: first.key,
+                kind: first.kind,
+                day: first.day,
+                title: first.facts.title,
+                hook: first.hook,
+                platforms: list.map((r) => ({ id: r.id, platform: r.platform, postedUrl: r.postedUrl, postedAt: r.postedAt ? r.postedAt.toISOString() : null, metrics: postMetricsOf(r.metrics) })),
+                results: results[first.key] ?? null,
+              };
+            });
+          const wire: ResultsWire = { days, rows: out };
           return json(wire);
         }
         case "preferences": {

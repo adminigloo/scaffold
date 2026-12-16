@@ -6,6 +6,7 @@ import { PLATFORMS, resolvePlatformRules, type PlatformRuleOverrides, type Platf
 import { groupPosts, type QueuePostView } from "../view.js";
 import type { LookChoices } from "../wire.js";
 import type { Platform } from "../types.js";
+import type { PostResults } from "../results.js";
 import { PostCard, type QueueActions } from "./PostCard.js";
 import { SocialStyles } from "./styles.js";
 import type { MediaUploader } from "./upload.js";
@@ -54,6 +55,8 @@ export interface PostQueueProps {
   readonly today?: string;
   /** What to say when posts are here but every one is on a hidden platform. */
   readonly allHidden?: string;
+  /** What the app measured for its posts that went out, by key (social 0.11, the wire's `results`). */
+  readonly results?: Readonly<Record<string, PostResults>> | null;
 }
 
 const capitalized = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1);
@@ -90,6 +93,7 @@ export function PostQueue({
   shown = null,
   today,
   allHidden = "Nothing here for the platforms you're showing.",
+  results = null,
 }: PostQueueProps) {
   const visible = shown ? posts.filter((p) => shown.includes(p.platform)) : posts;
   const groups = groupPosts(visible);
@@ -112,6 +116,7 @@ export function PostQueue({
           workflow={workflow}
           fresh={freshKey !== null && g.key === freshKey}
           {...(today ? { today } : {})}
+          results={results?.[g.key] ?? null}
         />
       ))}
     </div>

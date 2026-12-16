@@ -30,7 +30,9 @@ export type SocialAdminRouteKind =
   | "approved"
   | "card-formats"
   | "calendar"
-  | "preferences";
+  | "preferences"
+  | "metrics"
+  | "results";
 
 export const SOCIAL_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<SocialAdminRouteKind, SocialPermission>> = {
   list: "social.view",
@@ -48,6 +50,8 @@ export const SOCIAL_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<SocialAdminRouteKin
   calendar: "social.view",
   // A person's own choices for the screen (the platforms they see): anyone who may look keeps their own.
   preferences: "social.view",
+  metrics: "social.manage",
+  results: "social.view",
 };
 
 function freeze<T extends readonly SocialRoute[]>(routes: T): T {
@@ -92,4 +96,8 @@ export const SOCIAL_ADMIN_ROUTES: readonly SocialRoute<SocialAdminRouteKind>[] =
   { kind: "calendar", method: "GET", path: "v1/admin/calendar", permission: "social.view" },
   // What this person chose for the screen (social 0.10): the platforms they see, the calendar's view.
   { kind: "preferences", method: "POST", path: "v1/admin/preferences", permission: "social.view", body: { hidden: ["x"] } },
+  // The platform's own numbers for a posted platform, read at 24 hours or 7 days (social 0.11).
+  { kind: "metrics", method: "POST", path: "v1/admin/posts/{post}/metrics", permission: "social.manage", body: { at: "24h", reach: 120, likes: 9 } },
+  // What worked: the posts that went out lately, with their numbers and the app's own (social 0.11).
+  { kind: "results", method: "GET", path: "v1/admin/results", permission: "social.view" },
 ] as const);

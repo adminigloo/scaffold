@@ -133,3 +133,22 @@ describe("the table's name comes from a prefix", () => {
     }
   });
 });
+
+describe("the 0.11 upgrade (sql/social-0.11.0.sql)", () => {
+  it("adds metrics to a table made before it, and is safe to run twice and on a table that has it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { PGlite } = await import("@electric-sql/pglite");
+    const upgrade = readFileSync(join(__dirname, "..", "..", "sql", "social-0.11.0.sql"), "utf8");
+    const before = new PGlite();
+    await before.exec(SHIPPED_SQL.replace(/^\s+"metrics" jsonb,\n/m, ""));
+    await before.exec(upgrade);
+    await before.exec(upgrade);
+    const columns = await before.query<{ column_name: string }>("select column_name from information_schema.columns where table_name = 'social_posts' and column_name = 'metrics'");
+    expect(columns.rows).toEqual([{ column_name: "metrics" }]);
+    await before.close();
+    const fresh = await createTestDb();
+    await fresh.client.exec(upgrade);
+    await fresh.close();
+  });
+});

@@ -946,6 +946,31 @@ div.social-cal-post { cursor: default; flex-wrap: wrap; }
 .social-grid-tile:not([data-planned]) video { opacity: 0.75; }
 .social-grid-words { display: flex; align-items: center; justify-content: center; height: 100%; padding: 6px; font-size: 11px; text-align: center; }
 .social-grid-tag { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; border-radius: 4px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 10px; line-height: 16px; }
+
+/* Social 0.11: how a post did. The site's own numbers on a posted card, the platform's typed in, and What worked. */
+.social-results { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--_line); border-radius: calc(var(--_radius) - 2px); background: var(--_canvas); color: var(--_ink); }
+.social-results-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--_ink); }
+.social-results-list { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; }
+.social-results-item { display: flex; flex-direction: column; min-width: 0; }
+.social-results-item dt { color: var(--_muted); font-size: 12px; }
+.social-results-item dd { margin: 0; font-size: 18px; font-weight: 600; color: var(--_ink); }
+.social-results-item dd .social-note { display: block; font-size: 12px; font-weight: 400; }
+.social-numbers { margin-top: 12px; padding: 0 12px; border: 1px solid var(--_line); border-radius: calc(var(--_radius) - 2px); background: var(--_surface); color: var(--_ink); }
+.social-numbers > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--_accent-text); }
+.social-numbers > summary:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
+.social-numbers-form { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.social-numbers-times { display: flex; flex-wrap: wrap; gap: 8px; }
+.social-numbers-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px 12px; }
+.social-worked { container-type: inline-size; }
+.social-worked-orders { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.social-worked-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.social-worked-row { padding: var(--_pad); border: 1px solid var(--_line); border-radius: var(--_radius); background: var(--_surface); color: var(--_ink); }
+.social-worked-hook { display: block; margin: 2px 0 6px; padding: 0; border: 0; background: transparent; color: var(--_ink); font: inherit; font-weight: 600; text-align: left; }
+button.social-worked-hook { min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+button.social-worked-hook:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
+.social-worked-site { margin: 0 0 6px; font-weight: 500; }
+.social-worked-platforms { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.social-worked-platform { font-weight: 600; }
 `;
 
 /** The queue's styles, once per page (each screen renders it). */

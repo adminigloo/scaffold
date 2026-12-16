@@ -1,5 +1,6 @@
 import type { PostEdit, UploadedMedia } from "../types.js";
-import type { CalendarWire, CardFormatSet, ComposeWire, QueueWire, SocialPreferences } from "../wire.js";
+import type { CalendarWire, CardFormatSet, ComposeWire, QueueWire, ResultsWire, SocialPreferences } from "../wire.js";
+import type { MetricField, MetricTime } from "../results.js";
 import type { ActionResult, QueueActions } from "./PostCard.js";
 
 /**
@@ -58,6 +59,8 @@ export interface SocialClient {
   readonly calendar: (from: string, to: string) => Promise<CalendarWire>;
   /** This person's choices for the screen, kept to their account (social 0.10). */
   readonly savePreferences: (preferences: SocialPreferences) => Promise<ActionResult>;
+  /** What worked: the posts that went out in the last `days` days (social 0.11). Throws with a sentence when it can't be read. */
+  readonly results: (days?: number) => Promise<ResultsWire>;
   /** The posting session's list (JSON), for a link. */
   readonly approvedUrl: string;
 }
@@ -88,6 +91,12 @@ export function createSocialClient(baseUrl: string, fetcher: typeof fetch = (inp
       setMedia: async (postId: string, media: UploadedMedia) => done(await post(`posts/${id(postId)}/media`, { media })),
       restoreCards: async (postId: string) => done(await post(`posts/${id(postId)}/cards`, {})),
       reschedule: async (postId: string, day: string) => done(await post(`posts/${id(postId)}/day`, { day })),
+      saveMetrics: async (postId: string, at: MetricTime, numbers: Readonly<Partial<Record<MetricField, number>>>) => done(await post(`posts/${id(postId)}/metrics`, { at, ...numbers })),
+    },
+    async results(days = 90) {
+      const answer = await call<ResultsWire>(fetcher, `${base}/v1/admin/results?days=${days}`);
+      if (!answer.ok) throw new Error(answer.message);
+      return answer.body;
     },
     async calendar(from, to) {
       const answer = await call<CalendarWire>(fetcher, `${base}/v1/admin/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);

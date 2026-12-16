@@ -1,4 +1,5 @@
 import { effectiveStatus, isOpen } from "./expiry.js";
+import { postMetricsOf, type PostMetrics } from "./results.js";
 import type { QueuedPost } from "./store.js";
 import { PLATFORM_IDS, POST_STATUSES, type DraftImage, type Platform, type PostLife, type PostStatus, type WrittenBy } from "./types.js";
 
@@ -27,6 +28,8 @@ export interface QueuePostView {
   readonly status: PostStatus;
   readonly postedUrl: string | null;
   readonly postedAt: string | null;
+  /** The platform's own numbers, as typed at 24 hours and 7 days (social 0.11); null: none yet. */
+  readonly metrics?: PostMetrics | null;
   /** When it stops being worth posting, and how to say so ("Good through Wed Oct 28, Eastern"); null when it doesn't. */
   readonly expiresAt: string | null;
   readonly expiresLabel: string | null;
@@ -63,6 +66,7 @@ export function postView(row: QueuedPost, life?: PostLife, now: Date = new Date(
     status: effectiveStatus(row, life, now),
     postedUrl: row.postedUrl,
     postedAt: row.postedAt ? row.postedAt.toISOString() : null,
+    metrics: postMetricsOf(row.metrics),
     expiresAt: lasts ? lasts.until.toISOString() : null,
     expiresLabel: lasts ? lasts.label : null,
     updatedAt: row.updatedAt.toISOString(),

@@ -8,7 +8,9 @@ import { PLATFORMS, resolvePlatformRules, type PlatformRules } from "../platform
 import { shownPlatforms, socialPreferencesOf } from "../preferences.js";
 import { PLATFORM_IDS, type Platform } from "../types.js";
 import { dayText, type QueuePostView } from "../view.js";
-import type { CalendarWire, CardFormatSet, QueueWire, SocialPreferences } from "../wire.js";
+import type { CalendarWire, CardFormatSet, QueueWire, ResultsWire, SocialPreferences } from "../wire.js";
+import type { MetricField, MetricTime } from "../results.js";
+import { WhatWorked } from "./WhatWorked.js";
 import { CardFormats } from "./CardFormats.js";
 import { createSocialClient } from "./client.js";
 import { ComposeForm } from "./ComposeForm.js";
@@ -140,6 +142,9 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
   /* The day on the write-a-post form, which the calendar's "Plan a post" fills in. */
   const [composeDay, setComposeDay] = useState<string | null>(null);
   const calendarAsk = useRef(0);
+  /* What worked (social 0.11): the posts that went out lately, with their numbers. */
+  const [worked, setWorked] = useState<ResultsWire | null>(null);
+  const [workedError, setWorkedError] = useState<string | null>(null);
   const [formats, setFormats] = useState<readonly CardFormatSet[] | null>(null);
   const [formatsError, setFormatsError] = useState<string | null>(null);
   /* The look the card formats show in (social 0.7), and whether another's are loading. */
@@ -186,6 +191,25 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
   }, [client, queue, anchor, view]);
 
   /** Saves the person's choices and says so where they made them: the filter, or the calendar. */
+  /* What worked, read again whenever the queue is (a post just marked posted, numbers just saved). */
+  useEffect(() => {
+    if (!queue) return;
+    let live = true;
+    client.results(90).then(
+      (wire) => {
+        if (!live) return;
+        setWorked(wire);
+        setWorkedError(null);
+      },
+      (e: unknown) => {
+        if (live) setWorkedError(e instanceof Error ? e.message : "What worked couldn't be read. Try again.");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, queue]);
+
   const savePreferences = async (next: SocialPreferences, said: string, where: "filter" | "calendar") => {
     setPreferences(next);
     const say = where === "filter" ? setFilterStatus : setCalendarStatus;
@@ -234,6 +258,11 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
         await reload();
         return result;
       },
+      saveMetrics: async (id: string, at: MetricTime, numbers: Readonly<Partial<Record<MetricField, number>>>) => {
+        const result = await client.actions.saveMetrics(id, at, numbers);
+        await reload();
+        return result;
+      },
       reschedule: async (id: string, day: string) => {
         const key = rowsOf(queue).find((r) => r.id === id)?.key ?? null;
         const result = await client.actions.reschedule(id, day);
@@ -272,7 +301,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
   const tagsHint = useMemo(() => hashtagHint(appPlatforms, rules), [appPlatforms, rules]);
   const review = workflow === "review";
   const shared = queue
-    ? { looks: queue.looks, hookOnImages: queue.hookOnImages === true, uploadMedia, platformRules: queue.platformRules ?? null, workflow, freshKey: fresh, actions, readOnly, shown, today: queue.today }
+    ? { looks: queue.looks, hookOnImages: queue.hookOnImages === true, uploadMedia, platformRules: queue.platformRules ?? null, workflow, freshKey: fresh, actions, readOnly, shown, today: queue.today, results: queue.results ?? null }
     : null;
   const onPage = useMemo(() => new Set(rowsOf(queue).map((r) => r.key)), [queue]);
   const ready = queue ? queue.sections.ready.filter((r) => shown.includes(r.platform)) : [];
@@ -450,6 +479,16 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
               History
             </h2>
             <PostQueue {...shared} posts={queue.sections.history} empty="Nothing posted yet." />
+          </section>
+
+          <section className="social-section" aria-labelledby="social-worked">
+            <div className="social-section-head">
+              <h2 id="social-worked" className="social-section-title">
+                What worked
+              </h2>
+              <p className="social-section-hint">The posts that went out in the last 90 days: what the site measured from each one&rsquo;s link, and each platform&rsquo;s numbers as typed on its card.</p>
+            </div>
+            <WhatWorked data={worked} error={workedError} shown={shown} rules={rules} onOpen={(key) => (onPage.has(key) ? void jumpToPost(key) : undefined)} />
           </section>
 
           {queue.sections.expired.length ? (

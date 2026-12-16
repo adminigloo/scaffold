@@ -41,6 +41,10 @@ export { PostCalendar, postsByDay, rangeTitle, type PostCalendarProps } from "./
 export { PlatformFilter } from "./PlatformFilter.js";
 export { gridTiles, GRID_POSTS, InstagramGrid, type GridTile } from "./InstagramGrid.js";
 export { MoveDay } from "./MoveDay.js";
+// social 0.11: how a post did: the app's own numbers, the platform's typed in, and What worked.
+export { numbersLine, PostNumbers, PostResultsBlock } from "./PostNumbers.js";
+export { orderResults, WhatWorked } from "./WhatWorked.js";
+export { latestReading, METRIC_FIELDS, METRIC_LABELS, METRIC_TIMES, readingDue, type MetricField, type MetricTime, type PostMetrics, type PostNumbers as PostNumbersReading, type PostResultMeasure, type PostResults } from "../results.js";
 export { addDays, calendarRange, PLAN_AHEAD_DAYS, plannable } from "../days.js";
 export { shownPlatforms, socialPreferencesOf } from "../preferences.js";
 export { captionChecks, foldCaption, type CaptionCheck, type CaptionInput, type CheckLevel, type Fold } from "../caption.js";

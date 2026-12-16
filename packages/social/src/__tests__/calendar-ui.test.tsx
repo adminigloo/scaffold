@@ -11,6 +11,9 @@ import { PlatformFilter } from "../ui/PlatformFilter.js";
 import { PostCalendar, postsByDay, rangeTitle } from "../ui/PostCalendar.js";
 import { PostQueue } from "../ui/PostQueue.js";
 import { PostsAdmin } from "../ui/PostsAdmin.js";
+import { PostNumbers } from "../ui/PostNumbers.js";
+import { orderResults, WhatWorked } from "../ui/WhatWorked.js";
+import type { ResultRow } from "../wire.js";
 import type { QueuePostView } from "../view.js";
 import type { CalendarEntry, CalendarWire, SocialPreferences } from "../wire.js";
 import { createTestDb, type TestDb } from "./pglite.js";
@@ -323,3 +326,78 @@ describe("the app's own panel on the posts screen (social 0.10)", () => {
     await m.unmount();
   });
 });
+
+describe("how a post did (social 0.11)", () => {
+  it("shows the site's numbers on a posted post's card, and none on one still to post", () => {
+    const results = { [view().key]: { measures: [{ label: "Visits", value: 12, hint: "Facebook 8 · Instagram 4" }, { label: "Saved a hunt", value: 1 }], note: "Within 30 days of a visitor's first click." } };
+    const posted = renderToStaticMarkup(<PostQueue posts={[view({ status: "posted", postedUrl: "https://example.com/p", postedAt: "2026-12-15T12:00:00.000Z" })]} actions={noActions} results={results} />);
+    expect(posted).toContain("From this post, on the site");
+    expect(posted).toContain("<dt>Visits</dt><dd>12<span class=\"social-note\"> Facebook 8 · Instagram 4</span></dd>");
+    expect(posted).toContain("Within 30 days of a visitor&#x27;s first click.");
+    expect(renderToStaticMarkup(<PostQueue posts={[view()]} actions={noActions} results={results} />)).not.toContain("From this post, on the site");
+  });
+
+  it("opens the number boxes when a reading is due, and saves what's typed for that reading", async () => {
+    const saved: unknown[] = [];
+    const m = await mount(
+      <PostNumbers postId="fb" platformName="Facebook" postedAt="2026-12-15T12:00:00.000Z" metrics={null} now={new Date("2026-12-16T15:00:00Z")} onSave={async (id, at, numbers) => void saved.push({ id, at, numbers })} />,
+    );
+    const details = m.container.querySelector("details")!;
+    expect(details.open).toBe(true);
+    expect(m.container.textContent).toContain("It's been a day: add what Facebook shows for it now.");
+    expect(m.container.querySelector('button[aria-pressed="true"]')?.textContent).toBe("At 24 hours");
+    const inputs = [...m.container.querySelectorAll<HTMLInputElement>("input")];
+    setValue(inputs[0]!, "1,240");
+    setValue(inputs[1]!, "86");
+    await act(async () => {
+      m.container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(saved).toEqual([{ id: "fb", at: "24h", numbers: { reach: 1240, likes: 86 } }]);
+    expect(m.container.textContent).toContain("Saved: 1,240 reach · 86 likes.");
+    await m.unmount();
+  });
+
+  it("folds to the last reading when none is due, and says what's wrong with a number", async () => {
+    const m = await mount(
+      <PostNumbers
+        postId="fb"
+        platformName="Facebook"
+        postedAt="2026-12-15T12:00:00.000Z"
+        metrics={{ "24h": { reach: 1240, likes: 86, savedAt: "2026-12-16T15:00:00.000Z" } }}
+        now={new Date("2026-12-17T15:00:00Z")}
+        onSave={async () => undefined}
+      />,
+    );
+    expect(m.container.querySelector("details")!.open).toBe(false);
+    expect(m.container.querySelector("summary")?.textContent).toBe("At 24 hours: 1,240 reach · 86 likes");
+    expect(m.container.querySelector('button[aria-pressed="true"]')?.textContent).toBe("At 7 days");
+    setValue(m.container.querySelectorAll<HTMLInputElement>("input")[1]!, "lots");
+    await act(async () => {
+      m.container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(m.container.querySelector('[role="alert"]')?.textContent).toBe("Likes has to be a whole number from 0 up.");
+    await m.unmount();
+  });
+
+  it("orders what worked by visits, reach or date, and keeps hidden platforms out", () => {
+    const row = (key: string, visits: number, reach: number, platform: "facebook" | "tiktok" = "facebook"): ResultRow => ({
+      key,
+      kind: "launch",
+      day: "2026-12-10",
+      title: key,
+      hook: `Hook ${key}`,
+      platforms: [{ id: key, platform, postedUrl: null, postedAt: null, metrics: { "7d": { reach, savedAt: "" } } }],
+      results: { measures: [{ label: "Visits", value: visits }] },
+    });
+    const rows = [row("newest", 1, 50), row("visits", 9, 10), row("reach", 2, 900)];
+    expect(orderResults(rows, "site").map((r) => r.key)).toEqual(["visits", "reach", "newest"]);
+    expect(orderResults(rows, "reach").map((r) => r.key)).toEqual(["reach", "newest", "visits"]);
+    expect(orderResults(rows, "newest").map((r) => r.key)).toEqual(["newest", "visits", "reach"]);
+    const html = renderToStaticMarkup(<WhatWorked data={{ days: 90, rows: [...rows, row("tiktok-only", 99, 99, "tiktok")] }} shown={["facebook"]} rules={PLATFORMS} />);
+    expect(html).toContain("Hook visits");
+    expect(html).not.toContain("Hook tiktok-only");
+    expect(html).toContain("Visits: 9");
+    expect(renderToStaticMarkup(<WhatWorked data={{ days: 90, rows: [] }} shown={null} rules={PLATFORMS} />)).toContain("Nothing went out in the last 90 days yet.");
+  });
+});
+

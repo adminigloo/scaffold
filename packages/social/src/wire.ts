@@ -1,4 +1,5 @@
 import type { PlatformRuleOverrides } from "./platforms.js";
+import type { PostMetrics, PostResults } from "./results.js";
 import type { DraftImage, Platform, PostStatus } from "./types.js";
 import type { QueuePostView } from "./view.js";
 import type { AiWrites } from "./writer.js";
@@ -60,6 +61,12 @@ export interface QueueWire {
   readonly preferences?: SocialPreferences;
   /** Can this person's choices be saved to their account (social 0.10: the handler has `preferences` and knows who they are)? Left out: the screen keeps them in this browser. */
   readonly canSavePreferences?: boolean;
+  /**
+   * What the app measured for its posts that went out (social 0.11: the
+   * handler's `results`), by post key: visits through the post's link and what
+   * those visitors did. Left out: the app measures none, or none went out.
+   */
+  readonly results?: Readonly<Record<string, PostResults>>;
   readonly sections: {
     readonly today: readonly QueuePostView[];
     /** Posts planned for a later day than today with something still to do, soonest first (social 0.10). */
@@ -110,6 +117,32 @@ export interface CalendarEntry {
   /** Its first picture (a person's own photo or video included), for a small preview; null: words only. */
   readonly thumb: DraftImage | null;
   readonly postedUrl: string | null;
+}
+
+/** One platform of a post that went out, for "What worked" (social 0.11). */
+export interface ResultPlatform {
+  readonly id: string;
+  readonly platform: Platform;
+  readonly postedUrl: string | null;
+  readonly postedAt: string | null;
+  readonly metrics: PostMetrics | null;
+}
+
+/** One post that went out, its platforms' numbers and the app's own (social 0.11). */
+export interface ResultRow {
+  readonly key: string;
+  readonly kind: string;
+  readonly day: string;
+  readonly title: string;
+  readonly hook: string;
+  readonly platforms: readonly ResultPlatform[];
+  readonly results: PostResults | null;
+}
+
+/** GET v1/admin/results?days=90: the posts that went out in the last `days` days (365 at most), newest first. */
+export interface ResultsWire {
+  readonly days: number;
+  readonly rows: readonly ResultRow[];
 }
 
 /** GET v1/admin/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD: every post on those days (six weeks at most). */
