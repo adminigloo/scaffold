@@ -1,5 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { users } from "__SCOPE__/auth/schema";
 import { auditEntry } from "__SCOPE__/observability";
@@ -643,6 +644,10 @@ export const adminRouter = createTRPCRouter({
       }),
     )
     .query(async ({ input }) => {
+      // The person the action was done TO, when it was done to a person: a
+      // rename, a staff role, a permission override. Same table as the actor,
+      // so it needs its own alias.
+      const target = alias(users, "target");
       const rows = await db
         .select({
           id: auditLog.id,
@@ -662,9 +667,18 @@ export const adminRouter = createTRPCRouter({
           // the id, which is the honest thing to render.
           actorEmail: users.email,
           actorName: users.displayName,
+          targetName: target.displayName,
+          targetEmail: target.email,
         })
         .from(auditLog)
         .leftJoin(users, eq(users.id, auditLog.actorUserId))
+        .leftJoin(
+          target,
+          and(
+            or(eq(auditLog.resourceType, "user"), eq(auditLog.resourceType, "staff_role")),
+            eq(target.id, auditLog.resourceId),
+          ),
+        )
         .where(input.sensitiveOnly ? eq(auditLog.isSensitive, true) : undefined)
         .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
         .limit(input.limit);
@@ -715,5 +729,76 @@ export const adminRouter = createTRPCRouter({
         .limit(input.limit);
 
       return { errors };
+    }),
+
+  /**
+   * Mark one error resolved: the Errors page's only write.
+   *
+   * Sets `resolved_at`, which the package's own upsert clears the next time
+   * the same fingerprint fires — so this is "I believe this is fixed", and a
+   * repeat proves it wasn't without anyone having to remember to look. On the
+   * same key as reading the page: whoever may read a stack trace may say the
+   * bug behind it is gone, and a separate `staff.errors.manage` key would be
+   * a second thing to grant for one button.
+   *
+   * Idempotent: resolving an already-resolved row answers with the stamp it
+   * has and writes nothing, so two people pressing the button a second apart
+   * leave one audit row, not two. The update and its audit row share one
+   * transaction, like `setOverride`'s.
+   */
+  resolveError: requireStaff("staff.audit.view")
+    .meta({ scope: "staff" })
+    // A string of digits, not `z.bigint()`: the id crosses from a server
+    // component to a client button as a prop, and a plain string survives
+    // every serializer on that path.
+    .input(z.object({ id: z.string().regex(/^\d{1,18}$/, "not an error id") }))
+    .mutation(async ({ ctx, input }) => {
+      const id = BigInt(input.id);
+      const request = await requestContext();
+
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select({
+            fingerprint: errorLog.fingerprint,
+            message: errorLog.message,
+            occurrences: errorLog.occurrences,
+            firstSeenAt: errorLog.firstSeenAt,
+            resolvedAt: errorLog.resolvedAt,
+          })
+          .from(errorLog)
+          .where(eq(errorLog.id, id))
+          .for("update");
+
+        if (!row) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That error is no longer in the list." });
+        }
+        if (row.resolvedAt) return { resolvedAt: row.resolvedAt, changed: false as const };
+
+        const resolvedAt = new Date();
+        await tx.update(errorLog).set({ resolvedAt }).where(eq(errorLog.id, id));
+
+        await tx.insert(auditLog).values(
+          auditEntry(auditRegistry, {
+            action: "error.resolved",
+            actor: ctx.principal,
+            scope: "staff",
+            tenantId: null,
+            resourceType: "error",
+            resourceId: input.id,
+            request,
+            metadata: {
+              fingerprint: row.fingerprint,
+              // Cut, not whole: a message can carry a request body. The audit
+              // log is on the same key as the error itself, so the start of
+              // it is fine; the full text stays on the error row.
+              message: row.message.slice(0, 200),
+              occurrences: row.occurrences,
+              firstSeenAt: row.firstSeenAt.toISOString(),
+            },
+          }),
+        );
+
+        return { resolvedAt, changed: true as const };
+      });
     }),
 });
