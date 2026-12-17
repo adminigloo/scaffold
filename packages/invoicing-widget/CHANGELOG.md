@@ -1,5 +1,12 @@
 # @adminigloo/invoicing-widget
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [5e91c7b]
+  - @adminigloo/invoicing@0.8.0
+
 ## 0.4.0
 
 ### Minor Changes

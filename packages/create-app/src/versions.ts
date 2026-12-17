@@ -206,7 +206,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   storage: "0.4.0",
   // First release (Tenancy 2b-1): photos and files on a record, the Files
   // screen and the usage meter, over storage 0.2's wire.
-  "storage-widget": "0.1.3",
+  "storage-widget": "0.1.4",
   // 0.2.0 was the answering engine (loop, registry, chat handler, conversations
   // + page-doc + pending-action tables); 0.2.1-0.2.2 hardened it; 0.3.x knowledge retrieval; 0.4.0 write-action confirm flow; 0.5.0 retention + erasure; 0.6.0 eval loop; 0.7.0 embeddings+RRF — valid history
   // replay for tool-using turns, type-based abort detection, neutral provider
@@ -408,7 +408,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.3.0: title={false} and showTechnical on the ledger (create-app 0.36).
   // 0.4.0 (polish 3): `<InvoicesLedgerActions>` and `initialFilter` — New invoice in the page header,
   // ?status=overdue from the dashboard. Neither exists in 0.3.x.
-  "invoicing-widget": "0.4.0",
+  "invoicing-widget": "0.4.1",
   // 0.2.0 (sweep): SMS compliance is required with an SMS sender, the queue is
   // bounded and cancellable, and the emitted router calls setTemplateActive and
   // requireEmailSubject — none exist in 0.1.x.
