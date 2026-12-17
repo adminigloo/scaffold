@@ -199,7 +199,7 @@ export interface SearchCheckProps {
   /** The first paint's data, when the page has it already. */
   initial?: SearchCheckOverviewWire | null;
   /**
-   * The heading's level (default 2), or "none" (0.6) for a host page whose
+   * The heading's level (default 2), or "none" for a host page whose
    * own heading already says "Search check": the section keeps its
    * aria-label, so it is still named for a screen reader.
    */
