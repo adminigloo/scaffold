@@ -82,8 +82,8 @@ describe("the answer", () => {
     expect(packagesFor(answers(COMPANIES))).toContain("@adminigloo/customers");
     expect(packagesFor(answers({ ...COMPANIES, includeCustomers: false }))).not.toContain("@adminigloo/customers");
     // The release line (0.3 adds forgetTenant).
-    expect(packageVersions()["customers"]).toMatch(/^0\.3\.\d+$/);
-    expect(packageVersions()["invoicing"]).toMatch(/^0\.7\.\d+$/);
+    expect(packageVersions()["customers"]).toMatch(/^0\.4\.\d+$/);
+    expect(packageVersions()["invoicing"]).toMatch(/^0\.8\.\d+$/);
     expect(packageVersions()["comms"]).toMatch(/^0\.6\.\d+$/);
   });
 });
@@ -110,7 +110,7 @@ describe("companies: each company's own customer list", () => {
     expect(page).toContain('canManage={can.includes("customers.manage")}');
     expect(page).toContain('estimate: "/app/estimates/{id}"');
     const manifest = JSON.parse(file(p, "package.json")) as { dependencies: Record<string, string>; scripts: Record<string, string> };
-    expect(manifest.dependencies["@adminigloo/customers"]).toMatch(/^\^0\.3\.\d+$/);
+    expect(manifest.dependencies["@adminigloo/customers"]).toMatch(/^\^0\.4\.\d+$/);
     expect(manifest.scripts["customers:backfill"]).toBe("tsx scripts/customers-backfill.ts");
     expect(file(p, "src", "db", "schema.ts")).toContain("@adminigloo/customers/schema");
   });
