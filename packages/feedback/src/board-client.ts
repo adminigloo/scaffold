@@ -92,6 +92,8 @@ export interface FeedbackBoardWire {
   /** The company's epics, every status (0.12.0). */
   epics?: FeedbackBoardEpicWire[];
   archivableCount: number;
+  /** 0.15: how many tickets are archived, asked for or not (the empty state's "N archived"). Absent from an older server. */
+  archivedCount?: number;
   /** 0.11.0: the board's size, the filtered size, whether some matches were left out, and the option counts. */
   totalCount?: number;
   matchCount?: number;

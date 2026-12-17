@@ -1849,7 +1849,9 @@ export function FeedbackWorkspace({
 
   const [board, setBoard] = useState<FeedbackBoardWire | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // A sentence, or a sentence with one thing to do about it (0.15: "FB-00002
+  // archived." with "Show archived tickets").
+  const [notice, setNotice] = useState<string | { text: string; action: { label: string; run: () => void } } | null>(null);
   const [sweeping, setSweeping] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<FeedbackTicketDetailWire | null>(null);
@@ -2063,7 +2065,19 @@ export function FeedbackWorkspace({
       <div className="aib-toolbar" data-aib-theme={theme === "auto" ? undefined : theme}>
         {notice ? (
           <div className="aib-notice" role="status">
-            <span>{notice}</span>
+            <span>{typeof notice === "string" ? notice : notice.text}</span>
+            {typeof notice !== "string" ? (
+              <button
+                type="button"
+                className="aib-link"
+                onClick={() => {
+                  setNotice(null);
+                  notice.action.run();
+                }}
+              >
+                {notice.action.label}
+              </button>
+            ) : null}
             <button type="button" className="aib-tool-btn" onClick={() => setNotice(null)}>
               OK
             </button>
@@ -2080,11 +2094,21 @@ export function FeedbackWorkspace({
         {board === null && !loadError ? <p className="aib-toolbar-note">Loading the board…</p> : null}
         {board !== null && board.tickets.length === 0 ? (
           <p className="aib-toolbar-note">
-            {narrowed
-              ? "Nothing matches these filters. Remove one, or clear them all."
-              : filters.archived
-                ? "Nothing here yet, archived or not."
-                : "No feedback yet. It appears here as soon as someone sends some."}
+            {narrowed ? (
+              "Nothing matches these filters. Remove one, or clear them all."
+            ) : filters.archived ? (
+              "Nothing here yet, archived or not."
+            ) : (board.archivedCount ?? 0) > 0 ? (
+              // QA 2026-12-16: an archive full of tickets isn't "no feedback yet".
+              <>
+                Nothing open.{" "}
+                <button type="button" className="aib-link" onClick={() => setFilters({ ...filters, archived: true })}>
+                  {board.archivedCount} archived →
+                </button>
+              </>
+            ) : (
+              "No feedback yet. It appears here as soon as someone sends some."
+            )}
           </p>
         ) : null}
       </div>
@@ -2173,11 +2197,34 @@ export function FeedbackWorkspace({
                 onArchive: async () => {
                   if (openCard.archivedAt != null) {
                     await client.unarchive(openId);
-                  } else {
-                    await client.archive(openId);
-                    // An archived ticket leaves the default board; close the
-                    // panel rather than leave it over a card that vanished.
-                    if (!filters.archived) open(null);
+                    await refresh();
+                    return;
+                  }
+                  await client.archive(openId);
+                  // QA 2026-12-16: the card leaves the board this moment, not
+                  // on the next load, the panel closes (it was over a card
+                  // that's gone), and the person hears it went, with the way
+                  // to see it again. With archived tickets showing, the card
+                  // stays and turns dashed on the refresh instead.
+                  if (!filters.archived) {
+                    const terminal = statuses.find((status) => status.key === openCard.status)?.isTerminal === true;
+                    setBoard((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            tickets: prev.tickets.filter((ticket) => ticket.id !== openId),
+                            archivableCount: terminal ? Math.max(0, prev.archivableCount - 1) : prev.archivableCount,
+                            archivedCount: (prev.archivedCount ?? 0) + 1,
+                            ...(prev.totalCount !== undefined ? { totalCount: Math.max(0, prev.totalCount - 1) } : {}),
+                            ...(prev.matchCount !== undefined ? { matchCount: Math.max(0, prev.matchCount - 1) } : {}),
+                          }
+                        : prev,
+                    );
+                    open(null);
+                    setNotice({
+                      text: `${openCard.ticketNumber} archived.`,
+                      action: { label: "Show archived tickets →", run: () => setFilters({ ...filtersRef.current, archived: true }) },
+                    });
                   }
                   await refresh();
                 },

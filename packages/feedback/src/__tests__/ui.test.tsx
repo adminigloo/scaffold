@@ -373,6 +373,9 @@ describe("./admin: the settings screens over a transport", () => {
     // An empty one just asks to confirm.
     const doing = [...container.querySelectorAll(".aib-admin-row")][1]!;
     await click(button(doing, "Delete"));
+    // QA 2026-12-16: both confirms that delete are red, not the primary teal.
+    expect(button(doing, "Delete it")?.className).toBe("aib-tool-btn aib-tool-destructive");
+    expect(button(done, "Move them and delete")?.className).toBe("aib-tool-btn aib-tool-destructive");
     await click(button(doing, "Delete it"));
     expect(t.of("deleteColumn")[1]?.args).toEqual(["c2", null]);
   });

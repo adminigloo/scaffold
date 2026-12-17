@@ -70,7 +70,7 @@ export interface FeedbackEpicsTransport {
   /** The company's people (the owner picker) and who is looking. Absent: no owner picker. */
   people?(): Promise<{ people: FeedbackPersonWire[]; me: string | null }>;
   /** The board's tickets, for "Add tickets" (searched and filtered on the server). Absent: no "Add tickets". */
-  board?(options: { filters?: Partial<{ q: string; epic: string[] }> }): Promise<FeedbackBoardWire>;
+  board?(options: { filters?: Partial<{ q: string; epic: string[]; archived: boolean }> }): Promise<FeedbackBoardWire>;
 }
 
 export interface EpicScreenProps {
@@ -552,7 +552,17 @@ export function AddTicketsDialog({ epic, search, onAdd, onClose, theme = "auto" 
   }, [q, onlyLoose, search]);
 
   const names = new Map((found?.epics ?? []).map((other) => [other.id, other.name]));
-  const tickets = (found?.tickets ?? []).filter((ticket) => ticket.epicId !== epic.id);
+  const offered = (found?.tickets ?? []).filter((ticket) => ticket.epicId !== epic.id);
+  // An archived ticket can't join an epic (QA 2026-12-16): it is left off the
+  // list and named, so the person knows to bring it back first.
+  const archived = q.trim() ? offered.filter((ticket) => ticket.archivedAt != null) : [];
+  const tickets = offered.filter((ticket) => ticket.archivedAt == null);
+  const archivedNote =
+    archived.length === 0
+      ? null
+      : archived.length === 1
+        ? `${archived[0]!.ticketNumber} is archived; unarchive it to add it.`
+        : `${archived.map((ticket) => ticket.ticketNumber).join(", ")} are archived; unarchive them to add them.`;
   const moving = tickets.filter((ticket) => picked.has(ticket.id) && ticket.epicId).length;
   const toggle = (id: string) =>
     setPicked((current) => {
@@ -600,7 +610,7 @@ export function AddTicketsDialog({ epic, search, onAdd, onClose, theme = "auto" 
         {found === null ? (
           <p className="aib-admin-sub">Looking…</p>
         ) : tickets.length === 0 ? (
-          <p className="aib-admin-sub">{q.trim() ? "No tickets match that." : "No tickets to add."}</p>
+          <p className="aib-admin-sub">{archivedNote ?? (q.trim() ? "No tickets match that." : "No tickets to add.")}</p>
         ) : (
           <ul className="aib-pick-list" aria-label="Tickets">
             {tickets.map((ticket) => (
@@ -621,6 +631,7 @@ export function AddTicketsDialog({ epic, search, onAdd, onClose, theme = "auto" 
             ))}
           </ul>
         )}
+        {tickets.length > 0 && archivedNote ? <p className="aib-admin-sub">{archivedNote}</p> : null}
         {found?.truncated ? <p className="aib-admin-sub">More tickets match. Search to narrow them down.</p> : null}
         {error ? (
           <p className="aib-error" role="alert">
@@ -817,7 +828,7 @@ export function EpicDetail({
           </span>
           <button
             type="button"
-            className="aib-tool-btn aib-tool-primary"
+            className="aib-tool-btn aib-tool-destructive"
             disabled={busy}
             onClick={() =>
               void run(async () => {
@@ -963,9 +974,11 @@ export function FeedbackEpic(props: FeedbackEpicProps): ReactElement {
     }
   }, [transport, refresh]);
 
+  // Archived tickets come back too (0.15), so the dialog can say WHY a ticket
+  // someone searches for isn't offered, instead of "No tickets match that."
   const search = useCallback(
     (input: { q: string; onlyWithoutEpic: boolean }) =>
-      transport.board!({ filters: { q: input.q, epic: input.onlyWithoutEpic ? [FILTER_NONE] : [] } }),
+      transport.board!({ filters: { q: input.q, epic: input.onlyWithoutEpic ? [FILTER_NONE] : [], archived: true } }),
     [transport],
   );
   // A refusal is said in words AND the epic is read again (review L3): a

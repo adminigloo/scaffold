@@ -298,7 +298,7 @@ function ColumnRow({
                 </select>
                 <button
                   type="button"
-                  className="aib-tool-btn aib-tool-primary"
+                  className="aib-tool-btn aib-tool-destructive"
                   disabled={!moveTo || busy}
                   onClick={() => void run(() => onDelete(moveTo))}
                 >
@@ -311,7 +311,7 @@ function ColumnRow({
           ) : (
             <>
               <span>Delete the {column.label} column? It holds no tickets.</span>
-              <button type="button" className="aib-tool-btn aib-tool-primary" disabled={busy} onClick={() => void run(() => onDelete(null))}>
+              <button type="button" className="aib-tool-btn aib-tool-destructive" disabled={busy} onClick={() => void run(() => onDelete(null))}>
                 Delete it
               </button>
             </>
@@ -495,7 +495,7 @@ function CategoryRow({
       {deleting ? (
         <div className="aib-notice" role="group" aria-label={`Delete ${category.label}`}>
           <span>Delete the {category.label} category?</span>
-          <button type="button" className="aib-tool-btn aib-tool-primary" onClick={() => void onDelete().then(() => setDeleting(false))}>
+          <button type="button" className="aib-tool-btn aib-tool-destructive" onClick={() => void onDelete().then(() => setDeleting(false))}>
             Delete it
           </button>
           <button type="button" className="aib-tool-btn" onClick={() => setDeleting(false)}>

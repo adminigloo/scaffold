@@ -483,3 +483,54 @@ describe("a report carries the failed requests the app recorded", () => {
     clearRecordedFailedRequests();
   });
 });
+
+describe("a screenshot that didn't upload is said on the sent screen (QA 2026-12-16)", () => {
+  function answering(upload: () => Response, bodies: unknown[]) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/v1/upload")) return upload();
+        if (url.endsWith("/v1/submit")) {
+          bodies.push(JSON.parse(String(init?.body)));
+          return new Response(JSON.stringify({ ticketNumber: "FB-00002", ticketToken: null }), { status: 201 });
+        }
+        return Response.json({ categories: [] });
+      }),
+    );
+  }
+
+  it("the report still goes, without the picture, and the sent screen says the screenshot didn't make it", async () => {
+    await mount();
+    const bodies: unknown[] = [];
+    answering(() => new Response(null, { status: 500 }), bodies);
+    await act(async () => {
+      await latest!.openFeedback();
+    });
+    expect(latest!.screenshot).not.toBeNull();
+    await act(async () => latest!.setDescription("The export button does nothing at all."));
+    await act(async () => {
+      await latest!.submit();
+    });
+    expect(latest!.uploadIssue).toBe(true);
+    expect(latest!.ticketNumber).toBe("FB-00002");
+    expect(bodies[0]).not.toHaveProperty("screenshotUrl");
+    expect(document.body.textContent).toContain("on their way");
+    expect(document.body.textContent).toContain("The screenshot didn't make it, so the team has your words and the page details, not the picture.");
+  });
+
+  it("says nothing of the kind when the upload went", async () => {
+    await mount();
+    const bodies: unknown[] = [];
+    answering(() => Response.json({ url: "https://store.test/shot.jpg" }), bodies);
+    await act(async () => {
+      await latest!.openFeedback();
+    });
+    await act(async () => latest!.setDescription("The export button does nothing at all."));
+    await act(async () => {
+      await latest!.submit();
+    });
+    expect(latest!.uploadIssue).toBe(false);
+    expect(bodies[0]).toMatchObject({ screenshotUrl: "https://store.test/shot.jpg" });
+    expect(document.body.textContent).not.toContain("didn't make it");
+  });
+});

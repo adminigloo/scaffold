@@ -24,7 +24,7 @@ export function injectStyles(): void {
   document.head.appendChild(style);
 }
 
-const CSS_TEXT = `
+export const CSS_TEXT = `
 .aif-root {
   --aif-surface: #ffffff;
   --aif-surface-2: #f5f7f9;
@@ -91,6 +91,12 @@ const CSS_TEXT = `
 }
 .aif-fab:hover { transform: translateY(-1px); background: var(--aif-accent-strong); }
 .aif-fab svg { width: 15px; height: 15px; }
+/* Phones (QA 2026-12-16, 390px wide): a smaller footprint, kept clear of the
+   home indicator, so the button covers less of the page it floats over. */
+@media (max-width: 480px) {
+  .aif-fab { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 8px 12px; font-size: 12px; }
+  .aif-fab svg { width: 14px; height: 14px; }
+}
 
 .aif-fab[aria-busy] { cursor: progress; opacity: .85; }
 

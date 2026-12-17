@@ -198,8 +198,12 @@ export interface SearchCheckProps {
   transport: SearchCheckTransport;
   /** The first paint's data, when the page has it already. */
   initial?: SearchCheckOverviewWire | null;
-  /** The heading's level (default 2). */
-  headingLevel?: 2 | 3;
+  /**
+   * The heading's level (default 2), or "none" (0.6) for a host page whose
+   * own heading already says "Search check": the section keeps its
+   * aria-label, so it is still named for a screen reader.
+   */
+  headingLevel?: 2 | 3 | "none";
 }
 
 /** The whole section: what's checked, Check now, the latest worklist, past checks. */
@@ -255,7 +259,7 @@ export function SearchCheck(props: SearchCheckProps): ReactElement {
     <section className="aisc" aria-label="Search check">
       <div className="aisc-bar">
         <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-          <Heading className="aisc-title">Search check</Heading>
+          {props.headingLevel === "none" ? null : <Heading className="aisc-title">Search check</Heading>}
           <p className="aisc-sub">
             How Google, Bing and AI assistants like ChatGPT read{" "}
             {overview && overview.addressSentence ? lowerFirst(overview.addressSentence) : "your website and pages"}.

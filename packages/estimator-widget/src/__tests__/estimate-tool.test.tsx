@@ -188,6 +188,24 @@ describe("<EstimateTool>: what the customer is asked", () => {
     await unmount();
   });
 
+  it("letters where a number goes are said at once, before the field is left (QA 2026-12-16), and stay off the wire", async () => {
+    const fake = fakePublic({ config: () => ok(RAMP_ONLY), calculate: () => ok(priced()) });
+    const { container, unmount } = await mount(<EstimateTool transport={fake.transport} />);
+    await type(stepsInput(container), "3");
+    const height = labelled(container, "Height of one step") as HTMLInputElement;
+    await type(height, "seven");
+    await pass(350);
+    expect(text(container)).toContain("Enter a number from 3 to 12.");
+    expect(height.getAttribute("aria-invalid")).toBe("true");
+    expect((fake.of("calculate").at(-1)!.args[0] as CalculateBody).inputs).not.toHaveProperty("stepHeightIn");
+    // A number again, and the line goes; a low one on its way to a valid one isn't scolded before the field is left.
+    await type(height, "1");
+    await pass(350);
+    expect(text(container)).not.toContain("Enter a number from 3 to 12.");
+    expect(height.getAttribute("aria-invalid")).toBeNull();
+    await unmount();
+  });
+
   it("an out-of-range number shows its limits on blur and stays off the wire", async () => {
     const fake = fakePublic({ config: () => ok(RAMP_ONLY), calculate: () => ok(priced()) });
     const { container, unmount } = await mount(<EstimateTool transport={fake.transport} />);

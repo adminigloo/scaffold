@@ -64,6 +64,15 @@ describe("<AiMentions>", () => {
     expect(markup).toContain("Asked again automatically around Oct 23.");
   });
 
+  it("renders no heading of its own with headingLevel \"none\" (QA 2026-12-16: the host page's H1 said it already), and stays named", () => {
+    const own = renderToStaticMarkup(<AiMentions transport={transport} initial={overview} />);
+    expect(own).toContain('<h2 class="aiam-title">AI mentions</h2>');
+    const markup = renderToStaticMarkup(<AiMentions transport={transport} initial={overview} headingLevel="none" />);
+    expect(markup).not.toContain("aiam-title");
+    expect(markup).toContain('aria-label="AI mentions"');
+    expect(markup).toContain("wheelchair ramp rental Raleigh");
+  });
+
   it("says when the month's checks are used up", () => {
     const markup = renderToStaticMarkup(<AiMentions transport={transport} initial={{ ...overview, notice: "This month's AI mention checks are used up. They start again on November 1." }} />);
     expect(markup).toContain("They start again on November 1.");
