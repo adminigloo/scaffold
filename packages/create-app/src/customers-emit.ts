@@ -241,8 +241,10 @@ export async function customerOnSchedulingEvent(event: SchedulingEvent): Promise
   }
   if (inv) {
     parts.push(`
-const INVOICE_STEPS: Readonly<Record<InvoicingEvent["type"], readonly [action: string, words: string]>> = {
+const INVOICE_STEPS: Partial<Record<InvoicingEvent["type"], readonly [action: string, words: string]>> = {
   "invoice.created": ["raised", "raised"],
+  "invoice.sent": ["sent", "sent to the customer"],
+  "invoice.voided": ["voided", "voided"],
   "invoice.viewed": ["opened", "opened by the customer"],
   "invoice.paid": ["paid", "paid"],
 };

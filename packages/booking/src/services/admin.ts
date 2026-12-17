@@ -728,6 +728,8 @@ async function loadForUpdate(ctx: BookingContext, id: string): Promise<{ row: Bo
 export const hostCancelBookingSchema = z.object({
   id: z.string().min(1).max(100),
   reason: z.string().trim().max(500).nullish(),
+  /** 0.4: the signed-in staff member doing it, for the event's `byUserId`. */
+  byUserId: z.string().min(1).max(200).nullish(),
 });
 
 /** The host calls it off. Idempotent; emits `booking.cancelled` (by: "host") once. */
@@ -779,7 +781,15 @@ export async function hostCancelBooking(
   }
   const booking = toAdminBooking(updated, host, type);
   if (host && type) {
-    await emit(ctx, { event: "booking.cancelled", tenantId, booking, host: eventHost(host), type: eventType(type), by: "host" });
+    await emit(ctx, {
+      event: "booking.cancelled",
+      tenantId,
+      booking,
+      host: eventHost(host),
+      type: eventType(type),
+      by: "host",
+      byUserId: parsed.byUserId ?? null,
+    });
   }
   return booking;
 }
@@ -861,6 +871,8 @@ export const hostRescheduleBookingSchema = z.object({
   id: z.string().min(1).max(100),
   /** The new start: a Date, or an ISO-8601 instant with a zone. */
   start: z.union([z.date(), instantSchema]),
+  /** 0.4: the signed-in staff member doing it, for the event's `byUserId`. */
+  byUserId: z.string().min(1).max(200).nullish(),
 });
 
 /**
@@ -889,6 +901,7 @@ export async function hostRescheduleBooking(
     { start: parsed.start, holdHash: null },
     {
       actor: "host",
+      actorUserId: parsed.byUserId ?? null,
       notChangeable: () => new BookingError("invalid", "Only an upcoming booked call can be moved."),
     },
   );

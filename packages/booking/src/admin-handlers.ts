@@ -273,8 +273,9 @@ export function createBookingAdminHandlers(options: CreateBookingAdminHandlersOp
     return rows.filter((row) => row.end.getTime() > now.getTime());
   }
 
+  // `userId` (0.4): the person `authorize` named rides on the host's cancel
+  // and move as the event's `byUserId`, so an app's audit log knows who.
   async function dispatch(req: Request, match: Matched, ctx: BookingContext, userId: string | null): Promise<Response> {
-    void userId;
     const url = new URL(req.url);
     if (match.id !== undefined && !idShaped(match.id)) return errorResponse("not_found", 404, NOT_HERE);
     const id = match.id ?? "";
@@ -288,7 +289,7 @@ export function createBookingAdminHandlers(options: CreateBookingAdminHandlersOp
       case "booking-cancel": {
         const body = await readBody(req);
         const reason = typeof body["reason"] === "string" ? body["reason"] : null;
-        return json({ booking: await hostCancelBooking(ctx, { id, reason }) });
+        return json({ booking: await hostCancelBooking(ctx, { id, reason, byUserId: userId }) });
       }
       case "booking-confirm":
         return json({ booking: await confirmBooking(ctx, id) });
@@ -298,7 +299,7 @@ export function createBookingAdminHandlers(options: CreateBookingAdminHandlersOp
       }
       case "booking-move": {
         const body = await readBody(req);
-        return json({ booking: await hostRescheduleBooking(ctx, { id, start: body["start"] as string }) });
+        return json({ booking: await hostRescheduleBooking(ctx, { id, start: body["start"] as string, byUserId: userId }) });
       }
       case "booking-slots": {
         const found = await getBooking(ctx, id);

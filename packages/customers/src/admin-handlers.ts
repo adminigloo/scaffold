@@ -1,3 +1,4 @@
+import { customerChangedFields, customerFieldsGiven, type CustomersEvent, type CustomersEventListener } from "./events.js";
 import {
   addCustomerAddress,
   createCustomer,
@@ -171,6 +172,14 @@ export interface CreateCustomersAdminHandlersOptions {
   /** Reads a phone written without "+" (ISO 3166 alpha-2). Default "US". */
   readonly defaultCountry?: (tenantId: string) => string | Promise<string>;
   readonly onError?: (error: unknown, context: { tenantId: string | null; route: string }) => void;
+  /**
+   * 0.4: told after staff make, change or merge a customer, so an app's audit
+   * log can say who changed what (a note edited: "notes" in `changedFields`)
+   * and the customer's timeline can show it. Awaited before the answer and
+   * contained: a listener that throws goes to `onError` and the change stands.
+   * A change that changed nothing tells nobody.
+   */
+  readonly onEvent?: CustomersEventListener;
 }
 
 function adminRoute(method: string, pathname: string): { kind: CustomersAdminRouteKind; id: string | null; sub: string | null } | null {
@@ -208,6 +217,14 @@ export function createCustomersAdminHandlers(options: CreateCustomersAdminHandle
     }
   };
   const notFound = () => new HttpRefusal("not_found", 404, NOT_HERE);
+  const tell = async (event: CustomersEvent): Promise<void> => {
+    if (!options.onEvent) return;
+    try {
+      await options.onEvent(event);
+    } catch (error) {
+      report(error, event.tenantId, `event:${event.type}`);
+    }
+  };
 
   async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -232,8 +249,11 @@ export function createCustomersAdminHandlers(options: CreateCustomersAdminHandle
       switch (matched.kind) {
         case "list":
           return json(await listCustomers(options.db, scoped, { q: url.searchParams.get("q"), cursor: url.searchParams.get("cursor"), defaultCountry: country }));
-        case "create":
-          return json({ customer: await createCustomer(options.db, scoped, await readJson(req), { defaultCountry: country }) }, 201);
+        case "create": {
+          const customer = await createCustomer(options.db, scoped, await readJson(req), { defaultCountry: country });
+          await tell({ type: "customer.created", tenantId: scoped, customerId: customer.id, name: customer.name, changedFields: customerFieldsGiven(customer), userId });
+          return json({ customer }, 201);
+        }
         case "get": {
           const customer = await getCustomer(options.db, scoped, id);
           if (customer) return json({ customer });
@@ -244,7 +264,11 @@ export function createCustomersAdminHandlers(options: CreateCustomersAdminHandle
         }
         case "update": {
           const body = await readJson(req);
-          return json({ customer: found(await updateCustomer(options.db, scoped, id, body, { defaultCountry: country })) });
+          const before = await getCustomer(options.db, scoped, id);
+          const customer = found(await updateCustomer(options.db, scoped, id, body, { defaultCountry: country }));
+          const changedFields = before ? customerChangedFields(before, customer) : [];
+          if (changedFields.length > 0) await tell({ type: "customer.updated", tenantId: scoped, customerId: customer.id, name: customer.name, changedFields, userId });
+          return json({ customer });
         }
         case "timeline": {
           const order = url.searchParams.get("order") === "oldest" ? "oldest" : "newest";
@@ -260,7 +284,18 @@ export function createCustomersAdminHandlers(options: CreateCustomersAdminHandle
           const body = await readJson(req);
           const mergeId = typeof body.mergeId === "string" ? body.mergeId : "";
           if (!mergeId) throw new HttpRefusal("invalid", 400, "Choose the customer to merge into this one.");
-          return json(found(await mergeCustomers(options.db, scoped, id, mergeId, userId)));
+          const before = await getCustomer(options.db, scoped, id);
+          const merged = found(await mergeCustomers(options.db, scoped, id, mergeId, userId));
+          await tell({
+            type: "customer.merged",
+            tenantId: scoped,
+            customerId: merged.customer.id,
+            name: merged.customer.name,
+            changedFields: before ? customerChangedFields(before, merged.customer) : [],
+            mergedFrom: mergeId,
+            userId,
+          });
+          return json(merged);
         }
         case "notice": {
           const body = await readJson(req);

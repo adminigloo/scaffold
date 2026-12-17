@@ -159,7 +159,7 @@ an invoice. Nothing to migrate.
 
 | Install | What you get |
 | --- | --- |
-| `@adminigloo/invoicing` alone | `onEvent` (`invoice.created`, `invoice.viewed`, `invoice.paid`), `listOverdueInvoices`, the alert kinds and their mappers, `invoicingFileRecords` (plain data and functions: you decide what to do with them) |
+| `@adminigloo/invoicing` alone | `onEvent` (`invoice.created`, `invoice.sent`, `invoice.voided`, `invoice.viewed`, `invoice.paid`), `listOverdueInvoices`, the alert kinds and their mappers, `invoicingFileRecords` (plain data and functions: you decide what to do with them) |
 | with `@adminigloo/notifications` (+ widget) | "Pat Rivera opened invoice INV-2026-0042" in the owner's bell, an email when an invoice goes overdue, and the owner choosing who else hears, in Alert settings |
 | with `@adminigloo/storage` (+ widget) | "Photos and files" on an invoice, seen by whoever can see invoices |
 | with `@adminigloo/create-app` (`--invoicing --notifications --storage`) | all of it wired, with the overdue sweep in the daily alerts job |
@@ -173,6 +173,11 @@ an invoice. Nothing to migrate.
   treated anything not `invoice.viewed` as a payment must check for
   `invoice.paid` by name (the alerts mapper already ignores types it doesn't
   know). The event's invoice also carries `customerPhone` (optional).
+- `invoice.sent` (0.8), from the staff "send" route, once the email went or
+  there was none to send (`delivery` on the event says which: `sent`,
+  `skipped`, `no-email`); a failed email tells nobody, and leaves a draft a
+  draft. `invoice.voided` (0.8), from the staff status route, once (voiding a
+  void invoice tells nobody). The actor is the staff member on both.
 - `invoice.viewed`, from the customer's page, the FIRST time a customer opens
   a sent invoice (a second view, the business's own preview link and a draft
   tell nobody). The actor is the customer.

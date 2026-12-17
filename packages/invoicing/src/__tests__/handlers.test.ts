@@ -355,22 +355,33 @@ describe("send", () => {
     expect(res2.invoice.storedStatus).toBe("sent");
   });
 
-  it("a throwing sender is `failed`, reported, and the status move stays", async () => {
+  it("a failed email leaves a draft a draft (QA 2026-12-16): thrown or answered `failed`, reported, never \"Sent\" about a bill nobody got", async () => {
     const a = tenant();
     const inv = await create(a);
     const errors: unknown[] = [];
-    const h = admin(a, ALL, {
+    const throwing = admin(a, ALL, {
       sendInvoiceEmail: async () => {
         throw new Error("provider down");
       },
       onError: (e) => errors.push(e),
     });
-    const res = await h.call(a, `v1/admin/invoices/${inv.id}/send`, "POST");
+    const res = await throwing.call(a, `v1/admin/invoices/${inv.id}/send`, "POST");
     expect(res.status).toBe(200);
     const body = await json<SendResponse>(res);
     expect(body).toMatchObject({ delivery: "failed", message: "The email didn't go. Copy the link and send it yourself, or try again." });
-    expect(body.invoice.storedStatus).toBe("sent");
+    expect(body.invoice.storedStatus).toBe("draft");
     expect(errors).toHaveLength(1);
+    // A sender that answers "failed" (comms logged the failed attempt) is the same.
+    const answering = admin(a, ALL, { sendInvoiceEmail: async () => ({ status: "failed", message: "Resend said no." }) });
+    const res2 = await json<SendResponse>(await answering.call(a, `v1/admin/invoices/${inv.id}/send`, "POST"));
+    expect(res2).toMatchObject({ delivery: "failed", message: "Resend said no." });
+    expect(res2.invoice.storedStatus).toBe("draft");
+    // Once it went, a later failed resend keeps it sent: the customer has it.
+    const working = admin(a, ALL, { sendInvoiceEmail: async () => ({ status: "sent", message: "" }) });
+    expect((await json<SendResponse>(await working.call(a, `v1/admin/invoices/${inv.id}/send`, "POST"))).invoice.storedStatus).toBe("sent");
+    const res3 = await json<SendResponse>(await throwing.call(a, `v1/admin/invoices/${inv.id}/send`, "POST"));
+    expect(res3.delivery).toBe("failed");
+    expect(res3.invoice.storedStatus).toBe("sent");
   });
 
   it("paid or void can't be sent; a line-less draft is refused by the package", async () => {
@@ -386,6 +397,12 @@ describe("send", () => {
     const res2 = await h.call(a, `v1/admin/invoices/${bare.id}/send`, "POST");
     expect(res2.status).toBe(409);
     expect((await json<{ error: { code: string } }>(res2)).error.code).toBe("invoice_has_no_lines");
+    // Refused BEFORE anyone is emailed: the sender is never asked for a bill with nothing on it.
+    let sends = 0;
+    const counting = admin(a, ALL, { sendInvoiceEmail: async () => (sends++, { status: "sent", message: "" }) });
+    const res3 = await counting.call(a, `v1/admin/invoices/${bare.id}/send`, "POST");
+    expect(res3.status).toBe(409);
+    expect(sends).toBe(0);
   });
 
   it("a sent invoice is just emailed again", async () => {

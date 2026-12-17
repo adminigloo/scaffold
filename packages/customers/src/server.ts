@@ -9,6 +9,7 @@ export * from "./directory.js";
 export * from "./backfill.js";
 export * from "./import.js";
 export * from "./admin-handlers.js";
+export { customerChangedFields, customerFieldsGiven, type CustomerField, type CustomersEvent, type CustomersEventListener, type CustomersEventType } from "./events.js";
 export type * from "./wire.js";
 
 // Delete a company (create-app 0.37): every row of one company, children first.

@@ -228,8 +228,20 @@ export type BookingEvent =
       manageToken?: string;
       /** Who moved it. Absent from events built before 0.1's host reschedule; read absent as "invitee". */
       by?: BookingActor;
+      /**
+       * 0.4: when `by` is "host", the signed-in staff member who moved it (the
+       * person the admin route's `authorize` named), so an audit log can say
+       * who without reading the request's session; null when nobody was
+       * named. Absent on an invitee's move.
+       */
+      byUserId?: string | null;
     })
-  | (EventBase & { event: "booking.cancelled"; by: BookingActor })
+  | (EventBase & {
+      event: "booking.cancelled";
+      by: BookingActor;
+      /** 0.4: when `by` is "host", the signed-in staff member who called it off (see `booking.rescheduled`). */
+      byUserId?: string | null;
+    })
   | (EventBase & { event: "booking.confirmed" });
 
 /** A call due its reminder (0.2, services/reminders.ts): the same shape an `onEvent` payload has, so bookingEmailVars fills the email. */

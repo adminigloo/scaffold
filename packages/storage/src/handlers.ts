@@ -87,7 +87,28 @@ export interface CreateStorageHandlersOptions {
    */
   readonly logoSettings?: string;
   readonly onError?: (error: unknown, context: { readonly tenantId: string | null; readonly route: string }) => void;
+  /**
+   * 0.4: told after a file is added (the library's upload, or an attachment
+   * on a record) or removed, so an app's audit log can say who added or
+   * removed what. Awaited before the answer and contained: a listener that
+   * throws goes to `onError` and the upload or removal still answers.
+   */
+  readonly onEvent?: (event: StorageEvent) => void | Promise<void>;
   readonly now?: () => Date;
+}
+
+/** What `onEvent` is told (0.4). The file as the row has it; the person is who `authorize` named, null when nobody. */
+export interface StorageEvent {
+  readonly type: "file.added" | "file.removed";
+  readonly tenantId: string;
+  readonly fileId: string;
+  readonly name: string;
+  readonly bytes: number;
+  /** The purpose key (`library`, `attachment`, …). */
+  readonly purpose: string;
+  /** The record it hangs on, when it is an attachment. */
+  readonly record: { readonly type: string; readonly id: string } | null;
+  readonly userId: string | null;
 }
 
 export interface StorageHandlers {
@@ -198,6 +219,24 @@ export function createStorageHandlers(options: CreateStorageHandlersOptions): St
   };
   const fileNotFound = () => new FilesHttpError("not_found", FILE_NOT_FOUND_MESSAGE);
   const recordNotFound = () => new FilesHttpError("not_found", NOT_FOUND_MESSAGE);
+  // 0.4: after the write, awaited, contained (the invoicing events' rules).
+  const tell = async (type: StorageEvent["type"], tenantId: string, file: StoredFile, userId: string | null): Promise<void> => {
+    if (!options.onEvent) return;
+    try {
+      await options.onEvent({
+        type,
+        tenantId,
+        fileId: file.id,
+        name: file.filename,
+        bytes: file.sizeBytes,
+        purpose: file.purpose,
+        record: file.record ? { type: file.record.type, id: file.record.id } : null,
+        userId,
+      });
+    } catch (error) {
+      report(error, tenantId, `event:${type}`);
+    }
+  };
 
   function uploadRules(purposeKey: string): UploadRulesWire {
     const purpose = storage.purposes.get(purposeKey);
@@ -428,6 +467,7 @@ export function createStorageHandlers(options: CreateStorageHandlersOptions): St
           filename: upload.name ? upload.name.slice(-200) : null,
           addedBy: a.userId,
         });
+        await tell("file.added", tenantId, file, a.userId);
         const grant: FileGrant = { view: true, remove: true, record: null };
         const body: FileResponse = { file: toWire(file, grant, await addedByNames(tenantId, [file]), a), usage: await usageFor(a, tenantId) };
         return json(body, 201);
@@ -487,6 +527,7 @@ export function createStorageHandlers(options: CreateStorageHandlersOptions): St
         await readJsonBody(req);
         const result = await storage.remove({ tenantId, fileId: file.id });
         if (!result.removed) throw fileNotFound();
+        await tell("file.removed", tenantId, file, a.userId);
         const body: RemoveResponse = { removed: true, usage: await usageFor(a, tenantId) };
         return json(body);
       }
@@ -551,6 +592,7 @@ export function createStorageHandlers(options: CreateStorageHandlersOptions): St
           addedBy: a.userId,
           record: access.record,
         });
+        await tell("file.added", tenantId, file, a.userId);
         const display = { type: access.recordType.type, label: access.info.label, href: access.info.href };
         const body: FileResponse = {
           file: toWire(file, { view: true, remove: true, record: display }, await addedByNames(tenantId, [file]), a),

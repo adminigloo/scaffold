@@ -63,7 +63,12 @@ function recorder(listener?: (event: InvoicingEvent) => void | Promise<void>): R
   };
 }
 
-function staff(tenantId: string, rec: Recorder | null, onError?: (error: unknown) => void) {
+function staff(
+  tenantId: string,
+  rec: Recorder | null,
+  onError?: (error: unknown) => void,
+  extra: Partial<Parameters<typeof createInvoicingAdminHandlers>[0]> = {},
+) {
   const h = createInvoicingAdminHandlers({
     db: t.db,
     resolveTenant: (req) => /\/api\/app\/([^/]+)\//.exec(new URL(req.url).pathname)?.[1] ?? null,
@@ -73,6 +78,7 @@ function staff(tenantId: string, rec: Recorder | null, onError?: (error: unknown
     now: () => NOW,
     ...(rec ? { onEvent: rec.onEvent, onEventError: rec.onEventError } : {}),
     ...(onError ? { onError } : {}),
+    ...extra,
   });
   return (path: string, method: "GET" | "POST" = "GET", body?: unknown) =>
     h.handle(
@@ -272,6 +278,76 @@ describe("invoice.created (0.6, the customer list)", () => {
   });
 });
 
+describe("invoice.sent and invoice.voided (0.8, the audit log)", () => {
+  it("send: told once the email went, as the staff member, with how the customer was told; a failed email tells nobody (QA 2026-12-16)", async () => {
+    const a = tenant("green");
+    const rec = recorder();
+    const inv = await sentInvoice(a, { send: false });
+    let works = false;
+    const call = staff(a, rec, undefined, {
+      sendInvoiceEmail: async () => (works ? { status: "sent", message: "Emailed to pat@example.com." } : { status: "failed", message: "" }),
+    });
+    const failed = await json<{ delivery: string; invoice: { storedStatus: string } }>(await call(`v1/admin/invoices/${inv.id}/send`, "POST"));
+    expect(failed.delivery).toBe("failed");
+    expect(failed.invoice.storedStatus).toBe("draft");
+    expect(rec.events).toEqual([]);
+    works = true;
+    const went = await json<{ delivery: string; invoice: { storedStatus: string } }>(await call(`v1/admin/invoices/${inv.id}/send`, "POST"));
+    expect(went).toMatchObject({ delivery: "sent", invoice: { storedStatus: "sent" } });
+    expect(rec.events).toHaveLength(1);
+    expect(rec.events[0]).toMatchObject({
+      type: "invoice.sent",
+      tenantId: a,
+      invoiceId: inv.id,
+      actor: { type: "staff", id: "user-gail" },
+      delivery: "sent",
+      occurredAt: NOW.toISOString(),
+      data: { invoice: { number: inv.number, status: "sent", customerEmail: "pat@example.com" } },
+    });
+    expect(JSON.stringify(rec.events[0])).not.toContain(inv.token);
+    // Emailed again: that went too, so it is told again.
+    await call(`v1/admin/invoices/${inv.id}/send`, "POST");
+    expect(rec.events.map((event) => event.type)).toEqual(["invoice.sent", "invoice.sent"]);
+  });
+
+  it("send with no email to send still moves the draft and says so: `no-email` without an address, `skipped` when the site doesn't send email", async () => {
+    const a = tenant("green");
+    const rec = recorder();
+    const call = staff(a, rec);
+    const noAddress = await call("v1/admin/invoices", "POST", { customerName: "Walk-in", items: [{ description: "Mulch", quantity: 1, unitPrice: 4_000 }] });
+    const bare = (await json<InvoiceResponse>(noAddress)).invoice;
+    const withAddress = await sentInvoice(a, { send: false });
+    rec.events.length = 0;
+    await call(`v1/admin/invoices/${bare.id}/send`, "POST");
+    await call(`v1/admin/invoices/${withAddress.id}/send`, "POST");
+    expect(rec.events.map((event) => [event.type, event.delivery, event.data.invoice.status])).toEqual([
+      ["invoice.sent", "no-email", "sent"],
+      ["invoice.sent", "skipped", "sent"],
+    ]);
+  });
+
+  it("void: told once, as the staff member; a second void and a plain status move tell nobody", async () => {
+    const a = tenant("green");
+    const rec = recorder();
+    const inv = await sentInvoice(a, { send: false });
+    const call = staff(a, rec);
+    expect((await call(`v1/admin/invoices/${inv.id}/status`, "POST", { status: "sent" })).status).toBe(200);
+    expect(rec.events).toEqual([]);
+    expect((await call(`v1/admin/invoices/${inv.id}/status`, "POST", { status: "void" })).status).toBe(200);
+    expect(rec.events).toHaveLength(1);
+    expect(rec.events[0]).toMatchObject({
+      type: "invoice.voided",
+      tenantId: a,
+      invoiceId: inv.id,
+      actor: { type: "staff", id: "user-gail" },
+      data: { invoice: { number: inv.number, status: "void", balanceDue: 0 } },
+    });
+    expect(rec.events[0]!.delivery).toBeUndefined();
+    expect((await call(`v1/admin/invoices/${inv.id}/status`, "POST", { status: "void" })).status).toBe(200);
+    expect(rec.events).toHaveLength(1);
+  });
+});
+
 describe("invoice.paid (11.1)", () => {
   it("only on the payment that settles it: a part payment tells nobody, the last one does, as the staff member", async () => {
     const a = tenant("green");
@@ -335,7 +411,8 @@ describe("invoice.paid (11.1)", () => {
     expect((await call(`v1/admin/invoices/${draft.id}/payments`, "POST", { amount: 25_000, method: "cash" })).status).toBe(409);
     await call(`v1/admin/invoices/${voided.id}/status`, "POST", { status: "void" });
     expect((await call(`v1/admin/invoices/${voided.id}/payments`, "POST", { amount: 25_000, method: "cash" })).status).toBe(409);
-    expect(rec.events).toEqual([]);
+    // The void itself is told (0.8); neither refused payment is.
+    expect(rec.events.map((event) => event.type)).toEqual(["invoice.voided"]);
   });
 
   it("is awaited, after commit, and contained", async () => {
