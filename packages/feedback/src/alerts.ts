@@ -151,6 +151,8 @@ export function feedbackAlertsFor(
   event: FeedbackEvent,
   options: { readonly hrefs: { readonly ticket: string } },
 ): readonly FeedbackAlertDraft[] {
+  // The epic events (0.15) are the team's own doings: no alert, and no ticket to point at.
+  if (!("ticketId" in event)) return [];
   const number = oneLine(event.ticketNumber, 20);
   const subject = { type: "feedback.ticket", id: event.ticketId } as const;
   const href = hrefFor(options.hrefs.ticket, event.ticketId);

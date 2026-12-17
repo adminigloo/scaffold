@@ -8,7 +8,8 @@ import {
   type InvoicingBusiness,
   type ResolvedInvoicingBusiness,
 } from "./business.js";
-import { emitInvoicingEvent, type InvoicingEventOptions } from "./events.js";
+import { InvoiceHasNoLinesError } from "./errors.js";
+import { emitInvoicingEvent, type InvoiceEmailDelivery, type InvoicingEventOptions } from "./events.js";
 import {
   CROSS_SITE_MESSAGE,
   FORBIDDEN_MESSAGE,
@@ -107,7 +108,7 @@ export interface InvoicingDelivery {
   readonly emailsOffReason: string | null;
 }
 
-export type InvoiceEmailDelivery = "sent" | "skipped" | "failed" | "no-email";
+export type { InvoiceEmailDelivery } from "./events.js";
 
 export interface CreateInvoicingAdminHandlersOptions extends InvoicingEventOptions {
   db: InvoicingDb;
@@ -563,11 +564,24 @@ export function createInvoicingAdminHandlers(options: CreateInvoicingAdminHandle
       }
       case "status-set": {
         const body = statusBodySchema.parse(await readJsonBody(req));
+        const before = await getInvoice(db, tenantId, id);
+        if (!before) throw notFound();
         const moved = await setInvoiceStatus(db, { tenantId, id, status: body.status });
         if (!moved) throw notFound();
-        // invoicing 0.5: a voided invoice can't be paid from a checkout the
-        // customer already opened. Reported, never fatal: the void stands.
-        if (body.status === "void") await edited(id);
+        if (body.status === "void") {
+          // invoicing 0.5: a voided invoice can't be paid from a checkout the
+          // customer already opened. Reported, never fatal: the void stands.
+          await edited(id);
+          // 0.8: `invoice.voided`, for the audit log, once: voiding an invoice
+          // already void changes nothing and tells nobody.
+          if (before.invoice.status !== "void") {
+            await emitInvoicingEvent(
+              db,
+              { type: "invoice.voided", tenantId, invoiceId: id, actor: { type: "staff", id: userId }, format: async () => moneyFormatOf(await biz()), now },
+              { onEvent: options.onEvent, onEventError: options.onEventError, report: (error) => report(error, tenantId, matched.kind) },
+            );
+          }
+        }
         return respond(id);
       }
       case "attention": {
@@ -596,9 +610,16 @@ export function createInvoicingAdminHandlers(options: CreateInvoicingAdminHandle
         if (stored === "paid" || stored === "void") {
           throw new InvoicingHttpError("transition_not_allowed", 409, "A paid or void invoice can't be sent.");
         }
-        // A draft moves to sent FIRST, by the package's own rules (no lines →
-        // invoice_has_no_lines); a sent, viewed or part-paid one is emailed again.
-        if (stored === "draft") await setInvoiceStatus(db, { tenantId, id, status: "sent" });
+        // A draft with no lines is refused before anyone is emailed: the same
+        // answer the status move gives (invoice_has_no_lines), asked first.
+        if (stored === "draft" && !detail.items.some((item) => item.removedAt === null)) throw new InvoiceHasNoLinesError("send");
+        // The email first, then the status (QA 2026-12-16): before this the
+        // draft moved to sent and THEN the email was tried, so a bill nobody
+        // got read "Sent" on the list. Now a draft moves to sent only once the
+        // email went, or there was none to send (no address, or a site that
+        // doesn't send email: the staff member has the link). A failed email
+        // leaves it a draft and the answer says so. A sent, viewed or
+        // part-paid one is emailed again and keeps its status either way.
         let delivery: InvoiceEmailDelivery;
         let message: string | null = null;
         if (!options.sendInvoiceEmail) {
@@ -609,10 +630,26 @@ export function createInvoicingAdminHandlers(options: CreateInvoicingAdminHandle
             delivery = outcome.status;
             message = typeof outcome.message === "string" && outcome.message.trim() !== "" ? outcome.message : null;
           } catch (error) {
-            // The status move has committed and stays; the email is what failed.
             report(error, tenantId, "send");
             delivery = "failed";
           }
+        }
+        if (delivery !== "failed") {
+          if (stored === "draft") await setInvoiceStatus(db, { tenantId, id, status: "sent" });
+          // 0.8: `invoice.sent`, for the audit log. After commit, awaited, contained.
+          await emitInvoicingEvent(
+            db,
+            {
+              type: "invoice.sent",
+              tenantId,
+              invoiceId: id,
+              actor: { type: "staff", id: userId },
+              format: async () => moneyFormatOf(await biz()),
+              now,
+              delivery,
+            },
+            { onEvent: options.onEvent, onEventError: options.onEventError, report: (error) => report(error, tenantId, matched.kind) },
+          );
         }
         const after = await getInvoice(db, tenantId, id);
         if (!after) throw notFound();

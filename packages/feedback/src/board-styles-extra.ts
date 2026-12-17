@@ -64,7 +64,10 @@ export const EXTRA_CSS = `
 .aib-count-line b { color: var(--aib-ink); font-variant-numeric: tabular-nums; }
 .aib-truncated { font-size: 13px; color: var(--aib-ink); border-left: 3px solid var(--aib-warn); padding: 2px 0 2px 10px; }
 .aib-sheet-scrim { display: none; }
+.aib-filters-toggle { display: none; }
 @media (max-width: 560px) {
+  .aib-filters-toggle { display: inline-flex; }
+  .aib-filter-fields[data-collapsed] { display: none; }
   .aib-search { flex-basis: 100%; max-width: none; }
   .aib-menu { position: fixed; left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-width: none; max-height: 75vh;
     z-index: 2147483004; }

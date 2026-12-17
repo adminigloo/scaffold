@@ -386,6 +386,8 @@ describe("./epics: an epic's page", () => {
     const { container } = await mount(<FeedbackEpic transport={transport.target} epicId="e1" epicsHref="/e" onDeleted={() => (left += 1)} />);
     await click(button(container, "Delete"));
     expect(text(container.querySelector("[aria-label='Delete Checkout']"))).toContain("Its 2 tickets stay on the board — they just leave the epic.");
+    // QA 2026-12-16: a confirm that deletes is red, not the primary teal.
+    expect(button(container, "Delete it")?.className).toBe("aib-tool-btn aib-tool-destructive");
     await click(button(container, "Delete it"));
     expect(left).toBe(0);
     expect(text(container.querySelector(".aib-notice[role=status]"))).toContain("You don't have permission to do that.");

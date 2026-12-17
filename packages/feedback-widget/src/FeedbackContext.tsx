@@ -80,6 +80,12 @@ export interface FeedbackContextValue {
    * null once there is nothing to say (no capture ran, or it succeeded).
    */
   captureIssue: "timeout" | "failed" | null;
+  /**
+   * 0.7 (QA 2026-12-16): the screenshot, or the marked-up one, couldn't be
+   * uploaded, so the report went without it. The sent screen says so instead
+   * of "your report and its context are on their way".
+   */
+  uploadIssue: boolean;
   /** Escape, or the × / backdrop, while a capture is still running. */
   cancelCapture: () => void;
   /** "Discard this feedback?" is up, because closing now would lose it. */
@@ -190,6 +196,7 @@ export function FeedbackProvider({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureIssue, setCaptureIssue] = useState<"timeout" | "failed" | null>(null);
+  const [uploadIssue, setUploadIssue] = useState(false);
   const [isDiscardPromptOpen, setIsDiscardPromptOpen] = useState(false);
   /**
    * Marks drawn on the screenshot DURING the "annotate" step, before "Done"
@@ -269,6 +276,7 @@ export function FeedbackProvider({
     setThreadError(null);
     setIsDiscardPromptOpen(false);
     setCaptureIssue(null);
+    setUploadIssue(false);
     setHasAnnotationMarks(false);
   }, []);
 
@@ -282,6 +290,7 @@ export function FeedbackProvider({
     capturingRef.current = true;
     setIsCapturing(true);
     setCaptureIssue(null);
+    setUploadIssue(false);
     void loadCategories();
 
     setStep("capture");
@@ -545,6 +554,8 @@ export function FeedbackProvider({
       const annotatedUrl = annotatedDataUrl
         ? ((await transport.uploadScreenshot(annotatedDataUrl, "annotated")) ?? undefined)
         : undefined;
+      // A picture that didn't make it is said on the sent screen (0.7), not passed off as sent.
+      setUploadIssue((screenshot !== null && screenshotUrl === undefined) || (annotatedDataUrl !== null && annotatedUrl === undefined));
 
       const result = await transport.submit({
         description,
@@ -633,6 +644,7 @@ export function FeedbackProvider({
     isSubmitting,
     isCapturing,
     captureIssue,
+    uploadIssue,
     cancelCapture,
     isDiscardPromptOpen,
     confirmDiscard,

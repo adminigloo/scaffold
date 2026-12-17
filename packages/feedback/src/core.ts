@@ -257,6 +257,53 @@ export type FeedbackEvent =
       reporterEmail: string | null;
       source?: "widget" | "page" | "staff";
       notifyReporter?: boolean;
+    }
+  // 0.15, for an app's audit log: the team's other actions on a ticket and
+  // on epics. Each names the staff member (`userId`, the person `authorize`
+  // named; null when nobody). None of these email the reporter.
+  | {
+      type: "ticket.archived" | "ticket.unarchived";
+      tenantId: string;
+      ticketId: string;
+      ticketNumber: string;
+      title: string;
+      userId: string | null;
+    }
+  | {
+      type: "ticket.assigned";
+      tenantId: string;
+      ticketId: string;
+      ticketNumber: string;
+      title: string;
+      /** The person it now sits with, or null for nobody. */
+      assignee: string | null;
+      userId: string | null;
+    }
+  | {
+      type: "epic.created" | "epic.deleted";
+      tenantId: string;
+      epicId: string;
+      name: string;
+      userId: string | null;
+    }
+  | {
+      type: "epic.status_changed";
+      tenantId: string;
+      epicId: string;
+      name: string;
+      fromStatus: string;
+      toStatus: string;
+      userId: string | null;
+    }
+  | {
+      type: "epic.tickets_changed";
+      tenantId: string;
+      epicId: string;
+      name: string;
+      /** Tickets put in (counting ones moved from another epic) and taken out. */
+      added: number;
+      removed: number;
+      userId: string | null;
     };
 
 export type FeedbackEventListener = (event: FeedbackEvent) => void | Promise<void>;

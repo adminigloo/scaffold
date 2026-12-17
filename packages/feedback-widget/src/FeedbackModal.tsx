@@ -543,6 +543,9 @@ function SuccessStep() {
       </div>
       <div className="aif-ticket-number">Ticket {feedback.ticketNumber}</div>
       <div>Thanks — your report and its context are on their way.</div>
+      {feedback.uploadIssue ? (
+        <div className="aif-context-note">The screenshot didn't make it, so the team has your words and the page details, not the picture.</div>
+      ) : null}
       {followable ? (
         <div className="aif-context-note">
           When the team answers, their reply appears under My reports — right here, no email

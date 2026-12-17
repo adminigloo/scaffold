@@ -344,10 +344,20 @@ export function CustomerFields({ fields, values, onChange, errors, readOnlyBadge
   const errorFor = (field: CustomerField): string | null => {
     const external = errors?.[field.key];
     if (external) return external;
-    if (field.kind === "choice" || !touched[field.key]) return null;
+    if (field.kind === "choice") return null;
+    // Letters where a number goes are said at once (QA 2026-12-16): before
+    // this the answer was left out of the price in silence until the field
+    // was left. A number out of range still waits for the field to be left,
+    // so "1" on the way to "12" isn't scolded.
+    if (bad[field.key]) return rangeMessage(field);
+    if (!touched[field.key]) return null;
     const value = values[field.key];
-    if (bad[field.key] || (typeof value === "number" && !inRange(field, value))) return rangeMessage(field);
+    if (typeof value === "number" && !inRange(field, value)) return rangeMessage(field);
     return null;
+  };
+  const markBad = (key: string, typed: number | null) => {
+    const isBad = typeof typed === "number" && Number.isNaN(typed);
+    setBad((b) => (Boolean(b[key]) === isBad ? b : { ...b, [key]: isBad }));
   };
 
   const render = (field: CustomerField) => {
@@ -373,8 +383,11 @@ export function CustomerFields({ fields, values, onChange, errors, readOnlyBadge
           if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
           setTouched((t) => (t[field.key] ? t : { ...t, [field.key]: true }));
           const input = event.currentTarget.querySelector("input");
-          const typed = input ? parseTyped(input.value) : null;
-          setBad((b) => ({ ...b, [field.key]: typeof typed === "number" && Number.isNaN(typed) }));
+          markBad(field.key, input ? parseTyped(input.value) : null);
+        }}
+        onInput={(event) => {
+          const target = event.target as HTMLElement;
+          if (target.tagName === "INPUT") markBad(field.key, parseTyped((target as HTMLInputElement).value));
         }}
       >
         <label className="aiew-label" htmlFor={id}>

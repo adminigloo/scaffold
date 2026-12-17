@@ -285,6 +285,12 @@ ${TOKEN_SCOPE}:where([data-aib-theme="dark"]) { ${paletteDeclarations(DARK_PALET
 /* After :disabled on .aib-tool-btn, which outranks .aib-tool-primary and left
    faint text on the accent (0.11.0 review): the disabled Apply/Send pair. */
 .aib-tool-primary:disabled { background: var(--aib-ink-faint); color: var(--aib-on-accent); }
+/* A confirm that deletes (0.15): red, like the rest of the admin's destructive
+   buttons, never the primary teal. The text takes the surface color, so it
+   stays readable on the darker red of light mode and the lighter red of dark. */
+.aib-tool-destructive { border-color: transparent; background: var(--aib-danger); color: var(--aib-surface); font-weight: 600; }
+.aib-tool-destructive:hover { background: var(--aib-danger); filter: brightness(0.92); }
+.aib-tool-destructive:disabled { background: var(--aib-ink-faint); color: var(--aib-on-accent); filter: none; }
 .aib-notice { border: 1px solid var(--aib-warn); border-radius: 10px; padding: 10px 12px; font-size: 13px;
   background: var(--aib-surface); color: var(--aib-ink); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 `;

@@ -51,6 +51,8 @@ export interface MoveResult {
 
 export interface MoveOptions {
   actor: Extract<BookingActor, "invitee" | "host">;
+  /** 0.4, host moves only: the signed-in staff member, carried on `booking.rescheduled` as `byUserId`. */
+  actorUserId?: string | null;
   /** The error for a booking that can no longer move — not_found on the public route, invalid in the admin. */
   notChangeable: () => BookingError;
   /** The invitee's plaintext token, passed on to `booking.rescheduled` (never stored). */
@@ -186,6 +188,7 @@ export async function moveBooking(
       type: eventType(type),
       previousStart,
       by: options.actor,
+      ...(options.actor === "host" ? { byUserId: options.actorUserId ?? null } : {}),
       ...(options.manageToken ? { manageToken: options.manageToken } : {}),
     });
   }

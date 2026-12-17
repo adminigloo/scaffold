@@ -586,6 +586,12 @@ export interface BoardData {
    * than from the capped page of tickets above.
    */
   archivableCount: number;
+  /**
+   * How many tickets are archived, whether or not they're asked for (0.15):
+   * the board's empty state says "Nothing open. N archived" instead of "No
+   * feedback yet" while the archive holds some.
+   */
+  archivedCount: number;
   /** Every ticket on the board (archived ones too when they're asked for): the "of Y" (0.11.0). */
   totalCount: number;
   /** How many match the filters, counted in the database: the "X" — more than `tickets.length` when truncated. */
@@ -817,7 +823,7 @@ export async function listBoardData(
 ): Promise<BoardData> {
   const emptyFacets: BoardFacets = { status: {}, priority: {}, category: {}, assignee: {}, epic: {}, source: {} };
   if (!isTenantId(tenantId)) {
-    return { statuses: [], tickets: [], epics: [], archivableCount: 0, totalCount: 0, matchCount: 0, truncated: false, facets: emptyFacets };
+    return { statuses: [], tickets: [], epics: [], archivableCount: 0, archivedCount: 0, totalCount: 0, matchCount: 0, truncated: false, facets: emptyFacets };
   }
   const filters: BoardFilters = boardFilterSchema.parse({ ...EMPTY_FILTERS, ...(options.filters ?? {}) });
   const includeArchived = options.includeArchived === true || filters.archived;
@@ -853,6 +859,7 @@ export async function listBoardData(
   const matchCount = conditions.length === 0 ? totalCount : await countWhere(db, matching);
   const archivableCount =
     terminalKeys.length === 0 ? 0 : await countWhere(db, ticketWhere(tenantId, false, inArray(feedbackTickets.status, terminalKeys)));
+  const archivedCount = await countWhere(db, ticketWhere(tenantId, true, isNotNull(feedbackTickets.archivedAt)));
 
   // Per-option counts: each field counted with every OTHER field's filter on.
   const facets: BoardFacets = { status: {}, priority: {}, category: {}, assignee: {}, epic: {}, source: {} };
@@ -918,7 +925,7 @@ export async function listBoardData(
   });
 
   const epics = await listBoardEpics(db, tenantId);
-  return { statuses, tickets, epics, archivableCount, totalCount, matchCount, truncated: matchCount > tickets.length, facets };
+  return { statuses, tickets, epics, archivableCount, archivedCount, totalCount, matchCount, truncated: matchCount > tickets.length, facets };
 }
 
 /** The heavy half of a ticket, for the panel: the report, its captured context and errors. */

@@ -186,7 +186,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0 (Tenancy 2b-4b): the search check per company — its handlers and
   // route table, the safe fetcher, the screen (./ui) — none of which 0.1 has.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  "seo-reports": "0.3.1",
+  "seo-reports": "0.4.0",
   // 0.2.0 (Tenancy 2b-1): alerts per company and per person. The emitted
   // src/server/alerts.ts builds createNotifications over the named tables,
   // the kind registry and the host seams, and the routes mount
@@ -203,7 +203,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // mount createStorageHandlers / createStorageLinkHandlers; 0.1 had a
   // public-only, firm-wide file table behind a two-method adapter.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  storage: "0.3.0",
+  storage: "0.4.0",
   // First release (Tenancy 2b-1): photos and files on a record, the Files
   // screen and the usage meter, over storage 0.2's wire.
   "storage-widget": "0.1.3",
@@ -259,7 +259,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.14.0: a report is never refused for long browser errors or click
   // trails, the ticket panel lists browser errors readably, and the optional
   // `findServerErrors` links a ticket to its server errors.
-  feedback: "0.14.1",
+  feedback: "0.15.0",
   // 0.2.1 — 0.2.0 brought the "My reports" view the thread endpoints exist
   // to serve; the patch is the glacier re-skin with the widget's own dark
   // theme, which a caret would cover anyway. Pinned at the workspace version
@@ -282,7 +282,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.6.0: the Text tool works in Chromium, ticked boxes show in the shot,
   // the page is shot before the form opens, console.error is captured by
   // new code, and failed requests keep their x-request-id.
-  "feedback-widget": "0.6.0",
+  "feedback-widget": "0.7.0",
   // A devDependency of every generated project rather than a dependency, and
   // it belongs here all the same. `renderPackageJson` spelled `^0.1.1` out
   // inline, which put a fourteenth version in a place no drift test looked at —
@@ -328,7 +328,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.7.0 (polish 3): `<EstimatesQueueActions>` — New estimate in the page header.
   // 0.7.1: the fill-time floor is met by the clock, not one timer, so a fast
   // customer isn't refused as spam by a millisecond (399 against a floor of 400).
-  "estimator-widget": "0.7.2",
+  "estimator-widget": "0.7.3",
   // 0.3.0: the emitted public procedures call findPublicSlots (PublicSlots only —
   // 0.2's slots route returned the previous customer's street address) and
   // requestPublicBooking with a requesterKey (server-derived times and crew,
@@ -398,7 +398,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.6.0 (the customer list): `invoice.created` and the phone on an event —
   // the customers glue links a staff-made invoice to its customer from it.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and past records with their real dates.
-  invoicing: "0.7.1",
+  invoicing: "0.8.0",
   // First release (Tenancy 2a): the ledger, one invoice's editor and the
   // customer's invoice page, over invoicing 0.3's wire. 0.1.1 (Tenancy 2b-1):
   // its invoicing peer is ^0.4.0 — pinned for the same lockfile reason.
@@ -431,7 +431,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0 (Tenancy 2b-4b): AI mentions per company — the handlers and route
   // table, the metered runner, the Anthropic engine (./anthropic), the screen.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  aeo: "0.3.1",
+  aeo: "0.4.0",
   // Tenancy 2b-4a: each company's website numbers. 0.3.0 has the site
   // register, the company handlers and route tables, the drop-in screens
   // (./dashboard: WebsiteTraffic, WebsitesSettings) and the snippet's script,
@@ -455,7 +455,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // handlers and their route tables, the open/closed gate, the company caps,
   // reminders and the pinned calendar reader. 0.1 had none of these.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  booking: "0.3.2",
+  booking: "0.4.0",
   // 0.2.0: the fetch adapter over booking 0.2's admin routes, the honeypot and
   // the "closed" sentence; pinned in step with the workspace.
   // 0.3.0: title={false} on the calls screen (create-app 0.36).
@@ -468,7 +468,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0: title={false} and locale on the customer list (create-app 0.36).
   // 0.3.0 (polish 3): `<CustomersActions>` — Add customer, Import and Export in the page header.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  customers: "0.3.1",
+  customers: "0.4.0",
   // First release (create-app 0.41): social posts per company — the queue, the
   // handler and its route table, the screens (./ui), the cards (./cards,
   // ./fonts) and the metered Claude call (./anthropic).

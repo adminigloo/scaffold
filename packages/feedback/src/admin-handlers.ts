@@ -137,8 +137,10 @@ export interface CreateFeedbackAdminHandlersOptions {
   listPeople?: (tenantId: string, req: Request) => ReadonlyArray<FeedbackPerson> | Promise<ReadonlyArray<FeedbackPerson>>;
   /**
    * Told after the team replies to a reporter or moves a ticket — the hook a
-   * host hangs the reporter's emails on. Awaited and caught: a broken listener
-   * never fails the change it announces.
+   * host hangs the reporter's emails on — and (0.15) after a ticket is
+   * archived, brought back or assigned, and after an epic is made, changes
+   * status or tickets, or is deleted, for an app's audit log. Awaited and
+   * caught: a broken listener never fails the change it announces.
    */
   onEvent?: FeedbackEventListener;
   /** Told about an unexpected error (the answer is still a plain 500) and a listener that threw. */
@@ -603,6 +605,8 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
       }
       case "assign": {
         const body = await readJson(req, assignBody);
+        const ticket = await getTicket(db, tenantId, ticketId);
+        if (!ticket) throw notFound();
         const done = await assignTicket(db, tenantId, {
           ticketId,
           assignee: body.assignee,
@@ -610,6 +614,8 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
           actorId: userId,
         });
         if (!done) throw notFound();
+        const assignee = body.assignee?.trim() ? body.assignee.trim().slice(0, 120) : null;
+        await emit({ type: "ticket.assigned", tenantId, ticketId: ticket.id, ticketNumber: ticket.ticketNumber, title: ticket.title, assignee, userId });
         return json({ ok: true });
       }
       case "move": {
@@ -660,12 +666,19 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
           { ticketId: ticket.id, archivedBy: await nameOf(userId, tenantId, req), actorId: userId },
           clock(),
         );
+        // Already archived: nothing changed, nobody is told (0.15).
+        if (archived) await emit({ type: "ticket.archived", tenantId, ticketId: ticket.id, ticketNumber: ticket.ticketNumber, title: ticket.title, userId });
         return json({ archived });
       }
       case "unarchive": {
         await readJson(req, empty);
+        const ticket = await getTicket(db, tenantId, ticketId);
+        if (!ticket) throw notFound();
         const done = await unarchiveTicket(db, tenantId, ticketId, await actorOf(userId, tenantId, req), clock());
         if (!done) throw notFound();
+        if (ticket.archivedAt != null) {
+          await emit({ type: "ticket.unarchived", tenantId, ticketId: ticket.id, ticketNumber: ticket.ticketNumber, title: ticket.title, userId });
+        }
         return json({ unarchived: true });
       }
       case "archive-done": {
@@ -761,6 +774,7 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
         const { ownerId, ...input } = await readJson(req, createEpicBody);
         const owner = await assigneeOf(tenantId, req, ownerId);
         const epic = await createEpic(db, tenantId, { ...input, owner: owner ?? null }, await actorOf(userId, tenantId, req), clock());
+        await emit({ type: "epic.created", tenantId, epicId: epic.id, name: epic.name, userId });
         return json({ epic }, 201);
       }
       case "epic-get": {
@@ -784,20 +798,33 @@ export function createFeedbackAdminHandlers(options: CreateFeedbackAdminHandlers
       }
       case "epic-status": {
         const body = await readJson(req, epicStatusBody);
+        const before = await findEpic(db, tenantId, ticketId);
+        if (!before) throw notFound();
         const result = await setEpicStatus(db, tenantId, ticketId, body.status, clock());
         if (!result) throw notFound();
+        if (result.changed) {
+          await emit({ type: "epic.status_changed", tenantId, epicId: before.id, name: result.epic.name, fromStatus: before.status, toStatus: result.epic.status, userId });
+        }
         return json({ changed: result.changed, epic: result.epic });
       }
       case "epic-tickets": {
         const body = await readJson(req, epicTicketsSchema);
+        const epic = await findEpic(db, tenantId, ticketId);
+        if (!epic) throw notFound();
         const result = await setEpicTickets(db, tenantId, ticketId, body, await actorOf(userId, tenantId, req), clock());
         if (!result) throw notFound();
+        if (result.added > 0 || result.removed > 0) {
+          await emit({ type: "epic.tickets_changed", tenantId, epicId: epic.id, name: epic.name, added: result.added, removed: result.removed, userId });
+        }
         return json(result);
       }
       case "epic-delete": {
         await readJson(req, empty);
+        const epic = await findEpic(db, tenantId, ticketId);
+        if (!epic) throw notFound();
         const result = await deleteEpic(db, tenantId, ticketId, await actorOf(userId, tenantId, req), clock());
         if (!result) throw notFound();
+        await emit({ type: "epic.deleted", tenantId, epicId: epic.id, name: epic.name, userId });
         return json(result);
       }
       case "keys":

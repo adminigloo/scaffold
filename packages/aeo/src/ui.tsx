@@ -179,7 +179,12 @@ function Answer({ check }: { check: MentionCheckWire }): ReactElement {
 export interface AiMentionsProps {
   transport: AiMentionsTransport;
   initial?: MentionsOverviewWire | null;
-  headingLevel?: 2 | 3;
+  /**
+   * The heading's level (default 2), or "none" (0.4) for a host page whose
+   * own heading already says "AI mentions": the section keeps its
+   * aria-label, so it is still named for a screen reader.
+   */
+  headingLevel?: 2 | 3 | "none";
   /**
    * An example question from the business's own trade ("wheelchair ramp
    * rental Raleigh"): quoted on the empty screen and shown in the Add box
@@ -273,7 +278,7 @@ export function AiMentions(props: AiMentionsProps): ReactElement {
     <section className="aiam" aria-label="AI mentions">
       <div className="aiam-bar">
         <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-          <Heading className="aiam-title">AI mentions</Heading>
+          {props.headingLevel === "none" ? null : <Heading className="aiam-title">AI mentions</Heading>}
           <p className="aiam-sub">
             When customers ask an AI assistant the questions below, does the answer name {profile ? profile.brand : "your business"}? Checked with web search, the way the
             assistant answers anyone.

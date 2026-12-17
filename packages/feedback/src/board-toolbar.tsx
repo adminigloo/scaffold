@@ -722,6 +722,12 @@ export function BoardToolbar({
   const chips = chipsOf(filters, fields);
   const active = activeFilterCount(filters);
   const narrowed = !isUnfiltered(filters);
+  // Phones (QA 2026-12-16, 390px wide): the filter menus wrapped to five
+  // rows and pushed the board off the screen. There they sit behind one
+  // "Filters" button; the CSS shows the button, and hides the collapsed row,
+  // only under the phone width, so wider screens see every menu as before.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
 
   let countLine: ReactNode = null;
   if (totalCount !== null) {
@@ -771,9 +777,18 @@ export function BoardToolbar({
             New ticket
           </button>
         ) : null}
+        <button
+          type="button"
+          className="aib-tool-btn aib-filters-toggle"
+          aria-expanded={filtersOpen}
+          aria-controls={filtersId}
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          Filters{active > 0 ? ` (${active})` : ""}
+        </button>
         {actions}
       </div>
-      <div className="aib-filter-row" role="group" aria-label="Filters">
+      <div id={filtersId} className="aib-filter-row aib-filter-fields" data-collapsed={filtersOpen ? undefined : "true"} role="group" aria-label="Filters">
         {fields.map((def) => (
           <FilterMenu key={def.field} def={def} selected={filters[def.field]} onChange={(values) => onChange({ ...filters, [def.field]: values })} />
         ))}
