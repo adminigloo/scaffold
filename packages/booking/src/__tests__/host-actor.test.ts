@@ -86,6 +86,8 @@ describe("byUserId on the host's cancel and move", () => {
     const pub = createBookingHandlers({
       db: t.db,
       tenantId: invitee.tenantId,
+      uidDomain: "lawnco.test",
+      manageUrl: (token) => `${HOST}/book/manage/${token}`,
       now: () => NOW,
       onEvent: (event) => void theirs.push(event),
     });
