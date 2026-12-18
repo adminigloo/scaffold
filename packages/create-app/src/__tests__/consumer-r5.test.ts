@@ -74,7 +74,7 @@ describe("each person's own emails: where they are", () => {
 
   it("pins the release lines that carry them (the line, never the patch)", () => {
     expect(versionRangeFor("@adminigloo/digest")).toMatch(/^\^0\.1\./);
-    expect(versionRangeFor("@adminigloo/email")).toMatch(/^\^0\.5\./);
+    expect(versionRangeFor("@adminigloo/email")).toMatch(/^\^0\.6\./);
     expect(versionRangeFor("@adminigloo/seo")).toMatch(/^\^0\.4\./);
   });
 

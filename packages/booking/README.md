@@ -406,6 +406,66 @@ manage URL, the `.ics` URL and the Google link's description then say "the priva
 link in your booking confirmation" instead, so nobody reading the database can open
 the booking from a log row.
 
+#### Designed emails and the attached invite (0.5)
+
+The text templates above stay as they are. An app that wants a designed email
+opts in with `bookingEmailParts`, which returns, for each side the event calls
+for, everything `@adminigloo/email`'s `send` takes:
+
+```ts
+import { bookingEmailParts } from "@adminigloo/booking";
+
+const parts = bookingEmailParts(event, {
+  baseUrl: "https://acme.com",
+  includeManageLink: event.event !== "booking.reminder",
+  businessName: "Acme",
+  replyTo: "hello@acme.com",
+  uidDomain: "acme.com", // the handlers' uidDomain: attaches invite.ics
+  brand: { name: "Acme", logoUrl: "https://acme.com/icon.png", accent: "#df9047", accentText: "#2a1a10", header: "#1d3a2b" },
+});
+for (const part of [parts.invitee, parts.host]) {
+  if (!part) continue;
+  await email.send({
+    to: part.to, subject: part.subject, text: part.text, html: part.html,
+    attachments: part.attachments, fromName: parts.fromName, replyTo: part.replyTo,
+    template: `booking:${part.key}`,
+  });
+}
+```
+
+- **The HTML** is email-client safe: tables, inline styles, 600 px at most, a
+  preheader, a header band with the business's name (and logo, 40 x 40 by
+  default, with alt text), a title per kind ("You're booked", "Your call
+  moved", "Your call is canceled", "Reminder: your call is Friday at 10:00 AM
+  PST", "New call booked" for the host), a details card (When in the reader's
+  zone, named once; What; How we meet; and for the host who, company, email,
+  phone, notes and where they came from), and buttons built as table cells
+  with a VML twin for Outlook: Join the call (the primary button, when a
+  meeting link is saved), Add to Google Calendar, Apple / Outlook (.ics),
+  Reschedule or cancel, Pick another time, Open in admin. The one `<style>`
+  block only adds dark-mode colors and phone widths, so a client that strips
+  it still shows the whole light design. No raw URL is visible text; every
+  visitor value is escaped (and a link typed into the notes is shown defanged,
+  never clickable); only http(s), mailto: and tel: links are written.
+- **The plain text** has the same words, each link on its own line under a
+  short label, and the short Google link last; no line is over 200 characters.
+- **`brand`**: `{ name, logoUrl (https), logoWidth, logoHeight, accent,
+  accentText, header, headerText, background, footerNote }`, every color a hex
+  (`BookingEmailBrandError` otherwise). Text colors default to black or white,
+  whichever reads better on their background. With no brand the emails are a
+  neutral near-black and blue.
+- **The invite** (`bookingInviteIcs`) goes with the invitee's confirmation,
+  confirmed, moved and canceled emails when `uidDomain` is given: `invite.ics`,
+  `text/calendar; method=REQUEST` (or `CANCEL`). Same UID as the manage page's
+  download, the booking's SEQUENCE (every move and cancel raises it), the
+  business's reply-to as ORGANIZER and the invitee as ATTENDEE with
+  PARTSTAT=ACCEPTED and RSVP=FALSE. REQUEST rather than PUBLISH because only
+  REQUEST/CANCEL make Google Calendar, Apple Calendar and Outlook update and
+  remove the event they already hold; a client that still offers an RSVP sends
+  it to the business's own inbox. The reasoning is in the function's comment.
+- `renderBookingEmailHtml(key, vars, brand)` is the renderer alone, for an app
+  that builds its own vars or queues them: `{ html, text }`.
+
 ## The wire contract
 
 This contract is shared with `@adminigloo/booking-widget`. Change both packages or

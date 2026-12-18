@@ -169,6 +169,15 @@ export function sandboxEventDescription(realBookingUrl?: string | null): string 
   return SANDBOX_EVENT_DESCRIPTION + (realBookingUrl ? `\n\nBook a real call: ${realBookingUrl}` : "");
 }
 
+/**
+ * An address after `mailto:` (0.5): whitespace, control characters and the
+ * characters that end or split a content line removed, so a malformed address
+ * can never start a property of its own.
+ */
+export function icsAddress(value: string): string {
+  return value.replace(/[\s\u0000-\u001f\u007f"<>;,]/g, "");
+}
+
 /** LOCATION, per medium. */
 export function icsLocation(medium: Medium, host: Pick<IcsHost, "meetingLink">, audience: IcsAudience = "host"): string {
   if (medium === "phone") return "Phone call";
@@ -186,11 +195,24 @@ export interface BuildIcsInput {
   type: IcsType;
   /**
    * PUBLISH: "here is an event, add it" — what a downloaded file should be.
-   * Not REQUEST: a REQUEST names an organizer the recipient is expected to
-   * reply to, and the reply would go to a mailbox that does not process
-   * iTIP. CANCEL: remove the event with this UID (STATUS:CANCELLED).
+   * Not REQUEST for a download: a REQUEST names an organizer the recipient is
+   * expected to reply to. CANCEL: remove the event with this UID
+   * (STATUS:CANCELLED). REQUEST (0.5) is for the invite ATTACHED to a
+   * booking email only (`bookingInviteIcs`, which says why), where the
+   * organizer is the business's own reply-to address.
    */
-  method: "PUBLISH" | "CANCEL";
+  method: "PUBLISH" | "REQUEST" | "CANCEL";
+  /**
+   * ORGANIZER in place of the host (0.5): the business's address, so an
+   * invitee's calendar reply reaches a mailbox a person reads. Absent → the
+   * host's name and email.
+   */
+  organizer?: { name: string; email: string };
+  /**
+   * An emailed invite (0.5): ATTENDEE gets RSVP=FALSE (the invitee booked it
+   * and has nothing to answer) and, on REQUEST, PARTSTAT=ACCEPTED.
+   */
+  invite?: boolean;
   /** The right-hand side of the UID, e.g. "adminigloo.com". Stable forever per install. */
   uidDomain: string;
   manageUrl?: string;
@@ -245,8 +267,10 @@ export function buildIcs(input: BuildIcsInput): string {
     `LOCATION:${escapeIcsText(icsLocation(booking.medium, host, audience))}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     "TRANSP:OPAQUE",
-    `ORGANIZER;CN=${icsParamValue(host.displayName)}:mailto:${host.email}`,
-    `ATTENDEE;CN=${icsParamValue(booking.inviteeName)};ROLE=REQ-PARTICIPANT:mailto:${booking.inviteeEmail}`,
+    `ORGANIZER;CN=${icsParamValue(input.organizer?.name ?? host.displayName)}:mailto:${icsAddress(input.organizer?.email ?? host.email)}`,
+    `ATTENDEE;CN=${icsParamValue(booking.inviteeName)};ROLE=REQ-PARTICIPANT` +
+      (input.invite ? `${method === "REQUEST" ? ";PARTSTAT=ACCEPTED" : ""};RSVP=FALSE` : "") +
+      `:mailto:${icsAddress(booking.inviteeEmail)}`,
   ];
   if (input.manageUrl) lines.push(`URL:${input.manageUrl}`);
   lines.push("END:VEVENT", "END:VCALENDAR");
