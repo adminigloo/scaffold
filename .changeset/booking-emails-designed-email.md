@@ -1,0 +1,5 @@
+---
+"@adminigloo/email": minor
+---
+
+Attachments on a message: `send({ attachments: [{ filename, content, contentType }] })`, where `content` is base64 text or the raw bytes (`Uint8Array`, `Buffer` included). The built-in Resend transport sends them in Resend's shape (`content` base64, `content_type`); a custom transport receives them checked, as `OutboundEmail.attachments` (base64 content, cleaned filename, content type, decoded size). At most 10 files, none empty, each at most 10 MB and 25 MB together; content that isn't base64 or a content type that isn't a MIME type is refused with `EmailMessageInvalidError` (`field: "attachments"`) before anything is sent. A filename is cleaned, never refused: the folder part, control characters and `\ / : * ? " < > |` go, and it is cut to 120 characters keeping its extension (`cleanFilename`, exported). The log row never holds a file: `metadata.attachments` lists each one's filename, content type and size. A message without attachments reaches a transport exactly as before.

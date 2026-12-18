@@ -1174,7 +1174,7 @@ describe("what the project claims and documents (11.13)", () => {
       // Tenancy 2b-1 moved every line it changed (versions.ts says why); the showroom (0.36) moved the widgets again,
       // and its second round (0.36.1) the tenancy widget (the collapsible setup card); polish 3 (0.36.2) the widgets
       // that hand their buttons to the page header; 0.37 (deleting a company, past records' dates) every package
-      // that keeps company rows; 0.40 email (headers and an idempotency key, for the digests); tenancy 0.9 People (staff invitations, names).
+      // that keeps company rows; 0.40 email (headers and an idempotency key, for the digests); tenancy 0.9 People (staff invitations, names); email 0.6 (attachments, for the booking invite).
       ["tenancy", "^0.9.0"],
       ["tenancy-widget", "^0.6.0"],
       ["scheduling", "^0.7.0"],
@@ -1185,7 +1185,7 @@ describe("what the project claims and documents (11.13)", () => {
       ["invoicing-widget", "^0.4.0"],
       ["comms", "^0.6.0"],
       ["comms-widget", "^0.2.0"],
-      ["email", "^0.5.0"],
+      ["email", "^0.6.0"],
       ["storage", "^0.4.0"],
       ["storage-widget", "^0.1.0"],
     ] as const) {

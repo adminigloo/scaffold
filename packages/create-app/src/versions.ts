@@ -173,7 +173,9 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0 (create-app 0.40): `headers` (RFC 8058's List-Unsubscribe pair) and
   // `idempotencyKey` on a message — the digest's one-click unsubscribe and its
   // retries that never send twice. src/server/mail.ts passes both.
-  email: "0.5.0",
+  // 0.6.0: `attachments` on a message (a booking's invite.ics), logged by
+  // name and size only.
+  email: "0.6.0",
   // First release (create-app 0.40): each person's email choices, the daily
   // digest in their own zone through a ledger, one-click unsubscribe, the
   // staff preview and the screens (./ui).
@@ -455,7 +457,9 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // handlers and their route tables, the open/closed gate, the company caps,
   // reminders and the pinned calendar reader. 0.1 had none of these.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  booking: "0.4.0",
+  // 0.5.0: designed booking emails (`bookingEmailParts`: HTML, plain text and
+  // the invite.ics to attach); the text templates are unchanged.
+  booking: "0.5.0",
   // 0.2.0: the fetch adapter over booking 0.2's admin routes, the honeypot and
   // the "closed" sentence; pinned in step with the workspace.
   // 0.3.0: title={false} on the calls screen (create-app 0.36).

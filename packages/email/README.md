@@ -63,8 +63,8 @@ didn't get a receipt.
 `email.send(message)` never throws for a delivery problem; it returns an
 outcome with `status` (`sent`, `skipped`, `failed`) and `log` (the row to
 insert). A message has `to`, `subject`, `text` and/or `html`, and optionally
-`template`, `tenantId`, `metadata`, (0.3) `fromName` and `replyTo`, and (0.5)
-`headers` and `idempotencyKey`.
+`template`, `tenantId`, `metadata`, (0.3) `fromName` and `replyTo`, (0.5)
+`headers` and `idempotencyKey`, and (0.6) `attachments`.
 
 ### Extra headers and retries (0.5)
 
@@ -93,6 +93,30 @@ insert). A message has `to`, `subject`, `text` and/or `html`, and optionally
   and a retry after a timeout never sends it twice.
 
 A message with neither reaches a custom transport exactly as before.
+
+### Attachments (0.6)
+
+```ts
+await email.send({
+  to, subject, text, html,
+  attachments: [{ filename: "invite.ics", content: icsBase64, contentType: "text/calendar; method=REQUEST; charset=UTF-8" }],
+});
+```
+
+`content` is base64 text or the raw bytes (a `Uint8Array`; a `Buffer` is
+one). The Resend transport sends `{ filename, content, content_type }`; a
+custom transport gets `OutboundEmail.attachments`, each with base64 content, a
+cleaned filename, its content type and its decoded size in `bytes`.
+
+- At most 10 files, none empty, each at most 10 MB and all together at most
+  25 MB (Resend refuses an email over 40 MB once base64 has grown it).
+- A filename is cleaned, never refused (`cleanFilename`): the folder part,
+  control characters and `\ / : * ? " < > |` go, it is cut to 120 characters
+  keeping its extension, and an empty one becomes "attachment".
+- Content that isn't base64, or a content type that isn't a MIME type, is
+  `EmailMessageInvalidError` (`field: "attachments"`), with or without a key.
+- The log row never holds a file: `metadata.attachments` is
+  `[{ filename, contentType, bytes }]`, beside the caller's own metadata.
 
 ## Companies (Tenancy 2a)
 
