@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
-import { addDays, addMonths, calendarRange, daysFrom, monthStart } from "../days.js";
+import { addDays, addMonths, calendarRange, dayRefusal, daysFrom, monthStart, type DayRule, type DayRulePost } from "../days.js";
 import type { Workflow } from "../hints.js";
 import type { PlatformRules } from "../platforms.js";
 import type { Platform, PostStatus } from "../types.js";
@@ -19,7 +19,13 @@ import { WORKFLOW_WORDS } from "./PostCard.js";
  *
  * MOBILE FIRST: a week is a list of days on a phone and seven columns on a
  * wide screen; a month is a grid of dates (with each day's count on a phone)
- * and the day picked is listed under it. Every button is a 44 px target.
+ * and the day picked is listed under it. Every button is 44 px tall, and a
+ * month's date is at least 40 px wide on a 390 px phone (0.13: the cells
+ * give up their border and padding below 480 px).
+ *
+ * THE APP'S DAY RULE (social 0.13, `dayRule`): a day it refuses for the post
+ * being dragged is marked while the post is over it, and a drop there moves
+ * nothing and says why, in the rule's own words.
  */
 
 /** Short marks for the platforms, for a chip's small row (the full name is read out and in the title). */
@@ -39,6 +45,7 @@ const MARK: Readonly<Record<Platform, string>> = {
 /** One post on one day: its platforms (the shown ones) and what to show of it. */
 interface DayPost {
   readonly key: string;
+  readonly kind: string;
   readonly hook: string;
   readonly title: string;
   readonly thumb: CalendarEntry["thumb"];
@@ -68,6 +75,7 @@ export function postsByDay(entries: readonly CalendarEntry[], shown: readonly Pl
         const first = sorted[0]!;
         return {
           key: first.key,
+          kind: first.kind,
           hook: first.hook,
           title: first.title,
           thumb: sorted.find((e) => e.thumb)?.thumb ?? null,
@@ -115,15 +123,28 @@ export interface PostCalendarProps {
   readonly onPlan?: (day: string) => void;
   /** What just happened ("Moved to Tue Dec 22."), read out once. */
   readonly status?: string | null;
+  /** A move that didn't happen and why (social 0.13: "Not moved: …"), shown under the bar until the next move. */
+  readonly notice?: string | null;
+  /** The app's own rule for a post's days (social 0.13, the handler's `dayRule`): a drop on a day it refuses moves nothing and says why. */
+  readonly dayRule?: DayRule;
 }
 
-export function PostCalendar({ today, view, onView, anchor, onAnchor, data, error = null, shown, rules, workflow = "solo", canOpen, onOpen, onMove, onPlan, status = null }: PostCalendarProps) {
+export function PostCalendar({ today, view, onView, anchor, onAnchor, data, error = null, shown, rules, workflow = "solo", canOpen, onOpen, onMove, onPlan, status = null, notice = null, dayRule }: PostCalendarProps) {
   const words = WORKFLOW_WORDS[workflow] ?? WORKFLOW_WORDS.solo;
   const { from, to } = calendarRange(view, anchor);
   const days = daysFrom(from, to);
   const posts = data && data.from <= from && data.to >= to ? postsByDay(data.entries, shown) : null;
   const [picked, setPicked] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  /* The post being dragged (social 0.13), for the app's day rule while it's over a day, and why the last drop moved nothing. */
+  const [dragging, setDragging] = useState<DayRulePost | null>(null);
+  const [refusedDrop, setRefusedDrop] = useState<string | null>(null);
+  /** The post a dragged key names: the one being dragged, else the calendar's own row still to do. */
+  const draggedPost = (key: string): DayRulePost | null => {
+    if (dragging?.key === key) return dragging;
+    const row = data?.entries.find((e) => e.key === key && (e.status === "draft" || e.status === "approved"));
+    return row ? { key: row.key, kind: row.kind, day: row.day } : null;
+  };
   const inMonth = (day: string) => view === "week" || day.slice(0, 7) === anchor.slice(0, 7);
   const selected = view === "month" ? (picked && days.includes(picked) && inMonth(picked) ? picked : inMonth(today) ? today : monthStart(anchor)) : null;
   const step = (n: number) => onAnchor(view === "week" ? addDays(anchor, 7 * n) : addMonths(anchor, n));
@@ -141,8 +162,13 @@ export function PostCalendar({ today, view, onView, anchor, onAnchor, data, erro
           onDrop: (e: DragEvent) => {
             e.preventDefault();
             setOver(null);
+            setDragging(null);
             const key = e.dataTransfer.getData("text/plain");
-            if (key) onMove(key, day);
+            if (!key) return;
+            const post = draggedPost(key);
+            const refused = post ? dayRefusal(post, day, today, dayRule) : null;
+            setRefusedDrop(refused ? `Not moved: ${refused}` : null);
+            if (!refused) onMove(key, day);
           },
         }
       : {};
@@ -175,7 +201,16 @@ export function PostCalendar({ today, view, onView, anchor, onAnchor, data, erro
           className="social-cal-post"
           data-open={post.open || undefined}
           draggable={draggable || undefined}
-          onDragStart={draggable ? (e) => e.dataTransfer.setData("text/plain", post.key) : undefined}
+          onDragStart={
+            draggable
+              ? (e) => {
+                  e.dataTransfer.setData("text/plain", post.key);
+                  setDragging({ key: post.key, kind: post.kind, day });
+                  setRefusedDrop(null);
+                }
+              : undefined
+          }
+          onDragEnd={draggable ? () => setDragging(null) : undefined}
           onClick={() => onOpen(post.key)}
           aria-label={`${label}. Open its card.`}
         >
@@ -198,6 +233,9 @@ export function PostCalendar({ today, view, onView, anchor, onAnchor, data, erro
       </div>
     );
   };
+
+  /** Does the app's rule refuse `day` for the post being dragged? */
+  const refusedHere = (day: string) => dragging !== null && dayRefusal(dragging, day, today, dayRule) !== null;
 
   const plan = (day: string) =>
     onPlan && day >= today ? (
@@ -253,6 +291,11 @@ export function PostCalendar({ today, view, onView, anchor, onAnchor, data, erro
           {error}
         </p>
       ) : null}
+      {(refusedDrop ?? notice) ? (
+        <p className="social-error social-cal-notice" role="alert">
+          {refusedDrop ?? notice}
+        </p>
+      ) : null}
       <p className="social-sr" role="status" aria-live="polite">
         {status ?? ""}
       </p>
@@ -260,7 +303,15 @@ export function PostCalendar({ today, view, onView, anchor, onAnchor, data, erro
       {view === "week" ? (
         <ol className="social-cal-week" aria-label={`The week of ${rangeTitle("week", anchor)}`}>
           {days.map((day) => (
-            <li key={day} className="social-cal-day" data-today={day === today || undefined} data-past={day < today || undefined} data-over={over === day || undefined} {...drop(day)}>
+            <li
+              key={day}
+              className="social-cal-day"
+              data-today={day === today || undefined}
+              data-past={day < today || undefined}
+              data-over={over === day || undefined}
+              data-refused={(over === day && refusedHere(day)) || undefined}
+              {...drop(day)}
+            >
               <h3 className="social-cal-date-head">
                 {dayText(day)}
                 {day === today ? <span className="social-chip social-chip-new">Today</span> : null}
@@ -295,6 +346,7 @@ export function PostCalendar({ today, view, onView, anchor, onAnchor, data, erro
                         data-past={day < today || undefined}
                         data-other={!inMonth(day) || undefined}
                         data-over={over === day || undefined}
+                        data-refused={(over === day && refusedHere(day)) || undefined}
                         {...drop(day)}
                       >
                         <button

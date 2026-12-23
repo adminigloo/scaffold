@@ -847,6 +847,9 @@ export const socialCss = `
 .social-cal-day[data-past] { background: var(--_canvas); }
 .social-cal-day[data-over],
 .social-cal-cell[data-over] { outline: 2px dashed var(--_accent); outline-offset: -2px; }
+.social-cal-day[data-refused],
+.social-cal-cell[data-refused] { outline-color: var(--_danger); }
+.social-cal-notice { margin: 0 0 10px; }
 .social-cal-posts { display: flex; flex-direction: column; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
 .social-cal-post {
   display: flex;
@@ -932,6 +935,16 @@ div.social-cal-post { cursor: default; flex-wrap: wrap; }
   .social-cal-wide .social-cal-post { min-height: 32px; padding: 4px; }
   .social-cal-wide .social-cal-marks { display: none; }
   .social-cal-count { display: none; }
+}
+/*
+ * Social 0.13: a month on a phone (the calendar under 480 px wide). The cells give up their border and padding
+ * (the line is drawn inside them, where it takes no room) and sit 2 px apart, so each date is at least 40 px wide
+ * from a 296 px calendar (a 360 px phone) and 44 px on a 326 px one (an iPhone 14); 0.12's was 37 px there.
+ */
+@container (max-width: 479px) {
+  .social-cal-month { border-spacing: 2px; }
+  .social-cal-cell { padding: 0; border: 0; box-shadow: inset 0 0 0 1px var(--_line); }
+  .social-cal-cell[data-today] { box-shadow: inset 0 0 0 1px var(--_accent); }
 }
 .social-cal-picked { margin-top: 12px; padding: var(--_pad); border: 1px solid var(--_line); border-radius: var(--_radius); background: var(--_surface); color: var(--_ink); }
 

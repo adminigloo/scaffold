@@ -191,7 +191,8 @@ export const SOCIAL_BYLINE = { name: SOCIAL_SITE_NAME, handle: process.env.SOCIA
 /** The cards' colours: change them to your brand's. */
 export const SOCIAL_CARD_THEME: CardTheme = { ground: "#14181f", text: "#f5f6f8", muted: "#aab3bf", faint: "#5b6472", accent: "#e0a43a", onAccent: "#14181f" };
 
-const image = (spec: CardSpec): DraftImage => cardImage(spec, { base: \`\${SOCIAL_SITE_URL}/api/social/card\`, secret: socialCardSecret(), byline: SOCIAL_BYLINE });
+// A path, not an address (social 0.13): a draft names no server, so it shows on whichever one serves the screen.
+const image = (spec: CardSpec): DraftImage => cardImage(spec, { base: "/api/social/card", secret: socialCardSecret(), byline: SOCIAL_BYLINE });
 const shortDay = (day: string) => new Date(\`\${day}T12:00:00Z\`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** A post's images for one platform: a quote card, or a carousel (TikTok's at 9:16, inside its safe zone). */

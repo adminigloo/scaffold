@@ -5,13 +5,13 @@ import type { SocialPostTable } from "./schema.js";
 import { LAUNCH_FACTS_MAX, parseHashtags } from "./sources.js";
 import { isWebAddress, postStore, type QueuedPost, type SocialDb } from "./store.js";
 import { asOf, effectiveStatus, isOpen } from "./expiry.js";
-import { drawnCardsOf, imagesToPost, readUploadedMedia, uploadOf, withDrawnCards, withUpload } from "./media.js";
+import { absoluteImageUrl, drawnCardsOf, imagesToPost, readUploadedMedia, uploadOf, withDrawnCards, withUpload } from "./media.js";
 import { PLATFORM_IDS, type DraftImage, type Platform, type PostLife, type PostSource } from "./types.js";
 import { postView } from "./view.js";
 import { lookKeys } from "./look-choices.js";
 import type { CalendarEntry, CalendarWire, CardFormatSet, ComposeWire, LookChoices, PostingSessionWire, QueueWire, ResultRow, ResultsWire, SocialPreferences } from "./wire.js";
 import { METRIC_TIMES, postMetricsOf, readPostNumbers, type MetricTime, type PostResults } from "./results.js";
-import { CALENDAR_MAX_DAYS, calendarRange, daysBetween, isDay, PLAN_AHEAD_DAYS, plannable } from "./days.js";
+import { CALENDAR_MAX_DAYS, calendarRange, daysBetween, isDay, PLAN_AHEAD_DAYS, plannable, type DayRule } from "./days.js";
 import { socialPreferencesOf } from "./preferences.js";
 import { aiWritesOf, writePost, type AiWrites, type WriterOptions } from "./writer.js";
 
@@ -320,6 +320,15 @@ export interface CreateSocialAdminHandlersOptions {
   /** Today for the company (YYYY-MM-DD), in its own time zone. Default UTC. */
   readonly today?: (tenantId: string, now: Date) => string | Promise<string>;
   /**
+   * The app's own rule for the days a post can move to (social 0.13), beside
+   * the year-ahead one: a seasonal post kept to its season, say. Asked on
+   * every move (`POST v1/admin/posts/{post}/day`) with the post and the day
+   * it's asked to move to; its sentence is the refusal (400). Give the screen
+   * the same rule (`<PostsAdmin dayRule>`), so Change day and the calendar
+   * say so before anything is sent. None: any day from today to a year ahead.
+   */
+  readonly dayRule?: DayRule;
+  /**
    * How long each kind of post is worth posting (./expiry.ts). Past it, a
    * draft or an approved post reads expired: it can't be approved and it
    * leaves the posting list. None: posts never go stale.
@@ -583,6 +592,9 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
           const body = await readJson(req);
           const day = typeof body.day === "string" ? body.day.trim() : "";
           if (!plannable(day, await today())) throw new HttpRefusal("invalid", 400, PLAN_REFUSAL);
+          // The app's own rule for this post's days (social 0.13): a seasonal post stays in its season.
+          const refused = options.dayRule ? options.dayRule({ key: post.key, kind: post.kind, day: post.day }, day) : null;
+          if (typeof refused === "string" && refused.trim()) throw new HttpRefusal("invalid", 400, refused.trim());
           if (!(await queue.reschedule(post.key, day))) throw new HttpRefusal("conflict", 409, "That post can't move now: it's been posted or skipped.");
           return json({ post: postView(await own(post.id), options.life, now) });
         }
@@ -671,7 +683,8 @@ export function createSocialAdminHandlers(options: CreateSocialAdminHandlersOpti
               text: p.text,
               hook: p.hook,
               // What to attach: a person's own photo or video goes without the drawn cards kept under it (social 0.8).
-              images: imagesToPost(p.images),
+              // A card kept as a path (social 0.13) is handed over with this site's address in front: the list leaves the site.
+              images: imagesToPost(p.images).map((image) => ({ ...image, url: absoluteImageUrl(image.url, req.url) })),
               firstComment: p.firstComment,
               linkUrl: p.linkUrl,
               composeUrl: rules[p.platform] ? composeUrl(p.platform, p.text) : null,

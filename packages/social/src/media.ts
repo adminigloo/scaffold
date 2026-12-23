@@ -103,6 +103,26 @@ export function imagesToPost(images: readonly DraftImage[]): DraftImage[] {
   return images.map(({ drawn: _kept, ...image }) => image);
 }
 
+/**
+ * AN IMAGE'S ADDRESS WHERE IT'S SERVED (social 0.13). A card is best kept as
+ * a path ("/api/social/card?…", `cardImage` with a path for `base`), so a
+ * draft written on one of the app's servers shows on whichever one serves
+ * the screen, instead of pointing for good at the server that drew it (a
+ * draft written on a laptop pointed at localhost). A screen's <img> takes a
+ * path as it is; whatever leaves the site (the posting session's list) gets
+ * `origin` put in front. An address that's already absolute (every draft
+ * written before 0.13, a person's own upload) is kept as it is. `origin`:
+ * "https://example.com", or any absolute address on it (a request's).
+ */
+export function absoluteImageUrl(url: string, origin: string): string {
+  if (!url.startsWith("/") || url.startsWith("//")) return url;
+  try {
+    return new URL(url, origin).href;
+  } catch {
+    return url;
+  }
+}
+
 /** The usual shapes, by name: a file's size reads as the nearest within 2%, or as its pixels. */
 const COMMON_RATIOS: readonly (readonly [string, number])[] = [
   ["9:16", 9 / 16],

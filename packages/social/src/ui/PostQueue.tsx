@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import type { DayRule } from "../days.js";
 import type { Workflow } from "../hints.js";
 import { PLATFORMS, resolvePlatformRules, type PlatformRuleOverrides, type PlatformRules } from "../platforms.js";
 import { groupPosts, type QueuePostView } from "../view.js";
@@ -57,6 +58,8 @@ export interface PostQueueProps {
   readonly allHidden?: string;
   /** What the app measured for its posts that went out, by key (social 0.11, the wire's `results`). */
   readonly results?: Readonly<Record<string, PostResults>> | null;
+  /** The app's own rule for a post's days (social 0.13, the handler's `dayRule`): Change day leaves a day it refuses off, and says why. */
+  readonly dayRule?: DayRule;
 }
 
 const capitalized = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1);
@@ -94,6 +97,7 @@ export function PostQueue({
   today,
   allHidden = "Nothing here for the platforms you're showing.",
   results = null,
+  dayRule,
 }: PostQueueProps) {
   const visible = shown ? posts.filter((p) => shown.includes(p.platform)) : posts;
   const groups = groupPosts(visible);
@@ -117,6 +121,7 @@ export function PostQueue({
           fresh={freshKey !== null && g.key === freshKey}
           {...(today ? { today } : {})}
           results={results?.[g.key] ?? null}
+          {...(dayRule ? { dayRule } : {})}
         />
       ))}
     </div>

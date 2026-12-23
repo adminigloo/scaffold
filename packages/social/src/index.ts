@@ -125,6 +125,9 @@ export {
 export { composeHint, hashtagHint, listOf, type Workflow } from "./hints.js";
 // social 0.10: planning posts by day, and a person's own choices for the screen.
 export { addDays, addMonths, CALENDAR_MAX_DAYS, calendarRange, daysBetween, daysFrom, isDay, monthStart, PLAN_AHEAD_DAYS, plannable, weekdayOf, weekStart } from "./days.js";
+// social 0.13: the app's own rule for a post's day (a seasonal post kept to its season), and image addresses kept as paths.
+export { dayRefusal, PLAN_AHEAD_WORDS, type DayRule, type DayRulePost } from "./days.js";
+export { absoluteImageUrl } from "./media.js";
 export { shownPlatforms, socialPreferencesOf } from "./preferences.js";
 // social 0.12: what's due for one person, for a reminder the app sends.
 export { ASK_UNTIL_DAYS, postingReminder, type PostingReminder, type PostingReminderOptions, type ReminderNumbers, type ReminderPost, type ReminderRow } from "./reminders.js";

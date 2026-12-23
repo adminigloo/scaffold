@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { captionChecks, linksIn, moveLinksToComment } from "../caption.js";
+import { dayRefusal, type DayRule } from "../days.js";
 import { isOpen } from "../expiry.js";
 import type { Workflow } from "../hints.js";
 import { drawnCardsOf, mediaWarnings, uploadOf } from "../media.js";
@@ -269,6 +270,7 @@ export function PostCard({
   fresh = false,
   today,
   results = null,
+  dayRule,
 }: {
   readonly post: PostGroupView;
   readonly actions?: QueueActions;
@@ -288,6 +290,8 @@ export function PostCard({
   readonly today?: string;
   /** What the app measured for this post (social 0.11): visits through its link and what those visitors did. */
   readonly results?: PostResults | null;
+  /** The app's own rule for the post's days (social 0.13): Change day leaves a day it refuses off, and says why. */
+  readonly dayRule?: DayRule;
 }) {
   const uid = useId();
   const words = WORKFLOW_WORDS[workflow] ?? WORKFLOW_WORDS.solo;
@@ -391,6 +395,7 @@ export function PostCard({
             today={today}
             disabled={busy !== null}
             moving={busy === "day:move"}
+            {...(dayRule && today ? { refusal: (to: string) => dayRefusal({ key: post.key, kind: post.kind, day: post.day }, to, today, dayRule) } : {})}
             onMove={(day) => void run("day", "move", () => actions.reschedule!(movable.id, day))}
           />
         ) : null}

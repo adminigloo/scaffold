@@ -4,10 +4,18 @@ import { cardParams, signCardParams } from "./params.js";
 import { CARD_SIZES, type CardBrandWords, type CardSpec } from "./types.js";
 
 /**
- * A CARD AS A DRAFT'S IMAGE: its signed, absolute address (the platform
- * fetches it from there), what it shows in words (alt text, which Bluesky
- * asks for), and its pixel size. Built once, when the draft is written, and
- * stored as built.
+ * A CARD AS A DRAFT'S IMAGE: its signed address, what it shows in words (alt
+ * text, which Bluesky asks for), and its pixel size. Built once, when the
+ * draft is written, and stored as built.
+ *
+ * Since 0.13 the address is best a path ("/api/social/card?…": a path for
+ * `base`), so the stored draft names no server: whichever of the app's
+ * servers serves the screen draws it, and a draft written on a laptop
+ * pointed at the shared database still shows on the live site. Whatever
+ * hands an address off the site puts the origin in front
+ * (`absoluteImageUrl`; the posting session's list does). Every server that
+ * shows the drafts must then sign with the same key. An absolute `base`
+ * still works as it always did.
  */
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -56,7 +64,7 @@ export function cardAlt(spec: CardSpec, byline: CardByline): string {
 }
 
 export interface CardSigning {
-  /** Where the card route is, absolute or a path: "https://example.com/api/social/card". */
+  /** Where the card route is: best a path, "/api/social/card" (0.13), or absolute, "https://example.com/api/social/card". */
   readonly base: string;
   /** The key the route checks (the app's, never shipped to a browser). */
   readonly secret: string;

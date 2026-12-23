@@ -45,7 +45,7 @@ export { MoveDay } from "./MoveDay.js";
 export { numbersLine, PostNumbers, PostResultsBlock } from "./PostNumbers.js";
 export { orderResults, WhatWorked } from "./WhatWorked.js";
 export { latestReading, METRIC_FIELDS, METRIC_LABELS, METRIC_TIMES, readingDue, type MetricField, type MetricTime, type PostMetrics, type PostNumbers as PostNumbersReading, type PostResultMeasure, type PostResults } from "../results.js";
-export { addDays, calendarRange, PLAN_AHEAD_DAYS, plannable } from "../days.js";
+export { addDays, calendarRange, dayRefusal, PLAN_AHEAD_DAYS, PLAN_AHEAD_WORDS, plannable, type DayRule, type DayRulePost } from "../days.js";
 export { shownPlatforms, socialPreferencesOf } from "../preferences.js";
 export { captionChecks, foldCaption, type CaptionCheck, type CaptionInput, type CheckLevel, type Fold } from "../caption.js";
 export { composeHint, hashtagHint, type Workflow } from "../hints.js";

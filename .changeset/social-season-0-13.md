@@ -1,0 +1,5 @@
+---
+"@adminigloo/social": minor
+---
+
+social 0.13.0: the app's own rule for a post's day, and cards kept as paths. `DayRule` (`(post, day) => null | "why not"`) beside today-to-a-year-ahead: `createSocialAdminHandlers({ dayRule })` refuses a move with its sentence (400), and `<PostsAdmin dayRule>` (through `<PostQueue>`, `<PostCard>`, `<MoveDay refusal>` and `<PostCalendar dayRule notice>`) leaves a refused day off on Change day with the sentence under it, and marks a refused day while a post is dragged over it, moving nothing on a drop there and saying why ("Not moved: …", shown, not only read out). `dayRefusal(post, day, today, rule)` is the shared check. `cardImage` with a path for `base` ("/api/social/card") stores the card without a server, so it shows on whichever of the app's servers serves the screen; the posting session's list hands it out absolute (`absoluteImageUrl`), and `npx adminigloo-social init` writes a path. A month on a phone: below 480 px each date is at least 40 px wide (44 px on an iPhone 14; 37 px before).

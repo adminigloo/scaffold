@@ -79,3 +79,40 @@ export function daysFrom(from: string, to: string): string[] {
 export function plannable(day: unknown, today: string): day is string {
   return isDay(day) && day >= today && day <= addDays(today, PLAN_AHEAD_DAYS);
 }
+
+/** What the screens say when a day isn't from today to a year ahead. */
+export const PLAN_AHEAD_WORDS = "Pick a day from today to a year ahead.";
+
+/** The post an app's day rule is asked about (social 0.13): what it's about, its kind, and the day it's planned for now. */
+export interface DayRulePost {
+  readonly key: string;
+  readonly kind: string;
+  readonly day: string;
+}
+
+/**
+ * THE APP'S OWN RULE FOR A POST'S DAY (social 0.13), beside the year-ahead
+ * one: why `day` won't do for this post, as a sentence a person reads
+ * ("… is for Christmas, which ends Fri Dec 25. Pick a day by then."), or
+ * null when it will. Pure and synchronous, so the one rule runs in the
+ * browser (Change day, the calendar's drop) and on the server (the move
+ * route, `createSocialAdminHandlers({ dayRule })`), and the screen says
+ * what the server would. Only asked about a day that's plannable.
+ */
+export type DayRule = (post: DayRulePost, day: string) => string | null;
+
+/**
+ * Why `post` can't be planned for `day` as of `today`: the year-ahead rule's
+ * words, the app's rule's own, or null. For a screen: a rule that throws is
+ * read past here (the server asks it again and answers for itself).
+ */
+export function dayRefusal(post: DayRulePost, day: string, today: string, rule?: DayRule | null): string | null {
+  if (!plannable(day, today)) return PLAN_AHEAD_WORDS;
+  if (!rule) return null;
+  try {
+    const said = rule(post, day);
+    return typeof said === "string" && said.trim() ? said.trim() : null;
+  } catch {
+    return null;
+  }
+}

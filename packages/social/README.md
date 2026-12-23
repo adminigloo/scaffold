@@ -45,6 +45,27 @@ posting-session list) and marks each one posted with its link.
   read and write is inside it: one company never sees, approves or forgets
   another's posts, even under the same key. `"*"` is the site's own posts.
 
+## New in 0.13: the app's own rule for a post's day, and cards kept as paths
+
+- **A day rule** (`DayRule`): `(post, day) => null | "why not"`, the app's own
+  rule for the days a post can move to, beside today-to-a-year-ahead. A
+  seasonal post kept to its season, say ("… is for Christmas, which ends Fri
+  Dec 25. Pick a day by then."). Give the same pure function to the handler
+  (`createSocialAdminHandlers({ dayRule })`: the move route answers 400 with
+  its sentence) and to the screen (`<PostsAdmin dayRule>`): Change day leaves
+  a refused day's button off with the sentence under it, and a calendar drop
+  there moves nothing and says why ("Not moved: …", shown, not only read out).
+  `dayRefusal(post, day, today, rule)` is the check both use.
+- **Cards kept as paths.** `cardImage(spec, { base: "/api/social/card", … })`
+  stores `/api/social/card?…`, so a draft names no server and shows on
+  whichever of the app's servers serves the screen (a draft written on a
+  laptop pointed at the shared database used to point at localhost for good).
+  The posting session's list hands them out absolute (`absoluteImageUrl`).
+  Every server that shows the drafts signs with the same key. Drafts written
+  before keep their absolute addresses, and an absolute `base` still works.
+- **A month on a phone**: below 480 px each date is at least 40 px wide (44 px
+  on an iPhone 14; 37 px before).
+
 ## New in 0.12: a reminder when there's something to do
 
 `postingReminder(rows, { today, now, hidden, life })` works out what one
@@ -613,8 +634,8 @@ routes, the card route, the metering, the migration and the nav entry.
    the history, and "See every card format". It reads the app's
    colour tokens (`--color-ink`, `--color-accent`, …); set `--social-*` on a
    wrapper to use others.
-7. **The cards.** Sign each card's address when a draft is written (`cardImage(spec, { base, secret, byline })`)
-   and serve them from one public route:
+7. **The cards.** Sign each card's address when a draft is written (`cardImage(spec, { base, secret, byline })`;
+   `base` best a path, `"/api/social/card"`, 0.13) and serve them from one public route:
 
    ```tsx
    import { ImageResponse } from "next/og";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { calendarRange } from "../days.js";
+import { calendarRange, dayRefusal, type DayRule } from "../days.js";
 import { composeHint, hashtagHint, type Workflow } from "../hints.js";
 import { firstLook } from "../look-choices.js";
 import { PLATFORMS, resolvePlatformRules, type PlatformRules } from "../platforms.js";
@@ -68,6 +68,15 @@ export interface PostsAdminProps {
    * Mountain"). Shown only where choices are kept to the account.
    */
   readonly reminders?: { readonly defaultOn: boolean; readonly when?: string };
+  /**
+   * The app's own rule for the days a post can move to (social 0.13): the
+   * same one it gives the handler (`createSocialAdminHandlers({ dayRule })`).
+   * Change day leaves a day it refuses off and says why, and a drop on the
+   * calendar there moves nothing and says why, before anything is sent. A
+   * seasonal post kept to its season, say. None: the server's answer is the
+   * first word on it.
+   */
+  readonly dayRule?: DayRule;
 }
 
 function dayWords(day: string): string {
@@ -134,7 +143,7 @@ function writeLocal(baseUrl: string, preferences: SocialPreferences): boolean {
  * NOTHING ON THIS SCREEN POSTS ANYTHING. Posts marked ready are posted by
  * hand (Copy text, Open X, the images) and marked posted with their link.
  */
-export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMedia, workflow = "solo", between, refresh, onPlanDay, reminders }: PostsAdminProps) {
+export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMedia, workflow = "solo", between, refresh, onPlanDay, reminders, dayRule }: PostsAdminProps) {
   const client = useMemo(() => createSocialClient(baseUrl, fetcher), [baseUrl, fetcher]);
   const uid = useId();
   const [queue, setQueue] = useState<QueueWire | null>(null);
@@ -147,6 +156,8 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
   const [calendar, setCalendar] = useState<CalendarWire | null>(null);
   const [calendarError, setCalendarError] = useState<string | null>(null);
   const [calendarStatus, setCalendarStatus] = useState<string | null>(null);
+  /* A move from the calendar that didn't happen, and why (social 0.13): shown, not only read out. */
+  const [calendarNotice, setCalendarNotice] = useState<string | null>(null);
   /* The day on the write-a-post form, which the calendar's "Plan a post" fills in. */
   const [composeDay, setComposeDay] = useState<string | null>(null);
   const calendarAsk = useRef(0);
@@ -276,6 +287,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
         const result = await client.actions.reschedule(id, day);
         await reload();
         if (!result && key) {
+          setCalendarNotice(null);
           setCalendarStatus(`Moved to ${dayText(day)}.`);
           // The card moved to another section: bring it back into view where it landed.
           requestAnimationFrame(() => jumpToPost(key));
@@ -309,7 +321,7 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
   const tagsHint = useMemo(() => hashtagHint(appPlatforms, rules), [appPlatforms, rules]);
   const review = workflow === "review";
   const shared = queue
-    ? { looks: queue.looks, hookOnImages: queue.hookOnImages === true, uploadMedia, platformRules: queue.platformRules ?? null, workflow, freshKey: fresh, actions, readOnly, shown, today: queue.today, results: queue.results ?? null }
+    ? { looks: queue.looks, hookOnImages: queue.hookOnImages === true, uploadMedia, platformRules: queue.platformRules ?? null, workflow, freshKey: fresh, actions, readOnly, shown, today: queue.today, results: queue.results ?? null, ...(dayRule ? { dayRule } : {}) }
     : null;
   const onPage = useMemo(() => new Set(rowsOf(queue).map((r) => r.key)), [queue]);
   const ready = queue ? queue.sections.ready.filter((r) => shown.includes(r.platform)) : [];
@@ -328,8 +340,14 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
   const moveOnCalendar = (key: string, day: string) => {
     const row = calendar?.entries.find((e) => e.key === key && (e.status === "draft" || e.status === "approved"));
     if (!row || row.day === day) return;
+    // The calendar asked the app's rule already; asked again here, so nothing it refuses is ever sent (social 0.13).
+    const refused = queue ? dayRefusal({ key: row.key, kind: row.kind, day: row.day }, day, queue.today, dayRule) : null;
+    if (refused) {
+      setCalendarNotice(`Not moved: ${refused}`);
+      return;
+    }
     void actions.reschedule(row.id, day).then((result) => {
-      if (result && "error" in result) setCalendarStatus(`Not moved: ${result.error}`);
+      if (result && "error" in result) setCalendarNotice(`Not moved: ${result.error}`);
     });
   };
   return (
@@ -397,6 +415,8 @@ export function PostsAdmin({ baseUrl, canManage, businessName, fetcher, uploadMe
                 onOpen={(key) => void jumpToPost(key)}
                 {...(canManage ? { onMove: moveOnCalendar, onPlan: planOn } : {})}
                 status={calendarStatus}
+                notice={calendarNotice}
+                {...(dayRule ? { dayRule } : {})}
               />
             ) : null}
             {shown.includes("instagram") ? (
