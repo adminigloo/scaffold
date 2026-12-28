@@ -64,7 +64,7 @@ function shareFullStore(): MemoryPhotoStore {
 
 async function shop() {
   const tenantId = tenant("share");
-  await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", taxRateBp: 725 });
+  await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", taxRateBp: 725 });
   const ramp = await createProduct(t.db, { tenantId, name: "Ramp", recipe: "ramp_over_steps", basePrice: 1_000 });
   return { tenantId, ramp: ramp.id };
 }

@@ -20,11 +20,13 @@ import { createTestDb, tenant, type TestDb } from "./pglite.js";
 /**
  * `@adminigloo/estimator/comms` (7): who is emailed what, the follow-up queue, and no key left in a table.
  *
- * comms' `enqueueMessage` checks a follow-up's expiry against the REAL clock, so the
- * system clock (Date only; timers stay real) is pinned to the listener's, as the
- * scheduling suite does. Without it these quotes, sent at a fixed NOW, expired in real
- * time once the calendar passed NOW + the quote's validity, the follow-up was quietly
- * not queued, and the suite started failing on 2026-11-06 with nothing changed.
+ * The system clock (Date only; timers stay real) is pinned to the listener's, as the
+ * scheduling suite does. comms' `enqueueMessage` used to measure a follow-up's expiry
+ * on the machine's clock whatever the listener's said: these quotes, sent at a fixed
+ * NOW, expired in real time once the calendar passed NOW + the quote's validity, the
+ * follow-up was quietly not queued, and the suite started failing on 2026-11-06 with
+ * nothing changed. The listener now hands comms its own clock, which "on the
+ * listener's clock" below proves by moving the machine's alone.
  */
 
 let t: TestDb;
@@ -47,6 +49,7 @@ async function business(options: { staffEmails?: string[]; leadNotify?: string[]
   const tenantId = tenant("mail");
   await loadSampleCatalog(t.db, tenantId, { showInEstimator: true });
   await updateEstimatorSettings(t.db, tenantId, {
+    instantEstimatesEnabled: true,
     businessName: "Summit Ramps",
     contactPhone: "(801) 555-0143",
     contactEmail: "hello@summit.test",
@@ -144,6 +147,20 @@ describe("what each event sends", () => {
     expect(b.mail.sent).toHaveLength(2);
     expect(TOKEN_LINK.exec(b.mail.sent[1]!.body)![1]).not.toBe(token);
     expect((await queued(id)).map((r) => r.status)).toEqual(["pending"]);
+  });
+
+  it("the follow-up is queued on the listener's clock, not the machine's: a machine clock past the quote's life still queues it", async () => {
+    const b = await business();
+    const id = await b.quote();
+    // The machine's clock jumps years past the quote's 30 days; the listener's
+    // (and the writer's) stays at NOW.
+    vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
+    await sendQuote(t.db, b.tenantId, id, { validDays: 30 }, { now: NOW, onEvent: b.listener.onEvent });
+    const rows = await queued(id);
+    expect(rows.map((r) => [r.status, r.sendAt.toISOString(), r.expiresAt?.toISOString()])).toEqual([
+      ["pending", at(3).toISOString(), at(30).toISOString()],
+    ]);
+    expect(b.errors).toEqual([]);
   });
 
   it("the follow-up is withdrawn on accept, decline, expiry, revise and convert", async () => {

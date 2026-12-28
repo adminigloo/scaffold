@@ -21,7 +21,7 @@ afterAll(async () => {
 async function sample() {
   const tenantId = tenant();
   await loadSampleCatalog(t.db, tenantId, { showInEstimator: true });
-  await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", taxRateBp: 825 });
+  await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", taxRateBp: 825 });
   const products = await listProducts(t.db, tenantId);
   const id = (name: string) => products.find((p) => p.name === name)!.id;
   return { tenantId, id };

@@ -85,8 +85,15 @@ export const estimatorSettings = pgTable(
     defaultLaborRateCents: money("default_labor_rate_cents"),
     /** The ± added to a measured range (rule C). A product may override. */
     contingencyBp: integer("contingency_bp").notNull().default(0),
-    /** false pauses the public tool and the embed. */
-    instantEstimatesEnabled: boolean("instant_estimates_enabled").notNull().default(true),
+    /**
+     * false pauses the public tool and the embed. OFF until the owner opts in
+     * (0.9; it was `true` before): a new business's public estimate page no
+     * longer opens the moment its settings are first saved. Only the column
+     * DEFAULT changed, so rows that already exist keep what they hold, and the
+     * package's own inserts write `false` themselves for a database whose
+     * default is still the old one.
+     */
+    instantEstimatesEnabled: boolean("instant_estimates_enabled").notNull().default(false),
     photosEnabled: boolean("photos_enabled").notNull().default(true),
     /** The most photo reading may cost per UTC day, in cents. 0 = reading off. */
     aiDailyBudgetCents: integer("ai_daily_budget_cents").notNull().default(100),
@@ -552,7 +559,14 @@ export const estimatorPhotos = pgTable(
     sha256: text("sha256").notNull(),
     /** public | staff */
     source: text("source").notNull().default("public"),
-    /** Hex SHA-256 of `tenantId + ":" + requesterKey`, for the per-visitor photo cap (public photos only). */
+    /**
+     * Who left it (public photos only), for the per-visitor photo cap: "r1:"
+     * + an HMAC of `tenantId|requesterKey` under that UTC day's random salt
+     * (`requesterHashFor`, 0.8). Cleared to null once the photo is older than
+     * yesterday's start (`clearRequesterHashes`), so it can't be matched to
+     * an address later. Before 0.8 it was an unsalted SHA-256 (64 hex), which
+     * `clearRequesterHashes` clears on sight.
+     */
     requesterHash: text("requester_hash"),
     createdAt: createdAt(),
     linkedAt: instant("linked_at"),
@@ -568,7 +582,7 @@ export const estimatorPhotos = pgTable(
 /**
  * The photo-reading ledger AND cache (0.3). One row per model call: what was
  * read (the NORMALIZED observation, never the model's text), what it cost, and
- * who asked (hashed). The unique (tenant, product, photo hash) is the cache:
+ * who asked (a daily-salted key, cleared after a day: requester.ts). The unique (tenant, product, photo hash) is the cache:
  * an identical photo for the same tenant and product never calls the AI twice
  * — and it is also the claim, so a double tap makes one call.
  */
@@ -596,7 +610,7 @@ export const estimatorTakeoffs = pgTable(
     costMicros: bigint("cost_micros", { mode: "number" }).notNull().default(0),
     /** True when the call failed before usage came back and `cost_micros` is the conservative ceiling. */
     costEstimated: boolean("cost_estimated").notNull().default(false),
-    /** Hex SHA-256 of `tenantId + ":" + requesterKey`. */
+    /** Who asked, for the per-visitor daily count: as `estimator_photos.requester_hash` (0.8: daily-salted, cleared after yesterday). */
     requesterHash: text("requester_hash"),
     /** A fixed phrase ("timeout", "provider error 529"); never a key or a body. */
     error: text("error"),
@@ -607,5 +621,65 @@ export const estimatorTakeoffs = pgTable(
     uniqueIndex("estimator_takeoffs_photo_idx").on(t.tenantId, t.productId, t.photoHash),
     index("estimator_takeoffs_tenant_created_idx").on(t.tenantId, t.createdAt),
     index("estimator_takeoffs_requester_idx").on(t.tenantId, t.requesterHash, t.createdAt),
+  ],
+);
+
+/**
+ * One random salt per UTC day (0.8), for the requester keys above
+ * (`requesterHashFor`, requester.ts). A key is an HMAC of `tenantId|visitor`
+ * under its day's salt, so the same visitor matches within a day (the
+ * per-visitor limits) and nothing links two days. Salts older than yesterday
+ * are deleted (`clearRequesterHashes`), and with them any way to tell whose
+ * an old key was. Site-wide: no tenant.
+ */
+export const estimatorRequesterSalts = pgTable("estimator_requester_salts", {
+  /** "2026-11-28", the UTC day. */
+  day: text("day").primaryKey(),
+  /** 64 hex characters from `crypto.getRandomValues`. Never leaves the server. */
+  salt: text("salt").notNull(),
+  createdAt: createdAt(),
+});
+
+/**
+ * EVERY PUBLIC PHOTO-READING REQUEST (0.8, `withPhotoRequestLog`,
+ * photo-log.ts): one row a POST to `v1/takeoff`, the ones a rate limit
+ * refused too, so staff can tell real use from a script hammering the photo
+ * reader. Kept 30 days (`clearPhotoRequestLog`).
+ *
+ * WHAT IS NOT HERE: the visitor's address, the photo, and anything they
+ * typed. `network_key` is the requester key (`requesterHashFor`) and is
+ * replaced with "cleared" once its UTC day is over; the place is the host's
+ * coarse guess (on Vercel, its country, region and city headers).
+ */
+export const estimatorPhotoRequests = pgTable(
+  "estimator_photo_requests",
+  {
+    id: idColumn(),
+    tenantId: text("tenant_id").notNull(),
+    /** The product asked about, when the body named one the log could read; null otherwise. */
+    productId: text("product_id"),
+    /**
+     * How it ended: `rate_limited` (the host's limit refused it), the
+     * package's answer (`read`, `unreadable`, `limited` for its own
+     * per-visitor count, `paused` for the budget, `unavailable`,
+     * `not_needed`, `not_supported`, `busy`) or its error code
+     * (`photo_invalid`, `estimates_closed`, …). A short code, never free text.
+     */
+    outcome: text("outcome").notNull(),
+    httpStatus: integer("http_status").notNull(),
+    /** The requester key for that UTC day ("r1:…"), or "cleared" once the day is over. Never the address. */
+    networkKey: text("network_key").notNull(),
+    country: text("country"),
+    region: text("region"),
+    city: text("city"),
+    /** One line, at most 256 characters. */
+    userAgent: text("user_agent"),
+    /** No user agent, or the host's bot classifier said so (`isBotLike`). */
+    botLike: boolean("bot_like").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("estimator_photo_requests_tenant_created_idx").on(t.tenantId, t.createdAt),
+    index("estimator_photo_requests_network_idx").on(t.tenantId, t.networkKey, t.createdAt),
   ],
 );

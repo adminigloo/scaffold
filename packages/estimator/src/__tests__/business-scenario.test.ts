@@ -226,6 +226,7 @@ describe("Summit Ramps runs its estimates on the package", () => {
     expect(await t.db.select().from(estimatorProducts)).toHaveLength(0);
 
     const settings = {
+      instantEstimatesEnabled: true,
       businessName: "Summit Ramps",
       contactPhone: "(801) 555-0143",
       contactEmail: "hello@summit.test",

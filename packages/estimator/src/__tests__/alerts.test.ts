@@ -11,7 +11,8 @@ vi.mock("@adminigloo/comms", async (importOriginal) => {
 import * as comms from "@adminigloo/comms";
 import { commsMessages, type OutboundEmail } from "@adminigloo/comms";
 import { and, eq, inArray } from "drizzle-orm";
-import { estimatorOfficeNotice, formatEstimateRange } from "../alerts.js";
+import { estimatorOfficeNotice, estimatorPhotoAlertKinds, estimatorPhotoAlertsFor, formatEstimateRange } from "../alerts.js";
+import type { PhotoDayState } from "../photo-log.js";
 import {
   createEstimatorCommsListener,
   estimatorEmailVars,
@@ -142,6 +143,7 @@ function expectedKind(type: EstimatorEventType, actor: (typeof ACTORS)[number]):
 async function business(leadNotifyEmails: string[] = ["saved@summit.test"]) {
   const tenantId = tenant("summit");
   await updateEstimatorSettings(t.db, tenantId, {
+    instantEstimatesEnabled: true,
     businessName: "Summit Ramps",
     contactPhone: "(801) 555-0143",
     timeZone: "America/Denver",
@@ -244,6 +246,45 @@ describe("the fragment (contract 10.1; the registry's rules of 4.2, copied as a 
     ]);
   });
 
+  it("0.8: the photo-reading kinds are a fragment of their own (an install that reads no photos never lists them), and pass every rule", () => {
+    expect(problems(estimatorPhotoAlertKinds)).toEqual([]);
+    expect(estimatorAlertKinds.kinds.map((k) => k.key)).not.toContain("estimator.photos.near-budget");
+    expect(estimatorPhotoAlertKinds.kinds.map((k) => [k.key, k.label, k.defaultChannel, k.audience.permission])).toEqual([
+      ["estimator.photos.near-budget", "Photo estimates near the daily budget", "in_app", "estimator.costs.view"],
+      ["estimator.photos.budget-spent", "Photo estimates hit the daily budget", "in_app", "estimator.costs.view"],
+      ["estimator.photos.unusual", "Unusual photo estimate traffic", "in_app", "estimator.costs.view"],
+    ]);
+    // No key collides with the estimates fragment's, so a host can register both.
+    const both = [...estimatorAlertKinds.kinds, ...estimatorPhotoAlertKinds.kinds].map((k) => k.key);
+    expect(new Set(both).size).toBe(both.length);
+  });
+
+  it("0.8: estimatorPhotoAlertsFor is pure: a day's numbers in, drafts out, one key per kind and UTC day", () => {
+    const state: PhotoDayState = {
+      day: "2026-11-28",
+      dayStart: new Date("2026-11-28T00:00:00Z"),
+      scope: "tenant",
+      spentMicros: 0,
+      capMicros: 1_000_000,
+      tenants: [{ tenantId: "t1", spentMicros: 0, budgetMicros: 1_000_000, readings: 0, read: 0, unreadable: 0, failed: 0, out: false }],
+      requests: 0,
+      refused: 0,
+      topRefusedNetwork: null,
+    };
+    expect(estimatorPhotoAlertsFor(state, { href: null })).toEqual([]);
+    const busy = { ...state, spentMicros: 990_000, tenants: [{ ...state.tenants[0]!, spentMicros: 990_000, readings: 300, read: 290, out: true }] };
+    const drafts = estimatorPhotoAlertsFor(busy, { href: "/app/estimates/photos" });
+    expect(drafts.map((d) => [d.kind, d.tenantId, d.dedupeKey, d.title])).toEqual([
+      ["estimator.photos.near-budget", "t1", "estimator.photos.near-budget:t1:2026-11-28", "Photo estimates used 99% of today's budget"],
+      ["estimator.photos.budget-spent", "t1", "estimator.photos.budget-spent:t1:2026-11-28", "Photo estimates hit today's budget"],
+    ]);
+    for (const draft of drafts) {
+      expect(draft.title).not.toMatch(/[\r\n\u2028\u2029]/);
+      expect(draft.subject).toEqual({ type: "estimator.photos", id: "2026-11-28" });
+      expect(draft.actorUserId).toBeNull();
+    }
+  });
+
   it("the check catches what the registry refuses (negative control)", () => {
     expect(
       problems({ routings: [{ key: "x", label: "", permission: "" }], kinds: [{ key: "estimator", label: "L", category: "", audience: { permission: "p", routing: "nope" }, defaultChannel: "in_app" }] }),
@@ -339,7 +380,7 @@ describe("the mapper (contract 10.1)", () => {
 
   it("one lead, one price (review BO-3): the bell's figure is the office email's, + tax when taxed, with the estimate number", async () => {
     const tenantId = tenant("bo3");
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", taxRateBp: 725 });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", taxRateBp: 725 });
     const settings = await getEstimatorSettings(t.db, tenantId);
     // $59 before tax, $63.10 with it: the customer was told "$59, plus 7.25% sales tax".
     const taxed = event("lead.received", "customer", {

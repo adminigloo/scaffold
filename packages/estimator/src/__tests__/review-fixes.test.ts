@@ -64,7 +64,7 @@ async function refusal(promise: Promise<unknown>): Promise<{ code: string; messa
   throw new Error("expected a refusal");
 }
 
-const SETTINGS = { businessName: "Summit Ramps", contactPhone: "(801) 555-0143", contactEmail: "hello@summit.test", taxRateBp: 725, timeZone: "America/Denver" };
+const SETTINGS = { instantEstimatesEnabled: true, businessName: "Summit Ramps", contactPhone: "(801) 555-0143", contactEmail: "hello@summit.test", taxRateBp: 725, timeZone: "America/Denver" };
 
 /** A business with the sample catalog, shown on the website, and its settings saved. */
 async function shop(options: { settings?: boolean } = {}) {
@@ -171,6 +171,11 @@ describe("EST-R02: no customer hears from a business with no name or tax rate", 
     await updateEstimatorSettings(t.db, tenantId, { taxRateBp: 725 });
     expect((await call("POST", "/v1/calculate", { productId: id("Modular aluminum ramp"), inputs: { steps: 3 } })).status).toBe(403);
     await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps" });
+    // Named and saved is still not open: instant estimates are off until the
+    // owner switches them on (0.9; before 0.9 this save opened the page).
+    expect((await call("POST", "/v1/calculate", { productId: id("Modular aluminum ramp"), inputs: { steps: 3 } })).status).toBe(403);
+    expect((await readJson(await call("GET", "/v1/config"))).instantEstimatesEnabled).toBe(false);
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true });
     expect((await call("POST", "/v1/calculate", { productId: id("Modular aluminum ramp"), inputs: { steps: 3 } })).status).toBe(200);
   });
 

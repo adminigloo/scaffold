@@ -32,6 +32,7 @@ import type {
   SupplyWire,
 } from "./types.js";
 import { Check, errorSummary, Outcome, Panel, Switch } from "./ui.js";
+import type { EstimatorAdminWords } from "./words.js";
 
 /**
  * The product editor (contract 9.7): how a price is BUILT from the owner's
@@ -72,6 +73,8 @@ export interface ProductEditorProps {
   onSaved: (product: AdminProduct) => void;
   onSupplyCreated: (supply: SupplyWire) => void;
   onClose: () => void;
+  /** The office's words (igloo upstream #16): "Off: only staff can put it on a quote." Default <PriceBook>'s, else "estimate". */
+  words?: Pick<EstimatorAdminWords, "staffOnlyProduct">;
 }
 
 /** The editor's own fields: numbers as numbers (null = empty, NaN = not a number yet). */
@@ -486,7 +489,7 @@ export function ProductEditor(props: ProductEditorProps) {
             <Field id={`${ids}-desc`} label="Description" optional hint="One or two sentences the customer sees under the name.">
               <textarea id={`${ids}-desc`} className="aiew-input" rows={2} maxLength={2000} value={form.description} aria-describedby={`${ids}-desc-hint`} onChange={(e) => set("description", e.target.value)} />
             </Field>
-            <Switch checked={form.showInEstimator} onChange={(v) => set("showInEstimator", v)} label="Show on your website" hint={{ on: "On: customers can pick it on your estimate page and your website.", off: "Off: only staff can put it on an estimate." }} />
+            <Switch checked={form.showInEstimator} onChange={(v) => set("showInEstimator", v)} label="Show on your website" hint={{ on: "On: customers can pick it on your estimate page and your website.", off: props.words?.staffOnlyProduct ?? "Off: only staff can put it on an estimate." }} />
             <Switch
               checked={form.isEstimatable}
               onChange={(v) => set("isEstimatable", v)}

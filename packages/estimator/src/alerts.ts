@@ -1,4 +1,5 @@
 import type { EstimatorEvent } from "./events.js";
+import type { PhotoDayState } from "./photo-log.js";
 import { formatMoney } from "./settings.js";
 
 /**
@@ -356,4 +357,175 @@ export function estimatorAlertsFor(event: EstimatorEvent, options: EstimatorAler
     default:
       return [];
   }
+}
+
+// ---- photo reading: spend and unusual traffic (0.8) ---------------------------
+
+/** The three photo-reading alerts. Permanent: stored on every alert row and every person's choice. */
+export type EstimatorPhotoAlertKindKey = "estimator.photos.near-budget" | "estimator.photos.budget-spent" | "estimator.photos.unusual";
+
+/** Who hears about photo spend: the people who may see what the work costs. */
+export const ESTIMATOR_PHOTO_ALERT_PERMISSION = "estimator.costs.view";
+/** The share of a day's budget that raises "near the budget". */
+export const PHOTO_NEAR_BUDGET_SHARE = 0.8;
+/** One network refused by a daily limit this many times in a UTC day is unusual. */
+export const UNUSUAL_REFUSALS_PER_NETWORK = 3;
+/** This many refused photo requests in a UTC day (in the alert's scope) is unusual. */
+export const UNUSUAL_REFUSALS_TOTAL = 20;
+
+const PHOTOS_CATEGORY = "Photo estimates";
+
+/**
+ * The photo-reading alert kinds, a fragment of their own (an install that
+ * reads no photos never lists them): in the bell by default, to everyone
+ * holding `estimator.costs.view`; each person may also take them by email.
+ * Pass beside `estimatorAlertKinds` to `defineAlertRegistry`, and the drafts
+ * from `estimatorPhotoAlertsFor` (or `checkPhotoAlerts`) to `alerts.notify`.
+ */
+export const estimatorPhotoAlertKinds: EstimatorAlertKinds = Object.freeze({
+  kinds: Object.freeze([
+    Object.freeze({
+      key: "estimator.photos.near-budget",
+      label: "Photo estimates near the daily budget",
+      description: "Reading customers' photos has used 80% of today's budget.",
+      category: PHOTOS_CATEGORY,
+      audience: Object.freeze({ permission: ESTIMATOR_PHOTO_ALERT_PERMISSION }),
+      defaultChannel: "in_app",
+      order: 10,
+    }),
+    Object.freeze({
+      key: "estimator.photos.budget-spent",
+      label: "Photo estimates hit the daily budget",
+      description: "Photo reading stopped for the day. Customers type the count instead until midnight UTC.",
+      category: PHOTOS_CATEGORY,
+      audience: Object.freeze({ permission: ESTIMATOR_PHOTO_ALERT_PERMISSION }),
+      defaultChannel: "in_app",
+      order: 20,
+    }),
+    Object.freeze({
+      key: "estimator.photos.unusual",
+      label: "Unusual photo estimate traffic",
+      description: `One network refused ${UNUSUAL_REFUSALS_PER_NETWORK} or more times in a day, or ${UNUSUAL_REFUSALS_TOTAL} or more refused photo requests.`,
+      category: PHOTOS_CATEGORY,
+      audience: Object.freeze({ permission: ESTIMATOR_PHOTO_ALERT_PERMISSION }),
+      defaultChannel: "in_app",
+      order: 30,
+    }),
+  ] satisfies EstimatorAlertKind[]),
+  routings: Object.freeze([] as EstimatorAlertRouting[]),
+});
+
+export interface EstimatorPhotoAlertsOptions {
+  /** The tenant the alerts are written to: the business itself, or the site operator's for a site-wide state. Default: the state's one tenant. */
+  readonly tenantId?: string;
+  /** Where they open (the photo-estimates screen), or null. */
+  readonly href: string | null;
+  /** A business's name in the words of a state over several. Default its id. */
+  readonly label?: (tenantId: string) => string;
+  /** Default PHOTO_NEAR_BUDGET_SHARE (0.8). */
+  readonly nearShare?: number;
+  /** Default UNUSUAL_REFUSALS_PER_NETWORK (3). */
+  readonly unusualPerNetwork?: number;
+  /** Default UNUSUAL_REFUSALS_TOTAL (20). */
+  readonly unusualTotal?: number;
+}
+
+/** Micro-dollars as cents with one decimal: "2.6". */
+export function photoCentsText(micros: number): string {
+  const cents = micros / 10_000;
+  return Number.isInteger(cents) ? String(cents) : cents.toFixed(1);
+}
+
+function percentOf(part: number, whole: number): number {
+  return whole > 0 ? Math.floor((part / whole) * 100) : 0;
+}
+
+function listWords(words: readonly string[]): string {
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/**
+ * The photo alerts today's numbers call for (`photoDayState`), each keyed by
+ * its kind, its scope and the UTC day, so `alerts.notify` writes each at
+ * most once a day per person however often this runs (D7). Empty when
+ * nothing has crossed. PURE.
+ *
+ *   near the budget  today's spend is 80% of the cap, or (over several
+ *                    businesses) one business's spend is 80% of its own
+ *   budget spent     a business that has read photos today can't afford
+ *                    another reading (its spend plus one reading's worst
+ *                    case passes its budget), or the package said `paused`
+ *   unusual          one network refused by a daily limit 3+ times, or 20+
+ *                    refused requests in the scope
+ */
+export function estimatorPhotoAlertsFor(state: PhotoDayState, options: EstimatorPhotoAlertsOptions): EstimatorAlertDraft[] {
+  const many = state.scope !== "tenant";
+  const tenantId = options.tenantId ?? (state.scope === "tenant" ? state.tenants[0]?.tenantId : undefined);
+  if (!tenantId) return [];
+  const label = (id: string) => oneLine(options.label?.(id)) || id;
+  const near = options.nearShare ?? PHOTO_NEAR_BUDGET_SHARE;
+  const scopeTag = state.scope === "all" ? "site" : state.scope === "tenants" ? "group" : (state.tenants[0]?.tenantId ?? tenantId);
+  const key = (kind: EstimatorPhotoAlertKindKey) => clip(`${kind}:${scopeTag}:${state.day}`, 200);
+  const base = { tenantId, href: options.href, subject: { type: "estimator.photos", id: state.day }, actorUserId: null } as const;
+  const active = state.tenants.filter((t) => t.readings > 0 || t.spentMicros > 0);
+  const lines = many ? active.slice(0, 5).map((t) => `${label(t.tenantId)}: ${photoCentsText(t.spentMicros)} of ${photoCentsText(t.budgetMicros)} cents.`) : [];
+  const whole = `${photoCentsText(state.spentMicros)} of ${photoCentsText(state.capMicros)} cents spent on photo reading today.`;
+  const drafts: EstimatorAlertDraft[] = [];
+
+  // 1. Near the budget.
+  const share = state.capMicros > 0 ? state.spentMicros / state.capMicros : 0;
+  const busiest = [...active].sort((a, b) => b.spentMicros / Math.max(1, b.budgetMicros) - a.spentMicros / Math.max(1, a.budgetMicros))[0];
+  const busiestShare = busiest && busiest.budgetMicros > 0 ? busiest.spentMicros / busiest.budgetMicros : 0;
+  if (state.spentMicros > 0 && (share >= near || (many && busiestShare >= near))) {
+    const title =
+      share >= near || !busiest
+        ? `Photo estimates used ${percentOf(state.spentMicros, state.capMicros)}% of today's budget`
+        : `${label(busiest.tenantId)} photo estimates used ${percentOf(busiest.spentMicros, busiest.budgetMicros)}% of today's budget`;
+    drafts.push({
+      ...base,
+      kind: "estimator.photos.near-budget",
+      title: titleOf(title),
+      body: bodyOf([whole, ...lines, "At the budget, customers type the count instead. The budget resets at midnight UTC."]),
+      dedupeKey: key("estimator.photos.near-budget"),
+    });
+  }
+
+  // 2. The budget spent.
+  const out = active.filter((t) => t.out);
+  const allOut = state.capMicros > 0 && state.spentMicros > 0 && (state.spentMicros >= state.capMicros || (active.length > 0 && out.length === active.length));
+  if (out.length > 0 || allOut) {
+    const names = listWords(out.map((t) => label(t.tenantId)));
+    drafts.push({
+      ...base,
+      kind: "estimator.photos.budget-spent",
+      title: titleOf(!many || allOut ? "Photo estimates hit today's budget" : `Photo estimates hit today's budget for ${names}`),
+      body: bodyOf([`${!many || allOut ? "Customers" : `Customers of ${names}`} now type the count instead, until midnight UTC.`, whole, ...lines]),
+      dedupeKey: key("estimator.photos.budget-spent"),
+    });
+  }
+
+  // 3. Unusual traffic.
+  const top = state.topRefusedNetwork;
+  const networkRule = top !== null && top.refused >= (options.unusualPerNetwork ?? UNUSUAL_REFUSALS_PER_NETWORK);
+  const totalRule = state.refused >= (options.unusualTotal ?? UNUSUAL_REFUSALS_TOTAL);
+  if (networkRule || totalRule) {
+    const said: string[] = [];
+    if (top && networkRule) {
+      const bots = top.botLike === top.requests ? "all bot-like" : top.botLike === 0 ? "none bot-like" : `${top.botLike} bot-like`;
+      const where = many ? ` on ${label(top.tenantId)}` : "";
+      said.push(
+        `Network ${top.networkKey.slice(0, 11)}${where} was refused ${top.refused} times by a daily limit (${top.requests} requests, ${top.place ?? "place unknown"}, ${bots}).`,
+      );
+    }
+    said.push(`${state.refused} of ${state.requests} photo requests were refused today.`);
+    drafts.push({
+      ...base,
+      kind: "estimator.photos.unusual",
+      title: titleOf(networkRule ? "One network keeps hitting the photo limit" : `${state.refused} photo requests refused today`),
+      body: bodyOf(said),
+      dedupeKey: key("estimator.photos.unusual"),
+    });
+  }
+  return drafts;
 }

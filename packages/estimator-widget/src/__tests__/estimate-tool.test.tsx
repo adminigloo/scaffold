@@ -167,7 +167,9 @@ describe("<EstimateTool>: what the customer is asked", () => {
     );
     expect(text(card.querySelector("[data-aiew-why]"))).toBe("Why a range? Step height 7–8 in (estimated)");
     expect(text(card)).toContain("We'll confirm the final price once we've seen the job.");
-    expect(card.getAttribute("aria-live")).toBe("polite");
+    // 0.10: only the total row is live (atomic), so a change is read once, not row by row.
+    expect(card.getAttribute("aria-live")).toBeNull();
+    expect(card.querySelector("[data-aiew-total]")!.getAttribute("aria-live")).toBe("polite");
     await unmount();
   });
 

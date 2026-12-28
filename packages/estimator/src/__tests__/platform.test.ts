@@ -50,7 +50,7 @@ async function setup(options: Partial<CreateEstimatorHandlersOptions> & { taxRat
   // A 0.2 host upgrading saves its business name and tax rate once (Settings);
   // until then the embed says estimates aren't available (review EST-R02).
   const { taxRateBp, ...handlerOptions } = options;
-  await updateEstimatorSettings(t.db, A, { businessName: "Acme Ramps", taxRateBp: taxRateBp ?? 825 });
+  await updateEstimatorSettings(t.db, A, { instantEstimatesEnabled: true, businessName: "Acme Ramps", taxRateBp: taxRateBp ?? 825 });
   const id = (name: string) => `${A}-${name}`;
   await t.db.insert(estimatorProducts).values([
     { id: id("ramp"), tenantId: A, name: "Ramp", measurementMode: "linear", pricePerLinearFt: 12_000 },

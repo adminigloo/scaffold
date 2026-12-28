@@ -1,9 +1,11 @@
 import { defineConfig } from "tsup";
 
 /**
- * Four entries, all server code:
+ * Five entries, four of them server code:
  *
  *   .           functions, types, permission keys, the two handler factories
+ *   ./pure      the arithmetic alone (math.ts: no zod, no drizzle), safe in a
+ *               browser bundle (0.8)
  *   ./schema    the drizzle pgTables, for an app's drizzle config to glob
  *   ./comms     createEstimatorCommsListener and the default email templates
  *   ./anthropic createAnthropicTakeoffRunner: the photo reading on Claude
@@ -15,7 +17,7 @@ import { defineConfig } from "tsup";
  * app's own copy rather than bundling a second one.
  */
 export default defineConfig({
-  entry: ["src/index.ts", "src/schema.ts", "src/comms.ts", "src/anthropic.ts"],
+  entry: ["src/index.ts", "src/pure.ts", "src/schema.ts", "src/comms.ts", "src/anthropic.ts"],
   format: ["esm", "cjs"],
   dts: true,
   clean: false,

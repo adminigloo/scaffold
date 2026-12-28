@@ -6,6 +6,7 @@ import {
   estimatorEstimates,
   estimatorOptions,
   estimatorOptionValues,
+  estimatorPhotoRequests,
   estimatorPhotos,
   estimatorProductComponents,
   estimatorProducts,
@@ -18,13 +19,15 @@ import type { EstimatorDb } from "./types.js";
 /**
  * FORGET ONE COMPANY (create-app's "delete a company"): every row the
  * estimator keeps for `tenantId` — its price book, estimates and their lines,
- * quote links, photos' records, measurements, website keys and settings —
+ * quote links, photos' records, measurements, the photo-request log (0.8),
+ * website keys and settings —
  * children first, each statement filtered by the company's id. Run it on the
  * deletion's transaction. The photos' FILES are storage's to delete (their
  * rows here only point at them).
  *
  * Returns how many rows went from each table. Refuses an empty id and the
- * site's own ("*"): those are never one company's.
+ * site's own ("*"): those are never one company's. The day salts
+ * (`estimator_requester_salts`) are the site's, not a company's, and stay.
  */
 export async function forgetTenant(db: EstimatorDb, tenantId: string): Promise<Readonly<Record<string, number>>> {
   if (typeof tenantId !== "string" || tenantId.trim() === "" || tenantId === "*") {
@@ -41,6 +44,9 @@ export async function forgetTenant(db: EstimatorDb, tenantId: string): Promise<R
   counts["estimator_quote_tokens"] = (await db.delete(estimatorQuoteTokens).where(eq(estimatorQuoteTokens.tenantId, tenantId)).returning(one)).length;
   counts["estimator_photos"] = (await db.delete(estimatorPhotos).where(eq(estimatorPhotos.tenantId, tenantId)).returning(one)).length;
   counts["estimator_takeoffs"] = (await db.delete(estimatorTakeoffs).where(eq(estimatorTakeoffs.tenantId, tenantId)).returning(one)).length;
+  counts["estimator_photo_requests"] = (
+    await db.delete(estimatorPhotoRequests).where(eq(estimatorPhotoRequests.tenantId, tenantId)).returning(one)
+  ).length;
   counts["estimator_estimates"] = (await db.delete(estimatorEstimates).where(eq(estimatorEstimates.tenantId, tenantId)).returning(one)).length;
   counts["estimator_option_values"] = (
     await db.delete(estimatorOptionValues).where(inArray(estimatorOptionValues.optionId, options)).returning(one)

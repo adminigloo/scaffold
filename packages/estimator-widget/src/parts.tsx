@@ -444,6 +444,7 @@ export function Dialog({
   labelledBy,
   hideTitle,
   data,
+  titleLevel = 2,
 }: {
   title: ReactNode;
   subtitle?: ReactNode;
@@ -457,6 +458,8 @@ export function Dialog({
   /** The head shows only the close button (the content carries its own heading). */
   hideTitle?: boolean;
   data?: Record<string, string>;
+  /** The title's heading level. Default 2. */
+  titleLevel?: number;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -536,6 +539,7 @@ export function Dialog({
 
   const dataAttrs: Record<string, string> = {};
   for (const [key, value] of Object.entries(data ?? {})) dataAttrs[`data-${key}`] = value;
+  const DialogTitle = `h${Math.max(1, Math.min(6, Math.trunc(titleLevel) || 2))}` as "h2";
 
   return (
     <div
@@ -559,9 +563,9 @@ export function Dialog({
       >
         <div className="aiew-dialog-head">
           <div className={hideTitle ? "aiew-sr" : undefined}>
-            <h2 className="aiew-dialog-title" id={titleId}>
+            <DialogTitle className="aiew-dialog-title" id={titleId}>
               {title}
-            </h2>
+            </DialogTitle>
             {subtitle ? <p className="aiew-dialog-sub">{subtitle}</p> : null}
           </div>
           <button type="button" className="aiew-dialog-close" aria-label="Close" onClick={() => onCloseRef.current()}>

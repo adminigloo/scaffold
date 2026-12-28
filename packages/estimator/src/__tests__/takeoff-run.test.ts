@@ -29,7 +29,7 @@ const READ = { seen: true, risers: 3, riserHeightIn: { low: 7.5, high: 8.5 }, co
 async function setup() {
   const tenantId = tenant("read");
   // The public side is open only once the business is set up (review EST-R02).
-  await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", taxRateBp: 725 });
+  await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", taxRateBp: 725 });
   const ramp = await createProduct(t.db, { tenantId, name: "Ramp", recipe: "ramp_over_steps" });
   const area = await createProduct(t.db, { tenantId, name: "Pad", recipe: "area" });
   const counted = await createProduct(t.db, {
@@ -255,7 +255,8 @@ describe("runPhotoTakeoff, in order", () => {
       model: "claude-haiku-4-5",
       costEstimated: false,
     });
-    expect(row!.requesterHash).toMatch(/^[0-9a-f]{64}$/);
+    // 0.8: the visitor's key under the day's salt ("r1:" + 32 hex), never an unsalted hash of the address.
+    expect(row!.requesterHash).toMatch(/^r1:[0-9a-f]{32}$/);
     expect(usage).toEqual([
       {
         tenantId,

@@ -4,7 +4,7 @@ import { EstimateEditor } from "./EstimateEditor.js";
 import { EstimatesQueue } from "./EstimatesQueue.js";
 import { EstimatorSettings } from "./EstimatorSettings.js";
 import { PriceBook } from "./PriceBook.js";
-import { AdminNotices, AdminRoot, AdminShellProvider, useAdminTransport, useShellBasics, type AdminChromeProps } from "./ui.js";
+import { AdminNotices, AdminRoot, AdminShellProvider, shownNotices, useAdminTransport, useAdminWords, useShellBasics, type AdminChromeProps } from "./ui.js";
 
 /**
  * <EstimatorAdmin> — the whole estimator for the office, in four tabs
@@ -31,11 +31,12 @@ export interface EstimatorAdminProps extends AdminChromeProps {
 }
 
 const ALL: EstimatorAdminSection[] = ["estimates", "pricebook", "settings", "keys"];
-const LABEL: Record<EstimatorAdminSection, string> = { estimates: "Estimates", pricebook: "Price book", settings: "Settings", keys: "Website embed" };
+const LABEL: Record<Exclude<EstimatorAdminSection, "estimates">, string> = { pricebook: "Price book", settings: "Settings", keys: "Website embed" };
 
 export function EstimatorAdmin(props: EstimatorAdminProps) {
   const transport = useAdminTransport(props.transport, props.baseUrl);
   const basics = useShellBasics(transport);
+  const words = useAdminWords(props);
   const ids = useId();
   const sections = props.sections && props.sections.length > 0 ? props.sections : ALL;
   const [section, setSection] = useState<EstimatorAdminSection>(
@@ -55,12 +56,19 @@ export function EstimatorAdmin(props: EstimatorAdminProps) {
   };
 
   const chrome = { theme: props.theme, nonce: props.nonce, className: props.className, style: props.style, accentColor: props.accentColor, locale: props.locale };
-  const child = { transport, ...(props.locale ? { locale: props.locale } : {}) };
+  const child = {
+    transport,
+    ...(props.locale ? { locale: props.locale } : {}),
+    ...(props.noun ? { noun: props.noun } : {}),
+    ...(props.words ? { words: props.words } : {}),
+  };
 
   return (
     <AdminRoot chrome={chrome} brandColor={basics.settings?.brandColor ?? null} data={{ "aiew-admin": section }}>
       <div className="aiew-admin-inner">
-        {basics.status ? <AdminNotices notices={basics.status.notices} showTechnical={props.showTechnical === true} /> : null}
+        {basics.status && props.notices !== false ? (
+          <AdminNotices notices={shownNotices(basics.status.notices, props.notices)} showTechnical={props.showTechnical === true} words={words} />
+        ) : null}
         <div className="aiew-tabs" role="tablist" aria-label="Estimator">
           {sections.map((key, i) => (
             <button
@@ -82,7 +90,7 @@ export function EstimatorAdmin(props: EstimatorAdminProps) {
               }}
               onKeyDown={(event) => onTabKey(event, i)}
             >
-              {LABEL[key]}
+              {key === "estimates" ? words.listTitle : LABEL[key]}
             </button>
           ))}
         </div>

@@ -120,7 +120,7 @@ const post = (h: { handle: (r: Request) => Promise<Response> }, url: string, bod
 async function shop(label = "green") {
   const tenantId = tenant(label);
   await loadSampleCatalog(t.db, tenantId, { showInEstimator: true });
-  await updateEstimatorSettings(t.db, tenantId, { businessName: "Stored Name", contactEmail: "stored@x.test", taxRateBp: 725, brandColor: "#000000" });
+  await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Stored Name", contactEmail: "stored@x.test", taxRateBp: 725, brandColor: "#000000" });
   const products = await listProducts(t.db, tenantId);
   const ramp = products.find((p) => p.name === "Modular aluminum ramp")!.id;
   return { tenantId, ramp };
@@ -171,15 +171,17 @@ describe("the company's basics (D5, D6)", () => {
     expect(errors).toHaveLength(1);
   });
 
-  it("with a company, the estimator opens once its settings are saved (the tax rate and quote rules)", async () => {
+  it("with a company, the estimator opens once its settings are saved (the tax rate and quote rules) and the owner switches it on", async () => {
     const tenantId = tenant();
     await loadSampleCatalog(t.db, tenantId, { showInEstimator: true });
     companyFor(tenantId);
-    const before = (await (await get(publicFor(), `https://app.test/api/t/${tenantId}/estimator/v1/config`)).json()) as Record<string, unknown>;
-    expect(before.instantEstimatesEnabled).toBe(false);
+    const read = async () => (await (await get(publicFor(), `https://app.test/api/t/${tenantId}/estimator/v1/config`)).json()) as Record<string, unknown>;
+    expect((await read()).instantEstimatesEnabled).toBe(false);
     await updateEstimatorSettings(t.db, tenantId, { taxRateBp: 725 });
-    const after = (await (await get(publicFor(), `https://app.test/api/t/${tenantId}/estimator/v1/config`)).json()) as Record<string, unknown>;
-    expect(after.instantEstimatesEnabled).toBe(true);
+    // 0.9: saving the settings no longer opens the public page by itself.
+    expect((await read()).instantEstimatesEnabled).toBe(false);
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true });
+    expect((await read()).instantEstimatesEnabled).toBe(true);
   });
 
   it("until then, the staff notice asks a company for its tax rate only — never a name its settings show read-only", async () => {

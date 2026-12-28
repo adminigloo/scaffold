@@ -47,6 +47,7 @@ type Row = Omit<EstimatorRoute<EstimatorAdminRouteKind>, "permission">;
 const ADMIN_ROWS: readonly Row[] = [
   { kind: "status", method: "GET", path: "v1/admin/status" },
   { kind: "usage", method: "GET", path: "v1/admin/usage" },
+  { kind: "photo-requests", method: "GET", path: "v1/admin/photo-requests" },
   { kind: "settings-get", method: "GET", path: "v1/admin/settings" },
   { kind: "settings-update", method: "POST", path: "v1/admin/settings", body: { quoteValidDays: 30 } },
   { kind: "products-list", method: "GET", path: "v1/admin/products" },

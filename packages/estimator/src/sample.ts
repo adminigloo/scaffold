@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { measurementModeFor, type RecipeKey } from "./recipes.js";
 import {
   estimatorComponents,
@@ -8,6 +8,7 @@ import {
   estimatorProducts,
   estimatorSettings,
 } from "./schema.js";
+import { DEFAULT_ESTIMATOR_SETTINGS, type EstimatorSettingsValues } from "./settings.js";
 import { EstimatorInputError, type EstimatorDb, type SettingsRow } from "./types.js";
 
 /**
@@ -601,8 +602,238 @@ export async function loadSampleCatalog(
 
     await tx
       .insert(estimatorSettings)
-      .values({ tenantId, sampleLoadedAt: now, updatedAt: now })
+      // A new row is off whatever the column default is (0.9); an existing row keeps its value.
+      .values({ tenantId, instantEstimatesEnabled: DEFAULT_ESTIMATOR_SETTINGS.instantEstimatesEnabled, sampleLoadedAt: now, updatedAt: now })
       .onConflictDoUpdate({ target: estimatorSettings.tenantId, set: { sampleLoadedAt: now, updatedAt: now } });
+
+    return { products: catalog.products.length, supplies: catalog.supplies.length };
+  });
+}
+
+// -----------------------------------------------------------------------------
+// A catalog under ids that never change (0.8)
+// -----------------------------------------------------------------------------
+
+/** "Stairs, no railing" → "stairs-no-railing": the stable part of a row's id. */
+export function catalogSlug(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** Every row's id, from a prefix and the row's own name (`catalogIds`). */
+export interface CatalogIds {
+  supply(key: string): string;
+  product(name: string): string;
+  productSupply(productId: string, key: string): string;
+  option(productId: string, name: string): string;
+  optionValue(optionId: string, label: string): string;
+}
+
+/**
+ * Deterministic ids for a catalog's rows: `{prefix}_supply_{key}`,
+ * `{prefix}_product_{name}`, `{product}_uses_{key}`, `{product}_option_{name}`
+ * and `{option}_{label}`, each name slugged (`catalogSlug`). The same on every
+ * load, so a visitor mid-estimate never loses their product when a sample
+ * business is reloaded, and a page can name a product before the database
+ * has it (`publicConfigFromCatalog`). Ids are global primary keys: give each
+ * tenant its own prefix. From adminigloo-studio's `demoIds`.
+ */
+export function catalogIds(prefix: string): CatalogIds {
+  const base = prefix.trim();
+  if (base === "") throw new Error("catalogIds needs a prefix (one per tenant: ids are unique across the whole table)");
+  return Object.freeze({
+    supply: (key: string) => `${base}_supply_${catalogSlug(key)}`,
+    product: (name: string) => `${base}_product_${catalogSlug(name)}`,
+    productSupply: (productId: string, key: string) => `${productId}_uses_${catalogSlug(key)}`,
+    option: (productId: string, name: string) => `${productId}_option_${catalogSlug(name)}`,
+    optionValue: (optionId: string, label: string) => `${optionId}_${catalogSlug(label)}`,
+  });
+}
+
+export interface LoadCatalogOptions {
+  /** The ids to write the rows under (`catalogIds(prefix)`). */
+  ids: CatalogIds;
+  /**
+   * Delete the tenant's whole price book first (products, their supplies and
+   * options, and supplies), so a row taken out of the catalog goes. FOR A
+   * SAMPLE OR DEMO TENANT: a real business's rows are deactivated, never
+   * deleted, because its estimates' lines point at them. Default false: add,
+   * refused `sample_already_loaded` when one of these products is already there.
+   */
+  replace?: boolean;
+  /** Put the products on the website at once. Default false (EST-R01: made-up prices wait for the owner). */
+  showInEstimator?: boolean;
+  /** Stamped as the settings' `sample_loaded_at`, so a later load can tell an old catalog from this one. Default `now`. */
+  version?: Date;
+  /**
+   * Save these settings with it (`saved_at` set, so the estimator is open
+   * once it has a business name). Without them the settings row only gets
+   * `sample_loaded_at`, as `loadSampleCatalog` leaves it.
+   */
+  settings?: Partial<EstimatorSettingsValues>;
+  /** The most of one product a customer may ask for. Default 10. */
+  maxQuantity?: number;
+  now?: Date;
+}
+
+/**
+ * Write a catalog into one tenant's price book under fixed ids, in ONE
+ * transaction under the same advisory lock as `loadSampleCatalog`
+ * (`estimator-sample:{tenant}`). Nothing outside the tenant is read or
+ * written. Two names in the catalog that slug the same are refused before
+ * anything is written. Generalized from adminigloo-studio's `loadDemoTrade`.
+ */
+export async function loadCatalog(
+  db: EstimatorDb,
+  tenantId: string,
+  catalog: SampleCatalog,
+  options: LoadCatalogOptions,
+): Promise<{ products: number; supplies: number }> {
+  const now = options.now ?? new Date();
+  const version = options.version ?? now;
+  const ids = options.ids;
+  const maxQuantity = Math.max(1, Math.min(1000, Math.trunc(options.maxQuantity ?? 10)));
+
+  // Every id once, before any write: two names that slug alike would collide.
+  const planned = new Set<string>();
+  const plan = (id: string, what: string) => {
+    if (planned.has(id)) throw new Error(`loadCatalog: two rows would share the id "${id}" (${what}); rename one`);
+    planned.add(id);
+  };
+  for (const supply of catalog.supplies) plan(ids.supply(supply.key), `supply "${supply.key}"`);
+  for (const product of catalog.products) {
+    const productId = ids.product(product.name);
+    plan(productId, `product "${product.name}"`);
+    for (const use of product.supplies) {
+      if (!catalog.supplies.some((s) => s.key === use.supply)) throw new Error(`loadCatalog: "${product.name}" uses an unknown supply "${use.supply}"`);
+      plan(ids.productSupply(productId, use.supply), `"${product.name}" uses "${use.supply}"`);
+    }
+    for (const option of product.options) {
+      const optionId = ids.option(productId, option.name);
+      plan(optionId, `option "${option.name}"`);
+      for (const value of option.values) plan(ids.optionValue(optionId, value.label), `"${option.name}: ${value.label}"`);
+    }
+  }
+
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`estimator-sample:${tenantId}`}))`);
+    const productIds = catalog.products.map((product) => ids.product(product.name));
+
+    if (options.replace) {
+      // The old price book, children first.
+      const old = (await tx.select({ id: estimatorProducts.id }).from(estimatorProducts).where(eq(estimatorProducts.tenantId, tenantId))) as Array<{
+        id: string;
+      }>;
+      const oldIds = old.map((row) => row.id);
+      if (oldIds.length > 0) {
+        const oldOptions = (await tx.select({ id: estimatorOptions.id }).from(estimatorOptions).where(inArray(estimatorOptions.productId, oldIds))) as Array<{
+          id: string;
+        }>;
+        if (oldOptions.length > 0) {
+          await tx.delete(estimatorOptionValues).where(
+            inArray(
+              estimatorOptionValues.optionId,
+              oldOptions.map((row) => row.id),
+            ),
+          );
+          await tx.delete(estimatorOptions).where(inArray(estimatorOptions.productId, oldIds));
+        }
+        await tx.delete(estimatorProductComponents).where(inArray(estimatorProductComponents.productId, oldIds));
+        await tx.delete(estimatorProducts).where(eq(estimatorProducts.tenantId, tenantId));
+      }
+      await tx.delete(estimatorComponents).where(eq(estimatorComponents.tenantId, tenantId));
+    } else if (productIds.length > 0) {
+      const [already] = (await tx
+        .select({ id: estimatorProducts.id })
+        .from(estimatorProducts)
+        .where(and(eq(estimatorProducts.tenantId, tenantId), inArray(estimatorProducts.id, productIds)))
+        .limit(1)) as Array<{ id: string }>;
+      if (already) throw new EstimatorInputError("sample_already_loaded", "This catalog is already in your price book.");
+    }
+
+    for (const supply of catalog.supplies) {
+      await tx.insert(estimatorComponents).values({
+        id: ids.supply(supply.key),
+        tenantId,
+        name: supply.name,
+        unitType: supply.unitType,
+        unitCost: supply.unitCost,
+        supplier: catalog.supplier,
+        sku: null,
+        note: catalog.note,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    for (const [index, product] of catalog.products.entries()) {
+      const productId = ids.product(product.name);
+      await tx.insert(estimatorProducts).values({
+        id: productId,
+        tenantId,
+        name: product.name,
+        category: product.category,
+        description: product.description,
+        recipe: product.recipe,
+        recipeConfig: product.recipeConfig,
+        measurementMode: measurementModeFor(product.recipe),
+        allowMultiple: product.allowMultiple,
+        maxQuantity,
+        laborHoursPerUnitMilli: product.laborHoursPerUnitMilli,
+        laborSetupHoursMilli: product.laborSetupHoursMilli,
+        laborRateCents: product.laborRateCents,
+        wasteBp: product.wasteBp,
+        pricingBasis: "markup",
+        markupBp: product.markupBp,
+        minimumCharge: product.minimumCharge,
+        rangeMode: "measured",
+        contingencyBp: null,
+        showInEstimator: options.showInEstimator === true,
+        isEstimatable: product.isEstimatable,
+        sortOrder: index * 10,
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (const [order, use] of product.supplies.entries()) {
+        const supply = catalog.supplies.find((s) => s.key === use.supply);
+        await tx.insert(estimatorProductComponents).values({
+          id: ids.productSupply(productId, use.supply),
+          productId,
+          componentId: ids.supply(use.supply),
+          quantityMilli: use.quantityMilli,
+          per: use.per,
+          // Bought whole, as `loadSampleCatalog` decides it.
+          roundUp: supply?.unitType === "per_unit",
+          sortOrder: order * 10,
+        });
+      }
+      for (const [order, option] of product.options.entries()) {
+        const optionId = ids.option(productId, option.name);
+        await tx.insert(estimatorOptions).values({ id: optionId, productId, name: option.name, sortOrder: order * 10 });
+        if (option.values.length === 0) continue;
+        await tx.insert(estimatorOptionValues).values(
+          option.values.map((value, valueOrder) => ({
+            id: ids.optionValue(optionId, value.label),
+            optionId,
+            label: value.label,
+            priceModifier: value.priceModifier,
+            isDefault: value.isDefault,
+            sortOrder: valueOrder * 10,
+          })),
+        );
+      }
+    }
+
+    const stamp = options.settings
+      ? { ...options.settings, sampleLoadedAt: version, savedAt: now, updatedAt: now }
+      : { sampleLoadedAt: version, updatedAt: now };
+    await tx
+      .insert(estimatorSettings)
+      // A new row is off unless `settings` names it (0.9); an existing row keeps its value.
+      .values({ tenantId, instantEstimatesEnabled: DEFAULT_ESTIMATOR_SETTINGS.instantEstimatesEnabled, ...stamp })
+      .onConflictDoUpdate({ target: estimatorSettings.tenantId, set: stamp });
 
     return { products: catalog.products.length, supplies: catalog.supplies.length };
   });

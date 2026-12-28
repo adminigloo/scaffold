@@ -153,6 +153,12 @@ yet.", with a note for the site owner, instead of an endless spinner.
 | `accentColor` | the business's setting | A `#rrggbb`, or `null` for the widget's own. |
 | `poweredBy` | `false` | Show "Powered by AdminIgloo". Never shown unless you ask. |
 | `onSubmitted` | | Called once per saved estimate. |
+| `config` | | The business's public config, when the page has it (0.9): the first render is the first question, never "Loading the estimator…". See **Ready from the first byte**. |
+| `revalidate` | `"mount"` | With `config`: ask the server again at once, `"idle"` when the browser is idle, or `false` never. |
+| `initialAnswers` | | `{ productId?, inputs, quantity?, optionValueIds? }`: a job the flow opens on, already answered (0.9). |
+| `initialPrice` | | The server's answer to `calculateBodyFor(product, initialAnswers)`: shown from the first render, and the flow's first price request is answered from it (0.9). |
+| `onPriceChange` | | Told the price on the card, once on mount and whenever it changes; `null` when none is shown (0.9). |
+| `headingLevel` | `2` | The title's level (`1`, `2` or `3`); the sections are one level down. Given, the title also shows while loading, closed or failed (0.9). |
 | `theme`, `locale`, `nonce`, `className`, `style` | | See **Theme**. |
 
 What the customer sees, in order: the products as chips (skipped with one); the
@@ -163,6 +169,15 @@ their price ("+$120"); the price, 300 ms after the last change, with how it was
 worked out, what was assumed ("Based on an estimated step height of 7–8 in.
 Measure one step and enter it for a tighter estimate.") and why it's a range;
 then their details and **Send me this estimate**.
+
+**The price is an estimate sheet** (0.10): "Estimate", a "Draft" tag and
+today's date; the product (the server's result sentence and working beneath
+it) and each option as ruled lines, the option's price as its chip shows it
+("+$120", "+$120 each" for more than one, or "Included"); the estimated
+total; the tax note; then the footnotes. The lines come from the public config alone (`estimateLinesFor`),
+never from costs. Only the total row is announced when it changes ("Estimated
+total, $6,593 to $7,266"). `<PriceCard>` on its own takes `lines`, `tag` and
+`date`; without `lines` it shows the working above the total.
 
 **The photo.** The browser shrinks it before anything is sent (768 px on the
 long edge, JPEG 0.8, from the business's settings): about 600 image tokens a
@@ -183,6 +198,75 @@ three photos.
 estimate. A customer faster than the server's floor (autofill) waits it out
 ("Sending…") instead of being turned away.
 
+### Ready from the first byte (0.9)
+
+`<EstimateTool>` asks its server for the business's config after it mounts,
+so its server render, and every cold visit until the function and database
+wake, is a grey loading card. When the page already has the config, hand it
+in and the first HTML holds the first question:
+
+```tsx
+// app/estimate/page.tsx: a server component
+import { publicConfigFor } from "@adminigloo/estimator";
+import { estimatorWidgetCss } from "@adminigloo/estimator-widget/styles";
+import { EstimateTool } from "@/components/EstimateTool"; // a "use client" file that re-exports the widget's
+
+export default async function EstimatePage() {
+  const config = await publicConfigFor(db, tenantId, handlerOptions).catch(() => null); // no database (a CI build): load as before
+  return (
+    <>
+      <style id="aiew-styles">{estimatorWidgetCss()}</style>
+      <EstimateTool baseUrl="/api/estimator" {...(config ? { config } : {})} headingLevel={1} />
+    </>
+  );
+}
+```
+
+The server is asked again in the background (`revalidate`). Its answer
+changes nothing on screen unless it says estimates are closed (a 409
+`estimates_closed`, or a config with instant estimates off): then the
+visitor gets the server's own sentence. A newer config or a network failure
+leaves the form as it is, so nothing moves under a visitor who is already
+answering. The config is read when the flow mounts; give the component a
+`key` to swap it.
+
+**A sample job, priced.** `initialAnswers` opens the flow on a job a visitor
+can change, in the inputs from the first render. `initialPrice` is the
+server's answer to exactly that job, priced ahead of time (at build time, or
+in the server component): the card shows it from the first render and the
+flow's first request is answered from it, so there is no round trip; any
+change is priced live. Build the request the way the widget does, so the two
+can't drift. In server code (a server component, a build script) import it
+from `./answers`, which, like `./styles`, is built without "use client" and
+loads no React; the root exports the same functions for the browser:
+
+```ts
+import { calculateBodyFor, defaultOptionValueIds } from "@adminigloo/estimator-widget/answers";
+const body = calculateBodyFor(product, { inputs: { steps: 3 } }); // the product, the answers in range, each option's default
+```
+
+Once the customer picks another product, or starts another estimate, the
+initial answers are gone.
+
+**One `<h1>`.** `headingLevel={1}` makes the title the page's h1 and every
+section an h2, with no level skipped; the saved message takes the title's
+level. With a heading level given, the title is also shown above the loading
+card, the closed message and the error, so the page has its h1 whichever
+state the server render lands in.
+
+`<EstimateFlow>` (the inside of the tool) takes the same props; given
+`config` and no `configState`, it keeps its own, for a host that draws the
+widget's root itself. The modal provider takes them as `publicConfig`
+(its `config` is where the handlers are), `revalidate`, `initialAnswers`,
+`initialPrice`, `onPriceChange` and `headingLevel` (the dialog's title):
+
+```tsx
+<EstimatorProvider config={{ baseUrl: "/api/estimator" }} publicConfig={config}>
+  <EstimatorButton />
+  <EstimatorModal />
+</EstimatorProvider>
+```
+
 ## `<QuoteView>`
 
 The page behind the link in the quote email: the business's name, the quote
@@ -195,7 +279,12 @@ meanwhile (sent again with new prices, expired, already answered in another
 tab, being revised) is read again and shown as it is now, with the server's
 sentence ("This quote changed since you opened it. Here's the new one; check it
 before you accept."). After accepting, `bookHref` becomes "Pick a time for the
-work". **Print or save as PDF** prints a clean page without the buttons.
+work". Without `bookHref` (the business takes no bookings online) the accepted
+banner says what happens next instead, in the accepted email's own words:
+"We'll be in touch soon to schedule the work." (`DEFAULT_NEXT_STEP`, 0.11).
+`nextStep="…"` puts your own sentence there, and `nextStep={null}` shows none
+(the banner before 0.11). **Print or save as PDF** prints a clean page without
+the buttons.
 
 ## The staff screens (`./admin`)
 
@@ -239,7 +328,9 @@ labor rates and margins appear only for people the server lets see them.
   read-only.
 - **`<EstimatorSettings>`**: until the business has saved its settings, one
   **Get started** form (name, phone, email, sales tax, hourly labor rate, saved
-  together): the estimate page is closed and no quote can be sent until then.
+  together): no quote can be sent until then, and the estimate page stays
+  closed until then and, from estimator 0.9, until instant estimates are
+  switched on.
   After that: business details, time zone and brand colour (shown
   on a light and a dark page), quote validity and follow-up, tax, currency,
   default labor rate and contingency, lead alerts (or, with alerts installed,
@@ -247,6 +338,40 @@ labor rates and margins appear only for people the server lets see them.
   photos and the AI's daily limit, with what readings have cost.
 - **`<EmbedKeys>`** (`embedBaseUrl`): keys for other websites, shown once, the
   snippet, "Test this key", the websites each works on, revoke.
+
+### A back office's words, its invoice, its phones and its notices (0.11)
+
+For an office that makes every price itself (no public estimate page), every
+one of these is optional and every default is the screens as they were:
+
+- **`noun="quote"`** on any staff screen (or `<EstimatorAdmin>`, which hands it
+  to every tab) says "quote" where it said "estimate": the list's heading and
+  tab, **New quote**, "Back to quotes", the search field, the empty lists, "You
+  can see this quote…", **Quote settings**, the tax hints ("Added on top of
+  every quote."), a product's "only staff can put it on a quote", the list's
+  `aria-label` ("Accepted quotes"), and "Estimate settings" inside the server's
+  notices. "Your estimate page" (the public instant estimate) keeps its name.
+  **`words={{ … }}`** replaces any single one (`EstimatorAdminWords`: `newItem`,
+  `listLabel` with `{filter}`, `settingsTitle`, `getStartedHint`, …), and
+  `words={{ notices: { settings_not_saved: "…" } }}` gives a notice your own
+  sentence by its code. Both are plain data, so a server page can pass them.
+- **`onConverted(invoice, estimate)`** on `<EstimateEditor>` runs after **Make
+  the invoice**; open the invoice from there to send it. With or without it,
+  the toast links to the invoice ("Open the invoice") when it has a `url`.
+- **The customer's phone** in `<EstimateEditor>` reads the way the business
+  writes it: a stored international number of its own country in national
+  format ("+18015550150" → "(801) 555-0150" for a US or Canadian business, from
+  Settings' locale; `nationalPhone`). Anything else shows as stored, what
+  someone types is kept as typed, and a number nobody edits is never re-saved.
+  `formatPhone={(phone, locale) => …}` replaces it (only the North American
+  plan is formatted by default).
+- **`notices={["settings_not_saved", "tax_default"]}`** shows only those codes
+  (`true` and `false` still mean all and none).
+- **First run with instant estimates off** (estimator 0.9's default): the Get
+  started form says "Quotes can't be sent until you save these" and its button
+  is **Save**; it mentions the "Take instant estimates" switch only where the
+  screen shows Your website. A business whose save does open the page keeps
+  "Save and open my estimate page".
 
 ## Theme
 
@@ -289,8 +414,10 @@ for a moment. Render the stylesheet on the server instead, in the page's head
 (or anywhere before the widget); a component that finds the id adds nothing:
 
 ```tsx
-import { estimatorWidgetCss } from "@adminigloo/estimator-widget";
-import { estimatorAdminCss } from "@adminigloo/estimator-widget/admin"; // staff pages only
+// The `/styles` entry, not "." or "/admin": those are client bundles, and a
+// server component that imports a function from one gets a client reference
+// instead, and the page fails to render.
+import { estimatorAdminCss, estimatorWidgetCss } from "@adminigloo/estimator-widget/styles";
 
 <style id="aiew-styles" nonce={nonce}>{estimatorWidgetCss()}</style>
 <style id="aiew-admin-styles" nonce={nonce}>{estimatorAdminCss()}</style>

@@ -4,6 +4,7 @@
  * accept online, follow-ups, and the staff side to run it all.
  *
  *   .           functions, types, permission keys, the two handler factories
+ *   ./pure      the arithmetic alone (no zod, no drizzle), for a browser bundle
  *   ./schema    the drizzle pgTables, for an app's drizzle config to glob
  *   ./comms     createEstimatorCommsListener and the default email templates
  *   ./anthropic createAnthropicTakeoffRunner: the photo reading on Claude
@@ -51,10 +52,12 @@ export {
   estimatorEstimates,
   estimatorOptionValues,
   estimatorOptions,
+  estimatorPhotoRequests,
   estimatorPhotos,
   estimatorProductComponents,
   estimatorProducts,
   estimatorQuoteTokens,
+  estimatorRequesterSalts,
   estimatorSettings,
   estimatorTakeoffs,
   type EstimateItemMeasurement,
@@ -86,3 +89,83 @@ export { forgetTenant } from "./forget.js";
 
 // Past records (0.7): the date rules for entering history with its real dates.
 export { HISTORY_EARLIEST, historyDateSchema, parseHistoryDate } from "./history.js";
+
+// 0.8: a visitor's key under a daily random salt, cleared after a day (the
+// privacy fix: 0.7 kept an unsalted hash of the address forever).
+export { utcDayKey } from "./day.js";
+export {
+  clearRequesterHashes,
+  REQUESTER_HASH_PREFIX,
+  requesterHashesFor,
+  requesterHashFor,
+  type ClearRequesterHashesOptions,
+  type ClearRequesterHashesResult,
+} from "./requester.js";
+
+// 0.8: the public config as a pure function, so a page can draw the
+// estimator ready from its first HTML.
+export {
+  buildPublicConfig,
+  catalogProductRow,
+  catalogSettingsAsSaved,
+  loadPublicConfig,
+  photoReadingOn,
+  publicConfigFor,
+  publicConfigFromCatalog,
+  toPublicProduct,
+  type CatalogSettings,
+  type PublicConfigForOptions,
+  type PublicConfigFromCatalogOptions,
+  type PublicConfigSettings,
+  type PublicConfigWiring,
+  type PublicProductSource,
+} from "./public-config.js";
+
+// 0.8: the photo-request log, today's spend and the staff screen's numbers.
+export {
+  checkPhotoAlerts,
+  clearPhotoRequestLog,
+  CLEARED_NETWORK_KEY,
+  isPhotoRefusal,
+  isPhotoRequest,
+  photoDayState,
+  photoEstimatesReport,
+  photoNetworksSince,
+  photoOutcomeLabel,
+  photoOutcomeOf,
+  PHOTO_LIMIT_REFUSALS,
+  PHOTO_LOG_RETENTION_DAYS,
+  placeFromVercelHeaders,
+  placeLabel,
+  READING_WORST_CASE_MICROS,
+  recordPhotoRequest,
+  shortNetworkKey,
+  toPhotoEstimatesReportWire,
+  trimUserAgent,
+  withPhotoRequestLog,
+  type CheckPhotoAlertsOptions,
+  type ClearPhotoRequestLogOptions,
+  type PhotoBudgetOptions,
+  type PhotoDayRow,
+  type PhotoDayState,
+  type PhotoEstimatesReport,
+  type PhotoEstimatesReportWire,
+  type PhotoLogDeps,
+  type PhotoNetworkSummary,
+  type PhotoPlace,
+  type PhotoRequestRecord,
+  type PhotoRequestView,
+  type PhotoScope,
+  type PhotoTenantSpend,
+} from "./photo-log.js";
+export {
+  ESTIMATOR_PHOTO_ALERT_PERMISSION,
+  estimatorPhotoAlertKinds,
+  estimatorPhotoAlertsFor,
+  PHOTO_NEAR_BUDGET_SHARE,
+  photoCentsText,
+  UNUSUAL_REFUSALS_PER_NETWORK,
+  UNUSUAL_REFUSALS_TOTAL,
+  type EstimatorPhotoAlertKindKey,
+  type EstimatorPhotoAlertsOptions,
+} from "./alerts.js";

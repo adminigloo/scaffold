@@ -35,7 +35,7 @@ const at = (days: number) => new Date(NOW.getTime() + days * DAY);
 async function quoteable(email: string | null = "pat@example.test") {
   const tenantId = tenant("q");
   await loadSampleCatalog(t.db, tenantId, { showInEstimator: true });
-  await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", contactPhone: "(801) 555-0143", timeZone: "America/Denver", taxRateBp: 725 });
+  await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", contactPhone: "(801) 555-0143", timeZone: "America/Denver", taxRateBp: 725 });
   const products = await listProducts(t.db, tenantId);
   const ramp = products.find((p) => p.name === "Modular aluminum ramp")!.id;
   const created = await createEstimate(t.db, {
@@ -99,7 +99,7 @@ describe("sendQuote", () => {
       code: "settings_incomplete",
       message: "Add your business name and tax rate in Settings first.",
     });
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", taxRateBp: 725 });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", taxRateBp: 725 });
     expect(await refusal(sendQuote(t.db, tenantId, empty.id, {}))).toEqual({ code: "empty_estimate", message: "Add at least one line before sending." });
     // A "request a quote" line nobody priced.
     const { tenantId: other, products } = await quoteable();
@@ -245,7 +245,7 @@ describe("the customer's view and answer", () => {
 describe("expireQuotes and setEstimateStatus", () => {
   it("one statement, SKIP LOCKED, the overdue only; a second run is a no-op", async () => {
     const tenantId = tenant("sweep");
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps" });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps" });
     const ids: string[] = [];
     for (const days of [1, 2, 10]) {
       const created = await createEstimate(t.db, { tenantId, customerEmail: "a@x.test", items: [{ description: "Work", unitPrice: 100 }] });

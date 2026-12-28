@@ -101,7 +101,7 @@ describe("readJsonBody reads at most its cap (review SEC-01)", () => {
 describe("the public photo route (no sign-in) stops pulling at its cap (review SEC-01)", () => {
   it("a 64 MiB chunked body is refused after about a megabyte, and the stream is cancelled", async () => {
     const tenantId = tenant("sec01");
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", taxRateBp: 725 });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", taxRateBp: 725 });
     await createProduct(t.db, { tenantId, name: "Ramp", recipe: "ramp_over_steps", basePrice: 1_000 });
     const { handle } = createEstimatorHandlers({ db: t.db, tenantId, photoStore: memoryPhotoStore() });
     for (const path of ["/api/estimator/v1/photo", "/api/estimator/v1/takeoff", "/api/estimator/v1/submit"]) {

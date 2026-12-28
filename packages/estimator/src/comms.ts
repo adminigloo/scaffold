@@ -870,9 +870,10 @@ export function createEstimatorCommsListener(options: EstimatorCommsOptions): Es
         refType: ESTIMATOR_COMMS_REF_TYPE,
         refId: estimate.id,
         dedupeKey: `estimate:${estimate.id}:followup:${estimate.quoteSequence}`,
-        // The listener has already judged the timing on its own clock.
+        // The listener has already judged the timing on its own clock, and
+        // comms measures the expiry on that same clock, not the machine's.
         skipIfPast: false,
-      }),
+      }, { now: clock() }),
     );
   }
 

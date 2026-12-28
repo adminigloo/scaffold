@@ -1,5 +1,7 @@
 import { and, asc, count, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import { decodeBase64Strict, inspectImage, photoRefusalMessage, sha256Hex, type PhotoMediaTypeName } from "./image.js";
+import { clearPhotoRequestLog } from "./photo-log.js";
+import { clearRequesterHashes } from "./requester.js";
 import { estimatorEstimates, estimatorPhotos, estimatorTakeoffs } from "./schema.js";
 import { EstimatorInputError, type EstimatorDb, type PhotoRow } from "./types.js";
 import type { EstimatePhoto } from "./wire.js";
@@ -263,6 +265,12 @@ export const PHOTO_CAP_MESSAGE =
  * count, and photos on a lead are never purged: a few addresses could fill
  * the share kept for customers' photos for good in hours. Every customer
  * photo kept in the last 24 hours counts now, on a lead or not.
+ *
+ * THE VISITOR'S KEYS (0.8). A visitor's key changes at midnight UTC
+ * (`requesterHashFor`), and the cap is a rolling 24 hours, so a photo at
+ * 23:30 must still count at 00:30: pass `requesterHashes` (today's key, then
+ * yesterday's: `requesterHashesFor`) and every photo under either counts. The
+ * first is the one stored. `requesterHash` (one key) still works.
  */
 export async function keepPublicPhoto(
   db: EstimatorDb,
@@ -270,7 +278,7 @@ export async function keepPublicPhoto(
   tenantId: string,
   photo: { bytes: Uint8Array; mediaType: PhotoMediaTypeName; width: number; height: number; sha256?: string },
   now: Date,
-  options: { requesterHash?: string | null; limits?: PublicPhotoLimits } = {},
+  options: { requesterHash?: string | null; requesterHashes?: readonly string[]; limits?: PublicPhotoLimits } = {},
 ): Promise<PhotoRow> {
   const sha256 = photo.sha256 ?? (await sha256Hex(photo.bytes));
   const existing = await findReusablePhoto(db, tenantId, sha256, now);
@@ -281,12 +289,15 @@ export async function keepPublicPhoto(
   const recent = and(eq(estimatorPhotos.tenantId, tenantId), eq(estimatorPhotos.source, "public"), gt(estimatorPhotos.createdAt, since));
   const [byTenant] = (await db.select({ n: count() }).from(estimatorPhotos).where(recent)) as Array<{ n: number | string }>;
   if (Number(byTenant?.n ?? 0) >= limits.perTenantDaily) throw new EstimatorInputError("photo_limit", PHOTO_CAP_MESSAGE);
-  const requesterHash = options.requesterHash ?? null;
-  if (requesterHash) {
+  const hashes = [...new Set((options.requesterHashes ?? (options.requesterHash ? [options.requesterHash] : [])).filter(Boolean))];
+  const requesterHash = hashes[0] ?? null;
+  if (hashes.length > 0) {
     const [byRequester] = (await db
       .select({ n: count() })
       .from(estimatorPhotos)
-      .where(and(recent, eq(estimatorPhotos.requesterHash, requesterHash)))) as Array<{ n: number | string }>;
+      .where(and(recent, hashes.length === 1 ? eq(estimatorPhotos.requesterHash, hashes[0]!) : inArray(estimatorPhotos.requesterHash, hashes)))) as Array<{
+      n: number | string;
+    }>;
     if (Number(byRequester?.n ?? 0) >= limits.perRequesterDaily) throw new EstimatorInputError("photo_limit", PHOTO_CAP_MESSAGE);
   }
   return storePhoto(db, store, { tenantId, ...photo, sha256, source: "public", now, requesterHash });
@@ -444,13 +455,44 @@ export async function listEstimatePhotos(
  * spent (review ADV-5: one batch of 100 a day fell behind a single busy
  * visitor, and storage kept growing). Without it, one batch — 0.3.0's
  * behaviour for a caller that times itself.
+ *
+ * THE DAILY CLEAN-UP OF KEYS TOO (0.8). This is the call every install's
+ * estimator cron already makes, so it also clears visitors' keys from before
+ * yesterday on every tenant (`clearRequesterHashes`) and the photo-request
+ * log's (`clearPhotoRequestLog`: keys after their day, rows after 30 days),
+ * so a quiet day's keys don't wait for the next photo. Both are contained (a
+ * failure goes to `onError`); `clearKeys: false` skips them.
  */
 export async function purgeOrphanPhotos(
   db: EstimatorDb,
   store: EstimatorPhotoStore | null | undefined,
-  options: { now?: Date; olderThanHours?: number; limit?: number; timeBudgetMs?: number } = {},
+  options: {
+    now?: Date;
+    olderThanHours?: number;
+    limit?: number;
+    timeBudgetMs?: number;
+    /** Default true: also clear expired visitor keys and the photo-request log's old rows (0.8). */
+    clearKeys?: boolean;
+    onError?: (error: unknown, context: { step: "requester-clear" | "photo-log-clear" }) => void;
+  } = {},
 ): Promise<{ deleted: number; failed: number }> {
   const now = options.now ?? new Date();
+  if (options.clearKeys !== false) {
+    const contain = async (step: "requester-clear" | "photo-log-clear", run: () => Promise<unknown>) => {
+      try {
+        await run();
+      } catch (error) {
+        try {
+          if (options.onError) options.onError(error, { step });
+          else console.error(`[@adminigloo/estimator] ${step} failed`, error);
+        } catch {
+          /* the photos still get purged */
+        }
+      }
+    };
+    await contain("requester-clear", () => clearRequesterHashes(db, { now }));
+    await contain("photo-log-clear", () => clearPhotoRequestLog(db, { now }));
+  }
   const cutoff = new Date(now.getTime() - (options.olderThanHours ?? 48) * 60 * 60 * 1000);
   const limit = Math.max(1, Math.min(1000, Math.trunc(options.limit ?? 100)));
   const started = Date.now();

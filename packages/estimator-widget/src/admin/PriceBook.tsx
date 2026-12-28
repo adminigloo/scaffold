@@ -7,7 +7,7 @@ import type { EstimatorAdminTransport } from "./client.js";
 import { adminErrorText, centsToInput, parseMoneyInput, recipeInfoFor, UNIT_LABEL } from "./helpers.js";
 import { ProductEditor } from "./ProductEditor.js";
 import type { AdminProduct, SupplyWire } from "./types.js";
-import { AdminFrame, LoadError, Outcome, ToastRegion, useAdminBasics, useAdminTransport, useToasts, type AdminChromeProps } from "./ui.js";
+import { AdminFrame, LoadError, Outcome, ToastRegion, useAdminBasics, useAdminTransport, useAdminWords, useToasts, type AdminChromeProps } from "./ui.js";
 
 /**
  * <PriceBook> — the owner's products and the supplies their prices are built
@@ -65,6 +65,7 @@ export function PriceBook(props: PriceBookProps) {
   const canManage = props.canManage !== false;
   const transport = useAdminTransport(props.transport, props.baseUrl);
   const basics = useAdminBasics(transport);
+  const words = useAdminWords(props);
   const mounted = useMounted();
   const ids = useId();
   const locale = props.locale ?? basics.settings?.locale ?? "en-US";
@@ -181,6 +182,7 @@ export function PriceBook(props: PriceBookProps) {
           }}
           onSupplyCreated={replaceSupply}
           onClose={() => setEditing(null)}
+          words={words}
         />
       ) : (
         <>

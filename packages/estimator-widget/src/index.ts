@@ -17,11 +17,24 @@
 
 export { ESTIMATOR_WIRE_VERSION } from "./version.js";
 
-export { EstimateTool, EstimateFlow, useEstimatorConfig, DEFAULT_INTRO, DEFAULT_TITLE, type EstimateToolProps, type ConfigState } from "./EstimateTool.js";
-export { QuoteView, StatusBanner, type QuotePayment, type QuoteViewProps } from "./QuoteView.js";
+export {
+  EstimateTool,
+  EstimateFlow,
+  useEstimatorConfig,
+  DEFAULT_INTRO,
+  DEFAULT_TITLE,
+  type EstimateToolProps,
+  type EstimateFlowProps,
+  type EstimatorConfigOptions,
+  type ConfigState,
+} from "./EstimateTool.js";
+// 0.9: the request the widget sends for a set of answers, so a page that
+// prices a job ahead of time (`initialPrice`) asks exactly what it will ask.
+export { calculateBodyFor, chosenOptionValueIds, defaultOptionValueIds, type EstimateAnswers } from "./answers.js";
+export { DEFAULT_NEXT_STEP, QuoteView, StatusBanner, type QuotePayment, type QuoteViewProps } from "./QuoteView.js";
 export { CustomerFields, RadioChips, Stepper, cleanInputs, hasAnyInput, inRange, rangeMessage, type ChipChoice, type CustomerFieldsProps } from "./fields.js";
-export { PriceCard, priceText, type PriceState } from "./price.js";
-export { EstimatorProvider, EstimatorButton, EstimatorModal, useEstimator } from "./widget.js";
+export { estimateLinesFor, PriceCard, priceSpoken, priceText, type EstimateLine, type PriceState } from "./price.js";
+export { EstimatorProvider, EstimatorButton, EstimatorModal, useEstimator, type EstimatorReadyOptions } from "./widget.js";
 export { EstimatorTransport, type SubmitInput } from "./transport.js";
 
 export {

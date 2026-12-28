@@ -388,19 +388,60 @@ textarea.aiew-input { min-height: 88px; resize: vertical; }
 .aiew-tag-danger { background: var(--aiew-danger-soft); color: var(--aiew-danger); border-color: transparent; }
 .aiew-tag-accent { background: var(--aiew-accent-soft); color: var(--aiew-accent-ink); border-color: transparent; }
 
-/* The price */
+/* The price: an estimate sheet (0.10). A plain sheet on the card: the head
+   ("Estimate", the tag, the date) over a rule, the job and its options as
+   hairline-ruled lines, amounts right-aligned in tabular figures, the total
+   under a firmer rule, then the footnotes in small print. Every colour is a
+   token, so it takes the host's theme. */
 .aiew-price {
-  display: grid; gap: 8px; padding: 16px; border-radius: var(--aiew-radius-sm);
-  background: var(--aiew-ground); border: 1px solid var(--aiew-line); transition: opacity .15s ease;
+  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 16px 20px 18px;
+  border-radius: var(--aiew-radius-sm); background: var(--aiew-surface); border: 1px solid var(--aiew-line);
+  transition: opacity .15s ease;
 }
-.aiew-price[aria-busy="true"] .aiew-price-main { opacity: .55; }
+@media (max-width: 480px) { .aiew-price { padding: 14px 14px 16px; } }
+.aiew-price[aria-busy="true"] :is(.aiew-price-main, .aiew-sheet-total, .aiew-tax, .aiew-sheet-notes) { opacity: .55; }
 .aiew-price-label { font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--aiew-muted); }
+.aiew-sheet-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 34px; padding-bottom: 10px;
+  border-bottom: 1px solid var(--aiew-line-strong);
+}
+.aiew-sheet-head .aiew-price-label { font-size: 13.5px; font-weight: 800; letter-spacing: .1em; color: var(--aiew-ink); }
+.aiew-sheet-tag { padding: 1px 8px; font-size: 11.5px; letter-spacing: .04em; }
+.aiew-sheet-date { margin-left: auto; font-size: 13px; color: var(--aiew-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.aiew-sheet-lines { display: grid; }
+.aiew-sheet-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 3px; padding: 11px 0;
+  border-bottom: 1px solid var(--aiew-line);
+}
+.aiew-sheet-line:last-child { border-bottom: 0; }
+.aiew-sheet-line > :not(.aiew-sheet-amt) { grid-column: 1; min-width: 0; }
+.aiew-sheet-item { font-size: 14.5px; font-weight: 500; color: var(--aiew-ink); overflow-wrap: anywhere; }
+.aiew-sheet-line:first-child .aiew-sheet-item { font-weight: 650; }
+.aiew-sheet-detail { font-size: 13px; color: var(--aiew-muted); overflow-wrap: anywhere; }
+.aiew-sheet-amt {
+  grid-column: 2; grid-row: 1; text-align: right; white-space: nowrap;
+  font-size: 14.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--aiew-ink);
+}
+.aiew-sheet-work { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.aiew-sheet-work-solo { gap: 4px; padding: 12px 0; }
+.aiew-result { font-weight: 600; }
+.aiew-price .aiew-result { font-size: 13.5px; font-weight: 400; color: var(--aiew-ink); }
+.aiew-explain { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 14px; color: var(--aiew-muted); }
+.aiew-price .aiew-explain { font-size: 13px; gap: 1px; }
+.aiew-explain li + li::before { content: "→ "; color: var(--aiew-accent-ink); font-weight: 700; }
+.aiew-sheet-sum > .aiew-desc { padding-top: 12px; }
+.aiew-sheet-total-row {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px;
+  padding-top: 12px; border-top: 2px solid var(--aiew-line-strong);
+}
+.aiew-sheet-total-row > dt { font-size: 15px; font-weight: 700; color: var(--aiew-ink); }
+.aiew-sheet-total-row > dd { margin-left: auto; text-align: right; }
 .aiew-amount { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; color: var(--aiew-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 480px) { .aiew-amount { font-size: 26px; } }
+.aiew-price .aiew-amount { font-size: 24px; letter-spacing: -0.01em; line-height: 1.2; }
+@media (max-width: 480px) { .aiew-price .aiew-amount { font-size: 21px; } .aiew-sheet-total-row > dt { font-size: 14.5px; } }
 .aiew-tax { font-size: 13.5px; color: var(--aiew-muted); }
-.aiew-result { font-weight: 600; }
-.aiew-explain { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 14px; color: var(--aiew-muted); }
-.aiew-explain li + li::before { content: "→ "; color: var(--aiew-accent-ink); font-weight: 700; }
+.aiew-price .aiew-tax { padding-top: 2px; font-size: 13px; text-align: right; }
 .aiew-note {
   padding: 10px 12px; border-radius: var(--aiew-radius-sm); font-size: 14px; color: var(--aiew-ink);
   background: var(--aiew-accent-soft); border-left: 4px solid var(--aiew-accent);
@@ -408,6 +449,10 @@ textarea.aiew-input { min-height: 88px; resize: vertical; }
 .aiew-why { font-size: 14px; color: var(--aiew-ink); }
 .aiew-why strong { font-weight: 700; }
 .aiew-confirm-note { font-size: 13.5px; color: var(--aiew-muted); }
+.aiew-sheet-notes { display: grid; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--aiew-line); }
+.aiew-sheet-notes > p { font-size: 13px; line-height: 1.5; color: var(--aiew-muted); overflow-wrap: anywhere; }
+.aiew-price .aiew-note { padding: 0; border: 0; border-radius: 0; background: none; color: var(--aiew-ink); }
+.aiew-price .aiew-why strong { color: var(--aiew-ink); font-weight: 600; }
 
 /* Buttons */
 .aiew-btn {

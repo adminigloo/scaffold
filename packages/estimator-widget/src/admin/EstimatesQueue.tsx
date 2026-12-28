@@ -3,10 +3,11 @@ import { formatDate, formatMoney, formatRange } from "../format.js";
 import type { ClientError } from "../http.js";
 import { CameraIcon, Loading, Notice, SparkIcon, useMounted } from "../parts.js";
 import { ESTIMATE_FILTERS } from "./client.js";
-import { adminErrorText, FILTER_EMPTY, FILTER_LABEL, showsRange, SOURCE_LABEL, statusLabel, timeAgo } from "./helpers.js";
+import { adminErrorText, FILTER_LABEL, showsRange, SOURCE_LABEL, statusLabel, timeAgo } from "./helpers.js";
 import type { EstimateFilter, EstimateListRow } from "./types.js";
 import { pageActionChannel } from "./page-actions.js";
-import { AdminFrame, LoadError, useAdminBasics, useAdminTransport, type AdminChromeProps } from "./ui.js";
+import { AdminFrame, LoadError, useAdminBasics, useAdminTransport, useAdminWords, type AdminChromeProps } from "./ui.js";
+import { listLabelFor, type EstimatorWordsProps } from "./words.js";
 import type { EstimateSource } from "../types.js";
 
 /**
@@ -74,7 +75,7 @@ function filterFrom(value: string | null | undefined): EstimateFilter {
 /** The queue's header button, pressed in the host page's header (<EstimatesQueueActions>). */
 const queueActions = pageActionChannel<"new">("aiew-queue");
 
-export interface EstimatesQueueActionsProps {
+export interface EstimatesQueueActionsProps extends EstimatorWordsProps {
   /** The host's button class (its page header's primary button). Default the widget's own. */
   className?: string;
 }
@@ -88,6 +89,7 @@ export interface EstimatesQueueActionsProps {
  */
 export function EstimatesQueueActions(props: EstimatesQueueActionsProps) {
   const { state, press } = queueActions.useHeader();
+  const words = useAdminWords(props);
   const button = state.new ?? {};
   if (button.hidden) return null;
   return (
@@ -99,7 +101,7 @@ export function EstimatesQueueActions(props: EstimatesQueueActionsProps) {
       data-aiew-header-action="new"
       onClick={() => press("new")}
     >
-      {button.busy ? "Starting…" : "New estimate"}
+      {button.busy ? "Starting…" : words.newItem}
     </button>
   );
 }
@@ -107,6 +109,7 @@ export function EstimatesQueueActions(props: EstimatesQueueActionsProps) {
 export function EstimatesQueue(props: EstimatesQueueProps) {
   const transport = useAdminTransport(props.transport, props.baseUrl);
   const basics = useAdminBasics(transport);
+  const words = useAdminWords(props);
   const ids = useId();
   const mounted = useMounted();
   const locale = props.locale ?? basics.settings?.locale ?? "en-US";
@@ -189,7 +192,7 @@ export function EstimatesQueue(props: EstimatesQueueProps) {
     open(res.data.estimate.id);
   };
 
-  const emptyText = debounced ? `Nothing matches “${debounced}”.` : FILTER_EMPTY[filter];
+  const emptyText = debounced ? `Nothing matches “${debounced}”.` : words.empty[filter];
   const inHeader = props.actionsInHeader === true;
   queueActions.useScreen(inHeader && props.canManage !== false, () => void newEstimate(), { new: { busy: creating } });
 
@@ -198,10 +201,10 @@ export function EstimatesQueue(props: EstimatesQueueProps) {
       {/* The heading and New estimate — unless the host page's header says both (polish 3). */}
       {props.title !== false || (props.canManage !== false && !inHeader) ? (
         <div className="aiew-admin-head" data-titled={props.title === false ? undefined : ""}>
-          {props.title === false ? null : <h2 className="aiew-admin-title">{props.title ?? "Estimates"}</h2>}
+          {props.title === false ? null : <h2 className="aiew-admin-title">{props.title ?? words.listTitle}</h2>}
           {props.canManage !== false && !inHeader ? (
             <button type="button" className="aiew-btn aiew-btn-primary" onClick={() => void newEstimate()} disabled={creating} aria-busy={creating || undefined}>
-              {creating ? "Starting…" : "New estimate"}
+              {creating ? "Starting…" : words.newItem}
             </button>
           ) : null}
         </div>
@@ -209,7 +212,7 @@ export function EstimatesQueue(props: EstimatesQueueProps) {
       {createError ? <Notice tone="error">{createError}</Notice> : null}
       <div className="aiew-search" role="search">
         <label className="aiew-sr" htmlFor={`${ids}-q`}>
-          Search estimates
+          {words.search}
         </label>
         <input
           id={`${ids}-q`}
@@ -241,17 +244,14 @@ export function EstimatesQueue(props: EstimatesQueueProps) {
         ))}
       </div>
       {error ? <LoadError error={error} onRetry={() => setTick((n) => n + 1)} /> : null}
-      {!rows && !error ? <Loading label="Loading estimates…" /> : null}
+      {!rows && !error ? <Loading label={words.loadingList} /> : null}
       {rows && rows.length === 0 ? (
         !debounced && !source && (filter === "leads" || filter === "all") && counts !== null && counts.all === 0 ? (
           // A new company's first look: what this list does once it's in use,
           // and the one thing that puts a row here.
           <div className="aiew-empty aiew-empty-card" data-aiew-empty={filter}>
-            <p className="aiew-empty-title">No estimate requests yet</p>
-            <p className="aiew-empty-text">
-              Once your estimate page is out there, customers price their own job in about a minute. Every request lands here with
-              their answers and photos, ready to turn into a quote you send with one click.
-            </p>
+            <p className="aiew-empty-title">{words.emptyTitle}</p>
+            <p className="aiew-empty-text">{words.emptyText}</p>
             <div className="aiew-empty-actions">
               {props.estimatePageUrl ? (
                 <a className="aiew-btn aiew-btn-primary" href={props.estimatePageUrl} target="_blank" rel="noreferrer">
@@ -272,7 +272,7 @@ export function EstimatesQueue(props: EstimatesQueueProps) {
         )
       ) : null}
       {rows && rows.length > 0 ? (
-        <ul className="aiew-rows" aria-label={`${FILTER_LABEL[filter]} estimates`}>
+        <ul className="aiew-rows" aria-label={listLabelFor(words, FILTER_LABEL[filter])}>
           {rows.map((row) => (
             <li key={row.id}>
               <QueueRow row={row} locale={locale} now={now} href={props.estimateHref ? hrefFor(props.estimateHref, row.id) : undefined} onOpen={() => open(row.id)} />

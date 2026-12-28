@@ -58,7 +58,7 @@ const YEAR = new Date().getUTCFullYear();
 function catalog(options: FakeDbOptions & { settings?: boolean } = {}): FakeDb {
   const fake = createFakeDb(options);
   // Tenant A has saved its settings: the public side takes leads only then (review EST-R02).
-  if (options.settings !== false) fake.seed(estimatorSettings, [{ tenantId: A, businessName: "A Glass", savedAt: new Date() }]);
+  if (options.settings !== false) fake.seed(estimatorSettings, [{ tenantId: A, businessName: "A Glass", instantEstimatesEnabled: true, savedAt: new Date() }]);
   fake.seed(estimatorProducts, [
     {
       id: "door",

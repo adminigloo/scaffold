@@ -95,7 +95,7 @@ describe("keeping photos", () => {
 describe("a lead links its photos", () => {
   it("only this tenant's, unlinked, recent ones — else photo_unavailable and nothing saved", async () => {
     const tenantId = tenant();
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps" });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps" });
     const product = await createProduct(t.db, { tenantId, name: "Ramp", recipe: "ramp_over_steps", basePrice: 1_000 });
     const store = memoryPhotoStore();
     const lead = (photoIds: string[], now = NOW) =>

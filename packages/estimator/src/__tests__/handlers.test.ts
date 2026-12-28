@@ -42,7 +42,7 @@ const ADMIN = "https://summit.test/api/admin/estimator/v1/admin";
 async function shop() {
   const tenantId = tenant("h");
   await loadSampleCatalog(t.db, tenantId, { showInEstimator: true });
-  await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", contactPhone: "(801) 555-0143", taxRateBp: 725 });
+  await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", contactPhone: "(801) 555-0143", taxRateBp: 725 });
   const products = await listProducts(t.db, tenantId);
   const id = (name: string) => products.find((p) => p.name === name)!.id;
   return { tenantId, id };
@@ -367,6 +367,7 @@ describe("admin: permissions", () => {
   const TABLE: Array<["GET" | "POST", string, EstimatorPermission]> = [
     ["GET", "status", "estimator.view"],
     ["GET", "usage", "estimator.costs.view"],
+    ["GET", "photo-requests", "estimator.costs.view"],
     ["GET", "settings", "estimator.view"],
     ["POST", "settings", "estimator.settings.manage"],
     ["GET", "products", "estimator.view"],
@@ -585,7 +586,7 @@ describe("admin: seams, keys and the sweep", () => {
 
   it("the estimates list expires overdue quotes, at most once a minute per tenant", async () => {
     const tenantId = tenant("sweep");
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps" });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps" });
     let now = new Date("2026-11-02T15:00:00Z");
     const handlers = createEstimatorAdminHandlers({ db: t.db, tenantId, authorize: () => true, now: () => now });
     const list = async () => readJson(await handlers.handle(new Request(`${ADMIN}/estimates?filter=all`)));

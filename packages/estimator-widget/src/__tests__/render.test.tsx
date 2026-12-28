@@ -111,8 +111,8 @@ describe("the pieces", () => {
     expect(one).toContain("$6,924");
     expect(one).not.toContain("Why a range?");
     expect(strip(html(<PriceCard state={{ status: "quote_only" }} locale="en-US" />))).toContain("This one needs a quick look to price.");
-    // The whole card is announced politely when it changes.
-    expect(html(<PriceCard state={{ status: "needs_inputs" }} locale="en-US" />)).toContain('aria-live="polite"');
+    // The total row is announced politely when it changes (0.10: it alone, not every line).
+    expect(html(<PriceCard state={{ status: "needs_inputs" }} locale="en-US" />)).toContain('aria-live="polite" aria-atomic="true" data-aiew-total=""');
   });
 
   it("the quote's five statuses, each in one plain sentence", () => {

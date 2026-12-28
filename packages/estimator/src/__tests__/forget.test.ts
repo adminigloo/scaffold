@@ -45,6 +45,10 @@ describe("forgetTenant", () => {
     for (const table of [...planted.companyTables, ...planted.childTables]) {
       expect(counts[table], table).toBeGreaterThanOrEqual(1);
     }
+    // 0.8: the photo-request log is one of them (the day salts are the site's, not a company's).
+    expect(planted.companyTables).toContain("estimator_photo_requests");
+    expect(counts["estimator_photo_requests"]).toBeGreaterThanOrEqual(1);
+    expect(planted.companyTables).not.toContain("estimator_requester_salts");
     // Again: nothing left to take, and nothing of B's taken.
     const again = await forgetTenant(db, A);
     expect(Object.values(again).reduce((a, b) => a + b, 0)).toBe(0);

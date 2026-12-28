@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listProducts, listPublicOptions, publicOptionsFor, recipeOf } from "./catalog.js";
+import { listPublicOptions } from "./catalog.js";
 import { createPublicEstimate } from "./estimates.js";
 import type { EstimatorEvent, EstimatorEventListener } from "./events.js";
 import {
@@ -12,27 +12,21 @@ import {
   safeDecode,
   toWireError,
 } from "./http.js";
-import { PHOTO_LIMITS, sha256Hex } from "./image.js";
+import { sha256Hex } from "./image.js";
 import { ESTIMATOR_KEY_HEADER, originAllowed, verifyClientKey } from "./keys.js";
 import { decodePhoto, keepPublicPhoto, type EstimatorPhotoStore, type PublicPhotoLimits } from "./photos.js";
 import { customerInputsSchema, priceProduct, publicMeasurementSchema, toLegacyRange, toPublicPrice } from "./price-product.js";
+import { clientIpKey } from "./client-ip.js";
 import { acceptQuote, declineQuote, getQuoteByToken } from "./quotes.js";
-import { customerFieldsFor, quantityQuestion, recipeReadsPhotos } from "./recipes.js";
 import { resolveEstimatorSettings, type EstimatorAdmission, type EstimatorCompany } from "./company.js";
+import { loadPublicConfig } from "./public-config.js";
+import { noteRequest } from "./request-facts.js";
+import { clearRequesterHashesDaily, requesterHashesFor } from "./requester.js";
 import { effectiveTaxRateBp, publicEstimatesOpen, type EstimatorSettings } from "./settings.js";
 import { runPhotoTakeoff } from "./takeoff-run.js";
 import type { TakeoffModel, TakeoffUsage } from "./takeoff.js";
 import type { EstimatorDb } from "./types.js";
-import type {
-  CalculateResponse,
-  CountRecipeConfig,
-  PhotoResponse,
-  PublicConfig,
-  PublicProduct,
-  QuoteResponse,
-  RampRecipeConfig,
-  SubmitResponse,
-} from "./wire.js";
+import type { CalculateResponse, PhotoResponse, PublicConfig, QuoteResponse, SubmitResponse } from "./wire.js";
 
 /**
  * The HTTP surface the customer-facing widget (`<EstimateTool>`, `<QuoteView>`)
@@ -92,6 +86,8 @@ export interface CreateEstimatorHandlersOptions {
   ) => boolean | Promise<boolean>;
   /**
    * Who is asking, for the per-visitor photo-reading count and photo cap.
+   * Never stored: rows keep a key made from it under that UTC day's random
+   * salt, cleared after the next day (`requesterHashFor`, 0.8).
    * Default `clientIpKey` (one proxy in front). Behind more proxies, or
    * Cloudflare, pass `createClientIpKey({ trustProxy: 2 })` or
    * `createClientIpKey({ cloudflare: true })` (README, "Who is asking"). A
@@ -149,47 +145,9 @@ export interface EstimatorHandlers {
   handle: (req: Request) => Promise<Response>;
 }
 
-export interface ClientIpKeyOptions {
-  /** How many proxies you run in front of the app, each APPENDING to `X-Forwarded-For`. Default 1. */
-  trustProxy?: number;
-  /**
-   * The app is behind Cloudflare (review RL-06): the visitor is
-   * `CF-Connecting-IP`, the address Cloudflare saw — with Cloudflare then
-   * nginx, X-Forwarded-For's last entries are Cloudflare's edge, and every
-   * visitor through one edge shared a limit. ONLY when every request really
-   * comes through Cloudflare: anyone else can send that header.
-   */
-  cloudflare?: boolean;
-}
-
-/**
- * COPIED FROM @adminigloo/scheduling's handlers.ts; change both or neither.
- *
- * "ip:" + the caller's address as your proxies saw it, else X-Real-IP, else
- * null (no proxy headers at all: a laptop, a test). Not the FIRST entry of
- * X-Forwarded-For: that is whatever the client sent, so a script that made up
- * a new address each time would pass every per-caller limit. The entry
- * `trustProxy` places from the right is the one your own proxy wrote.
- */
-export function clientIpKey(req: Request, options: ClientIpKeyOptions = {}): string | null {
-  if (options.cloudflare) {
-    const visitor = req.headers.get("cf-connecting-ip")?.trim();
-    if (visitor) return `ip:${visitor}`;
-  }
-  const hops = Math.max(1, Math.trunc(Number.isFinite(options.trustProxy) ? (options.trustProxy as number) : 1));
-  const chain = (req.headers.get("x-forwarded-for") ?? "")
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-  if (chain.length > 0) return `ip:${chain[Math.max(0, chain.length - hops)]}`;
-  const real = req.headers.get("x-real-ip")?.trim();
-  return real ? `ip:${real}` : null;
-}
-
-/** `clientIpKey` with options, for `requesterKey`: `createClientIpKey({ trustProxy: 2 })`. */
-export function createClientIpKey(options: ClientIpKeyOptions): (req: Request) => string | null {
-  return (req) => clientIpKey(req, options);
-}
+// The visitor's address as your proxies saw it: client-ip.ts (0.8 moved it
+// there so the photo-request log can use it without loading the handlers).
+export { clientIpKey, createClientIpKey, type ClientIpKeyOptions } from "./client-ip.js";
 
 type Route =
   | { kind: "config" | "options" | "calculate" | "photo" | "takeoff" | "submit" }
@@ -315,60 +273,17 @@ export function createEstimatorHandlers(options: CreateEstimatorHandlersOptions)
     return effectiveTaxRateBp(settings, legacy);
   }
 
+  // The config route's answer: `buildPublicConfig` (public-config.ts, 0.8) of
+  // the settings and the products the business shows, so a page can build
+  // the same answer without a request (`publicConfigFor`,
+  // `publicConfigFromCatalog`).
   async function publicConfig(tenantId: string, settings: EstimatorSettings): Promise<PublicConfig> {
-    // Closed until the business is set up (review EST-R02): the page says
-    // "not available right now" with the business's phone, never a price
-    // signed by nobody at a tax rate the owner never chose.
-    const open = publicEstimatesOpen(settings);
-    const reading = settings.photosEnabled && Boolean(options.takeoff) && settings.aiDailyBudgetCents > 0 && settings.aiPerRequesterDaily > 0;
-    const rows = open ? await listProducts(options.db, tenantId, { publicOnly: true }) : [];
-    const optionsByProduct = await publicOptionsFor(
-      options.db,
-      rows.map((row) => row.id),
-    );
-    const products: PublicProduct[] = rows.map((row) => {
-      const { recipe, config } = recipeOf(row);
-      const tip =
-        recipe === "ramp_over_steps"
-          ? (config as RampRecipeConfig).photoTip
-          : recipe === "count"
-            ? (config as CountRecipeConfig).photoTip
-            : null;
-      return {
-        id: row.id,
-        name: row.name,
-        category: row.category,
-        description: row.description,
-        recipe,
-        fields: customerFieldsFor(recipe, config),
-        quantity: quantityQuestion(recipe, config, row),
-        isEstimatable: row.isEstimatable,
-        photo: { reading: reading && row.isEstimatable && recipeReadsPhotos(recipe, config), tip },
-        options: optionsByProduct.get(row.id) ?? [],
-        measurementMode: row.measurementMode === "linear" ? "linear" : row.measurementMode === "unit" ? "unit" : "area",
-      };
-    });
-    return {
-      businessName: settings.businessName,
-      contactEmail: settings.contactEmail,
-      contactPhone: settings.contactPhone,
-      currency: settings.currency,
-      locale: settings.locale,
-      timeZone: settings.timeZone,
-      brandColor: settings.brandColor,
-      instantEstimatesEnabled: open,
-      photos: {
-        attach: settings.photosEnabled && Boolean(options.photoStore),
-        reading,
-        maxEdgePx: PHOTO_LIMITS.maxEdgePx,
-        maxBytes: PHOTO_LIMITS.maxBytes,
-        jpegQuality: PHOTO_LIMITS.jpegQuality,
-      },
+    return loadPublicConfig(options.db, tenantId, settings, {
+      attach: Boolean(options.photoStore),
+      reading: Boolean(options.takeoff),
       emailsEnabled,
       minFillMs,
-      products,
-      logoUrl: settings.logoUrl ?? null,
-    };
+    });
   }
 
   async function dispatch(
@@ -435,14 +350,25 @@ export function createEstimatorHandlers(options: CreateEstimatorHandlersOptions)
         const body = photoBodySchema.parse(await readJsonBody(req, MAX_PHOTO_BODY_CHARS, MAX_PHOTO_BODY_BYTES));
         const photo = decodePhoto(body.imageBase64, body.mediaType);
         const requester = options.requesterKey ? await options.requesterKey(req) : clientIpKey(req);
+        // The visitor's key under today's salt, and yesterday's for the
+        // rolling 24-hour cap (0.8, requester.ts): never the address itself.
+        const requesterHashes = await requesterHashesFor(db, tenantId, requester, now);
+        await clearRequesterHashesDaily(db, tenantId, now, (error) => {
+          try {
+            options.onError?.(error, { tenantId, route: "photo:requester-clear" });
+          } catch {
+            /* contained */
+          }
+        });
         const kept = await keepPublicPhoto(db, options.photoStore, tenantId, { ...photo, sha256: await sha256Hex(photo.bytes) }, now, {
-          requesterHash: await sha256Hex(`${tenantId}:${requester ?? "none"}`),
+          requesterHashes,
           ...(options.photoLimits ? { limits: options.photoLimits } : {}),
         });
         return respond({ photoId: kept.id } satisfies PhotoResponse, 201, cors, false);
       }
       case "takeoff": {
         const body = takeoffBodySchema.parse(await readJsonBody(req, MAX_PHOTO_BODY_CHARS, MAX_PHOTO_BODY_BYTES));
+        noteRequest(req, { tenantId, productId: body.productId });
         const requesterKey = options.requesterKey ? await options.requesterKey(req) : clientIpKey(req);
         const response = await runPhotoTakeoff(
           db,
@@ -618,6 +544,9 @@ export function createEstimatorHandlers(options: CreateEstimatorHandlersOptions)
         tenantId = options.resolveTenant ? await options.resolveTenant(req) : (options.tenantId ?? null);
         if (!tenantId) throw new HttpError("not_found", NOT_FOUND_MESSAGE);
       }
+      // Which tenant this request is answered as, for a wrapper (the
+      // photo-request log, `withPhotoRequestLog`): kept beside the Request.
+      noteRequest(req, { tenantId });
       // 1b. Is the business open (Tenancy 2a, D7)? On BOTH paths — the embed
       // on a suspended company's own website is refused too — before the
       // route, the rate limit and any estimator query. 409, not the usual

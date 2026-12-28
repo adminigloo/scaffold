@@ -396,3 +396,41 @@ export function perPrimaryLabel(info: RecipeInfo): string {
   const base = info.bases.find((b) => b.key === info.primaryKey);
   return base ? base.label.replace(/^per\s+/i, "") : "unit";
 }
+
+// ---------------------------------------------------------------------------
+// Phone numbers (igloo upstream #17)
+// ---------------------------------------------------------------------------
+
+/** The regions of the North American Numbering Plan a business locale may name (+1). */
+const NANP_REGIONS = new Set(["US", "CA", "PR", "VI", "GU", "AS", "MP", "UM"]);
+
+/** The region a BCP 47 tag means ("en" → "US", "en-CA" → "CA"), or null. */
+function regionOf(locale: string | null | undefined): string | null {
+  if (!locale) return null;
+  try {
+    const IntlLocale = (Intl as unknown as { Locale?: new (tag: string) => { maximize(): { region?: string } } }).Locale;
+    if (!IntlLocale) return null;
+    return new IntlLocale(locale).maximize().region ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A stored phone number as the business reads it at home: an international
+ * (E.164) number of the business's own country in its national format —
+ * "+18015550150" for a business in the US or Canada reads "(801) 555-0150".
+ * Anything else (a number someone typed their own way, another country's
+ * number, a country this doesn't know the grouping of) is returned exactly as
+ * stored. Only the North American plan is formatted; a host with other
+ * numbers passes `formatPhone` to <EstimateEditor>.
+ */
+export function nationalPhone(phone: string | null | undefined, locale: string | null | undefined): string {
+  if (typeof phone !== "string") return "";
+  const trimmed = phone.trim();
+  const e164 = /^\+1[\s.-]?(\d{3})[\s.-]?(\d{3})[\s.-]?(\d{4})$/.exec(trimmed);
+  if (!e164) return phone;
+  const region = regionOf(locale);
+  if (!region || !NANP_REGIONS.has(region)) return phone;
+  return `(${e164[1]}) ${e164[2]}-${e164[3]}`;
+}

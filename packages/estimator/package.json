@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/estimator",
-  "version": "0.7.1",
+  "version": "0.9.0",
   "description": "Instant estimates priced from the business's own supplies, labor and markup: customers answer what they know (how many steps, a width and a length), code works out every number, a photo is read for counts only (Claude Haiku, budgeted and metered), and staff edit the lead and send a quote the customer accepts online, with follow-ups and expiry.",
   "license": "UNLICENSED",
   "type": "module",
@@ -17,6 +17,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./pure": {
+      "types": "./dist/pure.d.ts",
+      "import": "./dist/pure.js",
+      "require": "./dist/pure.cjs"
     },
     "./schema": {
       "types": "./dist/schema.d.ts",
@@ -48,7 +53,7 @@
   "peerDependencies": {
     "drizzle-orm": "catalog:peers",
     "zod": "^4.0.0",
-    "@adminigloo/comms": "^0.6.1",
+    "@adminigloo/comms": "^0.6.2",
     "@anthropic-ai/sdk": ">=0.122.0"
   },
   "peerDependenciesMeta": {

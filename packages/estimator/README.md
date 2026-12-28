@@ -69,7 +69,7 @@ sent (`settings_incomplete`). A product that would price at $0 is answered as
 
 | You install / import | You get | You wire yourself |
 | --- | --- | --- |
-| `@adminigloo/estimator` + `./schema` | The price book (products, the supplies library, options), measurement recipes, the price build, settings, leads, staff estimates, quotes with hashed, versioned links, photos (through your file store), the reading pipeline with its cache, budget and limits, events, two HTTP handlers, permission keys. | The twelve tables in your migration. A photo store adapter (a few lines over your file storage). |
+| `@adminigloo/estimator` + `./schema` | The price book (products, the supplies library, options), measurement recipes, the price build, settings, leads, staff estimates, quotes with hashed, versioned links, photos (through your file store), the reading pipeline with its cache, budget and limits, events, two HTTP handlers, permission keys. | The fourteen tables in your migration. A photo store adapter (a few lines over your file storage). |
 | `+ ./comms` (with `@adminigloo/comms`) | Seven plain-text emails, a follow-up queued for the cron and withdrawn on any answer, and no quote link ever left in the delivery log. | Comms' three tables, your mail sender, and the cron route (see [Emails](#emails-comms)). |
 | `+ ./anthropic` (with `@anthropic-ai/sdk`) | The photo reading: one small call per photo on Claude Haiku 4.5. | Your `new Anthropic()` client (the package never reads a key). |
 | `+ @adminigloo/estimator-widget` | `<EstimateTool>`, `<QuoteView>`, and the admin: price book, queue, editor, settings, embed keys. | The two routes below. |
@@ -155,8 +155,8 @@ unchanged.
 
 ## Schema and migration
 
-Twelve tables, all keyed by a plain-text `tenant_id` (no foreign keys, so no
-other package is forced on you). Money is integer cents, ratios are basis
+Fourteen tables, keyed by a plain-text `tenant_id` (no foreign keys, so no
+other package is forced on you; the day salts are the site's and have none). Money is integer cents, ratios are basis
 points (10 000 = 100%), instants are `timestamptz`.
 
 | Table | What it holds |
@@ -169,7 +169,9 @@ points (10 000 = 100%), instants are `timestamptz`.
 | `estimator_estimates`, `estimator_estimate_items` | Leads, staff estimates and quotes, with each line's inputs, derivation, range, cost and photo reading. |
 | `estimator_quote_tokens` | The SHA-256 of every quote link, with the quote version it was sent for. |
 | `estimator_photos` | Photos kept for the business (the bytes are in your store). |
-| `estimator_takeoffs` | Every photo reading: what the model saw (normalized), tokens, cost, who asked (hashed). Also the cache. |
+| `estimator_takeoffs` | Every photo reading: what the model saw (normalized), tokens, cost, and who asked as a key that changes every UTC day and is cleared after the next (0.8). Also the cache. |
+| `estimator_requester_salts` | One random salt per UTC day for those keys (0.8); deleted after two days, so an old key can't be matched to an address. |
+| `estimator_photo_requests` | Every request to read a photo, refused ones too: outcome, a coarse place, the user agent, the day's key (cleared after the day). Kept 30 days (0.8, only with `withPhotoRequestLog`). |
 | `estimator_client_keys` | Website keys, with the websites each works on. |
 
 **Drizzle owns your migrations.** Point drizzle at the schema and generate:
@@ -210,7 +212,7 @@ schema**:
    ```
 
 Prisma (introspecting `public` only) never sees them. The full CREATE script
-for the twelve tables (a test runs it and compares it with the package's
+for the fourteen tables (a test runs it and compares it with the package's
 schema, so it can't drift from what the package queries):
 
 <!-- fresh-install-sql -->
@@ -231,7 +233,7 @@ CREATE TABLE "estimator_settings" (
   "quote_footer" text,
   "default_labor_rate_cents" bigint NOT NULL DEFAULT 0,
   "contingency_bp" integer NOT NULL DEFAULT 0,
-  "instant_estimates_enabled" boolean NOT NULL DEFAULT true,
+  "instant_estimates_enabled" boolean NOT NULL DEFAULT false,
   "photos_enabled" boolean NOT NULL DEFAULT true,
   "ai_daily_budget_cents" integer NOT NULL DEFAULT 100,
   "ai_per_requester_daily" integer NOT NULL DEFAULT 5,
@@ -479,6 +481,29 @@ CREATE TABLE "estimator_takeoffs" (
 CREATE UNIQUE INDEX "estimator_takeoffs_photo_idx" ON "estimator_takeoffs" ("tenant_id", "product_id", "photo_hash");
 CREATE INDEX "estimator_takeoffs_tenant_created_idx" ON "estimator_takeoffs" ("tenant_id", "created_at");
 CREATE INDEX "estimator_takeoffs_requester_idx" ON "estimator_takeoffs" ("tenant_id", "requester_hash", "created_at");
+
+CREATE TABLE "estimator_requester_salts" (
+  "day" text PRIMARY KEY,
+  "salt" text NOT NULL,
+  "created_at" timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE TABLE "estimator_photo_requests" (
+  "id" text PRIMARY KEY,
+  "tenant_id" text NOT NULL,
+  "product_id" text,
+  "outcome" text NOT NULL,
+  "http_status" integer NOT NULL,
+  "network_key" text NOT NULL,
+  "country" text,
+  "region" text,
+  "city" text,
+  "user_agent" text,
+  "bot_like" boolean NOT NULL DEFAULT false,
+  "created_at" timestamp with time zone NOT NULL DEFAULT now()
+);
+CREATE INDEX "estimator_photo_requests_tenant_created_idx" ON "estimator_photo_requests" ("tenant_id", "created_at");
+CREATE INDEX "estimator_photo_requests_network_idx" ON "estimator_photo_requests" ("tenant_id", "network_key", "created_at");
 ```
 
 With `./comms`, its three tables, in the same schema:
@@ -760,9 +785,11 @@ business name, contact email and phone, lead alert addresses (up to 5),
 currency, locale, time zone, tax rate (0–30%), quote validity, follow-up days,
 quote footer, default labor rate, default contingency, instant estimates on/off,
 photos on/off, the daily AI budget and per-person cap, brand colour. A business
-that never saved settings reads the defaults (8.25% tax, UTC) and — until a
-save with the business's name — takes no leads and sends no quote
-(`estimatorReady`, `publicEstimatesOpen`). The admin's notices say so, and what
+that never saved settings reads the defaults (8.25% tax, UTC, instant estimates
+off) and — until a save with the business's name — takes no leads and sends no
+quote (`estimatorReady`). Its public estimate page opens only once the owner
+also switches instant estimates on (`publicEstimatesOpen`; off by default since
+0.9, see below). The admin's notices say so, and what
 else is left: a product that prices at $0, labor hours at a $0 rate, no
 product on the website yet, photo reading off and why.
 
@@ -827,13 +854,15 @@ front of your app:
 | A Cloudflare tunnel to the app | `createClientIpKey({ cloudflare: true })` |
 | Nothing (a laptop, a test) | the default: no address, so `null` |
 
+The key is never stored: rows keep an HMAC of it under that UTC day's random
+salt, cleared after the next day ([0.8](#who-asked-without-keeping-who-they-are)).
 A request it can't place (`null`) shares **one shared bucket** with every other
 such request: behind a proxy you haven't told it about, every visitor counts as
 the same person and is refused after a few readings. `cloudflare: true` is only
 for an app that really can't be reached except through Cloudflare (anyone else
 can send that header).
 
-**Staff** (`{base}/v1/admin/…`): status, usage, settings, products (and their
+**Staff** (`{base}/v1/admin/…`): status, usage, photo requests (0.8), settings, products (and their
 supplies, options, reorder, preview), supplies, the sample catalog, estimates
 (search, create, edit lines, photos, send, resend, revise, status, link,
 archive, duplicate, convert), expire, website keys. Each route asks
@@ -1243,6 +1272,170 @@ Upgrading from 0.6: run your migration generator, or
 ALTER TABLE "estimator_estimates" ADD COLUMN IF NOT EXISTS "entered_at" timestamp with time zone;
 ALTER TABLE "estimator_estimates" ADD COLUMN IF NOT EXISTS "entered_by" text;
 ```
+
+## 0.8: visitors' keys, a ready first screen, the photo log
+
+### Who asked, without keeping who they are
+
+The per-visitor reading count and photo cap need to know that two requests
+came from the same visitor, and nothing more. **Before 0.8** each takeoff and
+public photo kept `sha256(tenantId + ":" + ip)`: no secret, kept forever, and
+with a known tenant id and only 2^32 IPv4 addresses, anyone with a copy of
+the table could work every visitor's address back out.
+
+From 0.8 the stored `requester_hash` is `"r1:"` + 32 hex of an HMAC-SHA256 of
+`tenantId|requesterKey` under a random salt that exists for one UTC day
+(`estimator_requester_salts`). The same visitor gets the same key all day, so
+the limits hold; the next day's key is unrelated. Once a row is older than
+yesterday's start its key is set to null and the old salts are deleted, so a
+key can't be checked against a guess any more. Yesterday's key is kept a day
+because the photo cap is a rolling 24 hours (a photo at 23:30 UTC still
+counts at 00:30).
+
+| Function | What it does |
+| --- | --- |
+| `requesterHashFor(db, tenantId, key, at)` | The key for that visitor that UTC day (makes the day's salt the first time). |
+| `requesterHashesFor(db, tenantId, key, at)` | Today's key, then yesterday's: what a rolling 24-hour count matches. `keepPublicPhoto(…, { requesterHashes })` takes it; `requesterHash` still works. |
+| `clearRequesterHashes(db, { now, tenantId? })` | Nulls keys from before yesterday and every pre-0.8 key, deletes old salts. |
+
+The package clears after a takeoff or a public photo (the first write of a UTC
+day per tenant per process), and **`purgeOrphanPhotos` now clears every
+tenant's old keys too**, so the daily cron you already run handles a quiet
+day (clearing only on write left a quiet day's keys until the next photo).
+Pass `clearKeys: false` to skip it.
+
+### `./pure`: the math without the server
+
+```ts
+import { rampLengthFt, restingLandings, riseFromSteps } from "@adminigloo/estimator/pure";
+```
+
+The same functions the price build uses (`snap`, `round2`, `fmt`, `fmtRange`,
+`riseFromSteps`, `rampLengthFt`, `restingLandings`, `toFeet`, `areaSqFt`,
+`perimeterFt`; the root re-exports the same objects). It loads no zod and no
+drizzle-orm (a test reads its module graph), so a browser calculator can use
+it: through the package root those two came along, a 494 KB chunk on each of
+adminigloo-studio's calculator pages by its own build. The built entry is about
+1.5 KB.
+
+### The public config without a request
+
+`GET v1/config` is now a pure function of the settings and the products
+(`buildPublicConfig`), so a page can hand the widget its config and draw the
+first question in its first HTML, not a loading card waiting on a cold
+function and database (`<EstimateTool config={…}>`, estimator-widget 0.9):
+
+```ts
+// a server component, at request time: the same options you give createEstimatorHandlers
+const config = await publicConfigFor(db, tenantId, { photoStore, takeoff, emailsEnabled, minFillMs }).catch(() => null);
+```
+
+For a sample or demo business, with no database at build time: load a catalog
+under ids that never change, and build its config in code. A test holds
+`publicConfigFromCatalog` equal to the handler's answer for every sample
+trade, photo reading on and off.
+
+```ts
+const ids = catalogIds("demo_ramps");                       // demo_ramps_product_modular-aluminum-ramp, …
+await loadCatalog(db, "demo-ramps", SAMPLE_CATALOGS.ramps, { ids, replace: true, showInEstimator: true, settings: { businessName: "Summit Ramps" } });
+const config = publicConfigFromCatalog(SAMPLE_CATALOGS.ramps, { businessName: "Summit Ramps" }, { ids, reading: true });
+```
+
+`loadCatalog` writes in one transaction under `loadSampleCatalog`'s lock.
+`replace: true` deletes the tenant's price book first, **for a sample or demo
+tenant only** (a real business's rows are deactivated, never deleted, because
+its estimates point at them); without it a second load is refused
+`sample_already_loaded`. `version` is stamped as `sample_loaded_at`.
+
+### The photo-request log, its alerts and its screen
+
+```ts
+const handlers = withPhotoRequestLog(createEstimatorHandlers(options), {
+  db,
+  tenantId,                      // or resolveTenant, as the handler has it
+  isBotLike,                     // the host's classifier (e.g. @adminigloo/analytics'); a missing user agent is always bot-like
+  defer: after,                  // Next's after(): the write runs once the answer has gone
+  afterRecord: ({ tenantId, at }) => checkPhotoAlerts(db, { tenantId, now: at, href: "/app/estimates/photos", notify: alerts.notify }),
+});
+```
+
+Every POST to `v1/takeoff` becomes a row of `estimator_photo_requests`, the
+ones your rate limit refused too (it wraps the handler at the route): when,
+which product, how it ended (`read`, `limited`, `paused`, `rate_limited`,
+`photo_invalid`, …), the visitor's key for the day, a coarse place (Vercel's
+headers by default, `place: false` for none), the user agent and a bot-like
+flag. Never the address, the photo or anything typed: the body is the
+handler's, and the answer is read from a clone. Keys become `"cleared"` after
+their day and rows go after 30 days, on the first write of a day and in
+`purgeOrphanPhotos`.
+
+- `photoDayState(db, { tenantId | tenantIds | neither, now })`: today's spend
+  against each business's budget (under `aiBudgetCeilingCents`; every tenant
+  against `aiSiteBudgetCents`), requests, refusals, the most-refused network.
+- `estimatorPhotoAlertKinds` (register beside `estimatorAlertKinds`; to
+  `estimator.costs.view`, in the bell by default) and
+  `estimatorPhotoAlertsFor(state, { href, tenantId?, label? })`: 80% of the
+  budget, the budget spent (the next reading won't fit, or `paused`), and
+  unusual traffic (one network refused 3+ times, or 20+ refusals), each once a
+  UTC day. `checkPhotoAlerts` computes, maps and notifies.
+- `GET {base}/v1/admin/photo-requests` (`estimator.costs.view`): today, the
+  last 7 days, today's networks and the latest 100 requests, for the
+  business asking (`photoEstimatesReport`, `PhotoEstimatesReportWire`).
+
+### Upgrading from 0.7
+
+1. Two new tables: run `pnpm db:generate` and `pnpm db:migrate` (or the two
+   `CREATE TABLE`s for `estimator_requester_salts` and
+   `estimator_photo_requests` in the fresh-install script above). Without the
+   salt table a reading answers "limited" and a public photo isn't kept, and
+   both are reported to `onError`.
+2. Old keys go on their own: the first takeoff or photo of the day, or the
+   next cron, clears every pre-0.8 key. To clear them at once:
+
+   ```sql
+   UPDATE estimator_takeoffs SET requester_hash = NULL WHERE requester_hash IS NOT NULL AND requester_hash NOT LIKE 'r1:%';
+   UPDATE estimator_photos SET requester_hash = NULL WHERE requester_hash IS NOT NULL AND requester_hash NOT LIKE 'r1:%';
+   ```
+
+   Each visitor's count starts again from zero that day. The daily AI budget
+   and the business's photo cap are counted without keys and still hold.
+
+## 0.9: instant estimates are off until the owner switches them on
+
+**A behavior change.** Before 0.9, `instant_estimates_enabled` defaulted to
+`true`, so a new business's public estimate page (the estimate route, the
+embed, the website button) opened the moment its settings were first saved
+with a name. From 0.9 it defaults to `false`, the way scheduling's public
+booking page works: the owner opens it with "Take instant estimates" under
+"Your website" in Estimate settings, or a host calls
+`updateEstimatorSettings(db, tenantId, { instantEstimatesEnabled: true })`.
+
+- A business with no settings row reads `instantEstimatesEnabled: false`
+  (`DEFAULT_ESTIMATOR_SETTINGS`).
+- Every row the package creates is written switched off unless the call names
+  it: the first `updateEstimatorSettings`, `loadSampleCatalog`, and `loadCatalog`
+  (whose `settings` may name `instantEstimatesEnabled: true`).
+  `publicConfigFromCatalog` / `catalogSettingsAsSaved` read the same.
+- **Rows that already exist keep what they hold.** Nothing is migrated: a
+  business whose page is open today stays open, a closed one stays closed, and
+  a later save changes the switch only when it names it.
+
+### Upgrading from 0.8
+
+Run your migration generator (it writes this one statement), or run it
+yourself. It changes only the column's DEFAULT; no row is updated:
+
+<!-- upgrade-0.9-sql -->
+```sql
+ALTER TABLE "estimator_settings" ALTER COLUMN "instant_estimates_enabled" SET DEFAULT false;
+```
+
+Until it runs, the package's own writes above still create new rows switched
+off; only a row your app inserts itself without naming the column takes the
+old default. An app that already wrote `instantEstimatesEnabled: false` on a
+company's setup (to get this behavior early) can keep that line or drop it. An
+app that relied on the page opening by itself should switch it on in its own
+setup, or tell the owner where the switch is.
 
 ## Upgrading from 0.2
 

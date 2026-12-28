@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/estimator-widget",
-  "version": "0.7.3",
+  "version": "0.11.1",
   "description": "The client half of AdminIgloo's estimator: an instant estimate for the business's website (questions in plain words, an optional photo whose reading pre-fills the count, a live price with its working) and the quote page customers accept, plus the staff screens under ./admin (the leads and quotes queue, the estimate editor, a price book built from the business's own supplies with a live test quote, settings and embed keys). React is its only peer.",
   "license": "UNLICENSED",
   "type": "module",
@@ -17,6 +17,16 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./styles": {
+      "types": "./dist/styles.d.ts",
+      "import": "./dist/styles.js",
+      "require": "./dist/styles.cjs"
+    },
+    "./answers": {
+      "types": "./dist/answers.d.ts",
+      "import": "./dist/answers.js",
+      "require": "./dist/answers.cjs"
     },
     "./admin": {
       "types": "./dist/admin.d.ts",

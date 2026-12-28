@@ -7,9 +7,9 @@ import { resizePhoto } from "../photo.js";
 import type { CustomerInputs } from "../types.js";
 import type { EstimatorAdminTransport } from "./client.js";
 import { hrefFor } from "./EstimatesQueue.js";
-import { adminErrorText, bpToInput, centsToInput, parseMoneyInput, parsePercentInput, SOURCE_LABEL, statusLabel } from "./helpers.js";
+import { adminErrorText, bpToInput, centsToInput, nationalPhone, parseMoneyInput, parsePercentInput, SOURCE_LABEL, statusLabel } from "./helpers.js";
 import type { AdminProduct, EstimateAction, EstimateDetail, EstimateLineWire, EstimateMutationResponse, EstimatePhoto, LinkedInvoice } from "./types.js";
-import { AdminFrame, Check, LoadError, Panel, ToastRegion, useAdminBasics, useAdminTransport, useToasts, type AdminChromeProps } from "./ui.js";
+import { AdminFrame, Check, LoadError, Panel, ToastRegion, useAdminBasics, useAdminTransport, useAdminWords, useToasts, type AdminChromeProps } from "./ui.js";
 
 /**
  * <EstimateEditor> — one lead or quote, worked by staff (contract 9.7).
@@ -60,6 +60,23 @@ export interface EstimateEditorProps extends AdminChromeProps {
    * `can.includes("estimator.estimates.manage")`.
    */
   canManage?: boolean;
+  /**
+   * After "Make the invoice" made one (igloo upstream #15): the invoice (its
+   * number, status and `url` when the invoicing side gave one) and the
+   * estimate as it now stands. Open the invoice from here to send it. Either
+   * way the toast says it was made and, when the invoice has a `url`, links
+   * to it ("Open the invoice").
+   */
+  onConverted?: (invoice: LinkedInvoice, estimate: EstimateDetail) => void;
+  /**
+   * How the customer's phone is shown (igloo upstream #17). Default: a stored
+   * international number of the business's own country in its national
+   * format ("+18015550150" reads "(801) 555-0150" for a US or Canadian
+   * business, from Settings' locale); anything else as stored. What someone
+   * types is kept as they typed it, and a number nobody edits is never
+   * re-saved in the new format.
+   */
+  formatPhone?: (phone: string, locale: string) => string;
 }
 
 type DialogKind = null | "send" | "revise" | "yes" | "no" | "convert";
@@ -82,6 +99,7 @@ const ACTION_ORDER: readonly EstimateAction[] = [
 export function EstimateEditor(props: EstimateEditorProps) {
   const transport = useAdminTransport(props.transport, props.baseUrl);
   const basics = useAdminBasics(transport);
+  const words = useAdminWords(props);
   const mounted = useMounted();
   const locale = props.locale ?? basics.settings?.locale ?? "en-US";
   const [estimate, setEstimate] = useState<EstimateDetail | null>(null);
@@ -160,12 +178,12 @@ export function EstimateEditor(props: EstimateEditorProps) {
   const back = props.backHref ? (
     <a className="aiew-btn aiew-btn-link" href={props.backHref}>
       <ChevronIcon direction="left" />
-      Back to estimates
+      {words.backToList}
     </a>
   ) : props.onBack ? (
     <button type="button" className="aiew-btn aiew-btn-link" onClick={props.onBack}>
       <ChevronIcon direction="left" />
-      Back to estimates
+      {words.backToList}
     </button>
   ) : null;
 
@@ -173,7 +191,7 @@ export function EstimateEditor(props: EstimateEditorProps) {
     return (
       <AdminFrame chrome={props} basics={basics} data={{ "aiew-editor": error ? "error" : "loading" }}>
         {back}
-        {error ? <LoadError error={error} onRetry={() => setReload((n) => n + 1)} /> : <Loading label="Loading the estimate…" />}
+        {error ? <LoadError error={error} onRetry={() => setReload((n) => n + 1)} /> : <Loading label={words.loadingOne} />}
       </AdminFrame>
     );
   }
@@ -219,7 +237,9 @@ export function EstimateEditor(props: EstimateEditorProps) {
     setEstimate(res.data.estimate);
     setInvoice(res.data.invoice);
     props.onChange?.(res.data.estimate);
-    push("ok", `Invoice ${res.data.invoice.number} made.`);
+    const made = res.data.invoice;
+    push("ok", `Invoice ${made.number} made.`, made.url ? { href: made.url, label: "Open the invoice" } : undefined);
+    props.onConverted?.(made, res.data.estimate);
   };
 
   const actionButton = (action: EstimateAction): ReactNode => {
@@ -318,7 +338,7 @@ export function EstimateEditor(props: EstimateEditorProps) {
       <header className="aiew-stack-sm">
         <div className="aiew-admin-head">
           <h2 className="aiew-admin-title">
-            {estimate.customerName || "New estimate"} <span className="aiew-muted">· {estimate.number}</span>
+            {estimate.customerName || words.newItem} <span className="aiew-muted">· {estimate.number}</span>
           </h2>
           <span className={`aiew-tag aiew-tag-${status.tone}`} data-aiew-status-tag="">
             {status.label}
@@ -335,7 +355,7 @@ export function EstimateEditor(props: EstimateEditorProps) {
           </div>
         ) : (
           <Notice tone="info" data="read-only">
-            You can see this estimate. Your role can&apos;t change it.
+            {words.readOnly}
           </Notice>
         )}
         {canManage && !editable && (estimate.status === "sent" || estimate.status === "viewed") ? (
@@ -358,7 +378,18 @@ export function EstimateEditor(props: EstimateEditorProps) {
         ) : null}
       </header>
 
-      <CustomerPanel estimate={estimate} editable={editable} canManage={canManage} mutate={mutate} transport={transport} />
+      <CustomerPanel
+        estimate={estimate}
+        editable={editable}
+        canManage={canManage}
+        mutate={mutate}
+        transport={transport}
+        showPhone={(phone) => {
+          // The business's locale (Settings), else the screen's.
+          const home = basics.settings?.locale ?? locale;
+          return props.formatPhone ? props.formatPhone(phone, home) : nationalPhone(phone, home);
+        }}
+      />
 
       <PhotosPanel estimate={estimate} canManage={canManage} mutate={mutate} transport={transport} push={push} />
 
@@ -530,12 +561,15 @@ function CustomerPanel({
   canManage,
   mutate,
   transport,
+  showPhone,
 }: {
   estimate: EstimateDetail;
   editable: boolean;
   canManage: boolean;
   mutate: Mutate;
   transport: EstimatorAdminTransport;
+  /** The stored phone as the office reads it (the field shows this until someone edits it). */
+  showPhone: (phone: string) => string;
 }) {
   const ids = useId();
   const save = (patch: Parameters<EstimatorAdminTransport["updateEstimate"]>[1]) => void mutate("customer", () => transport.updateEstimate(estimate.id, patch), "Saved.");
@@ -544,7 +578,7 @@ function CustomerPanel({
       <div className="aiew-grid2">
         <BlurField id={`${ids}-name`} label="Name" value={estimate.customerName ?? ""} disabled={!editable} onSave={(v) => save({ customerName: v || null })} />
         <BlurField id={`${ids}-email`} label="Email" type="email" value={estimate.customerEmail ?? ""} disabled={!editable} onSave={(v) => save({ customerEmail: v || null })} />
-        <BlurField id={`${ids}-phone`} label="Phone" type="tel" value={estimate.customerPhone ?? ""} disabled={!editable} onSave={(v) => save({ customerPhone: v || null })} />
+        <BlurField id={`${ids}-phone`} label="Phone" type="tel" value={estimate.customerPhone ? showPhone(estimate.customerPhone) : ""} disabled={!editable} onSave={(v) => save({ customerPhone: v || null })} />
         <BlurField id={`${ids}-address`} label="Address of the job" value={estimate.jobAddress ?? ""} disabled={!editable} onSave={(v) => save({ jobAddress: v || null })} />
       </div>
       {estimate.notes ? (

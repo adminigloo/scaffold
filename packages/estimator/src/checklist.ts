@@ -50,7 +50,7 @@ export function estimatorChecklistItems(hrefs: {
       order: 70,
       permission: "estimator.settings.manage",
       title: "Set your tax rate and quote rules",
-      description: "Instant estimates stay closed until you save these once.",
+      description: "Instant estimates stay closed until you save these and switch them on.",
       actionLabel: "Estimate settings",
       href: hrefs.settings,
       isDone: async (ctx) => {

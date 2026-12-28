@@ -19,7 +19,8 @@ import {
   US_TIME_ZONES,
 } from "./helpers.js";
 import type { EstimatorSettingsPatch, EstimatorSettingsWire, UsageResponse } from "./types.js";
-import { AdminFrame, errorSummary, LoadError, Panel, SaveRow, Switch, useAdminBasics, useAdminTransport, type AdminBasics, type AdminChromeProps } from "./ui.js";
+import { AdminFrame, errorSummary, LoadError, Panel, SaveRow, Switch, useAdminBasics, useAdminTransport, useAdminWords, type AdminBasics, type AdminChromeProps } from "./ui.js";
+import type { EstimatorAdminWords } from "./words.js";
 
 /**
  * <EstimatorSettings> — what an owner sets once and tweaks rarely (contract
@@ -63,12 +64,28 @@ export interface EstimatorSettingsProps extends AdminChromeProps {
 export const READ_ONLY_SETTINGS = "Only the owner or an admin can change these settings.";
 /** In place of the first-run form, for the same person. */
 export const NOT_SAVED_READ_ONLY = "Your estimate page is closed until the owner or an admin saves these settings.";
+/** The same, when saving won't open the estimate page (instant estimates off, estimator 0.9's default). */
+const NOT_SAVED_READ_ONLY_CLOSED = "Quotes can't be sent until the owner or an admin saves these settings.";
+
+/**
+ * The first-run form's hint. Before estimator 0.9 the first save opened the
+ * public estimate page; from 0.9 instant estimates stay off until the owner
+ * switches them on, so the form says what the save does and doesn't do, and
+ * mentions the switch only where this screen shows it ("Your website").
+ */
+function getStartedHint(opensPage: boolean, websiteShown: boolean): string {
+  if (opensPage) return "Your estimate page is closed until you save these: customers can't get a price, and quotes can't be sent. Everything else can wait.";
+  return websiteShown
+    ? `Quotes can't be sent until you save these. Your estimate page stays closed until you also turn on "Take instant estimates" under Your website. Everything else can wait.`
+    : "Quotes can't be sent until you save these. Everything else can wait.";
+}
 
 const ALL_SECTIONS: EstimatorSettingsSection[] = ["business", "quotes", "pricing", "alerts", "website", "photos"];
 
 export function EstimatorSettings(props: EstimatorSettingsProps) {
   const transport = useAdminTransport(props.transport, props.baseUrl);
   const basics = useAdminBasics(transport);
+  const words = useAdminWords(props);
   const sections = props.sections && props.sections.length > 0 ? props.sections : ALL_SECTIONS;
   const canManage = props.canManage !== false;
   const settings = basics.settings;
@@ -78,15 +95,15 @@ export function EstimatorSettings(props: EstimatorSettingsProps) {
   };
   return (
     <AdminFrame chrome={props} basics={basics} data={{ "aiew-settings": settings ? "ready" : basics.settingsError ? "error" : "loading" }}>
-      <h2 className="aiew-admin-title">Estimate settings</h2>
+      <h2 className="aiew-admin-title">{words.settingsTitle}</h2>
       {basics.settingsError && !settings ? <LoadError error={basics.settingsError} onRetry={basics.refresh} /> : null}
       {!settings && !basics.settingsError ? <Loading label="Loading settings…" /> : null}
       {settings && !settings.saved ? (
         canManage ? (
-          <GetStartedSection settings={settings} transport={transport} onSaved={saved} />
+          <GetStartedSection settings={settings} transport={transport} onSaved={saved} words={words} websiteShown={sections.includes("website")} />
         ) : (
           <Notice tone="info" data="read-only">
-            {NOT_SAVED_READ_ONLY}
+            {words.notSavedReadOnly ?? (settings.instantEstimatesEnabled ? NOT_SAVED_READ_ONLY : NOT_SAVED_READ_ONLY_CLOSED)}
           </Notice>
         )
       ) : null}
@@ -100,7 +117,7 @@ export function EstimatorSettings(props: EstimatorSettingsProps) {
       <fieldset disabled={!canManage} className="aiew-admin-fields" data-aiew-settings-fields="">
         {settings && settings.saved
           ? sections.map((section) => {
-              const common = { key: section, settings, transport, onSaved: saved };
+              const common = { key: section, settings, transport, onSaved: saved, words };
               switch (section) {
                 case "business":
                   // Tenancy 2a, D6: a company's name, contact, zone and colour
@@ -146,6 +163,7 @@ interface SectionProps {
   settings: EstimatorSettingsWire;
   transport: EstimatorAdminTransport;
   onSaved: (settings: EstimatorSettingsWire) => void;
+  words: EstimatorAdminWords;
 }
 
 /** One section's own fields, the patch it sends (or the problem that stops it), and the save. */
@@ -240,7 +258,7 @@ function TextInput({
 // Get started (first run)
 // ---------------------------------------------------------------------------
 
-function GetStartedSection({ settings, transport, onSaved }: SectionProps) {
+function GetStartedSection({ settings, transport, onSaved, words, websiteShown }: SectionProps & { websiteShown: boolean }) {
   const ids = useId();
   // Tenancy 2a: with the business's basics coming from the company, the
   // first-run form asks only for what is still the estimator's own.
@@ -295,11 +313,7 @@ function GetStartedSection({ settings, transport, onSaved }: SectionProps) {
   };
 
   return (
-    <Panel
-      id="get-started"
-      title="Get started"
-      hint="Your estimate page is closed until you save these: customers can't get a price, and quotes can't be sent. Everything else can wait."
-    >
+    <Panel id="get-started" title="Get started" hint={words.getStartedHint ?? getStartedHint(settings.instantEstimatesEnabled, websiteShown)}>
       <Form onSubmit={(event) => void save(event)}>
         {managed ? (
           <CompanyNote href={settings.managedByCompany?.href ?? null} />
@@ -319,7 +333,7 @@ function GetStartedSection({ settings, transport, onSaved }: SectionProps) {
               </Field>
             </>
           )}
-          <Field id={`${ids}-tax`} label="Sales tax (%)" hint="Added on top of every estimate and quote. 0 if you don't charge tax." error={fields.taxRateBp ?? null}>
+          <Field id={`${ids}-tax`} label="Sales tax (%)" hint={words.taxHintFirstRun} error={fields.taxRateBp ?? null}>
             <TextInput id={`${ids}-tax`} className="aiew-input aiew-number" inputMode="decimal" hint value={draft.taxRate} error={fields.taxRateBp} onChange={(v) => set("taxRate", v)} />
           </Field>
           {asksLabor ? (
@@ -336,7 +350,7 @@ function GetStartedSection({ settings, transport, onSaved }: SectionProps) {
         </div>
         <div className="aiew-row">
           <button type="submit" className="aiew-btn aiew-btn-primary" disabled={busy} aria-busy={busy || undefined} data-aiew-get-started="">
-            {busy ? "Saving…" : "Save and open my estimate page"}
+            {busy ? "Saving…" : (words.getStartedSave ?? (settings.instantEstimatesEnabled ? "Save and open my estimate page" : "Save"))}
           </button>
           {problem ? (
             <span className="aiew-danger-text" role="alert">
@@ -571,7 +585,7 @@ function QuotesSection({ settings, transport, onSaved }: SectionProps) {
 // Pricing
 // ---------------------------------------------------------------------------
 
-function PricingSection({ settings, transport, onSaved }: SectionProps) {
+function PricingSection({ settings, transport, onSaved, words }: SectionProps) {
   const ids = useId();
   const known = COMMON_CURRENCIES.some((c) => c.code === settings.currency);
   // Null without access to costs: not shown, and never sent (a save would
@@ -608,7 +622,7 @@ function PricingSection({ settings, transport, onSaved }: SectionProps) {
     <Panel id="pricing" title="Pricing" hint="Used by every product unless the product sets its own.">
       <Form onSubmit={(event) => void form.save(event)}>
         <div className="aiew-grid2">
-          <Field id={`${ids}-tax`} label="Sales tax (%)" hint={settings.saved ? "Added on top of every estimate and quote." : "Not set yet: enter the rate you charge. It's added on top of every estimate and quote."} error={fields.taxRateBp ?? null}>
+          <Field id={`${ids}-tax`} label="Sales tax (%)" hint={settings.saved ? words.taxHint : words.taxNotSet} error={fields.taxRateBp ?? null}>
             <TextInput id={`${ids}-tax`} className="aiew-input aiew-number" inputMode="decimal" hint value={draft.taxRate} error={fields.taxRateBp} onChange={(v) => set("taxRate", v)} />
           </Field>
           <Field id={`${ids}-currency`} label="Currency" hint="Shown as set; nothing is converted." error={fields.currency ?? null}>

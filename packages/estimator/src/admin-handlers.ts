@@ -70,6 +70,7 @@ import { loadSampleCatalog } from "./sample.js";
 import { estimatorClientKeys, estimatorComponents, estimatorProductComponents, estimatorProducts, estimatorTakeoffs } from "./schema.js";
 import { COMPANY_OWNED_ESTIMATOR_SETTINGS, resolveEstimatorSettings, validCeiling, type EstimatorCompany } from "./company.js";
 import { estimatorReady, formatMoney, toSettingsWire, updateEstimatorSettings, type EstimatorSettings } from "./settings.js";
+import { photoEstimatesReport, toPhotoEstimatesReportWire } from "./photo-log.js";
 import { utcDayStart } from "./takeoff-run.js";
 import { EstimatorInputError, type EstimatorDb, type ProductRow } from "./types.js";
 import type {
@@ -270,6 +271,7 @@ export interface EstimatorAdminHandlers {
 export type AdminRouteKind =
   | "status"
   | "usage"
+  | "photo-requests"
   | "settings-get"
   | "settings-update"
   | "products-list"
@@ -324,6 +326,7 @@ export type AdminRouteKind =
 export const ESTIMATOR_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<AdminRouteKind, EstimatorPermission>> = Object.freeze({
   status: "estimator.view",
   usage: "estimator.costs.view",
+  "photo-requests": "estimator.costs.view",
   "settings-get": "estimator.view",
   "settings-update": "estimator.settings.manage",
   "products-list": "estimator.view",
@@ -442,6 +445,8 @@ function route(method: string, pathname: string): AdminRoute | null {
       return get && n === 1 ? { kind: "status" } : null;
     case "usage":
       return get && n === 1 ? { kind: "usage" } : null;
+    case "photo-requests":
+      return get && n === 1 ? { kind: "photo-requests" } : null;
     case "settings":
       return n === 1 ? (get ? { kind: "settings-get" } : post ? { kind: "settings-update" } : null) : null;
     case "sample-catalog":
@@ -1033,6 +1038,17 @@ export function createEstimatorAdminHandlers(options: CreateEstimatorAdminHandle
           days = parsed;
         }
         return json(await usage(tenantId, days, now));
+      }
+      case "photo-requests": {
+        // The photo-request log and today's spend for this business (0.8,
+        // photo-log.ts): who has been sending photos to be read, how each
+        // ended, and what reading has cost this week.
+        const report = await photoEstimatesReport(db, {
+          tenantId,
+          now,
+          ...(options.aiBudgetCeilingCents !== undefined ? { aiBudgetCeilingCents: options.aiBudgetCeilingCents } : {}),
+        });
+        return json({ report: toPhotoEstimatesReportWire(report) });
       }
       case "settings-get":
         return json({ settings: toSettingsWire(settings, wireOptions) });

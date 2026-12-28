@@ -23,6 +23,7 @@ afterAll(async () => {
 async function business(tenantId: string) {
   await loadSampleCatalog(t.db, tenantId, { showInEstimator: true });
   await updateEstimatorSettings(t.db, tenantId, {
+    instantEstimatesEnabled: true,
     businessName: "Summit Ramps",
     contactPhone: "(801) 555-0143",
     contactEmail: "hello@summit.test",

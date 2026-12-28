@@ -11,10 +11,12 @@ import {
   estimatorEstimates,
   estimatorOptionValues,
   estimatorOptions,
+  estimatorPhotoRequests,
   estimatorPhotos,
   estimatorProductComponents,
   estimatorProducts,
   estimatorQuoteTokens,
+  estimatorRequesterSalts,
   estimatorSettings,
   estimatorTakeoffs,
 } from "../schema.js";
@@ -50,6 +52,8 @@ export const TABLES: PgTable[] = [
   estimatorQuoteTokens,
   estimatorPhotos,
   estimatorTakeoffs,
+  estimatorRequesterSalts,
+  estimatorPhotoRequests,
 ];
 
 /** @adminigloo/comms's tables (a devDependency, built to dist), for the suites that run the real comms listener. */

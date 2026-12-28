@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { calculateBodyFor, calculateKey, chosenOptionValueIds, type EstimateAnswers } from "./answers.js";
 import type { EstimatorPublicTransport } from "./client.js";
 import { cleanInputs, CustomerFields, RadioChips, Stepper } from "./fields.js";
 import {
@@ -31,9 +32,10 @@ import {
   type ChromeProps,
 } from "./parts.js";
 import { NOT_A_PHOTO, resizePhoto } from "./photo.js";
-import { PriceCard, type PriceState } from "./price.js";
+import { estimateLinesFor, PriceCard, type PriceState } from "./price.js";
 import { usePublicTransport, wait } from "./transport.js";
 import type {
+  CalculateResponse,
   CustomerInputs,
   PublicConfig,
   PublicPrice,
@@ -92,6 +94,43 @@ export interface EstimateToolProps extends ChromeProps {
   poweredBy?: boolean;
   /** Called once per saved estimate. */
   onSubmitted?: (result: SubmitResponse) => void;
+  /**
+   * The business's public config, when the page already has it (0.9): from
+   * `publicConfigFor` in a server component, or `publicConfigFromCatalog` at
+   * build time (@adminigloo/estimator 0.8). The flow starts READY with it, so
+   * the server render holds the first question instead of "Loading the
+   * estimator…", and the server is asked again in the background
+   * (`revalidate`): its answer changes nothing on screen unless it says
+   * estimates are closed. Read when the flow mounts; give the component a
+   * `key` to swap it.
+   */
+  config?: PublicConfig;
+  /** With `config`: when to ask the server again. "mount" (default) at once, "idle" when the browser is idle, false never. */
+  revalidate?: "mount" | "idle" | false;
+  /**
+   * Answers the flow opens with (0.9), for the product they name (default:
+   * the one it opens on, and `productId` is preselected from them): a
+   * sample job a visitor can change. In the inputs from the first render;
+   * gone once the customer picks another product or starts over.
+   */
+  initialAnswers?: EstimateAnswers;
+  /**
+   * The server's answer to `calculateBodyFor(product, initialAnswers)`, when
+   * the page priced the job ahead of time (0.9): shown from the first render
+   * and used as the answer to the flow's first price request when that
+   * request is the same job, so no request is made for it. Any change is
+   * priced live.
+   */
+  initialPrice?: CalculateResponse;
+  /** The price on the card: called once on mount and whenever it changes; null when no price is shown (0.9). */
+  onPriceChange?: (price: PublicPrice | null) => void;
+  /**
+   * The title's heading level (0.9); the sections below it are one level
+   * down. Default 2. Given, the title is also shown while the estimator
+   * loads, is closed or fails, so a page that hands its one `<h1>` to the
+   * widget (`headingLevel={1}`) always has it.
+   */
+  headingLevel?: 1 | 2 | 3;
 }
 
 export const DEFAULT_TITLE = "Get an instant estimate";
@@ -99,30 +138,102 @@ export const DEFAULT_INTRO = "A real price in a minute, before anyone drives out
 
 export type ConfigState = { status: "loading" } | { status: "ready"; config: PublicConfig } | { status: "error"; error: ClientError };
 
-/** The business's settings and products, with a retry. Shared by the inline tool and the modal. */
-export function useEstimatorConfig(transport: EstimatorPublicTransport): { state: ConfigState; reload: () => void } {
-  const [state, setState] = useState<ConfigState>({ status: "loading" });
+export interface EstimatorConfigOptions {
+  /** Start ready with this config, and only re-check it (0.9). */
+  initial?: PublicConfig | null;
+  /** With `initial`: "mount" (default), "idle" or false. */
+  revalidate?: "mount" | "idle" | false;
+  /** false: don't ask at all (the state stays as it started). Default true. */
+  enabled?: boolean;
+}
+
+/** Instant estimates are on and something is offered. */
+function offersEstimates(config: PublicConfig): boolean {
+  return config.instantEstimatesEnabled && config.products.length > 0;
+}
+
+/** Run `task` when the browser is idle (or soon, where it can't say); returns the cancel. */
+function whenIdle(task: () => void): () => void {
+  const host = globalThis as unknown as {
+    requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (typeof host.requestIdleCallback === "function") {
+    const id = host.requestIdleCallback(task, { timeout: 4_000 });
+    return () => host.cancelIdleCallback?.(id);
+  }
+  const timer = setTimeout(task, 200);
+  return () => clearTimeout(timer);
+}
+
+/**
+ * The business's settings and products, with a retry. Shared by the inline
+ * tool and the modal.
+ *
+ * With `initial` (0.9) it starts ready and asks the server again in the
+ * background: an answer that says estimates are closed (a 409
+ * `estimates_closed`, or a config with instant estimates off or nothing
+ * offered) replaces what is on screen; anything else, a newer config or a
+ * network failure, leaves it alone, so nothing moves under a visitor who is
+ * already answering. A `reload` (the Retry button) asks as before.
+ */
+export function useEstimatorConfig(transport: EstimatorPublicTransport, options: EstimatorConfigOptions = {}): { state: ConfigState; reload: () => void } {
+  const [initial] = useState(() => options.initial ?? null);
+  const [state, setState] = useState<ConfigState>(() => (initial ? { status: "ready", config: initial } : { status: "loading" }));
   const [tick, setTick] = useState(0);
+  const enabled = options.enabled !== false;
+  const revalidate = options.revalidate ?? "mount";
   useEffect(() => {
+    if (!enabled) return;
+    const background = initial !== null && tick === 0;
+    if (background && revalidate === false) return;
     let alive = true;
-    setState({ status: "loading" });
-    void transport.config().then((res) => {
-      if (!alive) return;
-      setState(res.ok ? { status: "ready", config: res.data } : { status: "error", error: res.error });
-    });
+    if (!background) setState({ status: "loading" });
+    const ask = () => {
+      void transport.config().then((res) => {
+        if (!alive) return;
+        if (!background) {
+          setState(res.ok ? { status: "ready", config: res.data } : { status: "error", error: res.error });
+          return;
+        }
+        if (res.ok) {
+          if (!offersEstimates(res.data)) setState({ status: "ready", config: res.data });
+        } else if (res.error.code === "estimates_closed") {
+          setState({ status: "error", error: res.error });
+        }
+      });
+    };
+    const cancel = background && revalidate === "idle" ? whenIdle(ask) : (ask(), () => undefined);
     return () => {
       alive = false;
+      cancel();
     };
-  }, [transport, tick]);
+  }, [transport, tick, enabled, revalidate, initial]);
   return { state, reload: useCallback(() => setTick((n) => n + 1), []) };
+}
+
+/** Where the flow is, for the root's `data-aiew-tool` (and `onPhase`). */
+function phaseOf(configState: ConfigState, done: boolean): string {
+  if (configState.status === "loading") return "loading";
+  if (configState.status === "error") {
+    return configState.error.code === "unauthorized" || configState.error.code === "origin_not_allowed" ? "not-set-up" : "error";
+  }
+  if (!offersEstimates(configState.config)) return "closed";
+  return done ? "done" : "ready";
+}
+
+type HeadingTag = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+/** `h{level}`, kept to h1–h6. */
+export function headingTag(level: number): HeadingTag {
+  return `h${Math.max(1, Math.min(6, Math.trunc(level) || 2))}` as HeadingTag;
 }
 
 export function EstimateTool(props: EstimateToolProps) {
   const transport = usePublicTransport(props.transport, props.baseUrl, props.clientKey);
-  const { state, reload } = useEstimatorConfig(transport);
+  const { state, reload } = useEstimatorConfig(transport, { initial: props.config ?? null, ...(props.revalidate !== undefined ? { revalidate: props.revalidate } : {}) });
   const config = state.status === "ready" ? state.config : null;
   const accent = resolveAccent(props.accentColor, config?.brandColor);
-  const [phase, setPhase] = useState("loading");
+  const [phase, setPhase] = useState(() => phaseOf(state, false));
   return (
     <WidgetRoot
       theme={props.theme}
@@ -181,36 +292,97 @@ let photoSeq = 0;
 
 export interface EstimateFlowProps extends EstimateToolProps {
   transport: EstimatorPublicTransport;
-  configState: ConfigState;
-  reload: () => void;
+  /** The config's state, from `useEstimatorConfig` (the tool and the modal pass theirs). Without it the flow keeps its own, from `config`. */
+  configState?: ConfigState;
+  reload?: () => void;
   /** The title and intro at the top (the modal puts them in its own head). */
   showHeader: boolean;
   /** Where the flow is, for the root's `data-aiew-tool`. */
   onPhase?: (phase: string) => void;
 }
 
+/** The answers a product starts with: each option's default, and the page's `initialAnswers` when they are for it. */
+interface StartingAnswers {
+  values: CustomerInputs;
+  quantity: number | null;
+  choices: Record<string, string>;
+  /** `initialAnswers` were used. */
+  applied: boolean;
+  /** The first price request, when `initialPrice` answers it (its `calculateKey`). */
+  priceKey: string | null;
+  price: PriceState;
+}
+
+function startingAnswers(product: PublicProduct | null, initial: EstimateAnswers | undefined, initialPrice: CalculateResponse | undefined): StartingAnswers {
+  const use = Boolean(product && initial && (!initial.productId || initial.productId === product.id));
+  const answers: Omit<EstimateAnswers, "productId"> = use && initial ? initial : { inputs: {} };
+  const choices: Record<string, string> = {};
+  if (product) {
+    const ids = chosenOptionValueIds(product, answers.optionValueIds);
+    for (const option of product.options) {
+      const id = ids.find((value) => option.values.some((v) => v.id === value));
+      if (id) choices[option.id] = id;
+    }
+  }
+  const values: CustomerInputs = {};
+  for (const [key, value] of Object.entries(answers.inputs ?? {})) if (typeof value === "number" && Number.isFinite(value)) values[key] = value;
+  const priced = use && product && initialPrice ? initialPrice : null;
+  const price: PriceState = !priced
+    ? { status: "idle" }
+    : priced.status === "priced" && priced.price
+      ? { status: "priced", price: priced.price }
+      : priced.status === "quote_only"
+        ? { status: "quote_only" }
+        : { status: "needs_inputs" };
+  return {
+    values,
+    quantity: use && typeof answers.quantity === "number" ? answers.quantity : 1,
+    choices,
+    applied: use,
+    priceKey: priced && product ? calculateKey(calculateBodyFor(product, { ...answers, inputs: values })) : null,
+    price,
+  };
+}
+
 export function EstimateFlow(props: EstimateFlowProps) {
-  const { transport, configState } = props;
+  const { transport } = props;
+  // A flow given no state keeps its own, from `config` (0.9): a host can
+  // draw the flow inside its own root.
+  const own = useEstimatorConfig(transport, {
+    initial: props.config ?? null,
+    ...(props.revalidate !== undefined ? { revalidate: props.revalidate } : {}),
+    enabled: props.configState === undefined,
+  });
+  const configState = props.configState ?? own.state;
+  const reload = props.reload ?? own.reload;
   const config = configState.status === "ready" ? configState.config : null;
   const locale = props.locale ?? config?.locale ?? "en-US";
   const ids = useId();
   const mounted = useMounted();
   const title = props.title ?? DEFAULT_TITLE;
   const intro = props.intro ?? DEFAULT_INTRO;
+  const level = props.headingLevel ?? 2;
+  const Title = headingTag(level);
+  const Section = headingTag(level + 1);
 
   // ---- which product -------------------------------------------------------
   const products = config?.products ?? [];
-  const preset = props.productId ? products.find((p) => p.id === props.productId) : undefined;
+  const presetId = props.productId ?? props.initialAnswers?.productId;
+  const preset = presetId ? products.find((p) => p.id === presetId) : undefined;
   const offered: PublicProduct[] = props.lockProduct && preset ? [preset] : products;
   const [chosenId, setChosenId] = useState<string | null>(null);
   const product: PublicProduct | null =
     offered.find((p) => p.id === chosenId) ?? preset ?? (offered.length === 1 ? offered[0]! : null);
 
   // ---- what the customer answered (for the product on screen) -------------
-  const [values, setValues] = useState<CustomerInputs>({});
+  // The first render already holds the starting answers (each option's
+  // default, and `initialAnswers`), so a server render shows them (0.9).
+  const [first] = useState(() => startingAnswers(product, props.initialAnswers, props.initialPrice));
+  const initialUsed = useRef(first.applied);
+  const [values, setValues] = useState<CustomerInputs>(first.values);
   const [badges, setBadges] = useState<Record<string, string>>({});
-  const [quantity, setQuantity] = useState<number | null>(1);
-  const [choices, setChoices] = useState<Record<string, string>>({});
+  const [quantity, setQuantity] = useState<number | null>(first.quantity);
+  const [choices, setChoices] = useState<Record<string, string>>(first.choices);
   const [takeoffId, setTakeoffId] = useState<string | null>(null);
   const [readingTried, setReadingTried] = useState<Record<string, boolean>>({});
   const [inputErrors, setInputErrors] = useState<Record<string, string>>({});
@@ -226,11 +398,20 @@ export function EstimateFlow(props: EstimateFlowProps) {
   badgesRef.current = badges;
 
   // ---- the price -----------------------------------------------------------
-  const [priceState, setPriceState] = useState<PriceState>({ status: "idle" });
+  // With `initialPrice` for the starting answers, the card is priced from the
+  // first render, and the first request for that same job is answered from it.
+  const [priceState, setPriceState] = useState<PriceState>(first.price);
   const [priceLoading, setPriceLoading] = useState(false);
-  const [lastPrice, setLastPrice] = useState<PublicPrice | null>(null);
-  const [everPriced, setEverPriced] = useState(false);
+  const [lastPrice, setLastPrice] = useState<PublicPrice | null>(first.price.status === "priced" ? first.price.price : null);
+  const [everPriced, setEverPriced] = useState(first.price.status === "priced");
   const requestId = useRef(0);
+  const initialPriceFor = useRef<{ key: string; state: PriceState } | null>(first.priceKey ? { key: first.priceKey, state: first.price } : null);
+  const priceChange = useRef(props.onPriceChange);
+  priceChange.current = props.onPriceChange;
+  const shownPrice = priceState.status === "priced" ? priceState.price : null;
+  useEffect(() => {
+    priceChange.current?.(shownPrice);
+  }, [shownPrice]);
 
   // ---- the details form and the result -------------------------------------
   const [details, setDetails] = useState<DetailsValues>(EMPTY_DETAILS);
@@ -243,25 +424,27 @@ export function EstimateFlow(props: EstimateFlowProps) {
   const [focusTick, setFocusTick] = useState(0);
   const doneRef = useStepFocus<HTMLHeadingElement>(focusTick);
 
-  // The default option values, whenever the product changes.
+  // The default option values (and, the first time, `initialAnswers`),
+  // whenever the product changes. The product the first render opened on
+  // already has its starting answers, so it isn't reset on mount.
   const productId = product?.id ?? null;
+  const initialAnswers = useRef(props.initialAnswers);
+  const initialPrice = useRef(props.initialPrice);
   const resetForProduct = useCallback((next: PublicProduct | null) => {
-    setValues({});
+    const start = startingAnswers(next, initialUsed.current ? undefined : initialAnswers.current, initialPrice.current);
+    if (start.applied) initialUsed.current = true;
+    initialPriceFor.current = start.priceKey ? { key: start.priceKey, state: start.price } : null;
+    setValues(start.values);
     setBadges({});
-    setQuantity(1);
+    setQuantity(start.quantity);
     setTakeoffId(null);
     setInputErrors({});
-    setPriceState({ status: "idle" });
-    setLastPrice(null);
-    setEverPriced(false);
-    const defaults: Record<string, string> = {};
-    for (const option of next?.options ?? []) {
-      const value = option.values.find((v) => v.isDefault) ?? option.values[0];
-      if (value) defaults[option.id] = value.id;
-    }
-    setChoices(defaults);
+    setPriceState(start.price);
+    setLastPrice(start.price.status === "priced" ? start.price.price : null);
+    setEverPriced(start.price.status === "priced");
+    setChoices(start.choices);
   }, []);
-  const lastProduct = useRef<string | null>(null);
+  const lastProduct = useRef<string | null>(productId);
   useEffect(() => {
     if (lastProduct.current === productId) return;
     lastProduct.current = productId;
@@ -296,16 +479,42 @@ export function EstimateFlow(props: EstimateFlowProps) {
     input.focus();
     input.select?.();
   };
-  const optionValueIds = useMemo(
-    () => (product ? product.options.map((o) => choices[o.id]).filter((v): v is string => Boolean(v)) : []),
-    [product, choices],
+  // What the price request asks, built the one way a page can build it too
+  // (`calculateBodyFor`, 0.9), plus the photo reading in use.
+  const body = useMemo(
+    () => (product ? { ...calculateBodyFor(product, { inputs: values, quantity, optionValueIds: Object.values(choices) }), ...(takeoffId ? { takeoffId } : {}) } : null),
+    [product, values, quantity, choices, takeoffId],
   );
-  const quantityToSend = product?.quantity ? Math.max(1, Math.min(product.quantity.max, quantity ?? 1)) : undefined;
-  const priceKey = JSON.stringify([productId, inputs, quantityToSend ?? null, optionValueIds, takeoffId]);
+  const optionValueIds = body?.optionValueIds ?? [];
+  const quantityToSend = body?.quantity;
+  // The price card's lines (0.10): the product and each option as its chip
+  // shows it ("each" when it asks how many and more than one), from the
+  // public config alone (never a cost).
+  const currency = config?.currency ?? "USD";
+  const sheetLines = useMemo(
+    () => (product ? estimateLinesFor(product, body?.optionValueIds, { currency, locale, quantity: body?.quantity }) : null),
+    [product, body, currency, locale],
+  );
+  const priceKey = body ? calculateKey(body) : JSON.stringify(null);
 
   // ---- calculate: 300 ms after the last change, newest answer only ---------
   useEffect(() => {
-    if (!product || !product.isEstimatable || result) return;
+    if (!product || !product.isEstimatable || result || !body) return;
+    // The page's own answer to the job the flow opened on (`initialPrice`):
+    // used while the request is that same job, and spent by the first change
+    // (kept until then, so an effect run twice in development still finds it).
+    const handed = initialPriceFor.current;
+    if (handed && handed.key === priceKey) {
+      requestId.current += 1;
+      setPriceLoading(false);
+      setPriceState(handed.state);
+      if (handed.state.status === "priced") {
+        setLastPrice(handed.state.price);
+        setEverPriced(true);
+      }
+      return;
+    }
+    initialPriceFor.current = null;
     if (product.fields.length > 0 && Object.keys(inputs).length === 0) {
       requestId.current += 1;
       setPriceLoading(false);
@@ -316,13 +525,7 @@ export function EstimateFlow(props: EstimateFlowProps) {
     setPriceLoading(true);
     const timer = setTimeout(() => {
       void transport
-        .calculate({
-          productId: product.id,
-          inputs,
-          ...(quantityToSend !== undefined ? { quantity: quantityToSend } : {}),
-          optionValueIds,
-          ...(takeoffId ? { takeoffId } : {}),
-        })
+        .calculate(body)
         .then((res) => {
           // An answer to a question the customer has since changed is ignored.
           if (id !== requestId.current || !mounted.current) return;
@@ -609,13 +812,7 @@ export function EstimateFlow(props: EstimateFlowProps) {
   };
 
   // ---- the phase, for the root's data attribute ------------------------------
-  let phase: string;
-  if (configState.status === "loading") phase = "loading";
-  else if (configState.status === "error") {
-    phase = configState.error.code === "unauthorized" || configState.error.code === "origin_not_allowed" ? "not-set-up" : "error";
-  } else if (!config || !config.instantEstimatesEnabled || products.length === 0) phase = "closed";
-  else if (result) phase = "done";
-  else phase = "ready";
+  const phase = phaseOf(configState, result !== null);
   const { onPhase } = props;
   useEffect(() => {
     onPhase?.(phase);
@@ -631,48 +828,60 @@ export function EstimateFlow(props: EstimateFlowProps) {
           <span>{config.businessName}</span>
         </p>
       ) : null}
-      <h2 className="aiew-title" ref={result ? undefined : (doneRef as Ref<HTMLHeadingElement>)} tabIndex={-1}>
+      <Title className="aiew-title" ref={result ? undefined : (doneRef as Ref<HTMLHeadingElement>)} tabIndex={-1}>
         {title}
-      </h2>
+      </Title>
       {intro ? <p className="aiew-sub">{intro}</p> : null}
     </header>
   ) : null;
+  // With a heading level given (0.9), the title stays on every state, so a
+  // page that hands the widget its one <h1> has it while loading or closed.
+  const keepHeader = props.headingLevel !== undefined ? header : null;
+  const withHeader = (body: ReactNode) =>
+    keepHeader ? (
+      <>
+        {keepHeader}
+        {body}
+      </>
+    ) : (
+      body
+    );
 
-  if (configState.status === "loading") return <Skeleton label="Loading the estimator…" />;
+  if (configState.status === "loading") return withHeader(<Skeleton label="Loading the estimator…" />);
 
   if (configState.status === "error") {
     if (configState.error.code === "estimates_closed" && configState.error.message && configState.error.message !== "estimates_closed") {
       // Closed BY THE BUSINESS (Tenancy 2a, D7): its own sentence ("Green
       // Acres isn't taking requests online right now. Call …"), no retry.
-      return (
+      return withHeader(
         <section className="aiew-empty" data-aiew-state="closed">
           <p className="aiew-empty-title">{configState.error.message}</p>
-        </section>
+        </section>,
       );
     }
     if (phase === "not-set-up") {
-      return (
+      return withHeader(
         <section className="aiew-empty" data-aiew-state="not-set-up">
           <p className="aiew-empty-title">This estimator isn&apos;t set up for this website yet.</p>
           <details>
             <summary>For the site owner</summary>
             <p className="aiew-desc">Check the embed key and its allowed websites in your estimator settings.</p>
           </details>
-        </section>
+        </section>,
       );
     }
-    return (
+    return withHeader(
       <Notice tone="error" data="config-error">
         We couldn&apos;t load the estimator.{" "}
-        <button type="button" className="aiew-btn aiew-btn-link" onClick={props.reload}>
+        <button type="button" className="aiew-btn aiew-btn-link" onClick={reload}>
           Retry
         </button>
-      </Notice>
+      </Notice>,
     );
   }
 
   if (!config || phase === "closed") {
-    return (
+    return withHeader(
       <section className="aiew-empty" data-aiew-state="closed">
         <p className="aiew-empty-title">Instant estimates aren&apos;t available right now.</p>
         {config && (config.contactPhone || config.contactEmail) ? (
@@ -680,7 +889,7 @@ export function EstimateFlow(props: EstimateFlowProps) {
             For a price, <ContactLinks phone={config.contactPhone} email={config.contactEmail} lowercase />
           </p>
         ) : null}
-      </section>
+      </section>,
     );
   }
 
@@ -695,6 +904,7 @@ export function EstimateFlow(props: EstimateFlowProps) {
         photoCount={photos.filter((p) => p.photoId).length}
         bookHref={props.bookHref}
         headingRef={doneRef}
+        level={level}
         onStartOver={startOver}
         poweredBy={props.poweredBy}
       />
@@ -712,9 +922,9 @@ export function EstimateFlow(props: EstimateFlowProps) {
 
       {offered.length > 1 ? (
         <section className="aiew-section" aria-labelledby={`${ids}-what`}>
-          <h3 className="aiew-h3" id={`${ids}-what`}>
+          <Section className="aiew-h3" id={`${ids}-what`}>
             What do you need?
-          </h3>
+          </Section>
           <RadioChips
             labelledBy={`${ids}-what`}
             choices={offered.map((p) => ({ value: p.id, label: p.name }))}
@@ -738,9 +948,9 @@ export function EstimateFlow(props: EstimateFlowProps) {
 
       {product && product.isEstimatable && product.fields.length > 0 ? (
         <section className="aiew-section" aria-labelledby={`${ids}-measure`} data-aiew-measure="" ref={measureRef}>
-          <h3 className="aiew-h3" id={`${ids}-measure`}>
+          <Section className="aiew-h3" id={`${ids}-measure`}>
             About the job
-          </h3>
+          </Section>
           <CustomerFields fields={product.fields} values={values} onChange={onFieldsChange} errors={inputErrors} readOnlyBadges={badges} checks={checks} />
           {product.quantity ? (
             <div className="aiew-field" data-aiew-field="quantity">
@@ -756,6 +966,7 @@ export function EstimateFlow(props: EstimateFlowProps) {
       {showPhotos && product ? (
         <PhotoSection
           ids={ids}
+          level={level + 1}
           tip={product.photo.tip}
           reads={product.photo.reading}
           photos={photos}
@@ -790,14 +1001,14 @@ export function EstimateFlow(props: EstimateFlowProps) {
       ) : null}
 
       {product && product.isEstimatable ? (
-        <PriceCard state={priceShownState} previous={lastPrice} loading={priceLoading} locale={locale} />
+        <PriceCard state={priceShownState} previous={lastPrice} loading={priceLoading} locale={locale} lines={sheetLines} />
       ) : null}
 
       {showDetails ? (
         <section className="aiew-section" aria-labelledby={`${ids}-details`} data-aiew-details="">
-          <h3 className="aiew-h3" id={`${ids}-details`}>
+          <Section className="aiew-h3" id={`${ids}-details`}>
             Your details
-          </h3>
+          </Section>
           <form className="aiew-form" noValidate onSubmit={(event) => void submit(event)} data-aiew-form="">
             <Field id={fieldId("name")} label="Your name" error={detailErrors.name}>
               <input
@@ -903,6 +1114,7 @@ export function EstimateFlow(props: EstimateFlowProps) {
 
 function PhotoSection({
   ids,
+  level,
   tip,
   reads,
   photos,
@@ -913,6 +1125,8 @@ function PhotoSection({
   onChangeCount,
 }: {
   ids: string;
+  /** The section heading's level. */
+  level: number;
   tip: string | null;
   reads: boolean;
   photos: readonly PhotoItem[];
@@ -925,11 +1139,12 @@ function PhotoSection({
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileId = `${ids}-photo`;
+  const Heading = headingTag(level);
   return (
     <section className="aiew-section" aria-labelledby={`${ids}-photos`} data-aiew-photos="">
-      <h3 className="aiew-h3" id={`${ids}-photos`}>
+      <Heading className="aiew-h3" id={`${ids}-photos`}>
         Add a photo <span className="aiew-optional">(optional)</span>
-      </h3>
+      </Heading>
       <p className="aiew-desc">
         {reads ? "We'll count what we can see and fill it in for you. You can change it." : "The business sees it with your estimate."}
         {tip ? ` ${tip}` : ""}
@@ -1030,6 +1245,7 @@ function Done({
   photoCount,
   bookHref,
   headingRef,
+  level = 2,
   onStartOver,
   poweredBy,
 }: {
@@ -1041,10 +1257,14 @@ function Done({
   photoCount: number;
   bookHref?: string;
   headingRef: Ref<HTMLHeadingElement>;
+  /** The flow's title level: the saved message takes its place. */
+  level?: number;
   onStartOver: () => void;
   poweredBy?: boolean;
 }) {
   const titleId = useId();
+  const Title = headingTag(level);
+  const Sub = headingTag(level + 1);
   const first = firstName(name);
   const business = config.businessName || "The business";
   const range = formatRange(result.range.low, result.range.single ? result.range.low : result.range.high, result.currency, locale);
@@ -1058,9 +1278,9 @@ function Done({
         <span className="aiew-badge">
           <CheckIcon />
         </span>
-        <h2 className="aiew-done-title" id={titleId} ref={headingRef} tabIndex={-1}>
+        <Title className="aiew-done-title" id={titleId} ref={headingRef} tabIndex={-1}>
           {first ? `Thanks, ${first}.` : "Thanks."} Your estimate {result.estimateNumber} is saved.
-        </h2>
+        </Title>
       </div>
       <p className="aiew-sub" data-aiew-emailed={result.emailed ? "yes" : "no"}>
         {result.emailed ? "We've emailed you a copy." : `Keep this reference: ${result.estimateNumber}.`}
@@ -1071,7 +1291,7 @@ function Done({
         {price?.taxNote ? <p className="aiew-tax">{price.taxNote}</p> : null}
       </div>
       <div className="aiew-next">
-        <h3 className="aiew-h3">What happens next</h3>
+        <Sub className="aiew-h3">What happens next</Sub>
         <ul className="aiew-list">
           {next.map((line, i) => (
             <li key={i}>{line}</li>

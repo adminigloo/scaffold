@@ -26,7 +26,7 @@ describe("every emitter, every type", () => {
   it("the envelope, exactly, after commit", async () => {
     const tenantId = tenant("ev");
     await loadSampleCatalog(t.db, tenantId, { showInEstimator: true });
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps", taxRateBp: 825 });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps", taxRateBp: 825 });
     const ramp = (await listProducts(t.db, tenantId)).find((p) => p.name === "Modular aluminum ramp")!.id;
     const events: EstimatorEvent[] = [];
     const seen: string[] = [];
@@ -124,7 +124,7 @@ describe("every emitter, every type", () => {
 describe("the guarantees", () => {
   it("contained: a throwing listener never fails the action; onEventError hears it", async () => {
     const tenantId = tenant("ev");
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps" });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps" });
     const created = await createEstimate(t.db, { tenantId, customerEmail: "a@x.test", items: [{ description: "Work", unitPrice: 100 }] });
     const heard: string[] = [];
     const result = await sendQuote(
@@ -145,7 +145,7 @@ describe("the guarantees", () => {
 
   it("awaited, in order: the second listener call starts after the first finished", async () => {
     const tenantId = tenant("ev");
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps" });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps" });
     for (let i = 0; i < 3; i += 1) {
       const created = await createEstimate(t.db, { tenantId, customerEmail: "a@x.test", items: [{ description: "Work", unitPrice: 100 }] });
       await sendQuote(t.db, tenantId, created.id, { validDays: 1 }, { now: NOW });
@@ -165,7 +165,7 @@ describe("the guarantees", () => {
 
   it("no event for a no-op: a second view, a double accept, an empty expiry run, a refused move", async () => {
     const tenantId = tenant("ev");
-    await updateEstimatorSettings(t.db, tenantId, { businessName: "Summit Ramps" });
+    await updateEstimatorSettings(t.db, tenantId, { instantEstimatesEnabled: true, businessName: "Summit Ramps" });
     const created = await createEstimate(t.db, { tenantId, customerEmail: "a@x.test", items: [{ description: "Work", unitPrice: 100 }] });
     await sendQuote(t.db, tenantId, created.id, {}, { now: NOW });
     const token = await insertQuoteToken(t.db, tenantId, created.id);

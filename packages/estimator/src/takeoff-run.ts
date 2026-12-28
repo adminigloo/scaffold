@@ -1,8 +1,10 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { recipeOf } from "./catalog.js";
 import { decodeBase64Strict, encodeBase64, inspectImage, photoRefusalMessage, sha256Hex } from "./image.js";
+import { utcDayStart } from "./day.js";
 import { keepPublicPhoto, type EstimatorPhotoStore, type PublicPhotoLimits } from "./photos.js";
 import { recipeReadsPhotos, type NormalizedObservation } from "./recipes.js";
+import { clearRequesterHashesDaily, requesterHashesFor } from "./requester.js";
 import { estimatorProducts, estimatorTakeoffs } from "./schema.js";
 import { getEstimatorSettings, publicEstimatesOpen, type EstimatorSettings } from "./settings.js";
 import {
@@ -28,7 +30,7 @@ import type { CountRecipeConfig, CustomerInputs, RecipeConfig, RecipeKey, Takeof
  *    1. decode and inspect the image          → refuse `photo_invalid`
  *    2. the product (this tenant's, live)     → refuse `product_unavailable`
  *    3. the settings                          → refuse `estimates_closed` / `photos_disabled`
- *    4. the photo's hash
+ *    4. the photo's hash (the visitor's key, `requesterHashFor`, when first needed)
  *    5. KEEP A COPY for the business (a store; the visitor under the photo cap; never blocks the reading)
  *    6. already measured                      → "not_needed", no model call (rule B)
  *    7. a recipe that reads no photos         → "not_supported"
@@ -53,7 +55,11 @@ export interface RunPhotoTakeoffInput {
   mediaType: string;
   /** What the customer has already typed: a measured job is never read. */
   inputs?: CustomerInputs | null;
-  /** Who is asking (an IP, by default); hashed with the tenant before it is stored. */
+  /**
+   * Who is asking (an IP, by default). Never stored: the row keeps a key made
+   * from it with the tenant under that UTC day's random salt
+   * (`requesterHashFor`, 0.8), cleared once the day after is over.
+   */
   requesterKey: string | null;
   now?: Date;
 }
@@ -113,10 +119,7 @@ function messageFor(status: TakeoffStatus, things: string, stored: boolean): str
   }
 }
 
-/** The start of the UTC day `now` is in: the AI budget's day, whatever the business's zone. */
-export function utcDayStart(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-}
+export { utcDayStart } from "./day.js";
 
 /** The reading on the wire, from a ledger row. */
 export function readingFromRow(row: TakeoffRow, recipe: ReadingRecipe, config: RecipeConfig): TakeoffReading {
@@ -199,9 +202,18 @@ export async function runPhotoTakeoff(
   }
   if (!settings.photosEnabled) throw new EstimatorInputError("photos_disabled", "This estimator doesn't take photos.");
 
-  // 4. The photo's identity, and who is asking (hashed with the tenant).
+  // 4. The photo's identity. Who is asking is keyed when first needed (the
+  // copy in 5, the count in 10), under the day's salt (0.8, requester.ts):
+  // the salt is a database row, and a measured job (6) never needs it. A key
+  // about to be written clears the ones from before yesterday (once a UTC
+  // day per tenant here, contained; the cron clears what a quiet day leaves).
   const photoHash = await sha256Hex(bytes);
-  const requesterHash = await sha256Hex(`${input.tenantId}:${input.requesterKey ?? "none"}`);
+  let keys: Promise<string[]> | null = null;
+  const requesterHashes = () =>
+    (keys ??= requesterHashesFor(db, input.tenantId, input.requesterKey, now).then(async (made) => {
+      await clearRequesterHashesDaily(db, input.tenantId, now, (error) => report(error, "requester-clear"));
+      return made;
+    }));
 
   // 5. Keep a copy for the business. The reading never depends on storage,
   // and a visitor over the day's photo cap still gets their reading — the
@@ -215,7 +227,7 @@ export async function runPhotoTakeoff(
         input.tenantId,
         { bytes, mediaType: inspected.mediaType, width: inspected.width, height: inspected.height, sha256: photoHash },
         now,
-        { requesterHash, ...(deps.photoLimits ? { limits: deps.photoLimits } : {}) },
+        { requesterHashes: await requesterHashes(), ...(deps.photoLimits ? { limits: deps.photoLimits } : {}) },
       );
       photoId = kept.id;
     } catch (error) {
@@ -289,6 +301,16 @@ export async function runPhotoTakeoff(
   // Assigned inside the transaction; declared wide so the catch can read it.
   let step = "limit" as "limit" | "budget" | "claim";
   let gate: Gate;
+  // The visitor's key for today, BEFORE the transaction (it may write the
+  // day's salt, on the database, not the transaction's session). A key that
+  // can't be made fails closed like a failed count: "limited".
+  let requesterHash: string;
+  try {
+    [requesterHash] = (await requesterHashes()) as [string];
+  } catch (error) {
+    report(error, "limit");
+    return answer("limited");
+  }
   try {
     gate = await db.transaction(async (tx): Promise<Gate> => {
       // With a site ceiling, every business's claim is serialised on ONE lock

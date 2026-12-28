@@ -72,7 +72,9 @@ export const DEFAULT_ESTIMATOR_SETTINGS: Readonly<EstimatorSettingsValues> = Obj
   quoteFooter: null,
   defaultLaborRateCents: 0,
   contingencyBp: 0,
-  instantEstimatesEnabled: true,
+  // OFF until the owner opts in (0.9): the public estimate page opens only
+  // when someone switches it on, not the moment settings are first saved.
+  instantEstimatesEnabled: false,
   photosEnabled: true,
   aiDailyBudgetCents: 100,
   aiPerRequesterDaily: 5,
@@ -243,7 +245,11 @@ export async function updateEstimatorSettings(
   const values = { ...parsed } as Partial<EstimatorSettingsValues>;
   const [row] = (await db
     .insert(estimatorSettings)
-    .values({ tenantId, ...values, savedAt: now, updatedAt: now })
+    // A first save that doesn't name it writes the package's default itself
+    // (off), so a database still on the old column default (on) can't open a
+    // new business's public page. An existing row's value is never touched
+    // unless the save names it (the update below sets only `values`).
+    .values({ tenantId, instantEstimatesEnabled: DEFAULT_ESTIMATOR_SETTINGS.instantEstimatesEnabled, ...values, savedAt: now, updatedAt: now })
     .onConflictDoUpdate({ target: estimatorSettings.tenantId, set: { ...values, savedAt: now, updatedAt: now } })
     .returning()) as SettingsRow[];
   return fromRow(row as SettingsRow);

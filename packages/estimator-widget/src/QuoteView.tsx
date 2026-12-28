@@ -45,6 +45,15 @@ export interface QuoteViewProps extends ChromeProps {
   /** Accepted: "Pick a time for the work" → bookHref + (? or &) + "estimate=" + estimateId. */
   bookHref?: string;
   /**
+   * Accepted, and no "Pick a time for the work" button (no `bookHref`: the
+   * business takes no bookings online): the next step, under the thank-you.
+   * Default `DEFAULT_NEXT_STEP`, "We'll be in touch soon to schedule the
+   * work.", the same line the accepted email sends (igloo upstream #14). A
+   * string is your own words; null shows none (before 0.11, the banner said
+   * only "Thank you!").
+   */
+  nextStep?: string | null;
+  /**
    * Accepted: what the customer can pay now, decided by the app from where the
    * money is — `{ href, label }` is a button ("Pay the deposit", "Pay the
    * balance", "Pay now") that POSTs to `href` once (a second press does
@@ -186,6 +195,7 @@ export function QuoteView(props: QuoteViewProps) {
         quote={state.quote}
         locale={locale}
         bookHref={props.bookHref}
+        nextStep={props.nextStep}
         payment={props.payment}
         answering={answering}
         setAnswering={(next) => {
@@ -218,6 +228,7 @@ function QuoteBody({
   quote,
   locale,
   bookHref,
+  nextStep,
   payment,
   answering,
   setAnswering,
@@ -229,6 +240,7 @@ function QuoteBody({
   quote: PublicQuote;
   locale: string;
   bookHref?: string;
+  nextStep?: string | null;
   payment?: QuotePayment;
   answering: Answering;
   setAnswering: (next: Answering) => void;
@@ -267,7 +279,7 @@ function QuoteBody({
             {notice.text}
           </Notice>
         ) : null}
-        <StatusBanner quote={quote} locale={locale} bookHref={bookHref} payment={payment} />
+        <StatusBanner quote={quote} locale={locale} bookHref={bookHref} nextStep={nextStep} payment={payment} />
       </div>
 
       {quote.message ? <p className="aiew-message">{quote.message}</p> : null}
@@ -385,7 +397,23 @@ function PayForm({ href, label }: { href: string; label: string }) {
   );
 }
 
-export function StatusBanner({ quote, locale, bookHref, payment }: { quote: PublicQuote; locale: string; bookHref?: string; payment?: QuotePayment }) {
+/** An accepted quote's next step when no booking link is offered: the accepted email's own line. */
+export const DEFAULT_NEXT_STEP = "We'll be in touch soon to schedule the work.";
+
+export function StatusBanner({
+  quote,
+  locale,
+  bookHref,
+  nextStep,
+  payment,
+}: {
+  quote: PublicQuote;
+  locale: string;
+  bookHref?: string;
+  /** See `QuoteViewProps.nextStep`. Undefined: `DEFAULT_NEXT_STEP`; null: none. */
+  nextStep?: string | null;
+  payment?: QuotePayment;
+}) {
   const date = (instant: string | null) => formatDate(instant, locale, quote.timeZone);
   const phone = quote.contactPhone;
   const email = quote.contactEmail;
@@ -415,6 +443,8 @@ export function StatusBanner({ quote, locale, bookHref, payment }: { quote: Publ
                 Pick a time for the work
               </a>
             </p>
+          ) : nextStep !== null && (nextStep ?? DEFAULT_NEXT_STEP).trim() !== "" ? (
+            <p data-aiew-next-step="">{nextStep ?? DEFAULT_NEXT_STEP}</p>
           ) : null}
         </div>
       );

@@ -14,7 +14,8 @@ import { ChevronIcon, CrossIcon, Loading, Notice, resolveAccent, WidgetRoot, typ
 import { createEstimatorAdminClient, type EstimatorAdminTransport } from "./client.js";
 import { adminErrorText } from "./helpers.js";
 import { injectEstimatorAdminStyles } from "./styles.js";
-import type { AdminStatus, EstimatorSettingsWire } from "./types.js";
+import type { AdminNoticeCode, AdminStatus, EstimatorSettingsWire } from "./types.js";
+import { estimatorAdminWords, noticeText, type EstimatorAdminWords, type EstimatorWordsProps } from "./words.js";
 
 /**
  * The staff screens' building blocks: the root, the transport choice, the
@@ -43,7 +44,7 @@ export function useAdminTransport(transport: EstimatorAdminTransport | undefined
 }
 
 /** The props every admin component takes. */
-export interface AdminChromeProps extends ChromeProps {
+export interface AdminChromeProps extends ChromeProps, EstimatorWordsProps {
   /** The mounted staff handlers, e.g. "/api/admin/estimator". Ignored when `transport` is given. */
   baseUrl?: string;
   transport?: EstimatorAdminTransport;
@@ -55,14 +56,24 @@ export interface AdminChromeProps extends ChromeProps {
    * shows them (Tenancy 2a review T2A-BO-06): Estimate settings mounts
    * <EstimatorSettings> and then <EmbedKeys>, and two copies of every notice —
    * one of them stale after a save — read as "the save didn't work".
+   *
+   * A list shows only the notices with those codes (igloo upstream #18): a
+   * back office with no public estimate page wants "settings_not_saved" and
+   * "tax_default" (a quote can't be sent without them) and none of the
+   * website's. An empty list shows none, like false.
    */
-  notices?: boolean;
+  notices?: boolean | readonly AdminNoticeCode[];
   /**
    * Staff of the SITE (not the company's owner): the setup card also shows
    * the technical detail of what only the site's operator can switch on.
    * Default false — an owner reads one plain sentence per item.
    */
   showTechnical?: boolean;
+}
+
+/** A screen's words, from its `noun` and `words` (igloo upstream #16). */
+export function useAdminWords(props: EstimatorWordsProps): EstimatorAdminWords {
+  return useMemo(() => estimatorAdminWords(props.noun, props.words), [props.noun, props.words]);
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +169,7 @@ export function AdminFrame({
   data?: Record<string, string | undefined>;
   children: ReactNode;
 }) {
+  const words = useAdminWords(chrome);
   if (basics.embedded) {
     const attrs: Record<string, string> = {};
     for (const [key, value] of Object.entries(data ?? {})) if (value !== undefined) attrs[`data-${key}`] = value;
@@ -170,7 +182,9 @@ export function AdminFrame({
   return (
     <AdminRoot chrome={chrome} brandColor={basics.settings?.brandColor ?? null} data={data}>
       <div className="aiew-admin-inner">
-        {basics.status && chrome.notices !== false ? <AdminNotices notices={basics.status.notices} showTechnical={chrome.showTechnical === true} /> : null}
+        {basics.status && chrome.notices !== false ? (
+          <AdminNotices notices={shownNotices(basics.status.notices, chrome.notices)} showTechnical={chrome.showTechnical === true} words={words} />
+        ) : null}
         {children}
       </div>
     </AdminRoot>
@@ -202,6 +216,13 @@ export function AdminRoot({
       {children}
     </WidgetRoot>
   );
+}
+
+/** The notices a screen shows: all of them (true or unset), none (false), or only the codes listed. */
+export function shownNotices<T extends { code: string }>(notices: readonly T[], which: boolean | readonly string[] | undefined): T[] {
+  if (which === false) return [];
+  if (Array.isArray(which)) return notices.filter((notice) => which.includes(notice.code));
+  return [...notices];
 }
 
 /**
@@ -241,10 +262,13 @@ function readDismissed(): string | null {
 export function AdminNotices({
   notices,
   showTechnical = false,
+  words,
 }: {
   notices: ReadonlyArray<{ code: string; message: string }>;
   /** Staff of the site: also show the operator items' technical detail. */
   showTechnical?: boolean;
+  /** The office's words (`noun` / `words`): a notice's own sentence by code, and the settings page's name. Default the server's. */
+  words?: Pick<EstimatorAdminWords, "notices" | "settingsTitle">;
 }) {
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -284,7 +308,7 @@ export function AdminNotices({
           <ul className="aiew-setup-list">
             {owner.map((notice) => (
               <li key={`${notice.code}:${notice.message}`} data-notice={notice.code}>
-                {notice.message}
+                {words ? noticeText(notice, words) : notice.message}
               </li>
             ))}
           </ul>
@@ -406,6 +430,8 @@ export interface Toast {
   id: number;
   tone: "ok" | "warn" | "error";
   text: string;
+  /** A link after the words ("Open the invoice"). */
+  link?: { href: string; label: string };
 }
 
 export function useToasts() {
@@ -419,9 +445,9 @@ export function useToasts() {
     timers.current.delete(id);
   }, []);
   const push = useCallback(
-    (tone: Toast["tone"], text: string) => {
+    (tone: Toast["tone"], text: string, link?: Toast["link"]) => {
       const id = nextId.current++;
-      setToasts((list) => [...list.slice(-3), { id, tone, text }]);
+      setToasts((list) => [...list.slice(-3), { id, tone, text, ...(link ? { link } : {}) }]);
       // Errors stay until dismissed or replaced: someone who looked away must still see why.
       if (tone !== "error") timers.current.set(id, setTimeout(() => dismiss(id), 7000));
       return id;
@@ -444,7 +470,17 @@ export function ToastRegion({ toasts, onDismiss }: { toasts: readonly Toast[]; o
     <div className="aiew-toasts" aria-live="polite" aria-relevant="additions text" data-aiew-toasts="">
       {toasts.map((toast) => (
         <div key={toast.id} className={`aiew-toast aiew-toast-${toast.tone}`} role={toast.tone === "error" ? "alert" : "status"} data-tone={toast.tone}>
-          <span className="aiew-toast-text">{toast.text}</span>
+          <span className="aiew-toast-text">
+            {toast.text}
+            {toast.link ? (
+              <>
+                {" "}
+                <a href={toast.link.href} data-aiew-toast-link="">
+                  {toast.link.label}
+                </a>
+              </>
+            ) : null}
+          </span>
           <button type="button" className="aiew-dialog-close" aria-label="Dismiss" onClick={() => onDismiss(toast.id)}>
             <CrossIcon />
           </button>
