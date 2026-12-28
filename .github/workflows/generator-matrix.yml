@@ -175,7 +175,7 @@ jobs:
           # own area (/app) and public pages (/t/{web address}).
           - id: estimator-field-service
             flags: --estimator --scheduling --invoicing --comms --email --storage --ai --admin full
-            overlays: admin-minimal, admin-full, ai, comms-companies, companies, email, estimator, estimator-companies, invoicing-companies, scheduling, scheduling-companies, storage, storage-companies, storage-visits-companies
+            overlays: admin-minimal, admin-full, ai, comms-companies, companies, email, estimator, estimator-companies, estimator-photos, estimator-photos-companies, invoicing-companies, scheduling, scheduling-companies, storage, storage-companies, storage-visits-companies
 
           # Overlays: the same four field-service features for ONE business
           # (--tenant-noun none, Tenancy 2a): the fixed business, the staff

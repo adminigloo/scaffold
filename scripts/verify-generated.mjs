@@ -131,8 +131,20 @@ run("unit tests", "pnpm", ["exec", "vitest", "run", "--project=unit"], { cwd: ap
 run("next build", "pnpm", ["exec", "next", "build"], { cwd: app });
 
 const sweep = join(REPO, ".github", "scripts", "route-sweep.sh");
-run("serve — next start", "bash", [JSON.stringify(sweep), JSON.stringify(app), '"next start"', "3200", "pnpm", "exec", "next", "start", "-p", "3200"]);
-run("serve — next dev", "bash", [JSON.stringify(sweep), JSON.stringify(app), '"next dev"', "3201", "pnpm", "exec", "next", "dev", "-p", "3201"]);
+// ON THIS COMPUTER ONLY, and the way the project's own `pnpm dev` and `pnpm
+// start` serve: `-H localhost`, never every interface — a server listening on
+// the network asks the firewall to let it in, and nothing here needs anyone
+// else to reach it.
+//
+// NOT `-H 127.0.0.1`. Bound to the IP alone, Next 16.2 hands each page request
+// back to itself at http://localhost:<port> ("Failed to proxy") once Clerk's
+// middleware runs, and every page answers 500 — the generated pages test
+// (pages-test-emit.ts) and the playbook (3.14) both record it. `localhost` is
+// ::1 on Windows, so the sweep asks `localhost` too (ROUTE_SWEEP_HOST), and
+// curl tries both loopback addresses.
+const sweepEnv = { env: { ...process.env, ROUTE_SWEEP_HOST: "localhost" } };
+run("serve — next start", "bash", [JSON.stringify(sweep), JSON.stringify(app), '"next start"', "3200", "pnpm", "exec", "next", "start", "-H", "localhost", "-p", "3200"], sweepEnv);
+run("serve — next dev", "bash", [JSON.stringify(sweep), JSON.stringify(app), '"next dev"', "3201", "pnpm", "exec", "next", "dev", "-H", "localhost", "-p", "3201"], sweepEnv);
 
 // ---------------------------------------------------- and build it CONFIGURED
 //

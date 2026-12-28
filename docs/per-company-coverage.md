@@ -51,6 +51,7 @@ project's isolation test.
 | `audience` | Per company | Who is left out of each company's visit counts — its own team, and the people, addresses and networks it names — and the cleaning of its past numbers (Tenancy 2b-4a). |
 | `seo` | Per company | Each company's public pages get their own title, address and business details for search engines and AI assistants, and a place in the sitemap; its token pages stay out of search (Tenancy 2b-4a, with --seo). The site's own search settings stay the site's. |
 | `seo-reports` | Per company | Each company's search check: how search engines and AI assistants read its own pages and websites, as a list of things to fix, with every check kept — reading only its own addresses, never a private one (Tenancy 2b-4b). The site's own checks stay the site's. |
+| `search-console` | Not yet | a later search-console release that keys its rows by company and reads each company's own Google property, plus create-app wiring. Today one app reads one Google property (its own site) into `gsc_daily` and `gsc_url_status`, with no company column. |
 | `aeo` | Per company | Each company's AI mentions: the questions its customers ask, who it is, and whether AI assistants name it — every answer paid from its own month of AI (Tenancy 2b-4b). The site's own stay the site's. |
 | `booking` | Per company | Each company's calls: the people on its team who take them, their weekly hours, time off and time zones, its holidays and call types, its booking page and the private links it sends — new bookings close when it's suspended or its plan ends, links it sent stay open (Tenancy 2b-4c). |
 | `booking-widget` | Per company | The booking page and manage page at a company's web address, and its calls screen at /app/calls. |
@@ -59,6 +60,9 @@ project's isolation test.
 | `catalog` | Per company | Each company's own products (name, price, photo, stock) for its store; the site's own plans and products are kept apart under "*" and only the site sells them. |
 | `customers` | Per company | Each company's own customer list: its customers, their emails, phones, addresses and notes, and everything that is theirs — quotes, visits, invoices, calls, orders and messages — on one timeline. The same email in two companies is two customers, and a company's features only ever find or create customers inside it (create-app 0.35). |
 | `social` | Per company | Each company's own social posts: drafts for its own accounts, one per platform, its cards drawn in its own name and brand colour, approved and posted by hand at /app/posts; one company never sees, approves or forgets another's (create-app 0.41). The site's own posts stay the site's. |
+| `reviews` | Not yet | per-company reviews (each company's own review list and its moderation under /app), a later create-app release. Today a generated project collects and moderates this site's own reviews (create-app 0.49), under one fixed id, with no company's rows; the package already keys every review by business and exports forgetTenant |
+| `intake` | Not yet | create-app wiring (a later intake release), which adds its routes to the isolation proof and its forgetTenant to deleting a company. Inside the package every upload, row, issue and learned rule already belongs to one company, and every call filters by it. |
+| `shopify-migrate` | Shared | pure functions that turn another store's product export into Shopify files; it has no tables of its own and keeps no records. The upload, its rows and the fixes a person makes are kept by `intake`, per company |
 | `db` | Shared | the database connection and migration tools every package uses; it keeps no business's records |
 | `env` | Shared | reads the site's own settings when it starts; nothing in it belongs to a business |
 | `license` | Shared | checks the site's own licence key with the seller; one per site, not per business |
@@ -66,6 +70,7 @@ project's isolation test.
 | `digest` | Shared | each person's own email choices and digests, keyed by the person: they follow them, not any one business |
 | `characters` | Shared | pure functions for AI characters, with no tables of its own; the app that uses it keeps any records |
 | `dashboard` | Shared | each staff member's own arrangement of dashboard cards, kept by the person; every card reads its feature's records through that feature's own rules |
+| `signups` | Shared | this site's own email list and its do-not-email list, kept by address, with no company column |
 | `wallet` | Shared | each person's credits from this site's own shop, keyed by the person who bought them, not by any one business |
 | `create-app` | Shared | the generator itself; it writes the project and is never installed into it |
 
