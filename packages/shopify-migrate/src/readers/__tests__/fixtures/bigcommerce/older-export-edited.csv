@@ -1,0 +1,12 @@
+Item,ID,Name,Type,SKU,Options,Inventory Tracking,Current Stock,Low Stock,Price,Cost Price,Retail Price,Sale Price,Brand ID,Channels,Categories,Description,Custom Fields,Page Title,Product URL,Meta Description,Search Keywords,Meta Keywords,Bin Picking Number,UPC/EAN,Global Trade Number,Manufacturer Part Number,Free Shipping,Fixed Shipping Cost,Weight,Width,Height,Depth,Is Visible,Is Featured,Warranty,Tax Class,Product Condition,Show Product Condition,Sort Order,Variant Image URL,Internal Image URL (Export),Image URL (Import),Image Description,Image is Thumbnail,Image Sort Order,YouTube ID,Video Title,Video Description,Video Sort Order
+Variant,990,,,SR-STRAY-1,Type=Rectangle|Name=Size|Value=S,,0,0,,0.00,,,,,,,,,,,,,0,,,,FALSE,,,,,,,,,,,,,,,,,,,,,,
+Product,310,Juniper Daypack,physical,SR-DAYPACK,,variant,0,0,79.00,0.00,0.00,0.00,7,1,18,<p>A 22-liter daypack.</p>,id=12|Volume (L)=22;id=13|Feature=Hydration sleeve;id=14|Feature=Hip belt,,/juniper-daypack/,,,,0,,,,FALSE,0.00,1.10,0.00,0.00,0.00,TRUE,FALSE,,0,New,FALSE,0,,,,,,,,,,
+Variant,901,,,SR-DAYPACK-RUST-BTL,"Type=Swatch|Name=Color|Value=Rust[#B7410E]
+Type=PicklistWithImages|Name=Add a bottle|Config=[AdjustsInventory=TRUE;AdjustsPricing=TRUE;ShippingCalc=weight]|Value=Trail Bottle[ProductID=140]",,5,0,,0.00,,,,,,,,,,,,,0,,,,FALSE,,,,,,,,,,,,,,,,,,,,,,
+Variant,902,,,SR-DAYPACK-RUST-NONE,"Type=Swatch|Name=Color|Value=Rust[#B7410E]
+Type=PicklistWithImages|Name=Add a bottle|Config=[AdjustsInventory=TRUE;AdjustsPricing=TRUE;ShippingCalc=weight]|Value=No bottle[ProductID=141]",,3,0,,0.00,,,,,,,,,,,,,0,,,,FALSE,,,,,,,,,,,,,,,,,,,,,,
+Rule,55,,,,,,,,+5.00,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+Image,9301,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,TRUE,0,,,,
+Product,320,Cairn Trekking Poles,physical,SR-POLES,,variant,0,0,64.00,0.00,0.00,0.00,9,1,18,<p>Pair of trekking poles.</p>,Shaft=Aluminum;Grip=Cork,,/Cairn_Trekking_Poles/,,,,0,,,,FALSE,0.00,1.00,0.00,0.00,0.00,TRUE,FALSE,,0,New,FALSE,0,,,,,,,,,,
+Variant,911,,,SR-POLES-115,Size: 115 cm,,2,0,,0.00,,,,,,,,,,,,,0,,,,FALSE,,,,,,,,,,,,,,,,,,,,,,
+Variant,912,,,SR-POLES-125,Type=Rectangle|Name=Size|Value=125 cm,,2,0,,0.00,,,,,,,,,,,,,0,,,,FALSE,,,,,,,,,,,,,,,,,,,,,,

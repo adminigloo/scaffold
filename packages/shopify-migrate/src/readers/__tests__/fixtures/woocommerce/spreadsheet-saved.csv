@@ -1,0 +1,17 @@
+﻿ID,Type,SKU,"GTIN, UPC, EAN, or ISBN",Name,Published,Date sale price ends,In stock?,Stock,Weight (kg),Sale price,Regular price,Categories,Parent,Position,Attribute 1 name,Attribute 1 value(s),Attribute 1 visible,Attribute 1 global,Attribute 2 name,Attribute 2 value(s),Attribute 2 visible,Attribute 2 global,Attribute 3 name,Attribute 3 value(s),Attribute 3 visible,Attribute 3 global,Attribute 4 name,Attribute 4 value(s),Attribute 4 visible,Attribute 4 global
+301,simple,SR-SOCK-CREW,,Trail Runner Sock,1,,1,30,0.05,,16.00,Clothing > Socks,,,,,,,,,,,,,,,,,,
+302,simple,SR-SOCK-ANKLE,,Trail Runner Sock,1,,1,30,0.04,,14.00,Clothing > Socks,,,,,,,,,,,,,,,,,,
+303,simple,SR-BOTTLE,2.00123E+11,Trail Bottle,1,,1,18,0.3,,"34,95",Trail > Hydration,,,,,,,,,,,,,,,,,,
+310,variable,SR-HOODIE,,Mesa Hoodie,1,,1,,0.6,,,Clothing > Hoodies,,,Color,"Sand, Sage",1,1,Size,"Medium, Large",1,1,,,,,,,,
+320,variable,SR-GAITER,,Trail Gaiter,1,,1,,0.1,,,Trail > Gaiters,,,Color,"Sage, Sand",1,1,Size,"S-M, L-XL",1,1,,,,,,,,
+330,variable,SR-CANYON-PANT,,Canyon Pant,1,,1,,0.5,,,Clothing > Pants,,,Color,"Clay, Shale",1,1,Waist,"30, 32",1,1,Inseam,"30, 32",1,1,Fit,Regular,1,1
+340,variable,SR-SLOT-PANT,,Slot Pant,1,,1,,0.5,,,Clothing > Pants,,,Color,"Clay, Shale",1,1,Waist,"30, 32",1,1,Inseam,"30, 32",1,1,Fit,"Slim, Relaxed",1,1
+311,variation,SR-HOODIE-SAND-M,,"Mesa Hoodie - Sand, Medium",1,,1,6,,,,,SR-HOODIE,1,Color,Sand,,1,Size,Medium,,1,,,,,,,,
+312,variation,SR-HOODIE-SAGE-L,,"Mesa Hoodie - Sage, Large",1,,1,4,,,68.00,,SR-HOODIE,2,Color,Sage,,1,Size,Large ,,1,,,,,,,,
+321,variation,SR-GAITER-SM,,Trail Gaiter - S-M,1,,1,10,,,29.00,,SR-GAITER,1,Color,,,1,Size,S-M,,1,,,,,,,,
+322,variation,SR-GAITER-SAGE-SM,,"Trail Gaiter - Sage, S-M",1,,1,3,,,29.00,,SR-GAITER,2,Color,Sage,,1,Size,S-M,,1,,,,,,,,
+331,variation,SR-CANYON-C30,,"Canyon Pant - Clay, 30",1,11/28/2026,1,2,,64.00,79.00,,SR-CANYON-PANT,,Color,Clay,,1,Waist,30,,1,Inseam,30,,1,Fit,Regular,,1
+332,variation,SR-CANYON-C32,,"Canyon Pant - Clay, 32",1,,1,2,,,79.00,,SR-CANYON-PANT,,Color,Clay,,1,Waist,32,,1,Inseam,32,,1,Fit,Regular,,1
+333,variation,SR-CANYON-S30,,"Canyon Pant - Shale, 30",1,,1,2,,,79.00,,SR-CANYON-PANT,,Color,Shale,,1,Waist,30,,1,Inseam,32,,1,Fit,Regular,,1
+341,variation,SR-SLOT-Slim,,Slot Pant - Slim,1,,1,2,,,84.00,,SR-SLOT-PANT,,Color,Clay,,1,Waist,30,,1,Inseam,30,,1,Fit,Slim,,1
+342,variation,SR-SLOT-Relaxed,,Slot Pant - Relaxed,1,,1,2,,,84.00,,SR-SLOT-PANT,,Color,Shale,,1,Waist,32,,1,Inseam,32,,1,Fit,Relaxed,,1

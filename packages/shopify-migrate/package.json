@@ -1,0 +1,45 @@
+{
+  "name": "@adminigloo/shopify-migrate",
+  "version": "0.1.4",
+  "description": "Another store's product export into Shopify, through @adminigloo/intake: a canonical catalog model, the Shopify target with its checks and closed lists, a reader per source platform, and pure writers for a Shopify product CSV and a productSet plan. Builds files only; it never calls Shopify and never calls a model.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adminigloo/scaffold.git",
+    "directory": "packages/shopify-migrate"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "public"
+  },
+  "dependencies": {
+    "@adminigloo/intake": "workspace:^"
+  },
+  "peerDependencies": {
+    "zod": "catalog:peers"
+  },
+  "devDependencies": {
+    "zod": "catalog:"
+  },
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "walkthrough": "tsx scripts/build-walkthrough.ts"
+  }
+}
