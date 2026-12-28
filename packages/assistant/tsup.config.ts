@@ -6,6 +6,7 @@ import { defineConfig } from "tsup";
  *   .           the brain, the engine, the loop, the registry, the handlers
  *   ./schema    the drizzle pgTables, for an app's drizzle config
  *   ./anthropic createAnthropicProvider: the assistant on Claude, with prompt caching
+ *               (since 0.12.0 a re-export of @adminigloo/provider/anthropic)
  *   ./vector    the OPTIONAL vector table (pgvector) and reindexPageDoc
  *
  * `./anthropic` and `./vector` are their own entries because they are the

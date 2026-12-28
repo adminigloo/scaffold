@@ -1,5 +1,16 @@
 # @adminigloo/assistant
 
+## 0.12.0
+
+### Minor Changes
+
+- bbcc744: The provider seam is its own package, `@adminigloo/provider` (a new dependency, installed with this one). `ProviderAdapter`, `ProviderRequest`, `NeutralMessage`, `ContentBlock`, `ProviderEvent`, `ProviderErrorClass`, `StepUsage` and `replayMessages` are re-exported from the root exactly as before, and `@adminigloo/assistant/anthropic` re-exports the whole adapter (`createAnthropicProvider`, `DEFAULT_ASSISTANT_MODEL`, `withPromptCache`, `toAnthropicMessage`, `classifyAnthropicError`), so an app on 0.11 changes nothing; new code can import from `@adminigloo/provider` and `@adminigloo/provider/anthropic` directly. `ProviderRequest` gains `thinking?: "disabled"` (the loop does not set it; every request it sends is unchanged). `@anthropic-ai/sdk` stays an optional peer of this package for the `./anthropic` entry.
+
+### Patch Changes
+
+- Updated dependencies [bbcc744]
+  - @adminigloo/provider@0.1.0
+
 ## 0.11.0
 
 ### Minor Changes

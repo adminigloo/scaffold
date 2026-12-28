@@ -11,9 +11,10 @@ import type { ProviderEvent } from "../provider.js";
 /**
  * The Anthropic adapter against a FAKE client — the tests never call the real
  * API. What matters: the cheapest model by default, the two cache
- * breakpoints, the stream mapped to the loop's events, the usage taken from
- * the provider's own report, an abort that is a stop (not a crash), and a
- * failure that becomes a plain class instead of a throw.
+ * breakpoints, the stream mapped to the seam's events, the usage taken from
+ * the provider's own report, an abort that is a stop (not a crash), a
+ * failure that becomes a plain class instead of a throw, and thinking turned
+ * off only when the request says so.
  */
 
 type RawEvent = Record<string, unknown>;
@@ -101,6 +102,18 @@ describe("the Anthropic adapter", () => {
     ]);
     expect(sent[0]).toMatchObject({ model: "claude-haiku-4-5", max_tokens: 1024 });
     expect((sent[0]?.system as Array<{ cache_control?: unknown }>)[0]?.cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it('sends thinking: { type: "disabled" } when the request says so, and nothing about thinking otherwise', async () => {
+    const off = fakeClient([]);
+    await collect(createAnthropicProvider({ client: off.client, model: "claude-sonnet-5" }).stream({ ...request, thinking: "disabled" }));
+    expect(off.sent[0]).toMatchObject({ model: "claude-sonnet-5", thinking: { type: "disabled" } });
+
+    // A request from before the field existed is byte-identical: no key at all,
+    // not `thinking: undefined`.
+    const unsaid = fakeClient([]);
+    await collect(createAnthropicProvider({ client: unsaid.client }).stream(request));
+    expect(Object.keys(unsaid.sent[0] ?? {})).not.toContain("thinking");
   });
 
   it("turns a stop into step-end{aborted} — keeping what it had, never a throw", async () => {
