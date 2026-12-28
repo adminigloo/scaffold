@@ -27,7 +27,7 @@ export class EmptyUserIdError extends Error {
     super(
       `${fn} was given an empty user id. It would mint the workspace "ws_", ` +
         `which isPersonalWorkspaceId() classifies as an ordinary org tenant — ` +
-        `so the row would exist forever and no later check would recognise it.`,
+        `so the row would exist forever and no later check would recognize it.`,
     );
   }
 }

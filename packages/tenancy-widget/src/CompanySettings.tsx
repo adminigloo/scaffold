@@ -53,6 +53,23 @@ export interface CompanySettingsProps extends ChromeProps, NounProps {
   initialSettings?: SettingsWire;
   /** Shown before the address. Default "/t/". */
   publicUrlPrefix?: string;
+  /**
+   * Any of the name-and-address section's fixed words (igloo upstream #2), for
+   * an app whose companies' address isn't "a web address": a back office
+   * whose address is the start of the links it sends customers calls it
+   * "Customer link". Each is used as given.
+   */
+  words?: CompanySettingsWords;
+}
+
+/** <CompanySettings>' words a host may replace. */
+export interface CompanySettingsWords {
+  /** The section's heading (and its name in "unsaved" messages). Default "Name and web address". */
+  profileHeading?: string;
+  /** The address field's label. Default "Web address". */
+  addressLabel?: string;
+  /** The line under the address, for someone who may change it. Default "Changing this changes your public web address. The old address keeps pointing here." */
+  addressHint?: string;
 }
 
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -205,7 +222,7 @@ export function CompanySettings(props: CompanySettingsProps) {
   const setCompany = (next: CompanyWire) => profile.set({ ...company, company: next });
   // In page order: the area's own heading, and the section to scroll to.
   const areas: { key: string; label: string; anchor: string }[] = [
-    { key: "profile", label: SETTINGS.profileHeading, anchor: "profile" },
+    { key: "profile", label: props.words?.profileHeading ?? SETTINGS.profileHeading, anchor: "profile" },
     { key: "branding", label: SETTINGS.brandingHeading, anchor: "branding" },
     ...(settings.data?.sections ?? []).map((s) => ({ key: `section:${s.key}`, label: s.label, anchor: sectionAnchor(s.key) })),
   ];
@@ -226,6 +243,7 @@ export function CompanySettings(props: CompanySettingsProps) {
           announcer={announcer}
           onSaved={setCompany}
           onDirty={(value) => markDirty("profile", value)}
+          words={props.words ?? {}}
         />
         <BrandingSection
           company={company.company}
@@ -353,6 +371,7 @@ function ProfileSection({
   announcer,
   onSaved,
   onDirty,
+  words,
 }: {
   company: CompanyWire;
   canEdit: boolean;
@@ -363,7 +382,9 @@ function ProfileSection({
   announcer: Announcer;
   onSaved: (company: CompanyWire) => void;
   onDirty: (dirty: boolean) => void;
+  words: CompanySettingsWords;
 }) {
+  const heading = words.profileHeading ?? SETTINGS.profileHeading;
   const nameId = useId();
   const slugId = useId();
   const [name, setName] = useState(company.name);
@@ -418,7 +439,7 @@ function ProfileSection({
       setName(res.data.company.name);
       setSlug(res.data.company.slug);
       setSaved(true);
-      announcer.announce(`${SETTINGS.profileHeading}: ${W.saved}.`);
+      announcer.announce(`${heading}: ${W.saved}.`);
       return;
     }
     setSaved(false);
@@ -436,7 +457,7 @@ function ProfileSection({
   };
 
   return (
-    <SectionFrame id="profile" title={SETTINGS.profileHeading} description={canEdit ? undefined : SETTINGS.readOnly}>
+    <SectionFrame id="profile" title={heading} description={canEdit ? undefined : SETTINGS.readOnly}>
       <form className="aitw-form" onSubmit={(event) => void submit(event)} noValidate>
         <Field id={nameId} label={SETTINGS.nameLabel(noun)} error={nameError}>
           <input
@@ -458,8 +479,8 @@ function ProfileSection({
         </Field>
         <Field
           id={slugId}
-          label={SETTINGS.addressLabel}
-          hint={personal ? SETTINGS.personalAddress : slugEditable ? SETTINGS.addressWarning : undefined}
+          label={words.addressLabel ?? SETTINGS.addressLabel}
+          hint={personal ? SETTINGS.personalAddress : slugEditable ? (words.addressHint ?? SETTINGS.addressWarning) : undefined}
           error={slugMessage}
         >
           <div className="aitw-slug-row">

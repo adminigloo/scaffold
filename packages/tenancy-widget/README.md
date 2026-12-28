@@ -179,6 +179,9 @@ tenant, used in every sentence).
 | `initialSession` | — | The server's session, so there is no loading flash. Without it the component asks for it. |
 | `onDone` | — | Called with `{ status, company }` instead of navigating. |
 | `staffConsoleHref` | `null` | For the platform's own staff: a "Go to the admin console" link and a note that they don't need a company of their own. |
+| `staffConsoleLabel` | `"the admin console"` | What this site calls the place `staffConsoleHref` opens: `"the staff area"` reads "…Everything you manage is in the staff area." and "Go to the staff area" (0.7). |
+| `showAddress` | `true` | `false` hides the web address under the name and doesn't check it; the server still makes the address from the name. If it can't be used when the form is sent (taken a moment ago, reserved), the field appears with the reason and a free suggestion (0.7). For a back office whose companies have no public page to speak of. |
+| `words` | — | `{ addressLabel, addressHint, staffNote, staffConsole }`: any of them in your own words (0.7). |
 
 One question, "What's your company called?". The web address is suggested from
 the name as it's typed and checked after 350 ms of quiet; "Change" makes it
@@ -253,7 +256,10 @@ of this company.").
 ### `<CompanySettings>`
 
 `tenantId` (required), `initialCompany`, `initialSettings`, `publicUrlPrefix`
-(default `"/t/"`). Each area saves on its own, says "Unsaved changes" until it
+(default `"/t/"`), and `words` (0.7): `{ profileHeading, addressLabel,
+addressHint }` for an app whose company address isn't "a web address" (a back
+office calls it "Customer link": the start of the links it sends customers).
+Each area saves on its own, says "Unsaved changes" until it
 does, and the page asks before leaving while anything is unsaved.
 
 - **Name and web address** (`#profile`): the address is checked live, with "Changing

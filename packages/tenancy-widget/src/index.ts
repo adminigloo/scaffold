@@ -21,11 +21,11 @@
 
 export { TENANCY_WIRE_VERSION } from "./version.js";
 
-export { Onboarding, mintRequestKey, type OnboardingProps } from "./Onboarding.js";
+export { Onboarding, mintRequestKey, type OnboardingProps, type OnboardingWords } from "./Onboarding.js";
 export { CompanySwitcher, shortName, type CompanySwitcherProps } from "./CompanySwitcher.js";
 export { SetupChecklist, type SetupChecklistProps } from "./SetupChecklist.js";
 export { TeamManager, type TeamManagerProps } from "./TeamManager.js";
-export { CompanySettings, formatRatio, sectionAnchor, wireValue, type CompanySettingsProps } from "./CompanySettings.js";
+export { CompanySettings, formatRatio, sectionAnchor, wireValue, type CompanySettingsProps, type CompanySettingsWords } from "./CompanySettings.js";
 export { CompanySuspended, type CompanySuspendedProps } from "./CompanySuspended.js";
 export { AcceptInvitation, ACCEPT_REDIRECT_MS, type AcceptInvitationProps } from "./AcceptInvitation.js";
 export { CompanyBrandBar, type CompanyBrandBarProps } from "./CompanyBrandBar.js";

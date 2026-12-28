@@ -57,6 +57,38 @@ export interface OnboardingProps extends ChromeProps, NounProps {
    * everyone else.
    */
   staffConsoleHref?: string | null;
+  /**
+   * What this site calls the place `staffConsoleHref` opens (igloo upstream
+   * #4), for a site whose staff area isn't "the admin console": "the staff
+   * area" makes the note read "…Everything you manage is in the staff area."
+   * and the button "Go to the staff area". Default "the admin console".
+   * `words.staffNote` / `words.staffConsole` replace either sentence whole.
+   */
+  staffConsoleLabel?: string;
+  /**
+   * Show the web address under the name (igloo upstream #1). Default true.
+   * false is for a back office whose companies have no public page to speak
+   * of: the address isn't shown or checked, and the company's address is
+   * still made from its name by the server. If that address can't be used
+   * when the form is sent (taken a moment ago, reserved), the field appears
+   * with the reason and a suggestion, so nobody is stuck behind a hidden
+   * error.
+   */
+  showAddress?: boolean;
+  /** Any of the form's fixed words (see `OnboardingWords`). */
+  words?: OnboardingWords;
+}
+
+/** Onboarding's words a host may replace. Each is used as given. */
+export interface OnboardingWords {
+  /** The address field's label. Default "Web address". */
+  addressLabel?: string;
+  /** The line under the address. Default "Your page's address on this site, where customers will find you. You can change it later." */
+  addressHint?: string;
+  /** The note platform staff read (with `staffConsoleHref`). Default from `staffConsoleLabel`. */
+  staffNote?: string;
+  /** The button under it. Default "Go to " + `staffConsoleLabel`. */
+  staffConsole?: string;
 }
 
 /** A one-time key for this form: a UUID where the browser has one, else 32 random hex characters. */
@@ -86,6 +118,9 @@ export function Onboarding(props: OnboardingProps) {
     initialSession,
     onDone,
     staffConsoleHref = null,
+    staffConsoleLabel,
+    showAddress = true,
+    words = {},
     theme,
     nonce,
     className,
@@ -137,7 +172,9 @@ export function Onboarding(props: OnboardingProps) {
   // What to ask the server about: the name (it suggests and checks, and adds
   // -2 when the suggestion is taken) until the owner edits the address; then
   // the address exactly as typed.
-  const queryKey = edited ? (slug ? `slug:${slug}` : "") : derived ? `name:${normalisedName}` : "";
+  // A hidden address (`showAddress={false}`) is never checked: the server
+  // makes it from the name when the form is sent, and says so if it can't.
+  const queryKey = edited ? (slug ? `slug:${slug}` : "") : derived && showAddress ? `name:${normalisedName}` : "";
   const settledKey = useDebounced(queryKey, 350);
 
   useEffect(() => {
@@ -332,6 +369,9 @@ export function Onboarding(props: OnboardingProps) {
   const slugSuggestion = slugError ? slugError.suggestion : problem ? problem.suggestion || null : null;
 
   const former = purpose === "onboarding" ? (session.data?.formerCompany ?? null) : null;
+  const addressLabel = words.addressLabel ?? ONBOARDING.addressLabel;
+  // Hidden until the address needs the owner (a conflict when sent), then shown for good.
+  const addressShown = showAddress || edited;
 
   if (landed) {
     return (
@@ -357,10 +397,10 @@ export function Onboarding(props: OnboardingProps) {
       <div className="aitw-panel aitw-onboard">
         {staffConsoleHref ? (
           <div className="aitw-stack" data-aitw-staff="">
-            <Notice tone="info">{ONBOARDING.staffNote(noun)}</Notice>
+            <Notice tone="info">{words.staffNote ?? ONBOARDING.staffNote(noun, staffConsoleLabel)}</Notice>
             <div className="aitw-actions">
               <a className="aitw-btn aitw-btn-secondary" href={staffConsoleHref}>
-                {ONBOARDING.staffConsole}
+                {words.staffConsole ?? ONBOARDING.staffConsoleButton(staffConsoleLabel)}
               </a>
             </div>
           </div>
@@ -432,8 +472,8 @@ export function Onboarding(props: OnboardingProps) {
             ) : null}
           </div>
 
-          {edited ? (
-            <Field id={slugId} label={ONBOARDING.addressLabel} error={slugMessage}>
+          {!showAddress && !edited ? null : edited ? (
+            <Field id={slugId} label={addressLabel} error={slugMessage}>
               <div className="aitw-slug-row">
                 <span className="aitw-slug-prefix" aria-hidden="true" title={publicUrlPrefix}>
                   {publicUrlPrefix}
@@ -466,7 +506,7 @@ export function Onboarding(props: OnboardingProps) {
             </Field>
           ) : (
             <div className="aitw-field">
-              <span className="aitw-label">{ONBOARDING.addressLabel}</span>
+              <span className="aitw-label">{addressLabel}</span>
               <div className="aitw-address">
                 <span className="aitw-address-text" data-aitw-address="">
                   <span className="aitw-address-prefix">{publicUrlPrefix}</span>
@@ -474,7 +514,7 @@ export function Onboarding(props: OnboardingProps) {
                 </span>
                 <button type="button" className="aitw-btn aitw-btn-link" onClick={startEdit}>
                   {ONBOARDING.change}
-                  <span className="aitw-sr"> {ONBOARDING.addressLabel.toLowerCase()}</span>
+                  <span className="aitw-sr"> {addressLabel.toLowerCase()}</span>
                 </button>
               </div>
               {slugMessage ? <span className="aitw-field-error">{slugMessage}</span> : null}
@@ -482,9 +522,11 @@ export function Onboarding(props: OnboardingProps) {
           )}
           {/* What the address is for, so "Available" beside a URL doesn't read
               like buying a domain (review T1-15). */}
-          <p className="aitw-hint" data-aitw-address-hint="">
-            {ONBOARDING.addressHint}
-          </p>
+          {addressShown ? (
+            <p className="aitw-hint" data-aitw-address-hint="">
+              {words.addressHint ?? ONBOARDING.addressHint}
+            </p>
+          ) : null}
 
           <div className="aitw-availability" id={statusId} role="status" aria-live="polite" data-aitw-availability="">
             {slugSuggestion ? (

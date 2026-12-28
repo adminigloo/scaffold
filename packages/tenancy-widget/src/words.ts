@@ -177,9 +177,9 @@ export const ONBOARDING = {
   addressHint: "Your page's address on this site, where customers will find you. You can change it later.",
   formerCompany: (name: string, noun: Noun) =>
     `You're no longer part of ${name}. If that's a mistake, ask its owner to invite you again. Or set up your own ${noun.singular} below.`,
-  staffNote: (noun: Noun) =>
-    `You run this site, so you don't need ${aNoun(noun.singular)} of your own. Everything you manage is in the admin console.`,
-  staffConsole: "Go to the admin console",
+  staffNote: (noun: Noun, consoleLabel: string = "the admin console") =>
+    `You run this site, so you don't need ${aNoun(noun.singular)} of your own. Everything you manage is in ${consoleLabel}.`,
+  staffConsoleButton: (consoleLabel: string = "the admin console") => `Go to ${consoleLabel}`,
   alreadyMade: (name: string, noun: Noun) =>
     `Your ${noun.singular} was already set up as "${name}". You can change its name in ${noun.singular} settings.`,
   // Review R2 T1BO-01: the answer was lost, but the company was made.
