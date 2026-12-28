@@ -21,6 +21,8 @@ import {
   BUSINESS_MODELS,
   DEFAULT_ANSWERS,
   TENANT_NOUNS,
+  reviewsByDefault,
+  signupsByDefault,
   type Answers,
 } from "../answers.js";
 
@@ -114,6 +116,12 @@ export const EVERY_CONFIGURATION: readonly Configuration[] = TENANT_NOUNS.flatMa
                     // single-business admin rule (one business writes them at /admin/posts).
                     includeSuite && !(tenantNoun === "none" && adminShell === "none") ? "--social" : "--no-social",
                     includeMarketing ? "--marketing" : "--no-marketing",
+                    // create-app 0.49: printed QR codes, on the suite axis too.
+                    // Ad tags, email sign-ups and reviews are left to their
+                    // defaults (on with a public site; with --marketing and a
+                    // shell; for a shop with a shell), so the sweep holds the
+                    // defaults themselves in every pairing.
+                    includeSuite ? "--qr" : "--no-qr",
                   ];
                   return {
                     label: flags.join(" "),
@@ -144,6 +152,14 @@ export const EVERY_CONFIGURATION: readonly Configuration[] = TENANT_NOUNS.flatMa
                       includeCustomers: includeSuite && !(tenantNoun === "none" && adminShell === "none"),
                       includeSocial: includeSuite && !(tenantNoun === "none" && adminShell === "none"),
                       includeMarketing,
+                      includeSignups: signupsByDefault({ includeMarketing, adminShell }),
+                      includeReviews: reviewsByDefault({
+                        businessModel,
+                        includeStore: includeSuite && !(tenantNoun === "none" && adminShell === "none"),
+                        tenantNoun,
+                        adminShell,
+                      }),
+                      includeQr: includeSuite,
                     },
                   };
                 }),

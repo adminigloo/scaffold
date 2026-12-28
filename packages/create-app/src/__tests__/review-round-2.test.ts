@@ -123,7 +123,7 @@ describe("TB2-07: a single-business project isn't told about company pages", () 
 describe("TB2-08: `add email` tells the same truth as a fresh generation", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "adminigloo-r2-add-"));
+    dir = await mkdtemp(join(tmpdir(), "igloo-r2-add-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });

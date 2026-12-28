@@ -203,10 +203,13 @@ import { site } from "@/seo";
  * up: a page whose date isn't known is listed without one, and a private
  * page is never listed.
  *
- * CACHED FOR AN HOUR, then built again (create-app 0.40): without it Next
- * builds this once, at \`next build\`, and the database-backed pages freeze.
+ * BUILT ON EVERY REQUEST (create-app 0.49): Next caches a metadata route like
+ * this one unless it uses a dynamic option, and a \`revalidate\` here still
+ * served a sitemap frozen at \`next build\` — the database-backed pages,
+ * and every page added since, missing.
+ * Crawlers ask for it rarely; building it each time costs nothing.
  */
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const more = await dynamicPages().catch(() => []);

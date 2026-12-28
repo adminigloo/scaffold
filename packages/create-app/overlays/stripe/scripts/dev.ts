@@ -112,7 +112,14 @@ function start(command: string, label: string): ChildProcess {
 
 console.info(`[dev] http://localhost:${port} - port from ${why}`);
 
-const next = start(`next dev --port ${port}`, "next");
+/**
+ * `-H localhost`: on this machine only, never every network interface (which
+ * asks the firewall to let the network in). Not `-H 127.0.0.1`: bound to the
+ * IP alone, Next 16.2 proxies each page back to itself at localhost once
+ * Clerk's middleware runs, and every page answers 500. package.json's own
+ * `dev` and `start` pass the same flag.
+ */
+const next = start(`next dev -H localhost --port ${port}`, "next");
 
 /**
  * The listener, started only if the CLI is there.

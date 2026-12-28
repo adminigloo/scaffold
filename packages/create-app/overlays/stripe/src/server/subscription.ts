@@ -15,8 +15,8 @@ import {
   type SubscriptionStatus,
 } from "__SCOPE__/billing";
 import { entitlements, plans as planTable, subscriptions } from "__SCOPE__/billing/schema";
-import { lineOfStoredRow } from "__SCOPE__/billing/server";
-import type { StripeSubscriptionItemSnapshot, StripeSubscriptionSnapshot } from "__SCOPE__/stripe";
+import { lifetimePurchases, lineOfStoredRow, liveLifetimePlan, liveStripeSubscription } from "__SCOPE__/billing/server";
+import type { LifetimePurchase, StripeSubscriptionItemSnapshot, StripeSubscriptionSnapshot } from "__SCOPE__/stripe";
 import { auditEntry, defineAuditedActions } from "__SCOPE__/observability";
 import { auditLog } from "__SCOPE__/observability/schema";
 import { tenants } from "__SCOPE__/tenancy/schema";
@@ -73,8 +73,14 @@ import { plans } from "@/plans";
  * money?" is the first question anyone asks about a suspicious grant, and it
  * has to be answerable from stored rows six months later by somebody who has
  * never read this file. Here it is answerable from the audit action alone.
+ *
+ * `lifetime` (create-app 0.48): a plan BOUGHT OUTRIGHT with one payment — a
+ * Checkout in payment mode, recorded from `checkout.session.completed`. Real
+ * money, and no Stripe subscription behind it: the row names no
+ * `stripe_subscription_id`, is `active` on the tier's one-time plan row, never
+ * renews, and ends only when the payment is refunded in full.
  */
-export type SubscriptionSource = "stripe" | "simulated";
+export type SubscriptionSource = "stripe" | "simulated" | "lifetime";
 
 /** A reference for a subscription Stripe is billing. */
 const STRIPE_SUBSCRIPTION_PATTERN = /^sub_[A-Za-z0-9_]+$/;
@@ -172,6 +178,40 @@ export const subscriptionAuditedActions = {
     /** Sensitive: a plan with no payment behind it, given by a person. */
     sensitive: true,
   },
+  "billing.subscription.lifetime": {
+    label: "Bought a plan outright, with one payment: it never renews",
+  },
+  "billing.lifetime.refunded": {
+    label: "A plan bought outright was refunded in full, so it ended",
+    sensitive: true,
+  },
+  "billing.subscription.cancelled_now": {
+    label: "Staff ended a plan now, before its paid period was over",
+    sensitive: true,
+  },
+  "billing.subscription.staff_changed": {
+    label: "Staff switched a company's plan",
+    sensitive: true,
+  },
+  "billing.price.set": {
+    label: "Set a price for one company",
+    /** Sensitive: it changes what one customer is charged. */
+    sensitive: true,
+  },
+  "billing.price.cleared": {
+    label: "Took away one company's own price: the list price applies again",
+    sensitive: true,
+  },
+  "billing.trial.extended": {
+    label: "Changed when one company's free trial ends",
+    sensitive: true,
+  },
+  "billing.testclock.started": {
+    label: "Started a Stripe test clock for a company (test deployments only)",
+  },
+  "billing.testclock.advanced": {
+    label: "Moved a company's Stripe test clock forward (test deployments only)",
+  },
   "billing.subscription.resynced": {
     label: "Re-pulled subscription state from Stripe into the firm's own tables",
     /**
@@ -199,7 +239,35 @@ export type SubscriptionAuditAction = keyof typeof subscriptionAuditedActions;
 const DEFAULT_ACTION_FOR: Record<SubscriptionSource, SubscriptionAuditAction> = {
   stripe: "billing.subscription.mirrored",
   simulated: "billing.subscription.simulated",
+  lifetime: "billing.subscription.lifetime",
 };
+
+/**
+ * One billing action a person took that is not a subscription write — a
+ * company's own price set or cleared, a trial end moved, a test clock
+ * (create-app 0.48) — on the same registry, so the company's history on its
+ * Billing card reads every `billing.*` row in one place.
+ */
+export async function recordBillingAction(input: {
+  readonly action: SubscriptionAuditAction;
+  readonly actorUserId: string | null;
+  readonly tenantId: string;
+  readonly resourceType: string;
+  readonly resourceId: string;
+  readonly metadata: Record<string, unknown>;
+}): Promise<void> {
+  await db.insert(auditLog).values(
+    auditEntry(subscriptionAuditRegistry, {
+      action: input.action,
+      actor: input.actorUserId ? { userId: input.actorUserId } : null,
+      scope: "staff",
+      tenantId: input.tenantId,
+      resourceType: input.resourceType,
+      resourceId: input.resourceId,
+      metadata: input.metadata,
+    }),
+  );
+}
 
 // ---------------------------------------------------------------------------
 // applySubscription
@@ -229,6 +297,12 @@ export interface ApplySubscriptionInput {
    */
   readonly priceMinor?: bigint | null;
   readonly stripeCustomerId: string | null;
+  /**
+   * A PLAN BOUGHT OUTRIGHT (create-app 0.48): the PaymentIntent that paid it
+   * and the invoice that is its receipt. Omitted: the row keeps what it holds.
+   */
+  readonly stripePaymentIntentId?: string | null;
+  readonly stripeInvoiceId?: string | null;
   /** Already mapped through `mapStripeSubscriptionStatus`. Never a raw Stripe string. */
   readonly status: SubscriptionStatus;
   readonly currentPeriodStart: Date | null;
@@ -423,6 +497,8 @@ async function writeSubscription(
     stripeSubscriptionId: input.stripeSubscriptionId,
     ...(input.stripeItemId !== undefined ? { stripeItemId: input.stripeItemId } : {}),
     ...(input.priceMinor !== undefined ? { priceMinor: input.priceMinor } : {}),
+    ...(input.stripePaymentIntentId !== undefined ? { stripePaymentIntentId: input.stripePaymentIntentId } : {}),
+    ...(input.stripeInvoiceId !== undefined ? { stripeInvoiceId: input.stripeInvoiceId } : {}),
     stripeCustomerId: input.stripeCustomerId,
     status: input.status,
     currentPeriodStart: input.currentPeriodStart,
@@ -1268,6 +1344,8 @@ export async function listMirroredSubscriptions(limit = 50): Promise<
   readonly {
     readonly id: string;
     readonly tenantId: string;
+    /** The company's name (create-app 0.48), so the list says who rather than an id. */
+    readonly tenantName: string | null;
     readonly line: string;
     readonly stripeSubscriptionId: string | null;
     readonly status: SubscriptionStatus;
@@ -1281,6 +1359,7 @@ export async function listMirroredSubscriptions(limit = 50): Promise<
     .select({
       id: subscriptions.id,
       tenantId: subscriptions.tenantId,
+      tenantName: tenants.name,
       line: subscriptions.line,
       stripeSubscriptionId: subscriptions.stripeSubscriptionId,
       status: subscriptions.status,
@@ -1291,6 +1370,135 @@ export async function listMirroredSubscriptions(limit = 50): Promise<
     })
     .from(subscriptions)
     .innerJoin(planTable, eq(planTable.id, subscriptions.planId))
+    .leftJoin(tenants, eq(tenants.id, subscriptions.tenantId))
     .orderBy(desc(subscriptions.updatedAt))
     .limit(limit);
+}
+
+// ---------------------------------------------------------------------------
+// A plan bought outright (create-app 0.48, 4e)
+// ---------------------------------------------------------------------------
+
+/**
+ * RECORD A PLAN BOUGHT OUTRIGHT (create-app 0.48): a row on the tier's
+ * one-time plan row, with no Stripe subscription, `active`, no period end —
+ * it never renews, and its plan's rows never expire. Read off its paid
+ * invoice (`invoice.paid`, `lifetimeFromInvoice`), its PaymentIntent
+ * (`payment_intent.succeeded`, `lifetimeFromPaymentIntent`), the return page,
+ * or (opted-in hosted checkout only) its Checkout Session. The PaymentIntent
+ * and the invoice are kept ON THE ROW: a refund ends the plan only when it is
+ * that PaymentIntent's.
+ *
+ * ONCE PER PAYMENT: a purchase already recorded (live, or ended by a refund)
+ * under the same PaymentIntent or invoice writes nothing, so the second of
+ * `invoice.paid` and `payment_intent.succeeded`, a redelivery a week later,
+ * or the return page after the webhook, can never bring a refunded plan back.
+ *
+ * Throws (so Stripe redelivers and the event stays visible) when the plan row
+ * isn't one src/plans.ts projects: money moved for something this record
+ * can't name. `alsoPaying` names a card subscription still live beside it —
+ * the person reading the log should cancel it at Stripe.
+ */
+export async function recordLifetimePurchase(
+  bought: LifetimePurchase,
+  at: Date,
+): Promise<ApplySubscriptionResult & { readonly alsoPaying: string | null; readonly duplicate: boolean }> {
+  const tier = plans.tierForRow(bought.planKey);
+  const row = plans.rows.find((candidate) => candidate.key === bought.planKey);
+  if (tier === undefined || tier.key !== bought.tierKey || row === undefined || row.interval !== "once") {
+    throw new PlanNotResolvedError(
+      `A lifetime purchase for ${bought.tenantId} names plan row "${bought.planKey}" (tier "${bought.tierKey}"), which src/plans.ts doesn't project as a one-time price.`,
+    );
+  }
+  const invoiceId = bought.invoiceId ?? null;
+  const already = (await lifetimePurchases(db, bought.tenantId)).find(
+    (purchase) =>
+      (bought.paymentIntentId !== null && purchase.stripePaymentIntentId === bought.paymentIntentId) ||
+      (invoiceId !== null && purchase.stripeInvoiceId === invoiceId),
+  );
+  if (already !== undefined) {
+    // Fill in whichever id the first record didn't know (the invoice event
+    // may not carry the PaymentIntent), never anything else.
+    const fill = {
+      ...(already.stripePaymentIntentId === null && bought.paymentIntentId !== null ? { stripePaymentIntentId: bought.paymentIntentId } : {}),
+      ...(already.stripeInvoiceId === null && invoiceId !== null ? { stripeInvoiceId: invoiceId } : {}),
+    };
+    if (Object.keys(fill).length > 0) {
+      await db.update(subscriptions).set(fill).where(eq(subscriptions.id, already.subscriptionId));
+    }
+    return {
+      subscriptionId: already.subscriptionId,
+      applied: false,
+      created: false,
+      status: already.status,
+      why: `This purchase (${bought.paymentIntentId ?? invoiceId}) is already recorded (${already.status}).`,
+      entitlements: null,
+      alsoPaying: null,
+      duplicate: true,
+    };
+  }
+  const paying = await liveStripeSubscription(db, bought.tenantId);
+  const result = await applySubscription({
+    tenantId: bought.tenantId,
+    tierKey: tier.key,
+    planKey: bought.planKey,
+    stripeSubscriptionId: null,
+    stripeCustomerId: bought.customerId,
+    stripePaymentIntentId: bought.paymentIntentId,
+    stripeInvoiceId: invoiceId,
+    // What was actually paid, so the billing page says it (a price of its own).
+    ...(bought.amountMinor !== null ? { priceMinor: bought.amountMinor } : {}),
+    status: "active",
+    currentPeriodStart: at,
+    currentPeriodEnd: null,
+    cancelAtPeriodEnd: false,
+    canceledAt: null,
+    trialEndsAt: null,
+    observedAt: at,
+    observedBy: `lifetime:${bought.paymentIntentId ?? invoiceId ?? "unknown"}`,
+    source: "lifetime",
+  });
+  return { ...result, alsoPaying: paying?.stripeSubscriptionId ?? null, duplicate: false };
+}
+
+/** Why a refund did or didn't end a plan bought outright. */
+export type LifetimeRefundOutcome =
+  | { readonly ended: true; readonly result: ApplySubscriptionResult }
+  | { readonly ended: false; readonly why: "no_lifetime_plan" | "different_payment" };
+
+/**
+ * A FULL REFUND of a plan bought outright ends it, now (the webhook's
+ * `charge.refunded`, once it has read the PaymentIntent's `purchase:
+ * "lifetime"`) — ONLY when the refunded PaymentIntent is the one stored on
+ * the company's live lifetime row. A refund of anything else (an older,
+ * already-refunded purchase; a PaymentIntent stamped by hand) leaves the plan
+ * standing, and says why.
+ */
+export async function endLifetimeOnRefund(input: {
+  readonly tenantId: string;
+  readonly paymentIntentId: string;
+  readonly at: Date;
+}): Promise<LifetimeRefundOutcome> {
+  const held = await liveLifetimePlan(db, input.tenantId);
+  const tier = held ? plans.tierForRow(held.planKey) : undefined;
+  if (!held || tier === undefined) return { ended: false, why: "no_lifetime_plan" };
+  if (held.stripePaymentIntentId !== input.paymentIntentId) return { ended: false, why: "different_payment" };
+  const result = await applySubscription({
+    tenantId: input.tenantId,
+    tierKey: tier.key,
+    planKey: held.planKey,
+    stripeSubscriptionId: null,
+    stripeCustomerId: held.stripeCustomerId,
+    status: "canceled",
+    currentPeriodStart: held.since,
+    currentPeriodEnd: input.at,
+    cancelAtPeriodEnd: false,
+    canceledAt: input.at,
+    trialEndsAt: null,
+    observedAt: input.at,
+    observedBy: `refund:${input.paymentIntentId}`,
+    source: "lifetime",
+    action: "billing.lifetime.refunded",
+  });
+  return { ended: true, result };
 }

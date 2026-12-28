@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
 import { PlanBannerSlot } from "@/components/PlanBannerSlot";
+import { SiteAdTagsSlot } from "@/components/SiteAdTagsSlot";
 import { SiteAnalyticsSlot } from "@/components/SiteAnalyticsSlot";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -49,6 +50,12 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
           variants (src/components/SiteAnalyticsSlot.tsx): the cookieless
           beacon with --analytics, nothing without. */}
       <SiteAnalyticsSlot />
+      {/* The ad tags (create-app 0.49). Generated in two variants
+          (src/components/SiteAdTagsSlot.tsx): with a public site, the tags —
+          nothing loads until the owner sets an ID, and never on the sign-in,
+          account, checkout or private-link pages (src/ad-tags.ts); without
+          one, or with --no-ads, nothing. */}
+      <SiteAdTagsSlot />
     </>
   );
 }

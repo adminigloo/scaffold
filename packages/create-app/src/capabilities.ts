@@ -201,7 +201,7 @@ export const CAPABILITY_EVIDENCE: readonly CapabilityEvidence[] = [
       "A metadataBase for relative Open Graph URLs to resolve against, and a " +
       "/robots.txt that refuses everything outside production. BOTH, because " +
       "either alone is a project with one of the two invisible failures still " +
-      "open: a shared link that renders as a grey box, or a preview " +
+      "open: a shared link that renders as a gray box, or a preview " +
       "deployment competing with the client's own site for their brand terms.",
     provenBy: (plan) =>
       (mentions(plan, ["src", "seo.ts"], "metadataBase", "INDEXABLE") && mentions(plan, ["app", "robots.ts"], "INDEXABLE")) ||
@@ -296,7 +296,7 @@ export const CAPABILITY_EVIDENCE: readonly CapabilityEvidence[] = [
     why:
       "The signed-in overview a buyer lands on, from the account overlay. THE " +
       "READ HALF OF `commerce.orders`, which claimed only the write: every " +
-      "order, licence key and entitlement `fulfilPurchase` produced was " +
+      "order, license key and entitlement `fulfilPurchase` produced was " +
       "reachable from one page keyed on a reference in a URL the buyer was " +
       "about to navigate away from, and the manifest said the project had " +
       "orders.",
@@ -568,7 +568,7 @@ export const CAPABILITY_EVIDENCE: readonly CapabilityEvidence[] = [
   {
     capability: "seo.defaults",
     why:
-      "Every project has a tab icon, home-screen icons and an install manifest drawn from its name and brand colour, a share " +
+      "Every project has a tab icon, home-screen icons and an install manifest drawn from its name and brand color, a share " +
       "card at a fixed address, one public-page list with a hook for database-backed pages feeding the sitemap, llms.txt and " +
       "llms-full.txt, and X-Robots-Tag on every private route from the proxy (create-app 0.40).",
     provenBy: (plan) =>
@@ -1057,7 +1057,7 @@ export const CAPABILITY_EVIDENCE: readonly CapabilityEvidence[] = [
     capability: "social.companies",
     why:
       "Each company's own social posts (create-app 0.41): /app/posts over /api/app/{id}/posts (the id in the path, " +
-      "asked every call), its cards in its own name and brand colour from the signed card route.",
+      "asked every call), its cards in its own name and brand color from the signed card route.",
     provenBy: (plan) =>
       mentions(plan, ["src", "server", "social.ts"], "buildSocialAdminHandlers", "companyAuthorizer(", "cardBrand(") &&
       exists(plan, "app", "api", "app", "[tenantId]", "posts", "[...path]", "route.ts") &&
@@ -1070,6 +1070,56 @@ export const CAPABILITY_EVIDENCE: readonly CapabilityEvidence[] = [
       "The words around a post's facts from a model (create-app 0.41, --ai): Claude Haiku 4.5 writes only the line on " +
       "the images and a short sign-off, every call held against the month on the AI ledger and settled at what the provider reported.",
     provenBy: (plan) => mentions(plan, ["src", "server", "social.ts"], "createAnthropicComplete(", "reserveAiAllowance(", "settleAiReservation("),
+  },
+  // create-app 0.49: the marketing defaults.
+  {
+    capability: "ads.tags",
+    why:
+      "Ad tags on the public pages and the visitor's choice about them: analytics' <AdTags> in the (site) layout's slot, " +
+      "kept off the private pages (src/ad-tags.ts), \"Your privacy choices\" in the footer's slot, and /privacy-choices.",
+    provenBy: (plan) =>
+      mentions(plan, ["src", "components", "SiteAdTagsSlot.tsx"], "<SiteAdTags") &&
+      mentions(plan, ["src", "components", "SiteAdTags.tsx"], "<AdTags", "adTagsOff(path)") &&
+      mentions(plan, ["src", "components", "PrivacyChoicesSlot.tsx"], "<PrivacyChoicesLink") &&
+      mentions(plan, ["app", "(site)", "privacy-choices", "page.tsx"], "<PrivacyChoicesLink"),
+  },
+  {
+    capability: "signups.list",
+    why:
+      "Visitor email sign-ups: the package's createSignups behind the landing page's form, the one-click unsubscribe " +
+      "route and its confirm page, and the list at /admin/email-list.",
+    provenBy: (plan) =>
+      mentions(plan, ["src", "server", "signups.ts"], "createSignups(", "createUnsubscribeHandlers(") &&
+      mentions(plan, ["src", "components", "marketing", "SignupSlot.tsx"], "<HomeSignup") &&
+      exists(plan, "app", "api", "signups", "[...path]", "route.ts") &&
+      mentions(plan, ["app", "(site)", "email-list", "unsubscribe", "page.tsx"], "suppress(") &&
+      mentions(plan, ["app", "admin", "email-list", "page.tsx"], "<EmailListPanel"),
+  },
+  {
+    capability: "reviews.collect",
+    why:
+      "This site's reviews: the form at /reviews over the package's public handler, every one pending until staff approve " +
+      "it at /admin/reviews, and the quotes on the landing page from approved reviews only.",
+    provenBy: (plan) =>
+      mentions(plan, ["src", "server", "reviews.ts"], "createReviewsPublicHandlers(", "createReviewsAdminHandlers(", "listReviewQuotes(") &&
+      mentions(plan, ["app", "(site)", "reviews", "page.tsx"], "<ReviewForm") &&
+      exists(plan, "app", "api", "reviews", "[...path]", "route.ts") &&
+      mentions(plan, ["app", "admin", "reviews", "page.tsx"], "<ReviewsSection"),
+  },
+  {
+    capability: "qr.short-links",
+    why: "Printed QR codes' short links: /q/<slug> redirects through analytics' createQrShortLink, and /q/ is out of search.",
+    provenBy: (plan) =>
+      mentions(plan, ["src", "qr.ts"], "createQrShortLink(") &&
+      mentions(plan, ["app", "q", "[slug]", "route.ts"], "qrShortLinkTarget(") &&
+      mentions(plan, ["src", "seo-paths.ts"], "/q/"),
+  },
+  {
+    capability: "seo.indexnow-button",
+    why: "Every sitemap page sent to IndexNow from the admin panel, through the seo package's indexNowSubmitAllHandler.",
+    provenBy: (plan) =>
+      mentions(plan, ["src", "server", "indexnow-actions.ts"], "indexNowSubmitAllHandler(") &&
+      mentions(plan, ["app", "admin", "indexnow", "page.tsx"], "<IndexNowButton"),
   },
 ];
 

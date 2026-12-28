@@ -457,6 +457,7 @@ export function renderCompanyRows(answers: Answers): string {
   createOptionValue,
   createProduct,
   estimatorEstimateItems,
+  estimatorPhotoRequests,
   estimatorPhotos,
   estimatorTakeoffs,
   issueClientKey,
@@ -604,11 +605,12 @@ export function renderCompanyRows(answers: Answers): string {
   }
   if (estimator) {
     blocks.push(`
-  // THE ESTIMATOR: estimate settings saved once (so this ${noun}'s instant
-  // estimates are open and its public routes really look rows up), a product
+  // THE ESTIMATOR: estimate settings saved once with instant estimates on
+  // (off for a new ${noun} since estimator 0.9), so this ${noun}'s public
+  // routes really look rows up; a product
   // with a supply attached and an option with a choice, an estimate with a
   // line, a photo on it, a website key, and the quote sent with its link.
-  await updateEstimatorSettings(database, tenantId, { businessName: \`\${Label} Estimates\`, taxRateBp: 725 });
+  await updateEstimatorSettings(database, tenantId, { businessName: \`\${Label} Estimates\`, taxRateBp: 725, instantEstimatesEnabled: true });
   const product = await createProduct(database, { tenantId, name: \`\${Label} probe product\`, measurementMode: "unit" });
   rows.product = product.id;
   strings.push(\`\${Label} probe product\`);
@@ -684,6 +686,20 @@ export function renderCompanyRows(answers: Answers): string {
     requesterHash: \`\${label}\`.padEnd(64, "2"),
   });
   strings.push(\`\${label}-probe-model\`);
+  // A photo request on the log (estimator 0.8, create-app 0.45), written to the
+  // table as the reading is, so the photo-requests route has this ${noun}'s
+  // requests (and the user agent that sent them) to leak.
+  await database.insert(estimatorPhotoRequests).values({
+    tenantId,
+    productId: product.id,
+    outcome: "read",
+    httpStatus: 200,
+    networkKey: \`r1:\${label}\`.padEnd(35, "3"),
+    country: "US",
+    userAgent: \`\${label}-probe-agent\`,
+    botLike: false,
+  });
+  strings.push(\`\${label}-probe-agent\`);
 `);
   }
   if (invoicing) {
@@ -2058,6 +2074,8 @@ export function renderFeatureIsolationTest(answers: Answers): string {
       `    estimator_quote_tokens: await all(sql\`select * from estimator_quote_tokens where tenant_id = \${a} order by id\`),`,
       `    estimator_photos: await all(sql\`select * from estimator_photos where tenant_id = \${a} order by id\`),`,
       `    estimator_takeoffs: await all(sql\`select * from estimator_takeoffs where tenant_id = \${a} order by id\`),`,
+      // estimator 0.8: the photo-request log, kept per company too.
+      `    estimator_photo_requests: await all(sql\`select * from estimator_photo_requests where tenant_id = \${a} order by id\`),`,
     );
   }
   if (answers.includeInvoicing) {
@@ -3519,7 +3537,7 @@ ${est ? `
   it("3b. the share (review G6): customers' photos stop at a fifth of the room, with the estimator's own sentence (never a 500), while staff files still go", async () => {
     const owner = await person("ext_files_share", "sam@share-owner.test", "Sam Share");
     const shared = await companyOf(owner, "Share Ramps");
-    await updateEstimatorSettings(db, shared, { businessName: "Share Ramps", taxRateBp: 0 });
+    await updateEstimatorSettings(db, shared, { businessName: "Share Ramps", taxRateBp: 0, instantEstimatesEnabled: true });
     const company = await tenancy.companyFor(shared);
     if (!company) throw new Error("no company");
     const probe = ESTIMATOR_PUBLIC_ROUTES.find((route) => route.kind === "photo")?.body as { imageBase64: string; mediaType: string };
@@ -3617,7 +3635,7 @@ ${sched ? `
   });
 ` : ""}${est ? `
   it("6. a customer's estimate photo is kept privately with its estimate, opens through the ${noun}'s route, and is listed with its estimate once the lead is sent (review BO-13)", async () => {
-    await updateEstimatorSettings(db, fx.aId, { businessName: "Alpha Lawn Care", taxRateBp: 0 });
+    await updateEstimatorSettings(db, fx.aId, { businessName: "Alpha Lawn Care", taxRateBp: 0, instantEstimatesEnabled: true });
     const product = await createProduct(db, { tenantId: fx.aId, name: "Ramp", measurementMode: "unit", basePrice: 50_000 });
     const probe = ESTIMATOR_PUBLIC_ROUTES.find((route) => route.kind === "photo")?.body as { imageBase64: string; mediaType: string };
     const { handle } = buildEstimatorPublicHandlers();

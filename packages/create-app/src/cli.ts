@@ -4,10 +4,13 @@ import {
   AUDIENCES,
   BUSINESS_MODELS,
   DEFAULT_ANSWERS,
+  NEON_REGIONS,
   TENANT_NOUNS,
   assertAnswersCompatible,
   customersByDefault,
   packagesFor,
+  reviewsByDefault,
+  signupsByDefault,
   requiredEnvFor,
   deferredUntilDeployedFor,
   tenantLabelPlural,
@@ -16,6 +19,7 @@ import {
   type Answers,
   type Audience,
   type BusinessModel,
+  type NeonRegion,
   type TenantNoun,
 } from "./answers.js";
 import { createPrompter, type Prompter } from "./prompt.js";
@@ -55,6 +59,16 @@ export interface CliFlags {
   readonly store?: boolean;
   readonly customers?: boolean;
   readonly social?: boolean;
+  /** Ad tags and the privacy choice (create-app 0.49). On by default where there is a public site; never prompted for. */
+  readonly ads?: boolean;
+  /** Visitor email sign-ups (create-app 0.49). On by default with --marketing and an admin panel; never prompted for. */
+  readonly signups?: boolean;
+  /** This site's own customer reviews (create-app 0.49). On by default for a shop; never prompted for. */
+  readonly reviews?: boolean;
+  /** Printed QR codes' short links, /q/<slug> (create-app 0.49). Off unless asked for; never prompted for. */
+  readonly qr?: boolean;
+  /** The Neon project's region: vercel.json pins the server functions next to it. Never prompted for. */
+  readonly neonRegion?: NeonRegion;
 }
 
 export class UnknownFlagValueError extends Error {
@@ -105,6 +119,11 @@ export function parseArgs(argv: readonly string[]): CliFlags {
   let store: boolean | undefined;
   let customers: boolean | undefined;
   let social: boolean | undefined;
+  let ads: boolean | undefined;
+  let signups: boolean | undefined;
+  let reviews: boolean | undefined;
+  let qr: boolean | undefined;
+  let neonRegion: NeonRegion | undefined;
 
   /** Supports both `--flag value` and `--flag=value`. */
   const readValue = (arg: string, prefix: string, index: number): string | undefined =>
@@ -148,6 +167,14 @@ export function parseArgs(argv: readonly string[]): CliFlags {
     else if (arg === "--no-customers") customers = false;
     else if (arg === "--social") social = true;
     else if (arg === "--no-social") social = false;
+    else if (arg === "--ads") ads = true;
+    else if (arg === "--no-ads") ads = false;
+    else if (arg === "--signups") signups = true;
+    else if (arg === "--no-signups") signups = false;
+    else if (arg === "--reviews") reviews = true;
+    else if (arg === "--no-reviews") reviews = false;
+    else if (arg === "--qr") qr = true;
+    else if (arg === "--no-qr") qr = false;
     else if (arg === "--aeo") aeo = true;
     else if (arg === "--no-aeo") aeo = false;
     else if (arg === "--analytics") analytics = true;
@@ -168,6 +195,9 @@ export function parseArgs(argv: readonly string[]): CliFlags {
     } else if (arg === "--admin" || arg.startsWith("--admin=")) {
       const v = readValue(arg, "--admin", i);
       if (v !== undefined) adminShell = oneOf("admin", v, ADMIN_SHELLS);
+    } else if (arg === "--neon-region" || arg.startsWith("--neon-region=")) {
+      const v = readValue(arg, "--neon-region", i);
+      if (v !== undefined) neonRegion = oneOf("neon-region", v, NEON_REGIONS);
     } else if (!arg.startsWith("-")) {
       // A bare word that is not the value of the flag before it.
       const previous = argv[i - 1];
@@ -176,7 +206,8 @@ export function parseArgs(argv: readonly string[]): CliFlags {
         previous === "--tenant-noun" ||
         previous === "--audience" ||
         previous === "--model" ||
-        previous === "--admin";
+        previous === "--admin" ||
+        previous === "--neon-region";
       if (!consumed) name ??= arg;
     }
   }
@@ -209,6 +240,11 @@ export function parseArgs(argv: readonly string[]): CliFlags {
     store,
     customers,
     social,
+    ...(ads === undefined ? {} : { ads }),
+    ...(signups === undefined ? {} : { signups }),
+    ...(reviews === undefined ? {} : { reviews }),
+    ...(qr === undefined ? {} : { qr }),
+    ...(neonRegion ? { neonRegion } : {}),
   };
 }
 
@@ -234,6 +270,13 @@ export const HELP = `
                        see who pays for what at /admin/billing/subscribers.
   --model <m>          none | one-time | subscription | both
   --admin <a>          none | minimal | full
+  --neon-region <r>    The region your Neon project is in, e.g. aws-us-west-2.
+                       vercel.json then runs the server functions next to it
+                       ("regions": ["pdx1"]); without it they run in Vercel's
+                       default, iad1, and every query pays the distance.
+                       aws-us-east-1, aws-us-east-2, aws-us-west-2,
+                       aws-eu-central-1, aws-eu-west-2, aws-ap-southeast-1,
+                       aws-ap-southeast-2 or aws-sa-east-1.
   --ai / --no-ai       Include streaming route conventions.
   --email / --no-email Include transactional email.
   --feedback           In-app feedback: the end-user widget, the key-authenticated
@@ -328,6 +371,23 @@ export const HELP = `
                        crawlers, a sitemap. With companies, each company's
                        public pages get their own title, address and business
                        details and join the sitemap; token pages stay out.
+  --ads / --no-ads     Ad tags (Meta, Google, TikTok, Pinterest) on the public
+                       pages, "Your privacy choices" in the footer and a
+                       /privacy-choices page. On by default wherever there is a
+                       public site (--marketing, or a --model that takes money);
+                       nothing loads until you set an ID (NEXT_PUBLIC_*).
+  --signups            Email sign-ups: a "join the list" form on the landing
+    / --no-signups     page, one-click unsubscribe, the list at
+                       /admin/email-list. On by default with --marketing and an
+                       admin panel. Needs SIGNUPS_UNSUBSCRIBE_SECRET deployed.
+  --reviews            This site's own customer reviews: a /reviews page with
+    / --no-reviews     the form, every review approved at /admin/reviews first,
+                       approved ones quoted on the landing and pricing pages
+                       (none below two). On by default for a shop (--model
+                       one-time or both); needs an admin panel.
+  --qr / --no-qr       Printed QR codes: /q/<slug> short links, tagged so a scan
+                       counts as offline, from the codes in src/qr.ts. Off by
+                       default.
 
   With a --tenant-noun (companies), the estimator, scheduling, invoicing and
   messages are EACH COMPANY'S: its own screens at /app, its own public pages
@@ -611,6 +671,14 @@ export async function collectAnswers(
     includeStore,
     includeCustomers,
     includeSocial,
+    // create-app 0.49, never prompted for: ad tags are inert until an ID is
+    // set (on), email sign-ups come with a marketing site and an admin panel,
+    // reviews with a shop, QR codes only when asked for.
+    includeAds: flags.ads ?? DEFAULT_ANSWERS.includeAds,
+    includeSignups: flags.signups ?? signupsByDefault({ includeMarketing, adminShell }),
+    includeReviews: flags.reviews ?? reviewsByDefault({ businessModel, includeStore, tenantNoun, adminShell }),
+    includeQr: flags.qr ?? DEFAULT_ANSWERS.includeQr,
+    ...(flags.neonRegion ? { neonRegion: flags.neonRegion } : {}),
     scope: DEFAULT_ANSWERS.scope,
   };
   // Refused here, before a directory is created, with the reason.
@@ -924,7 +992,8 @@ export function nextSteps(answers: Answers, targetDir: string): string {
             `Estimator (each ${answers.tenantNoun.toLowerCase()} runs its own):`,
             "  1. The owner saves the sales tax and labor rate in Estimate settings",
             "     (/app/estimates/settings); the name comes from /settings/company.",
-            "     Until then its estimate page is closed and no quote can be sent.",
+            "     Until then no quote can be sent. Its estimate page opens only once",
+            "     the owner also turns on \"Take instant estimates\" there.",
             "  2. It builds its price book at /app/price-book: its products, priced",
             "     from its own supplies, labor and markup — or \"Load a sample",
             "     catalog\" to start from an example. A product stays off the",
@@ -939,8 +1008,9 @@ export function nextSteps(answers: Answers, targetDir: string): string {
         : [
             "Estimator:",
             "  1. Save your business name, sales tax and labor rate at",
-            "     /admin/estimator/settings. Until you do, /estimate is closed and no",
-            "     quote can be sent.",
+            "     /admin/estimator/settings. Until you do, no quote can be sent.",
+            "     /estimate opens only once you also turn on \"Take instant",
+            "     estimates\" there.",
             "  2. Build your price book at /admin/estimator: your products, priced",
             "     from your own supplies, labor and markup — or \"Load a sample",
             "     catalog\" to start from an example. A product stays off /estimate",

@@ -100,6 +100,9 @@ export interface PlanStandingView {
 export async function planStandingOf(_tenantId: string): Promise<PlanStandingView | null> {
   return null;
 }
+
+/** Nothing is cached here: there is no plan to read again. */
+export function forgetPlanStanding(_tenantId: string): void {}
 ${billing ? `
 /**
  * Each product line's standing for an account — billing's own reading of its
@@ -174,7 +177,7 @@ import {
   grantsForPlan,
   type PlanStanding,
 } from "${scope}/billing";
-import { loadCompanyPlan, type BillingDb, type CompanyPlan } from "${scope}/billing/server";${estimator ? `
+import { companyTrialEnd, loadCompanyPlan, type BillingDb, type CompanyPlan } from "${scope}/billing/server";${estimator ? `
 import { estimatorEstimates } from "${scope}/estimator/schema";` : ""}
 import { tenants } from "${scope}/tenancy/schema";
 import type { CompanyPlanGate } from "${scope}/tenancy/server";
@@ -206,7 +209,9 @@ import { plans } from "@/plans";
  * made, so nobody needs a card to start. On a project that ran before plans
  * were enforced, set PLANS_ENFORCED_FROM to the day you deployed this, and
  * every existing ${noun} gets a fresh trial from then instead of being
- * closed the moment you deploy.
+ * closed the moment you deploy. Staff can move one ${noun}'s trial end from
+ * its Billing card in the operator console (create-app 0.48): it wins over
+ * both, longer or shorter.
  *
  * LIMITS come from the plan (src/plans.ts). On the free trial, a ${noun} gets
  * the limits of the highlighted plan, so it tries what most people buy.
@@ -255,6 +260,8 @@ export async function companyPlan(tenantId: string, executor: BillingDb = db): P
     tenantId,
     trialStartedAt: await trialStartedAt(executor, tenantId),
     trialDays: TRIAL_DAYS,
+    // The trial end staff set for this ${noun}, if any (billing 0.7): wins.
+    trialEndsAt: await companyTrialEnd(executor, tenantId),
     // Per product line (billing 0.5): open while any line is paid for.
     plans,
   });
@@ -310,8 +317,35 @@ export function planStandingOf(tenantId: string): Promise<PlanStanding> {
   return planGate.standing(tenantId);
 }
 
+/**
+ * Read this ${noun}'s standing afresh next time (create-app 0.48.1), instead
+ * of from the gate's 15-second cache: after a payment is recorded on the
+ * return page, and on the operator's Billing card, so neither the banner nor
+ * the Ops badge says the old state.
+ */
+export function forgetPlanStanding(tenantId: string): void {
+  planGate.forget?.(tenantId);
+}
+
 /** Spread into createCompanyRouteSeams / createPublicCompanySeams. */
 export const companyPlanOption: { readonly plan: CompanyPlanGate } = { plan: planGate };
+
+/** The public pages a closed plan never closes: the links already sent (see below). */
+const KEPT_OPEN_PAGES = ["/quote/", "/visit/", "/invoice/", "/book/manage/"] as const;
+
+/**
+ * THE LINKS A ${noun.toUpperCase()} ALREADY SENT ITS CUSTOMERS stay open while its plan is
+ * closed (create-app 0.48, K1): \`path\` is a public page's path after
+ * /t/{web address}. A quote, a visit, an invoice and a booking's own page
+ * stay open, so its customers can still see, accept, reschedule and pay what
+ * they were sent; new requests (the home page, the estimate page, booking)
+ * close. The APIs behind them stay open the same way (tenancy's
+ * \`keptOpenWhilePlanClosed\`, through \`companyPlanOption\`). Asked by
+ * src/components/PublicCompanyGate.tsx; a suspended ${noun} closes them all.
+ */
+export function pageKeptOpenWhilePlanClosed(path: string): boolean {
+  return KEPT_OPEN_PAGES.some((prefix) => path.startsWith(prefix) && path.length > prefix.length);
+}
 
 /** The permission loaders, trimmed to "see, pay, manage the team" while a ${noun}'s plan is closed. */
 export function gateLoaders<L extends Parameters<typeof gatePermissionLoaders>[0]>(loaders: L): L {
@@ -524,6 +558,7 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import type { PlanStanding } from "${scope}/billing";
 import { env } from "@/env";
+import { PLAN_BANNER_WORDS, type PlanBannerWords } from "@/plan-banner-words";
 import { currentPrincipal } from "@/server/auth";
 import { loadTenantPermissions } from "@/server/permissions";
 import { planStandingOf } from "@/server/plan-gate";
@@ -538,9 +573,13 @@ import { tenancy } from "@/server/tenancy";
  *   - a closed plan: that work is paused, and what opens it again.
  * "Choose a plan" is a link only for someone who can manage the plan.
  *
+ * THE WORDS ARE THE PROJECT'S (create-app 0.48, K5): src/plan-banner-words.ts,
+ * or \`words\` here for one place that says it differently.
+ *
  * It must never fail a page: anything it can't read, it doesn't show.
  */
-export async function PlanBannerSlot(): Promise<ReactNode> {
+export async function PlanBannerSlot(props: { readonly words?: Partial<PlanBannerWords> } = {}): Promise<ReactNode> {
+  const words: PlanBannerWords = { ...PLAN_BANNER_WORDS, ...props.words };
   try {
     if (!env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY) return null;
     // A prerendered page has no request, and no reader to tell.
@@ -552,7 +591,10 @@ export async function PlanBannerSlot(): Promise<ReactNode> {
     const session = await tenancy.resolveSession({ userId: principal.userId });
     if (session.state !== "ready") return null;
     const standing = await planStandingOf(session.company.id);
-    const sentence = bannerSentence(standing, session.company.name);
+    // The ${noun}'s own time zone (create-app 0.48.1), so the banner's day is
+    // the day the operator's Billing card says. UTC when it set none.
+    const timeZone = (await tenancy.companyProfile(session.company.id))?.timeZone ?? null;
+    const sentence = bannerSentence(standing, session.company.name, new Date(), words, timeZone);
     if (sentence === null) return null;
     const permissions = await loadTenantPermissions({ principal, tenantId: session.company.id });
     const canChoose = permissions?.can("subscriptions.manage") ?? false;
@@ -566,10 +608,10 @@ export async function PlanBannerSlot(): Promise<ReactNode> {
           <span>{sentence}</span>
           {canChoose ? (
             <Link href="/account/billing" className="font-medium text-accent underline underline-offset-2">
-              {closed ? "Choose a plan" : standing.state === "grace" ? "Update your card" : "See plans"}
+              {words.link(standing.state)}
             </Link>
           ) : closed ? (
-            <span className="text-ink-muted">Ask the owner to choose a plan.</span>
+            <span className="text-ink-muted">{words.askOwner({ name: session.company.name })}</span>
           ) : null}
         </div>
       </div>
@@ -581,31 +623,40 @@ export async function PlanBannerSlot(): Promise<ReactNode> {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function dateWords(at: Date): string {
-  return at.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+/** "February 2", in the ${noun}'s time zone (UTC when it set none, or one the runtime doesn't know). */
+function dateWords(at: Date, timeZone: string | null = null): string {
+  try {
+    return at.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: timeZone ?? "UTC" });
+  } catch {
+    return at.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+  }
 }
 
-/** The banner's words, or null when there's nothing to say. */
-export function bannerSentence(standing: PlanStanding, companyName: string, now: Date = new Date()): string | null {
+/** The banner's words (src/plan-banner-words.ts, or \`words\`), or null when there's nothing to say. */
+export function bannerSentence(
+  standing: PlanStanding,
+  companyName: string,
+  now: Date = new Date(),
+  words: PlanBannerWords = PLAN_BANNER_WORDS,
+  /** The ${noun}'s IANA time zone for the dates (create-app 0.48.1); null: UTC. */
+  timeZone: string | null = null,
+): string | null {
   const daysLeft = standing.until ? Math.max(0, Math.ceil((standing.until.getTime() - now.getTime()) / DAY_MS)) : null;
+  const name = companyName;
   switch (standing.state) {
     case "active":
       return null;
     case "trial":
-      return daysLeft === null
-        ? null
-        : \`Free trial: \${daysLeft === 1 ? "1 day" : \`\${daysLeft} days\`} left for \${companyName}.\`;
+      return daysLeft === null || !standing.until ? null : words.trial({ name, days: daysLeft, date: dateWords(standing.until, timeZone) });
     case "grace":
-      return standing.until
-        ? \`The last payment for \${companyName} didn't go through. Update the card by \${dateWords(standing.until)} to keep everything running.\`
-        : \`The last payment for \${companyName} didn't go through. Update the card to keep everything running.\`;
+      return words.grace({ name, date: standing.until ? dateWords(standing.until, timeZone) : null });
     case "ending":
       if (!standing.until || daysLeft === null || daysLeft > 14) return null;
-      return \`\${companyName}'s plan ends on \${dateWords(standing.until)}.\`;
+      return words.ending({ name, date: dateWords(standing.until, timeZone) });
     case "ended":
-      return \`\${companyName}'s plan has ended. You can still see everything, but new work is paused until there's a plan again.\`;
+      return words.ended({ name });
     case "none":
-      return \`\${companyName}'s free trial has ended. You can still see everything, but new work is paused until there's a plan.\`;
+      return words.none({ name });
   }
 }
 `;

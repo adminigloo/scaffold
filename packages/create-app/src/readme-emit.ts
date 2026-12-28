@@ -8,7 +8,7 @@
  * mode does and plainly does NOT do yet, and the installed packages.
  */
 
-import { tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
+import { adsOn, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
 import { cardPaymentsSetup } from "./payments-emit.js";
 import type { ProjectManifest } from "./manifest.js";
 
@@ -40,7 +40,7 @@ export const TENANCY_2A_NOT_INCLUDED: readonly string[] = [
   "**Custom domains and subdomains.** Public pages live at `/t/{web-address}`.",
   "**Impersonation** (\"view as this company\") from the operator console, and platform-wide feature reports (all companies' visits, estimates, invoices) in `/admin`.",
   "**Search indexing of company pages**, and per-company SEO.",
-  "**Logo and colour inside emails.** Emails carry the company's name and reply-to; their bodies are plain text.",
+  "**Logo and color inside emails.** Emails carry the company's name and reply-to; their bodies are plain text.",
   "**Emailing customers about a time-zone correction** made in company settings. Visits keep their clock times and reminders are re-queued silently.",
   "**A scheduling embed** (a script for the company's own website). The booking page's address is shown to copy. The estimator gives each company a button and a page frame for its website; its keyed React component needs a React site and access to the private package registry.",
   "**Payment instructions and per-feature identity in single-business mode.** A single business's invoices carry the name, contact and time zone saved in its Schedule or Estimate settings (else the site's name); how customers pay is left blank.",
@@ -227,7 +227,7 @@ export function websiteSection(answers: ProjectManifest["answers"]): string[] {
       shell
         ? `- **This site's own numbers** at /admin/analytics (staff.analytics.view), its own pages counted by the beacon in every (site) page and any website it registers, with its staff left out.`
         : `- **This site's own numbers** over /api/admin/analytics, its own pages counted by the beacon in every (site) page, with its staff left out.`,
-      "- **Nothing uses cookies.** A visitor's address and browser become a code that changes every day; Global Privacy Control, Do Not Track and `?analytics=off` are honoured. AUDIENCE_SECRET is optional (one is made from CLERK_SECRET_KEY). The daily tidy-up is /api/cron/analytics (vercel.json; it needs CRON_SECRET).",
+      "- **Nothing uses cookies.** A visitor's address and browser become a code that changes every day; Global Privacy Control, Do Not Track and `?analytics=off` are honored. AUDIENCE_SECRET is optional (one is made from CLERK_SECRET_KEY). The daily tidy-up is /api/cron/analytics (vercel.json; it needs CRON_SECRET).",
     );
     lines.push("");
   }
@@ -264,14 +264,47 @@ export function seoDefaultsSection(answers: ProjectManifest["answers"]): string[
   return [
     "### Search basics",
     "",
-    "- **Icons and a share card from your name and brand colour** (src/brand.ts): the tab icon, the home-screen icons, /manifest.webmanifest and /og.png, the card every page without its own shows. Keep src/brand.ts in step with app/globals.css when you rebrand.",
-    "- **One list of public pages** (src/site-pages.ts) for /sitemap.xml, /llms.txt and /llms-full.txt, and **one hook for database-backed pages** (`dynamicPages()` in src/dynamic-pages.ts): a page per row lands in all three. The sitemap and both llms files are cached for an hour.",
+    "- **Icons and a share card from your name and brand color** (src/brand.ts): the tab icon, the home-screen icons, /manifest.webmanifest and /og.png, the card every page without its own shows. Keep src/brand.ts in step with app/globals.css when you rebrand.",
+    "- **One list of public pages** (src/site-pages.ts) for /sitemap.xml, /llms.txt and /llms-full.txt, and **one hook for database-backed pages** (`dynamicPages()` in src/dynamic-pages.ts): a page per row lands in all three. The sitemap is built on every request (never frozen at the build); both llms files are cached for an hour.",
+    "- **Before you change any title, fill in docs/seo/baseline-template.md** (copy it to docs/seo/baseline-YYYY-MM-DD.md): where the site ranks today, by hand in a signed-in browser, so a later check can say what the change did.",
+    "- **Two tests to keep the words honest**: src/__tests__/title-budget.test.ts (every public page's title fits 60 characters with the brand, none repeats) and src/__tests__/llms-claims.test.ts (an empty list of claims llms.txt must never make: add yours).",
+    "- **CSS inlined into each page's HTML** (next.config.ts, `experimental.inlineCss`): faster first paint for text and static pages. Measure the home page on the deployed site before and after; delete the block if it got slower.",
     "- **X-Robots-Tag** on every answer under a private route (sign-in, sign-up, /account, /admin, /api, /setup, /welcome …), from the same list robots.txt reads (src/seo-paths.ts), sent by proxy.ts.",
     ...(answers.includeAnalytics
       ? ["- **Every AI crawler's read is logged** by proxy.ts, on every page (not only /llms.txt), after the answer has gone: a person's request costs one user-agent test, and never loads the database there."]
       : []),
     "",
   ];
+}
+
+/** The marketing defaults (create-app 0.49): ad tags, the email list, reviews and printed QR codes, for what this project has. */
+export function marketingDefaultsSection(answers: ProjectManifest["answers"]): string[] {
+  const lines: string[] = [];
+  if (adsOn(answers)) {
+    lines.push(
+      "- **Ad tags (Meta, Google, TikTok, Pinterest), inert until you set an ID** (NEXT_PUBLIC_META_PIXEL_ID, NEXT_PUBLIC_GOOGLE_TAG_ID, NEXT_PUBLIC_TIKTOK_PIXEL_ID, NEXT_PUBLIC_PINTEREST_TAG_ID, on production only). Never on the sign-in, account, checkout or private-link pages (src/ad-tags.ts). \"Your privacy choices\" is in every page's footer and at /privacy-choices, which names only the platforms whose ID is set." +
+        (answers.includeSignups ? " A sign-up to the email list is sent to them as a lead, with the visitor's choice." : ""),
+    );
+  }
+  if (answers.includeSignups) {
+    lines.push(
+      "- **An email list**: the \"join the list\" form on the landing page (its words, and its rate limit, which is blank on purpose until you set one, in src/signups.ts), a one-click unsubscribe on every list email, and the list with its CSV export at /admin/email-list. Set SIGNUPS_UNSUBSCRIBE_SECRET (`openssl rand -base64 48`) on every deployment." +
+        (answers.includeEmail
+          ? " The welcome email is off until you fill in WELCOME_EMAIL and POSTAL_ADDRESS in src/signups.ts; send newsletters through `listMailer` (src/server/signups.ts), which skips anyone who unsubscribed."
+          : " This project has no email (`create-app add email`), so nothing is sent to the list yet."),
+    );
+  }
+  if (answers.includeReviews) {
+    lines.push(
+      "- **This site's reviews**: the form at /reviews, every review pending until someone approves it at /admin/reviews, and the approved ones quoted on the landing page and beside the pricing page's buttons. Nothing shows below two approved reviews, never a made-up one, and the pricing page's Product JSON-LD is rated only from real ones. Words and the (blank) rate limit in src/reviews.ts.",
+    );
+  }
+  if (answers.includeQr) {
+    lines.push(
+      "- **Printed QR codes**: print https://your-site/q/<slug> and list the slug in src/qr.ts. A scan lands on the page you name, tagged so it counts as offline, not direct. /q/ is out of search.",
+    );
+  }
+  return lines.length === 0 ? [] : ["### Marketing", "", ...lines, ""];
 }
 
 /** The "Book a call" section (Tenancy 2b-4c). Empty without the answer. */
@@ -309,7 +342,7 @@ export function socialSection(answers: ProjectManifest["answers"]): string[] {
     "",
     ...(companies
       ? [
-          `- **Each ${noun}'s own posts** at /app/posts (social.view to look, social.manage to write and approve): a post from its own facts becomes one draft per platform, its cards in the ${noun}'s own name and brand colour, pointing at its page here.`,
+          `- **Each ${noun}'s own posts** at /app/posts (social.view to look, social.manage to write and approve): a post from its own facts becomes one draft per platform, its cards in the ${noun}'s own name and brand color, pointing at its page here.`,
         ]
       : []),
     ...(site ? ["- **This site's own posts** at /admin/posts (staff.social.view, staff.social.manage); \"today\" there is SITE_TIME_ZONE in src/server/social.ts."] : []),
@@ -509,6 +542,8 @@ function primaryTables(answers: ProjectManifest["answers"]): string[] {
           "estimator_quote_tokens",
           "estimator_photos",
           "estimator_takeoffs",
+          // estimator 0.8: the photo-request log (its day salts have no tenant).
+          "estimator_photo_requests",
         ]
       : []),
     ...(answers.includeInvoicing ? ["invoices"] : []),
@@ -582,10 +617,10 @@ export function renderProjectReadme(manifest: ProjectManifest): string {
       "",
       `- Sign up and land on "What's your ${noun} called?" (/onboarding). The web address is suggested from the name and can be changed; reserved words are refused in a sentence. Refreshing or double-clicking never makes two.`,
       `- Someone invited signs up through the link and lands in the ${noun} that invited them, without onboarding.`,
-      `- Work through a setup checklist on the ${noun} dashboard (/dashboard): business details, invite the team, logo and colour${features.length > 0 ? " — and what each feature needs before customers can use it" : ""}.`,
+      `- Work through a setup checklist on the ${noun} dashboard (/dashboard): business details, invite the team, logo and color${features.length > 0 ? " — and what each feature needs before customers can use it" : ""}.`,
       `- Run the team at /settings/team: invite by email with a role (owner, admin, member, viewer${answers.includeScheduling ? ", crew" : ""}), resend or withdraw, change a role, remove someone (they lose access on their very next request), leave, and hand over ownership with the name typed.`,
       `- Belong to several ${plural} and switch between them from the header; the choice is remembered.`,
-      `- Set the ${noun}'s name, web address, logo, brand colour, time zone and contact details at /settings/company — once; every feature reads them from there${answers.includeInvoicing ? ", and the Invoices section says how customers pay" : ""}.`,
+      `- Set the ${noun}'s name, web address, logo, brand color, time zone and contact details at /settings/company — once; every feature reads them from there${answers.includeInvoicing ? ", and the Invoices section says how customers pay" : ""}.`,
       "",
     );
     if (features.length > 0) {
@@ -642,7 +677,7 @@ export function renderProjectReadme(manifest: ProjectManifest): string {
       ...(plansSold
         ? [
             "- Plans are each person's (src/plans.ts): `requireEntitlement(feature)`, `withEntitlement` and `<Entitled feature>` (src/server/access.ts) answer from the person's OWN account. `free:` in src/plans.ts is what an account with no plan gets.",
-            ...(shell ? ["- Who pays for what: /admin (subscribers by plan, MRR and ARR, new and cancelled, failed payments, free to paid) and /admin/billing/subscribers (each person, and Give free months)."] : []),
+            ...(shell ? ["- Who pays for what: /admin (subscribers by plan, MRR and ARR, new and canceled, failed payments, free to paid) and /admin/billing/subscribers (each person, and Give free months)."] : []),
           ]
         : []),
       ...(answers.includeEmail
@@ -682,6 +717,7 @@ export function renderProjectReadme(manifest: ProjectManifest): string {
   }
 
   lines.push(...seoDefaultsSection(answers));
+  lines.push(...marketingDefaultsSection(answers));
   lines.push(...feedbackSection(answers));
   lines.push(...assistantSection(answers));
   lines.push(...alertsAndFilesSection(answers));

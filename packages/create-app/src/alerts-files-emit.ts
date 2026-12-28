@@ -49,6 +49,7 @@
  */
 
 import { tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
+import { estimatorPhotosPath, estimatorReadsPhotos } from "./estimator-photos-emit.js";
 import { companiesMode } from "./tenancy-emit.js";
 
 /** Any of the three features that keep records files can belong to. */
@@ -79,6 +80,8 @@ export function alertHrefs(answers: Answers): Readonly<Record<string, string>> {
     out.crewDay = companies ? "/app/schedule/today" : "/admin/schedule/today";
   }
   if (answers.includeEstimator) out.estimate = companies ? "/app/estimates/{id}" : "/admin/estimates/{id}";
+  // create-app 0.45: photo reading's spend and traffic, on its own screen.
+  if (estimatorReadsPhotos(answers)) out.estimatorPhotos = estimatorPhotosPath(answers);
   if (answers.includeInvoicing) out.invoice = companies ? "/app/invoices/{id}" : shell ? "/admin/invoices/{id}" : "";
   if (answers.includeComms) out.messages = companies ? "/app/messages" : shell ? "/admin/comms" : "";
   if (answers.includeStorage) out.files = companies ? "/app/files" : shell ? "/admin/files" : "";
@@ -93,6 +96,9 @@ function alertFragments(answers: Answers): readonly string[] {
     ...(companiesMode(answers) ? ["tenancyAlertKinds"] : []),
     ...(answers.includeScheduling ? ["schedulingAlertKinds"] : []),
     ...(answers.includeEstimator ? ["estimatorAlertKinds"] : []),
+    // create-app 0.45: near the photo budget, at it, unusual traffic. Only
+    // where a model reads photos, so nobody else is offered them.
+    ...(estimatorReadsPhotos(answers) ? ["estimatorPhotoAlertKinds"] : []),
     ...(answers.includeInvoicing ? ["invoicingAlertKinds"] : []),
     ...(answers.includeComms ? ["commsAlertKinds"] : []),
     ...(answers.includeStorage ? ["storageAlertKinds"] : []),
@@ -149,6 +155,108 @@ export function renderAlerts(answers: Answers): string {
   return companiesMode(answers) ? renderAlertsCompanies(answers) : renderAlertsSingle(answers);
 }
 
+// ---------------------------------------------------------------------------
+// src/server/app-alerts.ts (create-app 0.45)
+// ---------------------------------------------------------------------------
+
+/**
+ * The project's OWN alert kinds, beside the packages'. alerts.ts composes
+ * them into ALERT_REGISTRY, ALERT_HREFS and (one business) alertsStaffKeys,
+ * so a kind of the project's own needs no edit to a generated file. Before
+ * this, adminigloo-studio added its photo-spend alerts, its booking alerts and
+ * its feedback alerts by hand-editing alerts.ts, which `upgrade` then has to
+ * leave as a `.new` beside every release's version.
+ *
+ * Generated empty and then the project's: `upgrade` rewrites a file only
+ * when the generator's text for it changed, and this text is meant to stay
+ * put. It imports only the notifications package (the "light half": alerts.ts
+ * imports it statically, so anything it imported would load with every
+ * alert); the event glue that raises the kinds lives elsewhere and calls
+ * `alerts.notify` with a draft.
+ */
+export function renderAppAlerts(answers: Answers): string {
+  const scope = answers.scope;
+  const companies = companiesMode(answers);
+  const noun = tenantLabel(answers).toLowerCase();
+  const audience = companies
+    ? ` * WHO GETS ONE: \`audience.permission\` is a permission a ${noun}'s roles hold
+ * (src/permissions/catalog.ts lists every installed package's, with the roles
+ * that hold each by default; "alerts.view" is held by every role that sees
+ * alerts). Only the ${noun}'s active members holding it NOW receive it.`
+    : ` * WHO GETS ONE: \`audience.permission\` names a permission, and
+ * APP_ALERT_STAFF_KEYS maps it to the staff key that holds it (a key
+ * src/permissions/catalog.ts declares, like "staff.alerts.view"). A
+ * permission with no mapping holds nobody, so a kind left out of the map
+ * reaches no one.`;
+  const example = companies
+    ? `
+ *     audience: { permission: "alerts.view" },`
+    : `
+ *     audience: { permission: "photos.costs.view" },`;
+  const staffKeys = companies
+    ? ""
+    : `
+/**
+ * Each of your kinds' permissions, mapped to the staff key that holds it:
+ *
+ *   "photos.costs.view": "staff.alerts.view",
+ *
+ * Spread into alertsStaffKeys() (src/server/alerts.ts) beside every installed
+ * package's map.
+ */
+export const APP_ALERT_STAFF_KEYS: Readonly<Record<string, string>> = {};
+`;
+  return `import { defineAlertKinds } from "${scope}/notifications";
+
+/**
+ * ${answers.projectName}'s OWN alert kinds, beside the installed packages'
+ * (create-app 0.45). src/server/alerts.ts composes them into ALERT_REGISTRY
+ * and ALERT_HREFS${companies ? "" : " (and their permissions into alertsStaffKeys)"}, so a kind of your own needs
+ * no edit to that generated file:
+ *
+ *   export const APP_ALERT_KINDS = defineAlertKinds({
+ *     kinds: [
+ *       {
+ *         key: "app.photos.near-budget",
+ *         label: "Photo estimates near today's budget",
+ *         category: "Estimates",${example}
+ *         defaultChannel: "in_app",
+ *       },
+ *     ],
+ *   });
+ *
+ * Then raise one where the thing happens, keyed by the fact it reports so a
+ * retry never alerts twice:
+ *
+ *   const { alerts, ALERT_HREFS } = await import("@/server/alerts");
+ *   await alerts.notify([{
+ *     tenantId, kind: "app.photos.near-budget", dedupeKey: \`near-budget:\${day}\`,
+ *     title: "Photo estimates are at 80% of today's budget", body: null,
+ *     href: ALERT_HREFS.photos, subject: null, actorUserId: null,
+ *   }]);
+ *
+ * A kind key is PERMANENT: it is stored on every alert row and every person's
+ * choice. Keep yours under \`app.\` so it can never collide with a package's.
+ *
+${audience}
+ *
+ * IMPORTS: this module imports only ${scope}/notifications. alerts.ts imports
+ * it statically, so anything imported here loads with every alert, and a glue
+ * module imported here would close an import loop (13.10). Keep the event
+ * code that raises these kinds in its own module.
+ */
+export const APP_ALERT_KINDS = defineAlertKinds({ kinds: [] });
+
+/**
+ * Where each of your kinds opens, by name: spread into ALERT_HREFS. A
+ * \`{name}\` in a pattern is replaced with the URL-encoded value:
+ *
+ *   photos: "${companies ? "/app/estimates/photos" : "/admin/estimator/photos"}",
+ */
+export const APP_ALERT_HREFS = {} as const;
+${staffKeys}`;
+}
+
 /** The pieces both variants of alerts.ts share, generated per feature set. */
 function alertsShared(answers: Answers): {
   readonly packageImports: string[];
@@ -169,6 +277,7 @@ function alertsShared(answers: Answers): {
   const inv = answers.includeInvoicing;
   const comms = answers.includeComms;
   const storage = answers.includeStorage;
+  const photos = estimatorReadsPhotos(answers);
   const noun = tenantLabel(answers).toLowerCase();
   const who = companies ? `the ${noun}` : "the business";
 
@@ -190,7 +299,13 @@ function alertsShared(answers: Answers): {
         ]
       : []),
     ...(sched && comms ? [`import { SCHEDULING_EMAIL_TEMPLATES } from "${scope}/scheduling/comms";`] : []),
-    ...(est ? [`import { estimatorAlertKinds, estimatorAlertsFor, type EstimatorEvent } from "${scope}/estimator";`] : []),
+    ...(est
+      ? [
+          photos
+            ? `import { checkPhotoAlerts, estimatorAlertKinds, estimatorAlertsFor, estimatorPhotoAlertKinds, type EstimatorEvent } from "${scope}/estimator";`
+            : `import { estimatorAlertKinds, estimatorAlertsFor, type EstimatorEvent } from "${scope}/estimator";`,
+        ]
+      : []),
     ...(est && comms ? [`import { ESTIMATOR_EMAIL_TEMPLATES } from "${scope}/estimator/comms";`] : []),
     ...(inv ? [`import { invoicingAlertKinds, invoicingAlertsFor, invoicingCardAlert, type CardAlert, type InvoicingEvent } from "${scope}/invoicing";`] : []),
     ...(inv && comms ? [`import { INVOICE_EMAIL_TEMPLATES } from "${scope}/invoicing/comms";`] : []),
@@ -212,9 +327,11 @@ function alertsShared(answers: Answers): {
  * \`npm update\`. A kind key is permanent: it is stored on every alert row and
  * every person's choice. Refused at load on a duplicate or malformed key.
  *
- * GENERATED: one fragment per installed package${companies ? " (tenancy's team alerts in a companies project only)" : ""}.
+ * GENERATED: one fragment per installed package${companies ? " (tenancy's team alerts in a companies project only)" : ""},
+ * then this project's own (APP_ALERT_KINDS, src/server/app-alerts.ts): add a
+ * kind of your own there, never here.
  */
-export const ALERT_REGISTRY = defineAlertRegistry([${fragments.join(", ")}]);`;
+export const ALERT_REGISTRY = defineAlertRegistry([${[...fragments, "APP_ALERT_KINDS"].join(", ")}]);`;
 
   const hrefEntries = Object.entries(alertHrefs(answers));
   const hrefs = `/**
@@ -226,6 +343,8 @@ export const ALERT_REGISTRY = defineAlertRegistry([${fragments.join(", ")}]);`;
  */
 export const ALERT_HREFS = {
 ${hrefEntries.map(([key, value]) => `  ${key}: ${JSON.stringify(value)},`).join("\n")}
+  // This project's own (src/server/app-alerts.ts).
+  ...APP_ALERT_HREFS,
 } as const;`;
 
   // The producers: one listener per installed package (13.6).
@@ -265,6 +384,36 @@ export async function alertOnEstimatorEvent(event: EstimatorEvent): Promise<void
     await alerts.notify(estimatorAlertsFor(event, { hrefs: { estimate: ALERT_HREFS.estimate } }));
   } catch (error) {
     reportAlertsError(error, { tenantId: event.tenantId, step: "estimator-event" });
+  }
+}`);
+  }
+  if (photos) {
+    producerBlocks.push(`
+/**
+ * Photo reading's spend and traffic (create-app 0.45, estimator 0.8), checked
+ * after each photo request is written down (src/server/estimator-photo-log.ts):
+ * 80% of today's budget, the budget spent (customers then type the count
+ * instead), and unusual traffic (one network refused 3+ times by a daily
+ * limit, or 20+ refused requests). Each is keyed by its kind and the UTC day,
+ * so it reaches a person at most once a day, to those who may see what the
+ * work costs (estimator.costs.view)${companies ? ` in ${who}` : ""}. Never
+ * throws: a failed alert must not fail the photo it counts.${companies ? `
+ *
+ * Per ${noun}, under the site's ceiling on each one's budget. The site's own
+ * ceiling across every ${noun} (ESTIMATOR_AI_SITE_CEILING_CENTS) has no alert
+ * here: alerts go to each ${noun}'s own people, and the site operator isn't one.` : ""}
+ */
+export async function alertOnEstimatorPhotos(tenantId: string, now: Date = new Date()): Promise<void> {
+  try {
+    await checkPhotoAlerts(db, {
+      tenantId,
+      now,
+      href: ALERT_HREFS.estimatorPhotos,${companies ? `
+      aiBudgetCeilingCents: ESTIMATOR_AI_CEILING_CENTS,` : ""}
+      notify: (drafts) => alerts.notify(drafts),
+    });
+  } catch (error) {
+    reportAlertsError(error, { tenantId, step: "estimator-photos" });
   }
 }`);
   }
@@ -574,9 +723,14 @@ function renderAlertsCompanies(answers: Answers): string {
     ...drizzle,
     ...shared.packageImports,
     `import { db } from "@/db";`,
+    // This project's own alert kinds: a static import, because app-alerts.ts
+    // imports nothing but the notifications package (no loop to close).
+    `import { APP_ALERT_HREFS, APP_ALERT_KINDS } from "@/server/app-alerts";`,
     ...(comms ? [`import { commsEmailConfigured, commsSenders } from "@/server/comms-senders";`] : []),
     ...(comms ? [`import { companyLinksFor } from "@/server/company-links";`] : []),
     `import { reportError } from "@/server/error-reporter";`,
+    // Constants only (estimator-config.ts imports nothing at load).
+    ...(estimatorReadsPhotos(answers) ? [`import { ESTIMATOR_AI_CEILING_CENTS } from "@/server/estimator-config";`] : []),
     ...(storage ? [`import { FILES_MORE_ROOM, reportStorageFull } from "@/server/files";`] : []),
     `import { log } from "@/server/logger";`,
     `import { tenancy } from "@/server/tenancy";`,
@@ -795,6 +949,7 @@ function renderAlertsSingle(answers: Answers): string {
     `import { db } from "@/db";`,
     ...(comms ? [`import { env } from "@/env";`] : []),
     ...(comms ? [`import { SITE_NAME } from "@/seo";`] : []),
+    `import { APP_ALERT_HREFS, APP_ALERT_KINDS, APP_ALERT_STAFF_KEYS } from "@/server/app-alerts";`,
     ...(comms ? [`import { commsEmailConfigured, commsSenders } from "@/server/comms-senders";`] : []),
     `import { reportError } from "@/server/error-reporter";`,
     ...(storage ? [`import { FILES_MORE_ROOM, reportStorageFull } from "@/server/files";`] : []),
@@ -805,7 +960,7 @@ function renderAlertsSingle(answers: Answers): string {
 
   // One dynamic import per installed feature's staff keys, and their spread.
   const loads = staffMaps.map(([, from]) => `import("${from}")`);
-  const spread = [...staffMaps.map(([name], i) => `...m${i}.${name}`), "...ALERTS_STAFF_KEYS"];
+  const spread = [...staffMaps.map(([name], i) => `...m${i}.${name}`), "...APP_ALERT_STAFF_KEYS", "...ALERTS_STAFF_KEYS"];
   const names = staffMaps.map((_, i) => `m${i}`);
 
   const alertsPage = shell ? `"/admin/alerts"` : "null";
@@ -930,7 +1085,9 @@ let staffKeys: Promise<Readonly<Record<string, string>>> | null = null;
 /**
  * Every package permission an alert or a screen asks, mapped to the staff
  * key that holds it: GENERATED, the spread of each installed feature's own
- * staff keys. A permission with no mapping holds nobody.
+ * staff keys, then this project's own (APP_ALERT_STAFF_KEYS,
+ * src/server/app-alerts.ts, a static import: it imports nothing back). A
+ * permission with no mapping holds nobody.
  *
  * Read on first use by DYNAMIC imports (13.10 rule 4), never at load:
  * comms.ts reaches the listeners (comms-hooks.ts reads them at its top
@@ -2203,6 +2360,7 @@ export function alertProducers(answers: Answers): readonly string[] {
     ...(companiesMode(answers) ? ["alertOnTenancyEvent"] : []),
     ...(answers.includeScheduling ? ["alertOnSchedulingEvent"] : []),
     ...(answers.includeEstimator ? ["alertOnEstimatorEvent"] : []),
+    ...(estimatorReadsPhotos(answers) ? ["alertOnEstimatorPhotos"] : []),
     ...(answers.includeInvoicing ? ["alertOnInvoicingEvent", "alertOnCardPayment"] : []),
     ...(answers.includeComms ? ["alertOnCommsFailure"] : []),
     ...(answers.includeStorage ? ["alertOnStorageUsage"] : []),

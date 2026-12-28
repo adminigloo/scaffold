@@ -11,7 +11,8 @@ export function StatusBadge({ status, refunded }: { readonly status: string; rea
   if (status === "refunded") return <Badge tone="warn">refunded</Badge>;
   if (refunded) return <Badge tone="warn">part refunded</Badge>;
   if (status === "paid" || status === "fulfilled") return <Badge tone="ok">{status}</Badge>;
-  return <Badge>{status}</Badge>;
+  // The stored status keeps its spelling; the badge shows the American one.
+  return <Badge>{status === "cancelled" ? "canceled" : status}</Badge>;
 }
 
 /** `formatMinor` throws on a currency code Intl doesn't know; the raw number is better than a broken page. */

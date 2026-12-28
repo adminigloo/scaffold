@@ -841,7 +841,7 @@ export function cardPaymentsSetup(answers: Answers, heading: string): string {
         `Each ${noun} takes card (and bank) payments ${takes} into ITS OWN Stripe account (Stripe Connect, Standard: its own Stripe dashboard, its own Stripe fees; Stripe carries losses). This site's own Stripe account only bills ${noun}s for their plans.`,
         "",
         "1. **Turn on Connect** for this site's Stripe account (Dashboard → Connect → Get started), choosing that " + `${noun}s` + " get the full Stripe dashboard.",
-        "2. **Fill in the platform profile and branding** (Connect → Settings: your business name, icon, colour and support details). Stripe's hosted onboarding shows them to every owner who connects, and refuses to start without them.",
+        "2. **Fill in the platform profile and branding** (Connect → Settings: your business name, icon, color and support details). Stripe's hosted onboarding shows them to every owner who connects, and refuses to start without them.",
         "3. **Add a webhook endpoint that listens to events on CONNECTED accounts** (Developers → Webhooks → Add endpoint → \"Listen to events on Connected accounts\") at `{your site}/api/webhooks/stripe-connect`, with these events:",
         "",
         ...events.map((e) => `   - \`${e}\``),
@@ -852,7 +852,7 @@ export function cardPaymentsSetup(answers: Answers, heading: string): string {
         ...storeNote,
         ...(invoicing
           ? [
-              `Every payment is recorded on the right invoice, or the ${noun}'s owners are told (the alert bell and email, with the payment's page in Stripe) — a wrong amount, a payment on a cancelled invoice, an overpayment after the invoice changed, a refund, a dispute, a bank payment that failed.`,
+              `Every payment is recorded on the right invoice, or the ${noun}'s owners are told (the alert bell and email, with the payment's page in Stripe) — a wrong amount, a payment on a canceled invoice, an overpayment after the invoice changed, a refund, a dispute, a bank payment that failed.`,
               "",
             ]
           : []),
@@ -871,7 +871,7 @@ export function cardPaymentsSetup(answers: Answers, heading: string): string {
         ...storeNote,
         ...(invoicing
           ? [
-              "Every payment is recorded on the right invoice, or reported (in /admin/errors, and to the alert bell and email with notifications) — a wrong amount, a payment on a cancelled invoice, an overpayment, a refund, a dispute, a bank payment that failed.",
+              "Every payment is recorded on the right invoice, or reported (in /admin/errors, and to the alert bell and email with notifications) — a wrong amount, a payment on a canceled invoice, an overpayment, a refund, a dispute, a bank payment that failed.",
               "",
             ]
           : []),

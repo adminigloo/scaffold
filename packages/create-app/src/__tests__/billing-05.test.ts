@@ -250,8 +250,11 @@ describe("a consumers project's sample plans, team and admin", () => {
 
 describe("the release lines a generated project needs", () => {
   it("billing 0.6 (free tier, on sale, planColumns, price_minor) and stripe 0.7 (items per line, one customer per tenant, each item's amount)", () => {
-    expect(packageVersions()["billing"]).toMatch(/^0\.6\.\d+$/);
-    expect(packageVersions()["stripe"]).toMatch(/^0\.7\.\d+$/);
+    // Since create-app 0.48: billing 0.7 (a price for one company, a trial end
+    // staff set, a plan bought outright) and stripe 0.8 (their Stripe side);
+    // stripe 0.9 since create-app 0.48.2 (a trial's card saved before its subscription).
+    expect(packageVersions()["billing"]).toMatch(/^0\.7\.\d+$/);
+    expect(packageVersions()["stripe"]).toMatch(/^0\.9\.\d+$/);
   });
 });
 

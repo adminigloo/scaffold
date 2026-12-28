@@ -168,7 +168,8 @@ describe("the estimator routes", () => {
     expect(cron).toContain("if (!secret || provided !== secret)");
     // Each job to a time budget inside maxDuration (review ADV-5, ADV-7).
     expect(cron).toContain("expireQuotes(db, tenantId, { onEvent: onEstimatorEvent, timeBudgetMs: 20_000 })");
-    expect(cron).toContain("purgeOrphanPhotos(db, estimatorPhotoStore, { timeBudgetMs: 20_000 })");
+    // 0.45: with an onError for the key clean-up estimator 0.8 runs in the same call.
+    expect(cron).toMatch(/purgeOrphanPhotos\(db, estimatorPhotoStore, \{\s*timeBudgetMs: 20_000,/);
     const vercel = JSON.parse(file(p, "vercel.json")) as { crons: Array<{ path: string; schedule: string }> };
     expect(vercel.crons.map((c) => c.path)).toContain("/api/cron/estimator");
     // Without comms too: an expired quote must stop reading as open whether or
@@ -202,7 +203,8 @@ describe("the pages", () => {
   it("are the widget's components, on the routes above", async () => {
     const p = await plan(FULL);
     const estimate = file(p, "app", "(site)", "estimate", "page.tsx");
-    expect(estimate).toContain('<EstimateTool baseUrl="/api/estimator" bookHref={ESTIMATE_BOOK_VISIT_HREF} />');
+    // create-app 0.45: ready in the first HTML, the title as the page's <h1>.
+    expect(estimate).toMatch(/<EstimateTool\s+baseUrl="\/api\/estimator"\s+bookHref=\{ESTIMATE_BOOK_VISIT_HREF\}\s+headingLevel=\{1\}/);
     expect(estimate).toContain('from "@adminigloo/estimator-widget"');
 
     const quote = file(p, "app", "(site)", "quote", "[token]", "page.tsx");
@@ -373,9 +375,11 @@ describe("answers, packages and the CLI", () => {
     const installed = packagesFor(answers());
     expect(installed).toContain("@adminigloo/estimator");
     expect(installed).toContain("@adminigloo/estimator-widget");
-    // The release lines: estimator 0.7 (forgetTenant, past records' dates), estimator-widget 0.7 (polish 3: <EstimatesQueueActions>).
-    expect(versionRangeFor("@adminigloo/estimator")).toMatch(/^\^0\.7\.\d+$/);
-    expect(versionRangeFor("@adminigloo/estimator-widget")).toMatch(/^\^0\.7\.\d+$/);
+    // The release lines: estimator 0.8 (visitor keys under a daily salt, publicConfigFor, the photo log),
+    // estimator-widget 0.10 (0.9: ready from a passed-in config, headingLevel; 0.10: the estimate sheet).
+    // 0.9 / 0.11: instant estimates start off for a new business, and the widget's first run says so.
+    expect(versionRangeFor("@adminigloo/estimator")).toMatch(/^\^0\.9\.\d+$/);
+    expect(versionRangeFor("@adminigloo/estimator-widget")).toMatch(/^\^0\.11\.\d+$/);
   });
 
   it("brings comms, storage and email with the estimator unless each is declined", async () => {
@@ -483,23 +487,6 @@ describe("the rest of the project knows the estimator is there", () => {
     expect(bare).toEqual(expect.arrayContaining(["estimator.pricing", "estimator.embed", "estimator.quotes", "estimator.builder"]));
     for (const key of ["estimator.photos", "estimator.photo-reading", "estimator.followups", "estimator.book-visit", "estimator.invoicing"]) {
       expect(bare, key).not.toContain(key);
-    }
-  });
-});
-
-// The nightly generator matrix built estimator-field-service and failed to
-// typecheck it here (2026-12-08); millatix/kit carries the same check.
-describe("an --estimator --ai project typechecks: a photo reading's spend has every ModelSpend field", () => {
-  it("records cachedWriteTokens and feesMicros, which src/server/ai.ts's ModelSpend requires", async () => {
-    const p = await plan({ includeAi: true });
-    const required = [...code(file(p, "src/server/ai.ts")).matchAll(/^\s+(\w+): [^;]+;$/gm)]
-      .map((m) => m[1]!)
-      .filter((name) => ["model", "inputTokens", "outputTokens", "cachedInputTokens", "cachedWriteTokens", "feesMicros", "reported"].includes(name));
-    expect(required).toEqual(expect.arrayContaining(["cachedWriteTokens", "feesMicros"]));
-    const services = code(file(p, ...SERVICES));
-    const spend = services.slice(services.indexOf("spend: {"), services.indexOf("},", services.indexOf("spend: {")));
-    for (const field of ["model:", "inputTokens:", "outputTokens:", "cachedInputTokens: 0,", "cachedWriteTokens: 0,", "feesMicros: 0n,", "reported:"]) {
-      expect(spend, field).toContain(field);
     }
   });
 });

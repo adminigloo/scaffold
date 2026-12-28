@@ -81,6 +81,11 @@ export function planStandingOf(tenantId: string): Promise<PlanStanding> {
   return planGate.standing(tenantId);
 }
 
+/** Read this account's standing afresh next time (create-app 0.48.1): after a payment, or staff changing it. */
+export function forgetPlanStanding(tenantId: string): void {
+  planGate.forget?.(tenantId);
+}
+
 /** One product line's standing for this person (null for a line the record doesn't declare). */
 export async function lineStandingOf(tenantId: string, line: string): Promise<LinePlan | null> {
   return (await personalPlan(tenantId)).lines.get(line) ?? null;

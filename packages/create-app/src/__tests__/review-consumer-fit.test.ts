@@ -48,8 +48,8 @@ const COMPANIES: Answers = { ...BASE, tenantNoun: "Company" };
 let project: string;
 let previousDir: string;
 beforeEach(async () => {
-  project = await mkdtemp(join(tmpdir(), "adminigloo-review-cf-"));
-  previousDir = await mkdtemp(join(tmpdir(), "adminigloo-review-cf-prev-"));
+  project = await mkdtemp(join(tmpdir(), "igloo-review-cf-"));
+  previousDir = await mkdtemp(join(tmpdir(), "igloo-review-cf-prev-"));
 });
 afterEach(async () => {
   await rm(project, { recursive: true, force: true });

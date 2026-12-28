@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { SKIP_TARGET, SKIP_TARGET_CLASS, SkipLink } from "@/components/SkipLink";
 
 /** One link as the frame draws it: already filtered for the viewer by `AuthHeader`. */
 export interface FrameLink {
@@ -74,6 +75,8 @@ export function SiteFrame(props: {
   if (!work || !inWork) {
     return (
       <div className="flex min-h-dvh flex-col">
+        {/* First on the page: past the header to the page (WCAG 2.4.1). */}
+        <SkipLink />
         <header className="border-b border-line bg-surface">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
             {/* The site's name, in words, as a link home: on every site ever
@@ -107,7 +110,9 @@ export function SiteFrame(props: {
           </div>
         </header>
         <Fragment key="banner">{props.banner}</Fragment>
-        <div className="flex-1">{props.children}</div>
+        <div id={SKIP_TARGET} tabIndex={-1} className={`flex-1 ${SKIP_TARGET_CLASS}`}>
+          {props.children}
+        </div>
         <Fragment key="footer">{props.footer}</Fragment>
       </div>
     );
@@ -175,6 +180,8 @@ function WorkArea(props: {
 
   return (
     <div className="min-h-dvh lg:flex">
+      {/* First on the page: past the sidebar and the top bar to the page (WCAG 2.4.1). */}
+      <SkipLink />
       {open ? (
         <button
           type="button"
@@ -291,7 +298,9 @@ function WorkArea(props: {
           </div>
         </header>
         <Fragment key="banner">{props.banner}</Fragment>
-        <div className="min-w-0 flex-1">{props.children}</div>
+        <div id={SKIP_TARGET} tabIndex={-1} className={`min-w-0 flex-1 ${SKIP_TARGET_CLASS}`}>
+          {props.children}
+        </div>
       </div>
     </div>
   );

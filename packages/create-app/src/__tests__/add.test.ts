@@ -39,12 +39,22 @@ const BASE: Answers = {
   includeStorage: false,
   includeAssistant: false,
   includeMarketing: false,
+  // create-app 0.49: ad tags are on by default; off here so `add ads` has something to add.
+  includeAds: false,
 };
+
+/**
+ * What a feature needs already on before it can be added: email sign-ups put
+ * their form on the landing page, so they need --marketing first.
+ */
+function baseFor(feature: FeatureName): Answers {
+  return feature === "signups" ? { ...BASE, includeMarketing: true } : BASE;
+}
 
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "adminigloo-add-"));
+  dir = await mkdtemp(join(tmpdir(), "igloo-add-"));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -70,7 +80,8 @@ describe("create-adminigloo-app add <feature>", () => {
   // the package pin are ALL replayed, not just the overlay's own files.
   for (const feature of ADDABLE_FEATURES) {
     it(`adds ${feature} exactly as generating with it would`, async () => {
-      await generate(BASE);
+      const base = baseFor(feature);
+      await generate(base);
 
       const plan = await planAdd(TEMPLATE_DIR, dir, feature);
       await applyAdd(plan);
@@ -95,8 +106,12 @@ describe("create-adminigloo-app add <feature>", () => {
         store: "includeStore",
         customers: "includeCustomers",
         social: "includeSocial",
+        ads: "includeAds",
+        signups: "includeSignups",
+        reviews: "includeReviews",
+        qr: "includeQr",
       } as const)[feature];
-      const expected = await projectFiles({ ...BASE, [key]: true });
+      const expected = await projectFiles({ ...base, [key]: true });
 
       const mismatches: string[] = [];
       for (const [relPath, want] of expected) {

@@ -136,13 +136,22 @@ function relativeLuminanceIsDark(colour: string): boolean {
 }
 
 export interface StripeProviderProps {
-  /** From `checkout.createIntent`. Elements cannot mount without one. */
+  /**
+   * A PaymentIntent's or SetupIntent's client secret: the shop's
+   * `checkout.createIntent`, or a plan's `billing.startPlanCheckout` /
+   * `billing.startCardUpdate`. Elements cannot mount without one.
+   */
   readonly clientSecret: string;
   readonly children: ReactNode;
 }
 
 /**
  * Wraps the Payment Element in a configured Stripe Elements context.
+ *
+ * SHARED (create-app 0.48): the shop's checkout, a plan's checkout, and
+ * "Update card" all mount the Payment Element through this one file, so they
+ * look the same and take the app's own colours. It ships in the stripe
+ * overlay, which every project that takes money has.
  *
  * Separate from CheckoutForm because the two have different reasons to change:
  * this file is theme plumbing, that file is the payment flow. It is also the

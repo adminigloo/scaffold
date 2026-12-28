@@ -3,10 +3,11 @@ import { z } from "zod";
 import { isLiveStatus } from "__SCOPE__/billing";
 import { auditEntry, defineAuditedActions } from "__SCOPE__/observability";
 import { auditLog } from "__SCOPE__/observability/schema";
-import { createBillingPortalSession, PlanChangeError, removeLine, subscriptionSnapshot } from "__SCOPE__/stripe";
+import { createBillingPortalSession, listCustomerInvoices, PlanChangeError, removeLine, subscriptionSnapshot } from "__SCOPE__/stripe";
 import { db } from "@/db";
 import { plans } from "@/plans";
 import { readSubscriptionForTenant, readSubscriptionsForTenant, type AccountSubscription } from "@/server/account";
+import { billingOptions } from "@/server/billing-options";
 import { stripe } from "@/server/stripe";
 import { applySubscription, mirrorStripeSubscription } from "@/server/subscription";
 import { requestContext } from "../request-context";
@@ -129,6 +130,15 @@ export const accountRouter = createTRPCRouter({
       // Stripe is absent; this is what makes that a guarantee rather than a
       // rendering choice, because the procedure is reachable directly.
       if (!stripe) return { status: "not_configured" };
+      // STRIPE'S PORTAL ONLY WHEN THE PROJECT OPTED IN (create-app 0.48,
+      // src/server/billing-options.ts). The default keeps everything on our
+      // own billing page: "Update card", the invoices, cancel and resume.
+      if (!billingOptions.customerPortal) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Your card, invoices and plan are all on this billing page. Use Update card to change the card.",
+        });
+      }
       const client = stripe;
 
       /**
@@ -264,27 +274,36 @@ export const accountRouter = createTRPCRouter({
       if (customerId === null) return { status: "no_customer", invoices: [] };
 
       try {
-        const listed = await client.stripe.invoices.list({
-          customer: customerId,
-          limit: input.limit,
-        });
+        // K6 (create-app 0.48): the status in words, what's still due on an
+        // open one, Stripe's own page and the PDF — read through the package,
+        // the same list the operator's Billing card shows.
+        // $0 invoices (Stripe makes one when a free trial starts, and on a
+        // switch during it) are left out (create-app 0.48.1): nothing was
+        // charged, and a list of "$0.00 Paid" reads as a bill. More are read
+        // so the list still holds `limit` real ones.
+        const listed = (await listCustomerInvoices(client, { customerId, limit: Math.min(input.limit * 3, 100) }))
+          .filter((invoice) => !(invoice.totalMinor === 0n && invoice.amountPaidMinor === 0n && invoice.amountDueMinor === 0n))
+          .slice(0, input.limit);
         return {
           status: "ok",
-          invoices: listed.data.map((invoice) => ({
-            id: invoice.id ?? "",
+          invoices: listed.map((invoice) => ({
+            id: invoice.id,
             // Stripe leaves `number` null on a draft. The id is not a
             // substitute — it is not what appears on the customer's statement —
             // so the UI is told there is no number rather than shown a fake one.
             number: invoice.number,
             status: invoice.status,
+            statusWords: invoice.statusWords,
             // Minor units, as `formatMinor` wants them and as every other
-            // amount in this project is carried. `amount_paid` rather than
-            // `total`: what was actually taken is what a receipt list is for.
-            amountPaidMinor: BigInt(invoice.amount_paid),
+            // amount in this project is carried. `amount_paid`: what was
+            // actually taken is what a receipt list is for; `amountDueMinor`
+            // is what an open one still asks for.
+            amountPaidMinor: invoice.amountPaidMinor,
+            amountDueMinor: invoice.amountDueMinor,
             currency: invoice.currency,
-            createdAt: new Date(invoice.created * 1000),
-            hostedUrl: invoice.hosted_invoice_url ?? null,
-            pdfUrl: invoice.invoice_pdf ?? null,
+            createdAt: invoice.createdAt,
+            hostedUrl: invoice.hostedUrl,
+            pdfUrl: invoice.pdfUrl,
           })),
         };
       } catch {
@@ -310,7 +329,11 @@ export interface AccountInvoice {
   readonly id: string;
   readonly number: string | null;
   readonly status: string | null;
+  /** "Paid", "Due", "Void", "Not collected" (create-app 0.48). */
+  readonly statusWords: string;
   readonly amountPaidMinor: bigint;
+  /** What an open invoice still asks for (create-app 0.48). */
+  readonly amountDueMinor: bigint;
   readonly currency: string;
   readonly createdAt: Date;
   readonly hostedUrl: string | null;
@@ -363,6 +386,16 @@ async function scheduleCancellation(
       message:
         "This subscription has already ended, so there is nothing to cancel or " +
         "resume. Choosing a plan starts a new one.",
+    });
+  }
+
+  // BOUGHT OUTRIGHT (create-app 0.48): nothing renews, so there is nothing to
+  // cancel or resume — and "cancel at period end" on a plan with no period
+  // would end it today. A full refund in Stripe is what ends it.
+  if (subscription.stripeSubscriptionId === null && subscription.interval === "once") {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "This plan was bought outright, so it never renews and there's nothing to cancel. Contact support about a refund.",
     });
   }
 

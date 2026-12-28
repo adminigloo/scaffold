@@ -82,8 +82,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           240px sidebar beside the page leaves a 390px screen about 80px of
           content, and some of these pages are used on a phone first — a
           crew opening today's route at /admin/schedule/today should see their
-          stops, not the menu. From md up it is the sticky sidebar as before. */}
-      <aside className="order-last flex w-full flex-col border-t border-line bg-surface md:sticky md:top-0 md:order-none md:h-dvh md:w-60 md:shrink-0 md:border-r md:border-t-0">
+          stops, not the menu. From md up it is the sticky sidebar as before.
+
+          ABOVE THE PAGE (md:z-30). The sticky sidebar is its own layer, and
+          the alerts bell's panel opens from it to the right, over the page;
+          without a z-index the page's cards drew on top of the panel (a client's
+          ticket FB-00003, 2026-12-17). */}
+      <aside className="order-last flex w-full flex-col border-t border-line bg-surface md:sticky md:top-0 md:z-30 md:order-none md:h-dvh md:w-60 md:shrink-0 md:border-r md:border-t-0">
         <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-4">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-ink-muted">{SITE_NAME}</p>

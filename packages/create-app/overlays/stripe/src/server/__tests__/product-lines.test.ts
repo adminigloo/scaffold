@@ -188,6 +188,12 @@ function fakeStripe() {
   return { stripe, appUrl: "https://app.test", apiVersion: "2026-08-26.dahlia" };
 }
 
+// These cases drive Stripe's HOSTED checkout (`subscribeToPlan`), which a
+// project has only when it opts in (create-app 0.48,
+// src/server/billing-options.ts). The default, our own checkout page, is
+// proved in plan-checkout.test.ts.
+vi.mock("@/server/billing-options", () => ({ billingOptions: { hostedCheckout: true, customerPortal: true } }));
+
 vi.mock("@/server/stripe", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/stripe")>()),
   get stripe() {

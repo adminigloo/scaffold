@@ -907,6 +907,10 @@ describe("the header and the company links (11.11)", () => {
           ]
         : []),
       ...(a.includeEstimator ? ['{ href: "/app/estimates", label: "Estimates", permission: "estimator.view", group: "Work" }'] : []),
+      // create-app 0.45: photo reading's screen, where a model reads photos.
+      ...(a.includeEstimator && a.includeAi
+        ? ['{ href: "/app/estimates/photos", label: "Photo estimates", permission: "estimator.costs.view", group: "Work" }']
+        : []),
       ...(a.includeComms ? ['{ href: "/app/messages", label: "Messages", permission: "comms.view", group: "Customers" }'] : []),
       ...(a.includeInvoicing
         ? [
@@ -1049,7 +1053,7 @@ describe("the crons (11.12)", () => {
     const estimator = code(file(companies, "app", "api", "cron", "estimator", "route.ts"));
     expect(estimator).toContain("expireQuotes(db, tenantId, { onEvent: onEstimatorEvent, timeBudgetMs: 5_000 })");
     expect(estimator).toContain("timeBudgetMs: 35_000");
-    expect(estimator).toContain("purgeOrphanPhotos(db, estimatorPhotoStore, { timeBudgetMs: 15_000 })");
+    expect(estimator).toMatch(/purgeOrphanPhotos\(db, estimatorPhotoStore, \{\s*timeBudgetMs: 15_000,/);
     const comms = code(file(companies, "app", "api", "cron", "comms", "route.ts"));
     expect(comms).toContain("tenantIds: await tenancy.activeCompanyIds(),");
     expect(comms).toMatch(/finally\s*\{\s*await afterCommsRun\(\);\s*\}/);
@@ -1174,18 +1178,18 @@ describe("what the project claims and documents (11.13)", () => {
       // Tenancy 2b-1 moved every line it changed (versions.ts says why); the showroom (0.36) moved the widgets again,
       // and its second round (0.36.1) the tenancy widget (the collapsible setup card); polish 3 (0.36.2) the widgets
       // that hand their buttons to the page header; 0.37 (deleting a company, past records' dates) every package
-      // that keeps company rows; 0.40 email (headers and an idempotency key, for the digests); tenancy 0.9 People (staff invitations, names).
+      // that keeps company rows; 0.40 email (headers and an idempotency key, for the digests); tenancy 0.9 People (staff invitations, names); email 0.6 (attachments, for the booking invite); email 0.7 (bcc, the business's own copy); email 0.8 (create-app 0.49: the lead-magnet template and the bulk-mail suppression hook).
       ["tenancy", "^0.9.0"],
-      ["tenancy-widget", "^0.6.0"],
+      ["tenancy-widget", "^0.7.0"],
       ["scheduling", "^0.7.0"],
       ["scheduling-widget", "^0.5.0"],
-      ["estimator", "^0.7.0"],
-      ["estimator-widget", "^0.7.0"],
+      ["estimator", "^0.9.0"],
+      ["estimator-widget", "^0.11.0"],
       ["invoicing", "^0.8.0"],
       ["invoicing-widget", "^0.4.0"],
       ["comms", "^0.6.0"],
       ["comms-widget", "^0.2.0"],
-      ["email", "^0.5.0"],
+      ["email", "^0.8.0"],
       ["storage", "^0.4.0"],
       ["storage-widget", "^0.1.0"],
     ] as const) {

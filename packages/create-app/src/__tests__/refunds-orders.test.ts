@@ -134,12 +134,16 @@ describe("DEPLOYMENT.md and the upgrade note", () => {
     expect(shop).toContain("`https://<your domain>/api/webhooks/stripe`");
     expect(shop).not.toContain("<!-- adminigloo:");
 
-    // Plans alone: the subscription five, and nothing about a shop's refunds.
+    // Plans alone (create-app 0.48, in-app checkout): the subscription mirror,
+    // the payments and card made on our own pages, and the refund that ends a
+    // plan bought outright; nothing about a shop's orders or disputes. Hosted
+    // checkout's session events only as the opt-in.
     const plans = file(await plan(PLANS), "DEPLOYMENT.md");
     expect(plans).toContain("### Stripe's webhook (one per mode)");
-    expect(plans).toContain("`invoice.payment_failed`");
-    expect(plans).not.toContain("`charge.refunded`");
-    expect(plans).not.toContain("`payment_intent.succeeded`");
+    for (const event of stripeWebhookEvents(answers(PLANS))) expect(plans, event).toContain(`\`${event}\``);
+    expect(plans).not.toContain("The shop's order records it");
+    expect(plans).not.toContain("`charge.dispute.created`");
+    expect(plans).toContain("Only a project that opts in to those (`hostedCheckout`");
 
     const nothing = file(await plan(NOTHING), "DEPLOYMENT.md");
     expect(nothing).not.toContain("Stripe's webhook (one per mode)");
@@ -150,17 +154,20 @@ describe("DEPLOYMENT.md and the upgrade note", () => {
   });
 
   it("lists exactly the events the route acts on", () => {
-    expect(stripeWebhookEvents(answers(SHOP))).toEqual([
-      "payment_intent.succeeded",
-      "charge.refunded",
-      "charge.dispute.created",
+    // create-app 0.48: @adminigloo/stripe's PLATFORM_WEBHOOK_EVENT_TYPES, and a shop's disputes.
+    const platform = [
       "customer.subscription.created",
       "customer.subscription.updated",
       "customer.subscription.deleted",
       "invoice.paid",
       "invoice.payment_failed",
-    ]);
-    expect(stripeWebhookEvents(answers(PLANS))).toHaveLength(5);
+      "payment_intent.succeeded",
+      "payment_intent.payment_failed",
+      "setup_intent.succeeded",
+      "charge.refunded",
+    ];
+    expect(stripeWebhookEvents(answers(SHOP))).toEqual([...platform, "charge.dispute.created"]);
+    expect(stripeWebhookEvents(answers(PLANS))).toEqual(platform);
     expect(stripeWebhookEvents(answers(NOTHING))).toEqual([]);
   });
 

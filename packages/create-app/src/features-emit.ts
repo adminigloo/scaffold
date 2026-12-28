@@ -551,9 +551,11 @@ export function renderPublicCompanyGate(answers: Answers): string {
     ...(counted ? [`import { classifyCrawler } from "${scope}/analytics/crawlers";`] : []),
     ...(seo ? [`import { graph, localBusiness, pageUrl, tryNode, webPage } from "${scope}/seo";`, `import { JsonLd } from "${scope}/seo/react";`] : []),
     ...(counted ? [`import { CompanyAnalytics } from "@/components/CompanyAnalytics";`] : []),
+    // Every public page of a company starts with "Skip to content" (create-app 0.45).
+    `import { SKIP_TARGET, SKIP_TARGET_CLASS, SkipLink } from "@/components/SkipLink";`,
     ...(seo ? [`import { site } from "@/seo";`] : []),
     ...(seo ? [`import { openingHoursOf, publicLine } from "@/server/tenant-settings";`] : []),
-    ...(plans ? [`import { planStandingOf } from "@/server/plan-gate";`] : []),
+    ...(plans ? [`import { pageKeptOpenWhilePlanClosed, planStandingOf } from "@/server/plan-gate";`] : []),
     ...(counted ? [`import { recordCompanyCrawlerHit } from "@/server/website";`] : []),
   ];
   return `import type { Metadata } from "next";
@@ -582,7 +584,21 @@ const companyOpen = cache(async (slug: string): Promise<boolean> => {
   if (!found || found.status !== "active") return false;${plans ? `
   return (await planStandingOf(found.company.id)).open;` : `
   return true;`}
-});
+});${plans ? `
+
+/**
+ * Is this page of the ${noun} open (create-app 0.48, K1)? Active, and its plan
+ * open — or one of the links it already sent its customers (a quote, a visit,
+ * an invoice, a booking's own page: \`pageKeptOpenWhilePlanClosed\`), which
+ * stay open while its plan is closed so they can still see, accept,
+ * reschedule and pay what they were sent. A SUSPENDED ${noun} closes these too.
+ */
+const pageOpen = cache(async (slug: string, path: string): Promise<boolean> => {
+  const found = await findPublicCompany(slug);
+  if (!found || found.status !== "active") return false;
+  if (pageKeptOpenWhilePlanClosed(path)) return true;
+  return companyOpen(slug);
+});` : ""}
 
 /**
  * A ${noun} page's tab title and link preview, in THE ${noun.toUpperCase()}'S name (Tenancy 2a
@@ -649,7 +665,8 @@ export async function publicCompanyMetadata(
  *      old emails keep working.
  *   3. The ${noun}'s name, logo and brand colour head the page
  *      (<CompanyBrandBar>) — here, on its public face, the colour is the point.
- *   4. A SUSPENDED ${noun}${plans ? ", or one whose plan has closed" : ""}: "{Name} isn't taking requests
+ *   4. A SUSPENDED ${noun}${plans ? `, or one whose plan has closed (except the quote, visit,
+ *      invoice and booking links it already sent: \`pageOpen\`)` : ""}: "{Name} isn't taking requests
  *      online right now", and how to reach it (<CompanyUnavailable>). No
  *      widget mounts, so no request is made. (A runtime STATE, not a feature
  *      switch.)
@@ -689,7 +706,7 @@ export async function PublicCompanyGate(props: {
     const query = search.toString();
     permanentRedirect(\`\${company.publicPath}\${props.path}\${query ? \`?\${query}\` : ""}\`);
   }
-  const open = await companyOpen(props.slug);${counted ? `
+  const open = await ${plans ? "pageOpen(props.slug, props.path)" : "companyOpen(props.slug)"};${counted ? `
   // A crawler reading this page (runtime data: who is asking), logged for the
   // ${noun} after the page is sent — never in a person's way. Search engines and
   // AI assistants show up in its numbers this way: they don't run the counter.
@@ -722,8 +739,12 @@ export async function PublicCompanyGate(props: {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12">${seo ? `
       {details ? <JsonLd data={details} /> : null}` : ""}
+      {/* First on the page: past the ${noun}'s bar to the page (WCAG 2.4.1). */}
+      <SkipLink />
       <CompanyBrandBar company={company} />
-      <div className="mt-6">{open ? await props.children(company) : <CompanyUnavailable company={company} />}</div>${counted ? `
+      <div id={SKIP_TARGET} tabIndex={-1} className={\`mt-6 \${SKIP_TARGET_CLASS}\`}>
+        {open ? await props.children(company) : <CompanyUnavailable company={company} />}
+      </div>${counted ? `
       {open ? <CompanyAnalytics slug={company.slug} /> : null}` : ""}
     </main>
   );
@@ -2177,10 +2198,11 @@ holds a customer's invoice. The numbers are \`COMMS_SEND_ALLOWANCE\` in
   const estimatorSetup = companies
     ? `Each ${noun}'s tax rate, quote rules and who hears about new leads are set by
 its owner in \`/app/estimates/settings\`; its name, contact, time zone, logo and
-colour come from its ${noun} settings (\`/settings/company\`), typed once for every
-feature. Until a ${noun} has saved its tax rate, its \`/t/{web address}/estimate\`
-page says instant estimates aren't available and no quote can be sent. Its
-price book starts empty: the owner builds it, or loads the sample for their
+color come from its ${noun} settings (\`/settings/company\`), typed once for every
+feature. Until a ${noun} has saved its tax rate, no quote can be sent. Its
+\`/t/{web address}/estimate\` page says instant estimates aren't available until
+the owner also turns on "Take instant estimates" there (Your website): instant
+estimates start **off** for every new ${noun}. Its price book starts empty: the owner builds it, or loads the sample for their
 trade (lawn care, cleaning or ramps), at \`/app/price-book\`; every product
 stays off the estimate page until the owner turns it on. Each ${noun}'s photo
 reading is capped at a dollar a day, and the whole site at five

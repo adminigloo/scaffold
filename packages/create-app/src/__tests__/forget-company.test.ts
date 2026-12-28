@@ -36,6 +36,8 @@ const EVERYTHING: Partial<Answers> = {
   includeAnalytics: true,
   includeSeo: true,
   includeSocial: true,
+  // create-app 0.49: reviews keep rows under a business id, so they forget a company's too.
+  includeReviews: true,
 };
 const BARE: Partial<Answers> = { tenantNoun: "none", businessModel: "none" };
 

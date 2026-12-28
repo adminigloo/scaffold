@@ -28,7 +28,8 @@ import { plans } from "@/plans";
 import { seedPermissions } from "@/permissions/seed";
 import { admitPublic, companyAuthorizer } from "@/server/company-routes";
 import { loadStaffPermissions, loadTenantPermissions } from "@/server/permissions";
-import { companyPlan, estimateQuota, planLimit } from "@/server/plan-gate";
+import { companyPlan, estimateQuota, pageKeptOpenWhilePlanClosed, planLimit } from "@/server/plan-gate";
+import { setCompanyTrialEnd } from "${scope}/billing/server";
 import { applySubscription } from "@/server/subscription";
 import { tenancy } from "@/server/tenancy";
 
@@ -169,6 +170,61 @@ describe("each company's plan, at every checkpoint (billing 0.3)", () => {
     for (const path of ["estimator/v1/quote/tok/accept", "scheduling/v1/visit/tok", "invoicing/v1/invoice/tok"]) {
       expect(await admitPublic(fx.aId, new Request(\`https://app.test/api/t/alpha/\${path}\`)), path).toEqual({ open: true });
     }
+  });
+
+  it("4b. its pages (create-app 0.48, K1): the quote, visit, invoice and booking links it sent stay open; new requests close", () => {
+    for (const path of ["/quote/tok_1", "/visit/tok_1", "/invoice/tok_1", "/book/manage/tok_1"]) {
+      expect(pageKeptOpenWhilePlanClosed(path), path).toBe(true);
+    }
+    // NEGATIVE CONTROL: the pages that take NEW requests close with the plan.
+    for (const path of ["", "/estimate", "/book-visit", "/book", "/store", "/quote/", "/quotes/tok_1", "/feedback"]) {
+      expect(pageKeptOpenWhilePlanClosed(path), path).toBe(false);
+    }
+  });
+
+  it("4c. a trial end staff set wins (create-app 0.48): yesterday closes B, which is on its trial; cleared, B is open again", async () => {
+    await setCompanyTrialEnd(db, { tenantId: fx.bId, trialEndsAt: new Date(Date.now() - 24 * 60 * 60 * 1000), updatedBy: fx.A.id });
+    later();
+    expect((await companyPlan(fx.bId)).standing).toMatchObject({ state: "none", open: false });
+    const extended = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+    await setCompanyTrialEnd(db, { tenantId: fx.bId, trialEndsAt: extended });
+    later();
+    expect((await companyPlan(fx.bId)).standing).toMatchObject({ state: "trial", open: true, until: extended });
+    await setCompanyTrialEnd(db, { tenantId: fx.bId, trialEndsAt: null });
+    later();
+    expect((await companyPlan(fx.bId)).standing).toMatchObject({ state: "trial", open: true });
+  });
+
+  it("4d. a plan that ends INSIDE the free trial leaves the company on its trial (create-app 0.48.1: a refund on day one closed it)", async () => {
+    const owner = await person("ext_plan_d", "owner@delta-decks.test");
+    const dId = await companyOf(owner, "Delta Decks");
+    const starter = plans.rows.find((row) => row.tierKey === "starter" && row.interval === "month" && row.currency === "usd");
+    expect(starter, "the sample plans sell Starter monthly in USD").toBeDefined();
+    const now = new Date();
+    // Bought today and ended today (refunded, or ended now by staff).
+    await applySubscription({
+      tenantId: dId,
+      tierKey: "starter",
+      planKey: starter!.key,
+      stripeSubscriptionId: null,
+      stripeCustomerId: null,
+      status: "canceled",
+      currentPeriodStart: now,
+      currentPeriodEnd: now,
+      cancelAtPeriodEnd: false,
+      canceledAt: now,
+      trialEndsAt: null,
+      observedAt: now,
+      source: "simulated",
+    });
+    later();
+    const standing = (await companyPlan(dId)).standing;
+    expect(standing).toMatchObject({ state: "trial", open: true });
+    expect(standing.until!.getTime()).toBeGreaterThan(Date.now());
+    // Its trial over, the ended plan closes it, as before.
+    await endTrial(dId);
+    later();
+    expect((await companyPlan(dId)).standing).toMatchObject({ state: "ended", open: false });
   });
 
   it("5. a plan opens a closed company again, with that plan's limits: Starter's team stops at its seats", async () => {

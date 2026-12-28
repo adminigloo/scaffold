@@ -72,13 +72,13 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // all of them; none exist in 0.5.x.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company (deleteCompany, staff.tenants.delete).
   // 0.9.0: People invites someone to a staff role by email, and edits a name (staff_invitations).
-  tenancy: "0.9.1",
+  tenancy: "0.9.2",
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
   // 0.4.0 (create-app 0.39): the seed applies a seal over an allow row a
   // shipped role already held (`sealsApplied`, `withdrawn`) — what takes a
   // consumers project's team keys back on a database a business seed wrote.
   // The emitted seed logs `withdrawn`, which 0.3.x doesn't report.
-  permissions: "0.4.0",
+  permissions: "0.4.1",
   // 0.2.0 rather than 0.1.x because `requireTenant(...).input(...)` did not
   // compile before it. `^0.1.0` would resolve to a build a generated project
   // cannot typecheck against.
@@ -115,7 +115,19 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // founder's MRR. Not in 0.6.x.
   // 0.7.1 (create-app 0.44.1): STRIPE_SECRET_KEY takes a restricted key (rk_…).
   // 0.7.0 refused one, so a project on it couldn't boot with one.
-  stripe: "0.7.1",
+  // 0.8.0 (create-app 0.48): ensureCompanyPrice and repriceSubscriptionItem, the
+  // trial carried to checkout (checkoutTrialEnd), lifetimeFromCheckoutSession,
+  // listCustomerInvoices, stripeDashboardUrl and test clocks, which the
+  // emitted billing router and webhook import. None exist in 0.7.x.
+  // 0.8.1 (create-app 0.48.1, the staging test): stampOfReturnedPayment (a
+  // paid lifetime invoice found again on the return page), card-only plans
+  // (DEFAULT_PLAN_PAYMENT_METHOD_TYPES), the billing email on every customer,
+  // and testClockStatus, which the emitted billing router imports. Not in 0.8.0.
+  // 0.9.0 (create-app 0.48.2, the trial checkout fix): during a free trial the
+  // checkout saves the card first and `subscribeFromTrialCard` makes the
+  // subscription once it is saved, which the emitted plan-payments.ts imports.
+  // Not in 0.8.x.
+  stripe: "0.9.0",
   // 0.2.0 for the variant- and product-name rules. The product builder refuses
   // to start a save that `validateProduct` cannot clear, so a project resolving
   // 0.1.x gets a validator with no opinion about a blank variant name — which
@@ -137,7 +149,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.4.3: rebuilt against catalog 0.5 (the `credits` grant kind), released with it.
   // 0.5.0 (create-app 0.44): `shopOrderPermissions`, the shop's orders on the
   // staff ladder, which the emitted permission catalog imports.
-  commerce: "0.5.0",
+  // 0.5.1 (create-app 0.45): store visitor keys per business, cleared after two hours.
+  // 0.5.2 (create-app 0.48): rebuilt against stripe 0.8, released with it.
+  // 0.5.3: released after 0.5.2 (the workspace's version); a caret over 0.5.2 admitted it.
+  commerce: "0.5.3",
   // 0.2.0 for the typed plan record. `src/plans.ts` is emitted into every
   // project that sells something and calls `definePlans`, which does not exist
   // in 0.1.x — so a project resolving the old line fails to compile on a file
@@ -154,7 +169,15 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // `formatMinor`/`formatPrice` (a plans-only project installs no catalog),
   // and `planColumns`, the one plan presentation every plans page draws; and
   // subscriptions.price_minor, what each subscription is actually charged.
-  billing: "0.6.1",
+  // 0.7.0 (create-app 0.48): seedPlanRows (scripts/deploy-seeds.ts), a price
+  // for one company (company_prices, customPriceFor), a trial end staff set
+  // (company_billing_terms, companyTrialEnd, read by src/server/plan-gate.ts),
+  // and a plan bought outright (liveLifetimePlan). None exist in 0.6.x.
+  // 0.7.1 (create-app 0.48.1): a plan that ends inside the free trial falls
+  // back to the trial (and to free months still running), "Most popular" only
+  // beside another plan on sale, and PlanGate.forget, which the emitted
+  // src/server/plan-gate.ts calls. On 0.7.0 a refund closed a company mid-trial.
+  billing: "0.7.1",
   // 0.2.0 (Tenancy 2b-3): the ledger moved into the package — the emitted
   // src/server/ai.ts and src/server/assistant.ts import recordAiUsage,
   // aiSpendSince and checkAiAllowance from ./server, which 0.1.x doesn't have.
@@ -173,12 +196,18 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0 (create-app 0.40): `headers` (RFC 8058's List-Unsubscribe pair) and
   // `idempotencyKey` on a message — the digest's one-click unsubscribe and its
   // retries that never send twice. src/server/mail.ts passes both.
-  email: "0.5.0",
+  // 0.6.0: `attachments` on a message (a booking's invite.ics), logged by
+  // name and size only.
+  // 0.7.0: `bcc` on a message (the business's own copy of a booking email).
+  // 0.8.0 (create-app 0.49): the lead-magnet template (renderLeadMagnetEmail)
+  // and createEmailSender's isSuppressed hook with category "bulk", which the
+  // emitted src/server/signups.ts calls. Not in 0.7.x.
+  email: "0.8.0",
   // First release (create-app 0.40): each person's email choices, the daily
   // digest in their own zone through a ledger, one-click unsubscribe, the
   // staff preview and the screens (./ui).
   digest: "0.1.0",
-  // First releases, all three proven on adminigloo.com before they were
+  // First releases, all three proven on the reference site before they were
   // offered here — the same publish → dogfood → template rhythm feedback
   // followed. The emitted routers import from each unconditionally, so a
   // caret over nothing older can resolve wrong; these exist to move IN STEP
@@ -186,7 +215,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0 (Tenancy 2b-4b): the search check per company — its handlers and
   // route table, the safe fetcher, the screen (./ui) — none of which 0.1 has.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  "seo-reports": "0.4.0",
+  // 0.3.1: its own user agent on the search check.
+  // 0.4.0: the report's other panels in ./ui (rank history, pages on Google,
+  // search performance, Copy report), proven on a live client's admin.
+  "seo-reports": "0.5.0",
   // 0.2.0 (Tenancy 2b-1): alerts per company and per person. The emitted
   // src/server/alerts.ts builds createNotifications over the named tables,
   // the kind registry and the host seams, and the routes mount
@@ -196,17 +228,19 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // First release (Tenancy 2b-1): the bell, the alerts page and Alert
   // settings, over notifications 0.2's wire. Pinned in step with the
   // workspace, as every first release here is.
-  "notifications-widget": "0.1.1",
+  // 0.2.0 (ticket FB-00003): the bell's popover stays on the screen when the
+  // bell sits in the admin's left sidebar (`align`, default "auto").
+  "notifications-widget": "0.2.0",
   // 0.2.0 (Tenancy 2b-1): private files per company. The emitted
   // src/server/files.ts builds createStorage with two stores, purposes,
   // records, the allowance, signed links and the logo store, and the routes
   // mount createStorageHandlers / createStorageLinkHandlers; 0.1 had a
   // public-only, firm-wide file table behind a two-method adapter.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  storage: "0.4.0",
+  storage: "0.4.1",
   // First release (Tenancy 2b-1): photos and files on a record, the Files
   // screen and the usage meter, over storage 0.2's wire.
-  "storage-widget": "0.1.4",
+  "storage-widget": "0.1.5",
   // 0.2.0 was the answering engine (loop, registry, chat handler, conversations
   // + page-doc + pending-action tables); 0.2.1-0.2.2 hardened it; 0.3.x knowledge retrieval; 0.4.0 write-action confirm flow; 0.5.0 retention + erasure; 0.6.0 eval loop; 0.7.0 embeddings+RRF — valid history
   // replay for tool-using turns, type-based abort detection, neutral provider
@@ -256,10 +290,18 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // setEpicTickets) for the epic routes — none of which exist in 0.11.
   // 0.13.0 (polish 3): `<FeedbackEpicsActions>` — New epic in the epics page header.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  // 0.14.0: a report is never refused for long browser errors or click
-  // trails, the ticket panel lists browser errors readably, and the optional
-  // `findServerErrors` links a ticket to its server errors.
-  feedback: "0.15.0",
+  // 0.13.1: a stylesheet comment tidied (the screenshot fix is the widget's).
+  // 0.14.0: browser errors are never refused for their length (trimmed, not
+  // rejected), read as a list on the ticket (BrowserErrorList), and can be
+  // linked to the host's own server-error log (findServerErrors). The emitted
+  // router doesn't wire those up, but it serves every route in
+  // `FEEDBACK_ADMIN_ROUTES`, and 0.14.0 adds one ("ticket-server-errors"), so
+  // the pin has to admit 0.14.0 for that route to exist. The same release
+  // also hands the widget's failed screenshots to the error log (the new
+  // public `capture-failure` route, which the isolation proof drives from
+  // FEEDBACK_PUBLIC_ROUTES), counts repeated browser errors, and marks a
+  // whole-page picture on the ticket.
+  feedback: "0.15.1",
   // 0.2.1 — 0.2.0 brought the "My reports" view the thread endpoints exist
   // to serve; the patch is the glacier re-skin with the widget's own dark
   // theme, which a caret would cover anyway. Pinned at the workspace version
@@ -273,22 +315,31 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.4.0 (Tenancy 2b-2a): a company's public feedback page sends no key,
   // takes no screenshot and asks for the reporter's email — the emitted
   // CompanyFeedbackForm passes all three, and FeedbackLauncher is new.
-  // 0.4.1: the screenshot keeps the page's own background, and Cmd+Shift+B or
-  // Print Screen opens the form (from Riddler Go's copy of the widget).
+  // 0.4.1: screenshots keep the image a <picture> shows.
   // 0.5.0: "Capturing your screen… Esc to cancel", a 12s cap, a <select>
-  // shows its chosen option, "Discard this feedback?" (from Ask Lou), and
-  // screenshots keep the image a <picture> shows (from the Igloo).
+  // shows its chosen option, and "Discard this feedback?" (ported from a sibling app's fix).
   // 0.5.1: screenshots work on real pages again (0.5.0's sandbox race).
-  // 0.6.0: the Text tool works in Chromium, ticked boxes show in the shot,
-  // the page is shot before the form opens, console.error is captured by
-  // new code, and failed requests keep their x-request-id.
-  "feedback-widget": "0.7.0",
+  // 0.6.0: the Text tool works in Chromium, a ticked checkbox/radio shows as
+  // left (applyCheckedFix), the page is photographed before the form opens
+  // (not just the open overlays), console.error capture is rewritten
+  // (consoleCapture.ts), and a failed request keeps its x-request-id
+  // (recordFailedRequest/requestIdFromError) for feedback 0.14's server-error
+  // linking. The screenshot's canvas also now matches the page's own painted
+  // color instead of a hardcoded white, and Cmd+Shift+B/Print Screen open the
+  // form too (enableShortcut). Also in 0.6.0: "Whole page" beside the
+  // visible screen, every picture under the upload cap, and a screenshot
+  // that fails is reported to the platform (feedback 0.14's capture-failure).
+  "feedback-widget": "0.7.1",
   // A devDependency of every generated project rather than a dependency, and
   // it belongs here all the same. `renderPackageJson` spelled `^0.1.1` out
   // inline, which put a fourteenth version in a place no drift test looked at —
   // the exact arrangement the rest of this table exists to replace.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company (./forget, the proof's planter).
-  testing: "0.3.3",
+  // 0.3.5 (create-app 0.48): rebuilt against stripe 0.8, released with it.
+  // 0.3.7 (create-app 0.49): the forget proof plants a row a CHECK on a
+  // number refuses at first (reviews' rating between 1 and 5); on 0.3.6 a
+  // project with --reviews fails its own delete-a-company proof.
+  testing: "0.3.7",
   // Field service — first releases, pinned at the workspace versions the drift
   // test reads. The emitted routers/handlers import from each unconditionally
   // for the config that selects it, so a caret over anything older can resolve
@@ -314,7 +365,17 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.1 (the customer list): its comms range moves to ^0.5.0 with comms 0.5 (onSent).
   // 0.6.0: startingPrices, the "from $X" on a company's public page (create-app 0.36).
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and past records with their real dates.
-  estimator: "0.7.1",
+  // 0.8.0 (create-app 0.45): /estimate reads `publicConfigFor` so the widget is
+  // ready in the first HTML; the public routes wrap `withPhotoRequestLog`; the
+  // alerts glue registers `estimatorPhotoAlertKinds` and calls
+  // `checkPhotoAlerts`; the photo screens read `photoEstimatesReport`; the
+  // crons pass `purgeOrphanPhotos` an `onError`. None exist in 0.7.x, and 0.8
+  // is also the visitor-key privacy fix every install needs.
+  // 0.9.0: instant estimates start OFF for a new business. The emitted feature
+  // proofs switch them on (`instantEstimatesEnabled: true`) before driving the
+  // public routes, and the next steps and DEPLOYMENT.md name the switch; a
+  // project on 0.8.x would open every new company's page on its first save.
+  estimator: "0.9.0",
   // 0.2.0: the estimate page, the quote page and the four staff pages render
   // its components (EstimateTool, QuoteView, EstimatesQueue, EstimateEditor,
   // PriceBook, EstimatorSettings, EmbedKeys). It speaks 0.3's wire, so it
@@ -326,9 +387,17 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0 (getting paid, part 1): `depositHref`, the accepted quote's "Pay the deposit".
   // 0.6.0: the setup card, title={false}, estimatePageUrl, showTechnical and on/off switch help (create-app 0.36).
   // 0.7.0 (polish 3): `<EstimatesQueueActions>` — New estimate in the page header.
-  // 0.7.1: the fill-time floor is met by the clock, not one timer, so a fast
+  // 0.8.0: the server-safe `/styles` entry for the stylesheet functions.
+  // 0.9.0 (create-app 0.45): `<EstimateTool config headingLevel={1} revalidate>`
+  // on /estimate, so the first HTML holds the title (the page's <h1>, in every
+  // state) and the first question. None of the three props exist in 0.8.x.
+  // 0.10.0 (create-app 0.45.1): the price card reads like a real estimate.
+  // 0.10.1: the fill-time floor is met by the clock, not one timer, so a fast
   // customer isn't refused as spam by a millisecond (399 against a floor of 400).
-  "estimator-widget": "0.7.3",
+  // 0.11.0: its first-run form tells the truth about estimator 0.9's default
+  // (saving no longer opens the estimate page), plus `noun`, `words`,
+  // `onConverted`, `formatPhone`, notice lists and the next-step line.
+  "estimator-widget": "0.11.1",
   // 0.3.0: the emitted public procedures call findPublicSlots (PublicSlots only —
   // 0.2's slots route returned the previous customer's street address) and
   // requestPublicBooking with a requesterKey (server-derived times and crew,
@@ -358,7 +427,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // file record. The alerts and files glue imports all of them.
   // 0.6.1 (the customer list): its comms range moves to ^0.5.0 with comms 0.5.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and past records with their real dates.
-  scheduling: "0.7.2",
+  scheduling: "0.7.3",
   // First release. The booking page, the manage page and the three staff
   // pages render its components; it speaks 0.4's wire, so it moves with
   // scheduling 0.4 and never with 0.3.
@@ -368,7 +437,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // its photos and files, and today's route has a Photos button per stop.
   // 0.4.0: the setup card and showTechnical on the calendar and settings (create-app 0.36).
   // 0.5.0 (polish 3): `<ScheduleCalendarActions>` — New visit in the page header.
-  "scheduling-widget": "0.5.1",
+  "scheduling-widget": "0.5.2",
   // Tenancy 1's screens (onboarding, the switcher, the team page, company
   // settings, the operator console). In the BASE set: the team page is in
   // every project, single-business ones included.
@@ -381,7 +450,11 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // its numbers (create-app 0.36.1); a 0.3.x project's dashboard won't compile.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company (the console's Delete).
   // 0.6.0: <StaffPeople> gets Invite, the invitations waiting, and Edit name.
-  "tenancy-widget": "0.6.1",
+  // 0.7.0: <Onboarding showAddress staffConsoleLabel words> and
+  // <CompanySettings words>, all optional (a back office's words). The
+  // generated pages pass none of them; the pin moves because the caret on a
+  // 0.x minor would otherwise keep new projects on 0.6.
+  "tenancy-widget": "0.7.0",
   // 0.2.0 (sweep): line items after creation, atomic idempotent payments,
   // reversals, a status transition table and tenant-scoped reads — the emitted
   // admin page and router call addInvoiceItem/reversePayment/markInvoiceViewed
@@ -421,7 +494,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0 (the customer list): `onSent` — each message that went lands on
   // its customer's timeline (src/server/comms-senders.ts).
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  comms: "0.6.1",
+  comms: "0.6.2",
   // First release (Tenancy 2a): the Messages console, over comms 0.3's wire.
   // 0.1.1 (Tenancy 2b-1): its comms peer is ^0.4.0, and it names the team
   // alert email — pinned for the same lockfile reason.
@@ -431,7 +504,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.2.0 (Tenancy 2b-4b): AI mentions per company — the handlers and route
   // table, the metered runner, the Anthropic engine (./anthropic), the screen.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  aeo: "0.4.0",
+  aeo: "0.4.1",
   // Tenancy 2b-4a: each company's website numbers. 0.3.0 has the site
   // register, the company handlers and route tables, the drop-in screens
   // (./dashboard: WebsiteTraffic, WebsitesSettings) and the snippet's script,
@@ -439,28 +512,46 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and importVisits.
   // 0.5.0 (create-app 0.39): a conversion that counts once (`once`) — a
   // sign-up and a first payment, once per person. Not in 0.4.x.
-  analytics: "0.5.1",
+  // 0.6.0: isOwnTraffic/isPrivateAddress in ./crawlers, so a project's own
+  // dev and test traffic stays out of the crawler log.
+  // 0.7.0: ready to market — ./ads (AdTags, PrivacyChoicesLink, AdConversion)
+  // and getMarketReadiness with <MarketReadiness>. Not in 0.6.x.
+  // 0.8.0 (create-app 0.49): ./qr (createQrShortLink, isSameSitePath) for
+  // src/qr.ts and the printedQrPaths beacon option; a bare fbclid read as
+  // social, not paid (run analytics.reclassifySources once after upgrading);
+  // the ad-choice cookie kept 400 days. Not in 0.7.x.
+  analytics: "0.8.0",
   // 0.2.0: one audience per company (createAudiences), its company handlers
   // and route table, and the drop-in "leave these people out" panel.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  audience: "0.3.1",
+  audience: "0.3.2",
   // 0.2.0: a whole-segment * in the path list (a company's token pages,
   // /t/{web address}/quote/…) and a LocalBusiness without an address.
   // 0.3.0 (create-app 0.40): `dataset()`, `pageMetadata({ ownImage })` and
   // robots.txt as one group (`combine: true`), which the generated robots.ts asks for.
   // 0.4.0 (create-app 0.43, from Hinderstap): `defineSite({ disclaimer,
   // verification })`, which the generated src/seo.ts passes, and `creativeWork()`.
-  seo: "0.4.0",
+  // 0.5.0: ./testing (name/address/phone and title/description checks for a
+  // project's own suite) and googleReviewUrl().
+  // 0.6.0 (create-app 0.49): pricingPlanProduct (the pricing page's Product
+  // JSON-LD), indexNowSubmitAllHandler (the admin IndexNow button) and
+  // ./testing's expectTitlesFit and expectNoBannedClaims, which emitted files
+  // import. None in 0.5.x.
+  seo: "0.6.0",
   // 0.2.0 (Tenancy 2b-4c): book a call per company — the admin and public
   // handlers and their route tables, the open/closed gate, the company caps,
   // reminders and the pinned calendar reader. 0.1 had none of these.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  booking: "0.4.0",
+  // 0.5.0: designed booking emails (`bookingEmailParts`: HTML, plain text and
+  // the invite.ics to attach); the text templates are unchanged.
+  // 0.5.1: the emailed invite asks the guest to reply (PARTSTAT=NEEDS-ACTION;
+  // RSVP=TRUE); 0.5.0's form showed "Unable to load event" in Gmail.
+  booking: "0.5.1",
   // 0.2.0: the fetch adapter over booking 0.2's admin routes, the honeypot and
   // the "closed" sentence; pinned in step with the workspace.
   // 0.3.0: title={false} on the calls screen (create-app 0.36).
   // 0.4.0 (polish 3): `<BookingAdmin actionsInHeader>` — the calls page puts "Open the booking page" in its own header.
-  "booking-widget": "0.4.1",
+  "booking-widget": "0.6.0",
   // First release (the customer list): one customer list per company —
   // find-or-create, the links every feature's glue writes, the timeline,
   // merge, CSV import and export, the directory seam, the backfill, the
@@ -483,12 +574,17 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.7.3: the switch back beside the dropdown, as its own button.
   // 0.7.4: each platform's panel starts afresh, its own video and pictures.
   // 0.7.5: the card formats' videos start afresh in another look.
-  social: "0.7.6",
+  // 0.8.0: scenes, an app's own moving picture as a post.
+  social: "0.8.1",
   // create-app 0.43: spendable balances. Every shop installs it, because
   // fulfilment's `credits` grant credits the buyer's wallet and the grant kind
   // exists in every catalog: a product with a Credits grant in a project with
   // no wallet would charge the buyer and book nothing.
   wallet: "0.1.0",
+  // create-app 0.49: first published with it — the email list
+  // (--signups) and this site's reviews (--reviews).
+  signups: "0.1.0",
+  reviews: "0.1.0",
 };
 
 export class UnknownPackageVersionError extends Error {

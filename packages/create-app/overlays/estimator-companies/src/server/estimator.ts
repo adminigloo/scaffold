@@ -29,6 +29,7 @@ import {
   firstEstimatorTimeZone,
 } from "@/server/estimator-config";
 import { ESTIMATOR_EMAILS_ENABLED, ensureEstimatorEmailTemplates, estimatorDelivery, onEstimatorEvent } from "@/server/estimator-notify";
+import { withEstimatorPhotoLog } from "@/server/estimator-photo-log";
 import {
   ESTIMATOR_TIME_ZONE_HINTS,
   convertEstimateToInvoice,
@@ -198,7 +199,9 @@ async function admitEstimateRequest(
  * inside that company only.
  */
 export function buildEstimatorPublicHandlers() {
-  return createEstimatorHandlers({
+  // Every photo sent to be read, written down at the route (create-app 0.45;
+  // src/server/estimator-photo-log.ts, which without --ai changes nothing).
+  return withEstimatorPhotoLog(createEstimatorHandlers({
     db,
     resolveTenant: resolvePublicTenant,
     admit: admitEstimateRequest,
@@ -214,7 +217,7 @@ export function buildEstimatorPublicHandlers() {
     requesterKey: clientIpKey,
     rateLimit: estimatorRateLimit,
     onError: reportEstimatorError,
-  });
+  }));
 }
 
 /**
@@ -227,7 +230,7 @@ export function buildEstimatorPublicHandlers() {
  * pages (`admitPublic`, asked for the key's company).
  */
 export function buildEstimatorEmbedHandlers() {
-  return createEstimatorHandlers({
+  return withEstimatorPhotoLog(createEstimatorHandlers({
     db,
     admit: admitEstimateRequest,
     company: estimatorCompany,
@@ -242,7 +245,7 @@ export function buildEstimatorEmbedHandlers() {
     requesterKey: clientIpKey,
     rateLimit: estimatorRateLimit,
     onError: reportEstimatorError,
-  });
+  }));
 }
 
 /**

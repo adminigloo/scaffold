@@ -47,6 +47,12 @@ generated app misbehaves.
    route. With `--tenant-noun none` the same features run for your one
    business, at `/admin`.
 
+   Name the region your Neon project is in with `--neon-region` (for example
+   `--neon-region aws-us-west-2`) and the generated `vercel.json` runs the
+   server functions next to the database (`"regions": ["pdx1"]`). Without it
+   they run in Vercel's default, `iad1`, and every query pays the distance;
+   DEPLOYMENT.md has the table to set it by hand.
+
    **Customers who sign up as themselves** (billing 0.5): add
    `--audience consumers` to `--tenant-noun none`. With `--model subscription`
    each person pays for their own plans — several product lines on one bill
@@ -57,7 +63,7 @@ generated app misbehaves.
    owner included, holds the invite, remove, change-role or hand-over keys),
    and you see who pays for what at `/admin/billing/subscribers` and on the
    dashboard at `/admin` (subscribers by plan and line, monthly vs yearly, MRR
-   and ARR, new and cancelled this month, failed payments, free to paid):
+   and ARR, new and canceled this month, failed payments, free to paid):
 
    ```
    pnpm dlx @adminigloo/create-app weather-terminal --tenant-noun none --audience consumers \
@@ -77,7 +83,7 @@ generated app misbehaves.
 
    **Plans are not a shop** (create-app 0.39): `--model subscription` sells
    plans and nothing else — Stripe and billing, and no `/products`,
-   `/checkout`, `/account/orders`, product builder, licence keys,
+   `/checkout`, `/account/orders`, product builder, license keys,
    `seed-shop`, or catalog and commerce packages. `--model one-time` and
    `both` keep the shop. In `src/plans.ts`, `free: { features }` is what an
    account with no plan gets (the plan check, the pricing page's Free column
@@ -211,6 +217,65 @@ to business (each person's plan check, and one person per account) — needs
 `--allow-data-loss`, and lists every loss first. A companies project asked for
 `--audience consumers` is refused outright: that is a new project.
 
+### Selling a plan to each company (create-app 0.48)
+
+A companies project that sells subscriptions (`--model subscription` or
+`both`) now has what an operator needs to sell, price and repair one
+company's plan (billing 0.7, stripe 0.8):
+
+- **Customers' links stay open** while a company's plan is closed: its quote,
+  visit, invoice and booking pages (`pageKeptOpenWhilePlanClosed` in
+  `src/server/plan-gate.ts`, asked by `PublicCompanyGate`). Only new requests
+  close.
+- **Plan rows on every deploy**: `scripts/deploy-seeds.ts`, run by
+  `scripts/seed-deploy.ts`, writes the rows `src/plans.ts` projects. Change a
+  price, deploy, press "Publish prices".
+- **Checkout**: the free days left carry to Stripe (`trial_end`), the
+  company's name is on its Stripe customer and invoices, and
+  `CHECKOUT_PROMOTION_CODES` / `CHECKOUT_AUTOMATIC_TAX` switch on promotion
+  codes and Stripe Tax (both off unless set).
+- **One company's Billing card** on `/admin/companies/[id]`
+  (`src/components/admin/CompanyPanels.tsx` → `<CompanyBillingCard>`): its
+  standing, plan, real price, renewal, Stripe links, invoices and history,
+  with Give free months and Change trial end (`staff.billing.resync`) and a
+  price of its own, switch monthly/yearly, cancel at period end, end now,
+  resume and test clocks (the new `staff.billing.manage`, admin only).
+- **Bought outright**: give a tier a `once:` price and the billing page offers
+  "Or pay once", paid on the site's own checkout page on a real Stripe
+  invoice; the webhook records it from `invoice.paid` (or
+  `payment_intent.succeeded`), and a full refund of that payment ends it.
+- **The banner's words** are the project's: `src/plan-banner-words.ts`.
+
+Two new tables (`company_prices`, `company_billing_terms`): run
+`pnpm db:generate` after upgrading and read the migration.
+
+**Paid for on this site's own pages (the default).** No Stripe-hosted
+checkout, popup or portal:
+
+- `/account/billing/checkout?plan=<tier>&interval=month|year|once&currency=usd`:
+  the plan, its price (or "Your price"), "First charge on <date>" during the
+  free trial, and Stripe's Payment Element (`billing.startPlanCheckout`).
+  During the trial the card is saved and nothing is charged until the trial
+  ends; otherwise it is paid now; `once` is a real Stripe invoice.
+- `/account/billing/checkout/done`: where Stripe sends the person back;
+  `billing.finishCheckout` reads the intent (its own client secret, never
+  `redirect_status`) and writes the result at once.
+- `/account/billing/card`: Update card (`billing.startCardUpdate`); the new
+  card becomes the default and a failed payment is paid with it.
+- The plan chooser's buttons go to the checkout page; the billing page shows
+  the card on file and "Update card" instead of Stripe's portal.
+- The Payment Element form is shared with the shop:
+  `src/components/checkout/StripeProvider.tsx` and `PaymentElementForm.tsx`
+  (stripe overlay).
+- Hosted checkout and the customer portal stay behind
+  `src/server/billing-options.ts` (`hostedCheckout`, `customerPortal`, both
+  `false`).
+- The Stripe endpoint's events: `customer.subscription.created/updated/deleted`,
+  `invoice.paid`, `invoice.payment_failed`, `payment_intent.succeeded`,
+  `payment_intent.payment_failed`, `setup_intent.succeeded`, `charge.refunded`
+  (DEPLOYMENT.md); `checkout.session.*` only with hosted checkout on. A refund
+  ends a plan bought outright only when it is the payment stored on its row.
+
 ### Crawlable public pages (create-app 0.39)
 
 There is no `loading.tsx` over the public pages any more: it streamed every
@@ -220,6 +285,62 @@ test:pages` checks, as a crawler, that every page in the sitemap answers a
 real 200 with its `<h1>` in the first HTML, a missing page a real 404 and a
 signed-in page asked for signed out a real 307 (`PAGES_BASE_URL` points it at a
 running site instead of starting one).
+
+### Brought back from adminigloo-studio (create-app 0.45)
+
+adminigloo-studio is a project this generator made. What its own commits fixed, every project now gets:
+
+- **Your own tables go in `src/db/app-schema.ts`.** `src/db/schema.ts` imports
+  it, re-exports it (what drizzle-kit migrates) and spreads it into `schema`
+  (what types `db` and builds the PGlite test database), the same way it takes
+  a package's tables. Export a `pgTable` there, then `pnpm db:generate`. The
+  old comment in schema.ts said to declare tables below `schema` and add them
+  to it, which throws a ReferenceError when the module loads.
+- **Your own alert kinds go in `src/server/app-alerts.ts`** (with
+  `--notifications`): `APP_ALERT_KINDS`, `APP_ALERT_HREFS` and, for one
+  business, `APP_ALERT_STAFF_KEYS`. `src/server/alerts.ts` composes them into
+  `ALERT_REGISTRY`, `ALERT_HREFS` and `alertsStaffKeys`, so adding a kind
+  never means editing the generated alerts.ts. The file imports only the
+  notifications package, because alerts.ts imports it statically.
+- **Every page starts with "Skip to content"** (`src/components/SkipLink.tsx`,
+  WCAG 2.4.1). It's hidden until a keyboard reaches it and jumps to
+  `id="content"`, which `SiteFrame` wraps around the page on the public site
+  and in the work area. A company's public pages have one too. `pnpm
+  test:pages` now also checks that the skip link is the first link on every
+  page and that no heading after the `<h1>` skips a level.
+- **`/estimate` is ready in the first HTML** (`--estimator`, estimator 0.8 and
+  estimator-widget 0.9). The page reads the config its route would answer
+  (`publicConfigFor`) and hands it to `<EstimateTool config headingLevel={1}>`:
+  the title is the page's `<h1>` in every state, and the first question and
+  "Add a photo" come with the page instead of a loading card. With no database
+  (a build, CI) or a failed read, the widget loads its config as before. The
+  widget's stylesheet is server-rendered on the business's and each company's
+  estimate page, so the card doesn't shift when it mounts.
+- **Photo reading, written down** (`--estimator --ai`). Every photo sent to be
+  read is logged at the route (`src/server/estimator-photo-log.ts`, the
+  package's `withPhotoRequestLog`), the ones the rate limit refuses too: when,
+  which product, how it ended, a coarse place, the user agent, a bot-like flag
+  (the visit counter's list with `--analytics`) and a network key that is a
+  hash under that day's random salt, cleared after the day. Rows go after 30
+  days. The screen is `/admin/estimator/photos` (on `staff.estimates.costs`)
+  or each company's `/app/estimates/photos` (on `estimator.costs.view`). With
+  `--notifications`, staff get an alert near the day's budget, at it, and on
+  unusual traffic. The privacy page lists the log. Without `--ai` the routes
+  call the same `withEstimatorPhotoLog`, which hands the handlers back as they
+  are.
+- **Visitor keys are no longer kept forever.** Estimator 0.8 stores a
+  daily-salted HMAC instead of an unsalted hash of the address, and the
+  estimator cron's `purgeOrphanPhotos` clears old keys every day; the
+  generated crons report a failed clean-up. Upgrading needs `pnpm db:generate`
+  and `pnpm db:migrate` for its two tables.
+- **Unit tests get 30 seconds** (`vitest.config.ts`). The PGlite suites passed
+  Vitest's 5 s default on a cold start with dozens of files running.
+- **The error screen imports `Button` from `@/components/ui/Button`**, not the
+  `@/components/ui` barrel, because the error boundaries are in every page's
+  first JavaScript. Not measured here.
+
+`pnpm test:pages` needs a build and starts `next start` itself; no CI job runs
+it yet, so run it by hand after `pnpm build`.
 
 ### From Tenancy 2a (create-app 0.23) to Tenancy 2b-1 (0.24)
 
@@ -365,7 +486,7 @@ the optional table).
   `staff.analytics.manage`, `staff.audience.manage`), from the beacon every
   `(site)` page mounts (`src/components/SiteAnalyticsSlot.tsx`, generated in
   two variants), signed-in screens not counted, its staff left out. A single
-  business (`--tenant-noun none`) is one site, the way adminigloo.com counts
+  business (`--tenant-noun none`) is one site, the way the reference site counts
   its own.
 - **SEO by default** (create-app 0.40, every project): a tab icon,
   home-screen icons and `/manifest.webmanifest` from the name and
@@ -395,7 +516,7 @@ the optional table).
 - The site's `openGraph.locale` is `en_US` now (it was `en_GB`); change it in
   `src/seo.ts` / `app/layout.tsx` with the rest of the copy.
 
-Upgrading a project that already has analytics 0.2 (adminigloo.com is one):
+Upgrading a project that already has analytics 0.2 (the reference site is one):
 move `@adminigloo/audience` to `^0.2.0` in the same change as
 `@adminigloo/analytics` `^0.3.0` — analytics 0.3 needs audience 0.2 — and run
 `@adminigloo/analytics/sql/upgrade-0.2-to-0.3.sql` (one nullable column, one
@@ -472,7 +593,7 @@ above.)
   platform-wide feature reports (all companies' visits, estimates, invoices)
   in `/admin`.
 - **Search indexing of company pages**, and per-company SEO.
-- **Logo and colour inside emails.** Emails carry the company's name and
+- **Logo and color inside emails.** Emails carry the company's name and
   reply-to; their bodies are plain text.
 - **Emailing customers about a time-zone correction** made in company
   settings. Visits keep their clock times and reminders are re-queued silently.
@@ -638,7 +759,7 @@ project that looks complete enough to start editing:
 Written into every generated project. It records the answers, the installed
 packages with their ranges, the overlays applied, the capabilities the project
 expects to have, and which environment variables block boot as against which
-merely change documented behaviour.
+merely change documented behavior.
 
 Before it existed, "what is enabled here?" was answerable only by reading
 `package.json` and walking the directory tree — so every tool that needed to

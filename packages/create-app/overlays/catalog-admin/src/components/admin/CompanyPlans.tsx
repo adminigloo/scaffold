@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, CardBody, Notice, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
 import { api } from "@/trpc/client";
@@ -14,6 +15,12 @@ export interface CompanyPlansProps {
   readonly giftable: readonly { readonly key: string; readonly name: string }[];
   /** Each plan's name by its key, so the list says "Pro", not "pro". */
   readonly tierNames: Readonly<Record<string, string>>;
+  /**
+   * Where one __TENANT_LABEL_LOWER__'s page is (create-app 0.48): each name links to
+   * `${detailBase}/${id}`, where its Billing card is. Default "/admin/companies";
+   * a project that moved its staff pages passes its own ("/ops/companies").
+   */
+  readonly detailBase?: string;
 }
 
 type PlanView = {
@@ -21,25 +28,60 @@ type PlanView = {
   readonly open: boolean;
   readonly tierKey: string | null;
   readonly until: string | null;
+  /** Bought outright (create-app 0.48): never renews. */
+  readonly lifetime?: boolean;
 } | null;
 
-function day(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+/**
+ * "Feb 2, 2027" in ONE time zone (create-app 0.48.1): the __TENANT_LABEL_LOWER__'s own when
+ * the caller knows it, else UTC, never the browser's. The badge read in the
+ * browser's zone and the rows beside it in UTC, a day apart.
+ */
+export function planDay(iso: string, timeZone?: string | null): string {
+  const zone = timeZone && timeZone.trim() !== "" ? timeZone : "UTC";
+  try {
+    return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: zone });
+  } catch {
+    // A zone the runtime doesn't know: UTC rather than nothing.
+    return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  }
+}
+
+const day = (iso: string) => planDay(iso);
+
+/** How a badge is said: the __TENANT_LABEL_LOWER__'s time zone, and what Stripe says of a plan "active" here. */
+export interface PlanWordsOptions {
+  /** IANA zone for the dates; null or omitted: UTC. */
+  readonly timeZone?: string | null;
+  /** On Stripe's free trial with a card saved (create-app 0.48.1): not "Paying" yet. */
+  readonly trialing?: boolean;
+  /** When that trial ends, ISO. */
+  readonly trialEndsAt?: string | null;
 }
 
 /** A plan's standing in words, for one badge. */
-export function planWords(plan: PlanView, tierNames: Readonly<Record<string, string>> = {}): { readonly text: string; readonly tone: "accent" | "neutral" | "danger" | "warn" } {
+export function planWords(
+  plan: PlanView,
+  tierNames: Readonly<Record<string, string>> = {},
+  options: PlanWordsOptions = {},
+): { readonly text: string; readonly tone: "accent" | "neutral" | "danger" | "warn" } {
   if (plan === null) return { text: "No plans in this project", tone: "neutral" };
   const tier = plan.tierKey ? ` (${tierNames[plan.tierKey] ?? plan.tierKey})` : "";
+  const dateOf = (iso: string) => planDay(iso, options.timeZone);
   switch (plan.state) {
     case "trial":
-      return { text: plan.until ? `Free trial until ${day(plan.until)}` : "Free trial", tone: "accent" };
+      return { text: plan.until ? `Free trial until ${dateOf(plan.until)}` : "Free trial", tone: "accent" };
     case "active":
+      if (plan.lifetime === true) return { text: `Lifetime${tier}`, tone: "accent" };
+      // A card saved for the end of the free trial is not paying yet (0.48.1).
+      if (options.trialing === true) {
+        return { text: `Free trial, card on file${options.trialEndsAt ? ` until ${dateOf(options.trialEndsAt)}` : ""}${tier}`, tone: "accent" };
+      }
       return { text: `Paying${tier}`, tone: "accent" };
     case "ending":
-      return { text: plan.until ? `Ends ${day(plan.until)}${tier}` : `Ending${tier}`, tone: "neutral" };
+      return { text: plan.until ? `Ends ${dateOf(plan.until)}${tier}` : `Ending${tier}`, tone: "neutral" };
     case "grace":
-      return { text: plan.until ? `Payment failed: closes ${day(plan.until)}` : "Payment failed", tone: "warn" };
+      return { text: plan.until ? `Payment failed: closes ${dateOf(plan.until)}` : "Payment failed", tone: "warn" };
     case "ended":
       return { text: `Paused: plan ended${tier}`, tone: "danger" };
     case "none":
@@ -162,7 +204,9 @@ export function CompanyPlans(props: CompanyPlansProps) {
             return (
               <TR key={company.id}>
                 <TD>
-                  {company.name}
+                  <Link href={`${props.detailBase ?? "/admin/companies"}/${company.id}`} className="text-accent underline underline-offset-2">
+                    {company.name}
+                  </Link>
                   {company.status === "suspended" && (
                     <span className="ml-2">
                       <Badge tone="danger">Suspended</Badge>
@@ -174,7 +218,7 @@ export function CompanyPlans(props: CompanyPlansProps) {
                 </TD>
                 <TD>{company.members}</TD>
                 <TD>
-                  {company.plan !== null && props.giftable.length > 0 && (
+                  {company.plan !== null && props.giftable.length > 0 && !(company.plan as PlanView)?.lifetime && (
                     <Button variant="secondary" onClick={() => setGiving({ id: company.id, name: company.name })}>
                       Give free months
                     </Button>

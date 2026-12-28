@@ -26,6 +26,7 @@
 
 import { consumerProduct, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
 import { tenancyDeletionOption } from "./forget-company-emit.js";
+import { plansEnforced } from "./plans-emit.js";
 
 /** True for every noun except `none`: the customer is a company somebody names. */
 export function companiesMode(answers: Answers): boolean {
@@ -890,9 +891,15 @@ export async function CompanySwitcherSlot({
 
 export function renderCompanyGate(answers: Answers): string {
   const scope = answers.scope;
-  return `import { redirect } from "next/navigation";
+  // create-app 0.48.1: where companies are sold a plan, a page refused because
+  // the PLAN is closed says the plan sentence and links to Billing, never "ask
+  // the owner to change your role" (the staging test: the owner was told that).
+  const plan = plansEnforced(answers);
+  return `${plan ? `import Link from "next/link";
+` : ""}import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import type { Principal } from "${scope}/auth";
+import type { Principal } from "${scope}/auth";${plan ? `
+import { openWhilePlanClosed } from "${scope}/billing";` : ""}
 import { CompanySuspended, type CompanyWire } from "${scope}/tenancy-widget";
 import { companyChoiceToWire, companyToWire } from "${scope}/tenancy/server";
 import { Notice } from "@/components/ui";
@@ -901,7 +908,9 @@ import { currentPrincipal } from "@/server/auth";
 import { loadStaffPermissions, loadTenantPermissions } from "@/server/permissions";
 import { tenancy } from "@/server/tenancy";
 import { localeOf } from "@/server/tenant-settings";
-import { NOUN, ONBOARDING_HREF, STAFF_HOME, TENANCY_API } from "@/tenancy";
+import { NOUN, ONBOARDING_HREF, STAFF_HOME, TENANCY_API } from "@/tenancy";${plan ? `
+import { PLAN_BANNER_WORDS } from "@/plan-banner-words";
+import { planStandingOf } from "@/server/plan-gate";` : ""}
 
 /** What a page inside the gate gets: who, which ${tenantLabel(answers).toLowerCase()}, and what they may do there. */
 export interface CompanyGateContext {
@@ -929,7 +938,12 @@ export interface CompanyGateContext {
  *   3. Suspended → the package's suspended screen: "This ${tenantLabel(answers).toLowerCase()} is
  *      suspended", where to write (SUPPORT_EMAIL, else BOOTSTRAP_ADMIN_EMAIL),
  *      and a way into any other ${tenantLabel(answers).toLowerCase()} they belong to.
- *   4. Missing the page's permission → a plain notice saying who can change it.
+ *   4. Missing the page's permission → a plain notice saying who can change it.${plan ? `
+ *      When it is the PLAN that is closed (the free trial over, or the plan
+ *      ended) and the permission is one a closed plan withholds, the notice
+ *      says that instead, in the banner's words (src/plan-banner-words.ts:
+ *      \`none\` / \`ended\`), with a link to Billing for someone who can choose
+ *      a plan (create-app 0.48.1).` : ""}
  *   5. Otherwise, the page — given the ${tenantLabel(answers).toLowerCase()} the SESSION chose. A page
  *      never reads a ${tenantLabel(answers).toLowerCase()} id from the URL.
  *
@@ -979,7 +993,9 @@ export async function CompanyGate(props: {
   const can = permissions?.toArray() ?? [];
   const isStaff = staff !== null;
   const locale = localeOf(profile?.settings);
-  if (props.permission !== undefined && !can.includes(props.permission)) {
+  if (props.permission !== undefined && !can.includes(props.permission)) {${plan ? `
+    const closed = await planClosedNotice(company.id, company.name, props.permission, can.includes("subscriptions.manage"));
+    if (closed !== null) return closed;` : ""}
     return (
       <main className="mx-auto max-w-2xl px-6 py-10">
         <Notice tone="warn" title="You don't have access to this page">
@@ -991,7 +1007,43 @@ export async function CompanyGate(props: {
 
   return props.children({ principal, company, can, isStaff, locale });
 }
-`;
+${plan ? `
+/**
+ * THE PAGE IS REFUSED BECAUSE THE PLAN IS CLOSED, not the role (create-app
+ * 0.48.1): the free trial is over, or the plan ended, and the permission is
+ * one a closed plan withholds (\`openWhilePlanClosed\`). Says the banner's
+ * sentence for that state (src/plan-banner-words.ts, yours to reword) and,
+ * for someone who can choose a plan, links to Billing. Null when the plan is
+ * open (or this permission stays open while it's closed): then it really is
+ * the role.
+ */
+async function planClosedNotice(tenantId: string, name: string, permission: string, canChoose: boolean): Promise<ReactNode | null> {
+  if (openWhilePlanClosed(permission)) return null;
+  const standing = await planStandingOf(tenantId).catch(() => null);
+  if (standing === null || standing.open) return null;
+  const sentence =
+    (standing.state === "none" ? PLAN_BANNER_WORDS.none({ name }) : PLAN_BANNER_WORDS.ended({ name })) ??
+    (standing.state === "none"
+      ? "Your free trial is over. Choose a plan in Billing to keep adding work. Nothing is deleted."
+      : "Your plan has ended. Choose a plan in Billing to keep adding work. Nothing is deleted.");
+  return (
+    <main className="mx-auto max-w-2xl px-6 py-10">
+      <Notice tone="warn" title={standing.state === "none" ? "Your free trial is over" : "Your plan has ended"}>
+        <span className="block">{sentence}</span>
+        <span className="mt-2 block">
+          {canChoose ? (
+            <Link href="/account/billing" className="font-medium text-accent underline underline-offset-2">
+              {PLAN_BANNER_WORDS.link(standing.state)}
+            </Link>
+          ) : (
+            PLAN_BANNER_WORDS.askOwner({ name })
+          )}
+        </span>
+      </Notice>
+    </main>
+  );
+}
+` : ""}`;
 }
 
 // ---------------------------------------------------------------------------

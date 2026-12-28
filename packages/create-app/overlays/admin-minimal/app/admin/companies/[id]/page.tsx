@@ -1,4 +1,5 @@
 import { CompanyDetail } from "__SCOPE__/tenancy-widget/admin";
+import { CompanyPanels } from "@/components/admin/CompanyPanels";
 import { Notice, PageHeader } from "@/components/ui";
 import { currentPrincipal } from "@/server/auth";
 import { loadStaffPermissions } from "@/server/permissions";
@@ -32,5 +33,12 @@ export default async function CompanyPage({
       </>
     );
   }
-  return <CompanyDetail baseUrl={TENANCY_ADMIN_API} tenantId={id} noun={NOUN} backHref="/admin/companies" />;
+  return (
+    <div className="flex flex-col gap-6">
+      <CompanyDetail baseUrl={TENANCY_ADMIN_API} tenantId={id} noun={NOUN} backHref="/admin/companies" />
+      {/* What this project adds for one __TENANT_LABEL_LOWER__ (create-app 0.48): its Billing
+          card where plans are sold, nothing elsewhere. Generated. */}
+      <CompanyPanels tenantId={id} />
+    </div>
+  );
 }

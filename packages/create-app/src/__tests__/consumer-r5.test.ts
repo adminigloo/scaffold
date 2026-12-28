@@ -7,7 +7,7 @@ import { TEMPLATE_DIR } from "./configurations.js";
 
 /**
  * CONSUMER ROUND 5, PART 1 (create-app 0.40), from the review of the
- * founder's Almanac ("Fix in AdminIgloo", items 9 and 11):
+ * founder's Almanac (fix-in-the-kit items 9 and 11):
  *
  *   1. each person's own emails — preferences, a daily digest from the
  *      sections the project registers, one-click unsubscribe, the staff
@@ -74,8 +74,9 @@ describe("each person's own emails: where they are", () => {
 
   it("pins the release lines that carry them (the line, never the patch)", () => {
     expect(versionRangeFor("@adminigloo/digest")).toMatch(/^\^0\.1\./);
-    expect(versionRangeFor("@adminigloo/email")).toMatch(/^\^0\.5\./);
-    expect(versionRangeFor("@adminigloo/seo")).toMatch(/^\^0\.4\./);
+    // create-app 0.49: email 0.8 (the lead-magnet template, the bulk-mail suppression hook), seo 0.6 (pricing JSON-LD, IndexNow, ./testing).
+    expect(versionRangeFor("@adminigloo/email")).toMatch(/^\^0\.8\./);
+    expect(versionRangeFor("@adminigloo/seo")).toMatch(/^\^0\.6\./);
   });
 
   it("writes the files, the tables, the cron, the secret and the staff key", async () => {
@@ -206,8 +207,15 @@ describe("each person's own emails: what they do", () => {
     expect(notes).toContain("proxy.ts.new");
     // Past 0.40 nothing about its digests is said again (later releases have notes of their own).
     expect(upgradeNotesFor(ALMANAC, "0.40.0").join("\n")).not.toContain("digest_sends");
-    // A project already on the newest release is told nothing.
-    expect(upgradeNotesFor(ALMANAC, "0.44.1")).toEqual([]);
+    // A project already on the newest release (0.49.0 since the marketing defaults) is told nothing.
+    expect(upgradeNotesFor(ALMANAC, "0.49.0")).toEqual([]);
+    // One on 0.48.2 is told what 0.49 brings, and nothing older.
+    expect(upgradeNotesFor(ALMANAC, "0.48.2").join(" ")).toContain("force-dynamic");
+    expect(upgradeNotesFor(ALMANAC, "0.48.2").join(" ")).not.toContain("subscribeFromTrialCard");
+    // One on 0.48.1 is told what 0.48.2 changes in files it may have edited; one on 0.48.0, 0.48.1's too.
+    expect(upgradeNotesFor(ALMANAC, "0.48.1").join(" ")).toContain("subscribeFromTrialCard");
+    expect(upgradeNotesFor(ALMANAC, "0.48.1").join(" ")).not.toContain("forgetPlanStanding");
+    expect(upgradeNotesFor(ALMANAC, "0.48.0").join(" ")).toContain("forgetPlanStanding");
     expect(upgradeNotesFor(BUSINESS, "0.39.0").join("\n")).not.toContain("digest_sends");
   });
 });
@@ -251,8 +259,10 @@ describe("SEO by default, in every project", () => {
     expect(proxy).not.toMatch(/include[A-Z]\w+/);
     expect(code(file(p, "src/seo-paths.ts"))).not.toContain("@/env");
     expect(code(file(p, "src/site-pages.ts"))).not.toContain("import ");
-    // Never frozen at build: cached for an hour, or (a companies sitemap) read every time.
-    expect(file(p, "app/sitemap.ts")).toMatch(/export const (revalidate = 3600|dynamic = "force-dynamic");/);
+    // Never frozen at build (create-app 0.49): read on every request — Next
+    // caches a metadata route unless it uses a dynamic option, `revalidate` included.
+    expect(file(p, "app/sitemap.ts")).toContain('export const dynamic = "force-dynamic";');
+    expect(file(p, "app/sitemap.ts")).not.toMatch(/export const revalidate/);
     expect(file(p, "app/sitemap.ts")).toContain("dynamicPages()");
     expect(file(p, "src/seo.ts")).toContain('url: "/og.png", width: 1200, height: 630');
     expect(file(p, "src/seo.ts")).toContain("export function metadataFor(");
@@ -277,9 +287,11 @@ describe("SEO by default, in every project", () => {
       const pages = code(file(await plan(answers), "tests/pages/public-pages.test.ts"));
       // Vitest's NODE_ENV=test makes Next skip .env.local: no Clerk key, every page a 500.
       expect(pages).toContain('env: { ...process.env, NODE_ENV: "production", PORT: String(port) }');
-      // Bound to 127.0.0.1 alone, Next 16.2 proxies each request back to itself at localhost, round and round.
-      expect(pages).toContain('[next, "start", "-p", String(port)]');
-      expect(pages).not.toContain('"-H"');
+      // Bound to 127.0.0.1 alone, Next 16.2 proxies each request back to itself at localhost, round and round;
+      // with no -H it listens on every network interface. localhost stays on this machine and serves.
+      expect(pages).toContain('[next, "start", "-H", "localhost", "-p", String(port)]');
+      expect(pages).not.toContain("http://127.0.0.1");
+      expect(pages).toContain("base = `http://localhost:${port}`");
       // On a Clerk development key a request for a document goes to Clerk's handshake: every page a 307.
       expect(pages).not.toMatch(/accept: "text\/html"/i);
     }

@@ -46,6 +46,7 @@ export {
   UnknownPackageVersionError,
   renderScaffoldRecord,
   renderEnvModule,
+  renderAppSchemaModule,
   renderSchemaModule,
   renderPermissionsCatalog,
   PACKAGE_PERMISSION_FRAGMENTS,

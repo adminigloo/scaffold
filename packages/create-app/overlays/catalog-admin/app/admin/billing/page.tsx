@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatMinor } from "__SCOPE__/billing";
 import { isDbConfigured } from "__SCOPE__/db";
 import { Badge, Card, CardBody, CardHeader, Notice, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
@@ -32,6 +33,10 @@ import { api } from "@/trpc/server";
  *            `applySubscription` the webhook uses, stamped with the instant of
  *            the read so it wins every ordering contest against a stale event.
  *
+ * THE WORDS ON IT ARE STAFF WORDS (create-app 0.48.1): what each thing means
+ * for a customer and what to press, never "authoritative", "lookup key" or
+ * "observed". The why above is for whoever reads the code.
+ *
  * A SERVER COMPONENT THAT CALLS THE ROUTER through `api()` rather than querying
  * Drizzle. The round trip is skipped, the middleware chain is not, so this page
  * is authorised by exactly the `requireStaff("staff.billing.resync")` rung a
@@ -47,11 +52,11 @@ export default async function AdminBillingPage() {
     return (
       <>
         <Header />
-        <Notice tone="warn" title="DATABASE_URL is not set">
-          Plans and subscriptions live in Postgres. Set the variable, run{" "}
-          <code className="font-mono">pnpm db:migrate</code> and then{" "}
-          <code className="font-mono">pnpm db:seed:plans</code> to put the record
-          in <code className="font-mono">src/plans.ts</code> into the table.
+        <Notice tone="warn" title="This site has no database yet">
+          Plans and who is on them are kept in the database. A developer needs to
+          set <code className="font-mono">DATABASE_URL</code>, then run{" "}
+          <code className="font-mono">pnpm db:migrate</code> and{" "}
+          <code className="font-mono">pnpm db:seed:plans</code>.
         </Notice>
       </>
     );
@@ -68,9 +73,8 @@ export default async function AdminBillingPage() {
       <>
         <Header />
         <p className="mt-4 text-sm text-ink-muted">
-          Re-syncing billing needs{" "}
-          <code className="font-mono">staff.billing.resync</code>, which is held
-          by administrators and support leads.
+          This page is for administrators and support leads. Ask an administrator
+          if you need it.
         </p>
       </>
     );
@@ -93,11 +97,11 @@ export default async function AdminBillingPage() {
 
       {!stripe && (
         <div className="mt-4">
-        <Notice tone="warn" title="Payments are not configured here">
-          <code className="font-mono">STRIPE_SECRET_KEY</code> is not set, so
-          there is nothing to publish to and nothing to re-sync from. The plan
-          record and its rows below are still real — a deployment with no keys
-          exercises the whole subscription path through the simulated one on{" "}
+        <Notice tone="warn" title="Card payments aren't switched on here">
+          This site isn&rsquo;t connected to Stripe yet (a developer adds{" "}
+          <code className="font-mono">STRIPE_SECRET_KEY</code>), so nobody is
+          charged and the buttons below do nothing. The plans below are still
+          what people see, and a plan can be tried out without paying on{" "}
           <code className="font-mono">/account/billing</code>.
         </Notice>
         </div>
@@ -105,29 +109,25 @@ export default async function AdminBillingPage() {
 
       {unseeded > 0 && (
         <div className="mt-4">
-        <Notice tone="warn" title="The plan record and the table disagree">
-          {unseeded} of the {catalogue.rows.length} rows{" "}
-          <code className="font-mono">src/plans.ts</code> projects are not in the{" "}
-          <code className="font-mono">plans</code> table. Nothing can be
-          subscribed to a plan that has no row for{" "}
-          <code className="font-mono">subscriptions.plan_id</code> to point at —
-          run <code className="font-mono">pnpm db:seed:plans</code>.
+        <Notice tone="warn" title={`${unseeded} of ${catalogue.rows.length} prices aren't set up yet`}>
+          Nobody can buy a plan at a price that isn&rsquo;t set up. The next
+          deploy sets them up; a developer can do it now with{" "}
+          <code className="font-mono">pnpm db:seed:plans</code>.
         </Notice>
         </div>
       )}
 
       {catalogue.orphaned.length > 0 && (
         <div className="mt-4">
-        <Notice tone="danger" title="Rows the record does not account for">
+        <Notice tone="danger" title="Prices that are no longer in the plan list">
           <p>
-            {catalogue.orphaned.map((row) => row.key).join(", ")} — no tier in{" "}
-            <code className="font-mono">src/plans.ts</code> projects{" "}
-            {catalogue.orphaned.length === 1 ? "this row" : "these rows"}.
-            Nothing here deletes them:{" "}
-            <code className="font-mono">subscriptions.plan_id</code> is{" "}
-            <code className="font-mono">on delete restrict</code>, so a delete
-            either fails or takes a paying customer&rsquo;s subscription with it.
-            Put the tier back with <code className="font-mono">isActive: false</code>.
+            {catalogue.orphaned.map((row) => row.key).join(", ")}{" "}
+            {catalogue.orphaned.length === 1 ? "is a price" : "are prices"} the
+            plan list (<code className="font-mono">src/plans.ts</code>) no longer
+            has. Customers may still be on {catalogue.orphaned.length === 1 ? "it" : "them"},
+            so nothing here removes {catalogue.orphaned.length === 1 ? "it" : "them"}.
+            Ask a developer to put the plan back as retired
+            (<code className="font-mono">isActive: false</code>).
           </p>
         </Notice>
         </div>
@@ -143,8 +143,8 @@ export default async function AdminBillingPage() {
 
       <Card className="mt-6">
         <CardHeader
-          title="The plan catalog"
-          hint="Projected from src/plans.ts. The record is the source of truth; the table and Stripe are both caches of it."
+          title="Plans and prices"
+          hint="Every price people can be charged, from the plan list. Each needs to be set up here and on Stripe before anyone can buy it."
         />
         <CardBody>
           <Table>
@@ -152,8 +152,8 @@ export default async function AdminBillingPage() {
               <TR>
                 <TH>Plan</TH>
                 <TH>Price</TH>
-                <TH>In the table</TH>
-                <TH>At Stripe</TH>
+                <TH>Set up here</TH>
+                <TH>On Stripe</TH>
               </TR>
             </THead>
             <TBody>
@@ -168,11 +168,12 @@ export default async function AdminBillingPage() {
                     )}
                   </TD>
                   <TD className="tabular-nums">
-                    {formatMinor(row.priceMinor, row.currency)} / {row.interval}
+                    {formatMinor(row.priceMinor, row.currency)}{" "}
+                    {row.interval === "once" ? "once" : row.interval === "year" ? "a year" : row.interval === "month" ? "a month" : `/ ${row.interval}`}
                   </TD>
                   <TD>
                     <Badge tone={row.seeded ? "accent" : "warn"}>
-                      {row.seeded ? "seeded" : "missing"}
+                      {row.seeded ? "Yes" : "Not yet"}
                     </Badge>
                   </TD>
                   <TD>
@@ -185,10 +186,10 @@ export default async function AdminBillingPage() {
                       }
                     >
                       {!row.isActive
-                        ? "not published"
+                        ? "Retired"
                         : row.published
-                          ? "published"
-                          : "not published"}
+                          ? "Yes"
+                          : "Not yet"}
                     </Badge>
                   </TD>
                 </TR>
@@ -200,16 +201,14 @@ export default async function AdminBillingPage() {
 
       <Card className="mt-6">
         <CardHeader
-          title="What the firm's tables say"
-          hint="Every subscription row, newest first. `observed` is the Stripe event this row was last written from."
+          title="Who is on a plan"
+          hint="Every plan on record here, newest first, and when Stripe last told us about it."
         />
         <CardBody>
           {mirrored.length === 0 ? (
             <p className="text-sm text-ink-muted">
-              No subscriptions have been mirrored yet. One appears here the
-              moment <code className="font-mono">customer.subscription.created</code>{" "}
-              is delivered — or the moment somebody simulates one on a deployment
-              with no Stripe keys.
+              Nobody is on a plan yet. Someone appears here the moment they
+              choose one.
             </p>
           ) : (
             <Table>
@@ -218,26 +217,29 @@ export default async function AdminBillingPage() {
                   <TH>__TENANT_LABEL__</TH>
                   <TH>Plan</TH>
                   <TH>Status</TH>
-                  <TH>Renews / ends</TH>
-                  <TH>Observed</TH>
+                  <TH>Renews or ends</TH>
+                  <TH>Last heard from Stripe</TH>
                 </TR>
               </THead>
               <TBody>
                 {mirrored.map((row) => (
                   <TR key={row.id}>
                     <TD>
-                      <span className="font-mono text-xs">{row.tenantId}</span>
+                      {/* The company's name, to its page and Billing card (create-app 0.48). */}
+                      <Link href={`/admin/companies/${row.tenantId}`} className="text-accent underline underline-offset-2">
+                        {row.tenantName ?? row.tenantId}
+                      </Link>
                     </TD>
                     <TD>
                       <span className="font-mono text-xs">{row.planKey}</span>
                     </TD>
                     <TD>
                       <Badge tone={row.status === "active" ? "accent" : "neutral"}>
-                        {row.status}
+                        {STATUS_WORDS[row.status] ?? row.status}
                       </Badge>
                       {row.cancelAtPeriodEnd && (
                         <Badge tone="warn" className="ml-2">
-                          ending
+                          Ending
                         </Badge>
                       )}
                     </TD>
@@ -251,8 +253,8 @@ export default async function AdminBillingPage() {
                           Stripe has moved on is exactly what the re-sync above
                           repairs, and this is where that shows. */}
                       {row.lastEventAt === null
-                        ? "never"
-                        : row.lastEventAt.toISOString().slice(0, 16).replace("T", " ")}
+                        ? "Never"
+                        : `${row.lastEventAt.toISOString().slice(0, 16).replace("T", " ")} UTC`}
                     </TD>
                   </TR>
                 ))}
@@ -265,11 +267,23 @@ export default async function AdminBillingPage() {
   );
 }
 
+/** A plan's status as staff say it. */
+const STATUS_WORDS: Readonly<Record<string, string>> = {
+  trialing: "Free trial",
+  active: "Active",
+  past_due: "Payment failed",
+  unpaid: "Unpaid",
+  canceled: "Ended",
+  incomplete: "Not paid yet",
+  incomplete_expired: "Never paid",
+  paused: "Paused",
+};
+
 function Header() {
   return (
     <PageHeader
       title="Plans & billing"
-      description="What this firm sells on subscription, what Stripe knows about it, and the repair for when the two disagree."
+      description="The plans and prices people can buy, who is on one, and the two buttons that fix things when this site and Stripe disagree."
     />
   );
 }

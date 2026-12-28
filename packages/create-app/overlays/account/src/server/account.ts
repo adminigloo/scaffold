@@ -56,6 +56,12 @@ export interface AccountSubscription {
    * Give free months. They end on their own date and can't be resumed.
    */
   readonly freeMonths?: boolean;
+  /**
+   * A plan bought outright that a full refund ended (create-app 0.48.1): the
+   * page says "Your lifetime purchase of Crew was refunded on Dec 24, 2026",
+   * never a subscription's "billed every once".
+   */
+  readonly refunded?: boolean;
 }
 
 /**
@@ -150,7 +156,7 @@ export async function readLineHoldings(tenantId: string): Promise<ReadonlyMap<st
   return out;
 }
 
-type StoredRow = Omit<AccountSubscription, "live" | "freeMonths"> & { readonly lastEventId: string | null };
+type StoredRow = Omit<AccountSubscription, "live" | "freeMonths" | "refunded"> & { readonly lastEventId: string | null };
 
 async function readRows(tenantId: string): Promise<readonly StoredRow[]> {
   const rows = await db
@@ -192,5 +198,6 @@ function chooseRow(rows: readonly StoredRow[]): AccountSubscription | null {
     ...row,
     live: live.includes(chosen.status),
     freeMonths: chosen.stripeSubscriptionId === null && (lastEventId ?? "").startsWith("comp:"),
+    refunded: chosen.interval === "once" && chosen.status === "canceled" && (lastEventId ?? "").startsWith("refund:"),
   };
 }

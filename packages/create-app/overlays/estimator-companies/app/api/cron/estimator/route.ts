@@ -53,7 +53,15 @@ async function handle(request: Request): Promise<Response> {
       onError: (error, tenantId) => log.error({ err: error, tenantId }, "estimator cron: a company's run failed"),
     },
   );
-  const photos = await purgeOrphanPhotos(db, estimatorPhotoStore, { timeBudgetMs: 15_000 });
+  const photos = await purgeOrphanPhotos(db, estimatorPhotoStore, {
+    timeBudgetMs: 15_000,
+    // Since estimator 0.8 the same run forgets visitors' keys from before
+    // yesterday and the photo-request log's old keys and rows (create-app
+    // 0.45). A failure there is reported and never stops the purge.
+    onError: (error, context) => {
+      void reportError({ error, source: "route", tenantId: null, context: { feature: "estimator", route: "cron:estimator", step: context.step } });
+    },
+  });
   // Companies the run had no time left to reach: logged and reported (review
   // T2A-BO-13). The starting company is different every run, so they aren't
   // the same ones day after day.

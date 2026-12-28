@@ -5,6 +5,8 @@ import { Hero } from "@/components/marketing/Hero";
 import { HowItWorks } from "@/components/marketing/HowItWorks";
 import { Outcomes } from "@/components/marketing/Outcomes";
 import { PlansTeaser } from "@/components/marketing/PlansTeaser";
+import { ReviewsSlot } from "@/components/marketing/ReviewsSlot";
+import { SignupSlot } from "@/components/marketing/SignupSlot";
 import { isSignedIn } from "@/components/marketing/viewer";
 import { metadataFor, SITE_NAME } from "@/seo";
 
@@ -26,6 +28,10 @@ import { metadataFor, SITE_NAME } from "@/seo";
  *
  * Someone already signed in is offered "Go to your dashboard", not "Get
  * started" — the header's sign-in check, asked once more here.
+ *
+ * TWO SLOTS (create-app 0.49), each generated in two variants: the review
+ * quotes (with --reviews, and nothing below two approved reviews) and the
+ * "join the list" form (with --signups; its words in src/signups.ts).
  */
 /**
  * Its own canonical, set here rather than inherited (metadata merges field by
@@ -43,8 +49,10 @@ export default async function Home() {
       <Hero signedIn={signedIn} />
       <Outcomes />
       <HowItWorks />
+      <ReviewsSlot />
       <PlansTeaser />
       <Faq />
+      <SignupSlot />
       <CallToAction signedIn={signedIn} />
     </>
   );

@@ -7,6 +7,14 @@ import {
   createEventRegistry,
   decideClaim,
   DEFAULT_CLAIM_LEASE_MS,
+  HOSTED_CHECKOUT_EVENT_TYPES,
+  LIFETIME_PURCHASE,
+  lifetimeFromCheckoutSession,
+  PLAN_PAYMENT_PURPOSE_KEY,
+  PLAN_PAYMENT_PURPOSES,
+  PLATFORM_WEBHOOK_EVENT_TYPES,
+  purposeOf,
+  stampOfReturnedPayment,
   subscriptionIdFromInvoice,
   subscriptionSnapshot,
   SUBSCRIPTION_EVENT_TYPES,
@@ -33,8 +41,10 @@ import {
   refundShopPayment,
 } from "@/server/shop-hooks";
 import { plans } from "@/plans";
+import { billingOptions } from "@/server/billing-options";
+import { recordLifetimeFrom, saveCardFrom } from "@/server/plan-payments";
 import { stripe } from "@/server/stripe";
-import { mirrorStripeSubscription } from "@/server/subscription";
+import { endLifetimeOnRefund, mirrorStripeSubscription, recordLifetimePurchase } from "@/server/subscription";
 
 /**
  * Deliveries this route decided not to act on go to the same structured sink as
@@ -95,6 +105,31 @@ registry.on("payment_intent.succeeded", async (event) => {
    * variant, so without this it would fail the strict check below and be
    * retried for days.
    */
+  /**
+   * A PLAN PAID ON OUR OWN PAGE (create-app 0.48), stamped with its purpose
+   * when the checkout made it. Bought outright: RECORDED here (with
+   * `invoice.paid`; whichever lands first writes it, the other finds it
+   * already recorded). A subscription's first invoice: the mirror owns it
+   * (`customer.subscription.*`, `invoice.paid`), so nothing is booked.
+   */
+  const purpose = purposeOf(metadata);
+  if (purpose === PLAN_PAYMENT_PURPOSES.lifetime) {
+    if (!stripe) return;
+    const { bought, recorded } = await recordLifetimeFrom(stripe, { intent }, new Date(event.created * 1000));
+    logger.info(
+      { paymentIntentId: intent.id, eventId: event.id, tenantId: bought?.tenantId ?? null, duplicate: recorded?.duplicate ?? null },
+      bought === null ? "payment_intent.succeeded stamped lifetime but incomplete — nothing recorded." : "A plan bought outright was recorded from its payment.",
+    );
+    if (recorded?.alsoPaying) {
+      logger.error({ eventId: event.id, tenantId: bought?.tenantId, stripeSubscriptionId: recorded.alsoPaying }, "A company bought its plan outright while a card subscription is still live — cancel that subscription in Stripe so it isn't charged twice.");
+    }
+    return;
+  }
+  if (purpose === PLAN_PAYMENT_PURPOSES.subscription) {
+    logger.info({ paymentIntentId: intent.id, eventId: event.id }, "payment_intent.succeeded is a plan's first invoice — the subscription mirror records it; no order is booked.");
+    return;
+  }
+
   if (metadata["invoiceId"]) {
     logger.info(
       { paymentIntentId: intent.id, eventId: event.id },
@@ -167,6 +202,127 @@ registry.on("payment_intent.succeeded", async (event) => {
  */
 registry.on("charge.refunded", async (event) => {
   await refundShopPayment(event.data.object);
+  await refundLifetimePlan(event.data.object, event);
+});
+
+/**
+ * A PLAN BOUGHT OUTRIGHT ON STRIPE'S HOSTED CHECKOUT — ONLY IN A PROJECT THAT
+ * OPTED IN (`hostedCheckout` in src/server/billing-options.ts; the default is
+ * our own page, recorded from `invoice.paid` / `payment_intent.succeeded`).
+ * `billing.buyLifetime` (mode "payment") makes the plan the company's for
+ * good — recorded here, through the one writer, with its PaymentIntent and
+ * invoice. `lifetimeFromCheckoutSession` says whether a session is one (paid,
+ * stamped `purchase: "lifetime"`); anything else is left alone.
+ *
+ * `checkout.session.async_payment_succeeded` too, for a payment that clears
+ * later than the checkout (a bank debit). Enable both on the Stripe endpoint
+ * only when hosted checkout is switched on (DEPLOYMENT.md).
+ */
+for (const type of billingOptions.hostedCheckout ? HOSTED_CHECKOUT_EVENT_TYPES : []) {
+  registry.on(type, async (event) => {
+    const bought = lifetimeFromCheckoutSession(event.data.object);
+    if (bought === null) return;
+    const result = await recordLifetimePurchase(bought, new Date(event.created * 1000));
+    if (result.alsoPaying !== null) {
+      logger.error(
+        { eventId: event.id, tenantId: bought.tenantId, stripeSubscriptionId: result.alsoPaying },
+        "A company bought its plan outright while a card subscription is still live — cancel that subscription in Stripe so it isn't charged twice.",
+      );
+    }
+    logger.info({ eventId: event.id, tenantId: bought.tenantId, planKey: bought.planKey, applied: result.applied }, "A plan bought outright was recorded.");
+  });
+}
+
+/**
+ * A FULL REFUND of a plan bought outright ends it (create-app 0.48, 4e).
+ * Refunds are made in Stripe's dashboard; this reads the PaymentIntent the
+ * charge belongs to and, when it is a lifetime purchase, ends the company's
+ * plan ONLY IF THAT PAYMENTINTENT IS THE ONE STORED ON ITS PLAN ROW (a refund
+ * of an older purchase, already ended, or of any other payment, changes
+ * nothing and is logged). A partial refund changes nothing either (a goodwill
+ * credit is not a cancellation); it is logged.
+ */
+async function refundLifetimePlan(charge: Stripe.Charge, event: Stripe.Event): Promise<void> {
+  const intentId = typeof charge.payment_intent === "string" ? charge.payment_intent : (charge.payment_intent?.id ?? null);
+  if (intentId === null || !stripe) return;
+  // The charge's own stamp, else the PaymentIntent's, else (create-app 0.48.1)
+  // the invoice it paid: an invoice's PaymentIntent is Stripe's own and may
+  // carry none of ours (`stampOfReturnedPayment`).
+  const metadata =
+    charge.metadata?.["purchase"] === LIFETIME_PURCHASE
+      ? charge.metadata
+      : (await stampOfReturnedPayment(stripe, await stripe.stripe.paymentIntents.retrieve(intentId))).metadata;
+  if (metadata["purchase"] !== LIFETIME_PURCHASE) return;
+  const tenantId = metadata["tenantId"];
+  if (!tenantId) return;
+  if (!charge.refunded) {
+    logger.info({ eventId: event.id, tenantId, paymentIntentId: intentId }, "A plan bought outright was partly refunded — it stays.");
+    return;
+  }
+  const outcome = await endLifetimeOnRefund({ tenantId, paymentIntentId: intentId, at: new Date(event.created * 1000) });
+  if (outcome.ended) {
+    logger.warn({ eventId: event.id, tenantId, paymentIntentId: intentId }, "A plan bought outright was refunded in full, so it ended.");
+  } else {
+    logger.info(
+      { eventId: event.id, tenantId, paymentIntentId: intentId, why: outcome.why },
+      outcome.why === "different_payment"
+        ? "A lifetime payment was refunded, but it isn't the payment behind the company's plan — the plan stays."
+        : "A lifetime payment was refunded; the company holds no plan bought outright — nothing to end.",
+    );
+  }
+}
+
+/**
+ * A PAYMENT THAT FAILED (create-app 0.48). The person saw Stripe's reason on
+ * the checkout page already, and nothing is written: a plan's first invoice
+ * stays unpaid (the mirror records `incomplete`, then `invoice.payment_failed`
+ * keeps it there), and a plan bought outright isn't recorded. Logged in words
+ * so "why didn't it work" is answerable from the logs.
+ */
+registry.on("payment_intent.payment_failed", async (event) => {
+  const intent = event.data.object;
+  logger.info(
+    {
+      eventId: event.id,
+      paymentIntentId: intent.id,
+      tenantId: intent.metadata?.["tenantId"] ?? null,
+      purpose: purposeOf(intent.metadata),
+      code: intent.last_payment_error?.code ?? null,
+      declineCode: intent.last_payment_error?.decline_code ?? null,
+    },
+    `A payment failed: ${intent.last_payment_error?.message ?? "no reason given"}. Nothing was charged or recorded.`,
+  );
+});
+
+/**
+ * A CARD SAVED ON OUR OWN PAGE (create-app 0.48): "Update card", or the card
+ * a plan that starts on its free trial is first charged on. It becomes the
+ * default for the company's Stripe customer and its live plan subscriptions,
+ * and a failed invoice is paid with it (`saveCardFrom`). A trial checkout's
+ * card also STARTS that plan here (create-app 0.48.2): opening the checkout
+ * makes no subscription, so this or the return page makes it, once, keyed by
+ * the SetupIntent. A SetupIntent this app didn't stamp is someone else's and
+ * is left alone.
+ */
+registry.on("setup_intent.succeeded", async (event) => {
+  const intent = event.data.object;
+  if (intent.metadata?.[PLAN_PAYMENT_PURPOSE_KEY] === undefined || !stripe) {
+    logger.info({ eventId: event.id, setupIntentId: intent.id }, "setup_intent.succeeded isn't one of this app's plan cards — left alone.");
+    return;
+  }
+  const applied = await saveCardFrom(stripe, intent, event.id);
+  logger.info(
+    {
+      eventId: event.id,
+      setupIntentId: intent.id,
+      tenantId: intent.metadata?.["tenantId"] ?? null,
+      subscriptions: applied?.subscriptionIds.length ?? 0,
+      invoicesPaid: applied?.invoicesPaid ?? 0,
+      planSubscriptionId: applied?.planSubscriptionId ?? null,
+      alreadyPaying: applied?.alreadyPaying ?? false,
+    },
+    applied === null ? "A saved card couldn't be applied (no card or customer on it)." : "A saved card is now the default.",
+  );
 });
 
 /**
@@ -352,7 +508,18 @@ for (const type of [
 for (const type of ["invoice.paid", "invoice.payment_failed"] as const) {
   registry.on(type, async (event) => {
     const subscriptionId = subscriptionIdFromInvoice(event.data.object);
-    if (subscriptionId === null) return;
+    if (subscriptionId === null) {
+      // A PLAN BOUGHT OUTRIGHT, on its own invoice (create-app 0.48): recorded
+      // when the invoice is paid, with its PaymentIntent and invoice ids.
+      if (type === "invoice.paid" && stripe && event.data.object.metadata?.["purchase"] === LIFETIME_PURCHASE) {
+        const { bought, recorded } = await recordLifetimeFrom(stripe, { invoice: event.data.object }, new Date(event.created * 1000));
+        logger.info(
+          { eventId: event.id, invoiceId: event.data.object.id, tenantId: bought?.tenantId ?? null, duplicate: recorded?.duplicate ?? null },
+          bought === null ? "A lifetime invoice was paid but carries an incomplete stamp — nothing recorded." : "A plan bought outright was recorded from its paid invoice.",
+        );
+      }
+      return;
+    }
 
     // Unreachable: POST refuses with 503 before dispatching when the client is
     // absent. Written out because the alternative is a non-null assertion on a
@@ -381,7 +548,9 @@ for (const type of ["invoice.paid", "invoice.payment_failed"] as const) {
  */
 {
   const handled = new Set(registry.handledTypes());
-  const missing = SUBSCRIPTION_EVENT_TYPES.filter((type) => !handled.has(type));
+  // create-app 0.48: every event the platform endpoint is subscribed to
+  // (PLATFORM_WEBHOOK_EVENT_TYPES, listed in DEPLOYMENT.md) has a handler too.
+  const missing = [...new Set([...SUBSCRIPTION_EVENT_TYPES, ...PLATFORM_WEBHOOK_EVENT_TYPES])].filter((type) => !handled.has(type));
   if (missing.length > 0) {
     throw new Error(
       `The Stripe webhook registers no handler for ${missing.join(", ")}. ` +

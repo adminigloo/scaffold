@@ -175,7 +175,7 @@ export function describeSubscription(
       title: "Collection has stopped on this subscription",
       body:
         "Every retry on the outstanding invoice has failed, so nothing further " +
-        "will be attempted automatically. Settling it from the billing portal " +
+        "will be attempted automatically. Updating the card pays it and " +
         "restarts the subscription.",
     };
   }
@@ -233,8 +233,8 @@ export function describeSubscription(
     tone: "info",
     title: `Renews on ${on(subscription.currentPeriodEnd)}`,
     body:
-      "The card on file is charged automatically on that date. Payment methods, " +
-      "past invoices and cancellation are all in the billing portal.",
+      "The card on file is charged automatically on that date. The card, past " +
+      "invoices and cancelling are all on this page.",
   };
 }
 
@@ -319,7 +319,7 @@ export function primaryActionFor(
           ? "The card on file was declined. Updating it retries the outstanding " +
             "invoice straight away, and access continues in the meantime."
           : "Every retry has failed, so nothing further is attempted " +
-            "automatically. Settling the invoice from the portal restarts the " +
+            "automatically. Updating the card pays the invoice and restarts the " +
             "subscription.",
       consequential: false,
     };

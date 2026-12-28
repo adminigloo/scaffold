@@ -22,6 +22,9 @@ import { api } from "@/trpc/client";
  * "who changed what this organisation is entitled to" has to start from it. A
  * component cannot write an audit row and must not appear to.
  *
+ * STAFF WORDS (create-app 0.48.1): what each button does for a customer, not
+ * how it works. The how is above.
+ *
  * `router.refresh()` AND NOT A LOCAL STATE UPDATE. Everything on this page — the
  * catalogue table, the mirrored rows, the two warning banners — is rendered on
  * the server from the same tables these mutations just wrote. Patching one of
@@ -51,17 +54,15 @@ export function BillingSync(props: BillingSyncProps) {
   return (
     <Card>
       <CardHeader
-        title="Reconcile with Stripe"
-        hint="This firm owns the billing tables, so a missed webhook leaves them authoritative and wrong. These are the repair."
+        title="Fix things with Stripe"
+        hint="If a plan someone paid for doesn't show here, or a price is missing at Stripe, these put it right. Safe to press any time."
       />
       <CardBody className="flex flex-col gap-4">
         {!props.configured && (
-          <Notice tone="warn" title="Nothing to reconcile with">
-            There is no <code className="font-mono">STRIPE_SECRET_KEY</code> on
-            this deployment, so both buttons answer{" "}
-            <code className="font-mono">not_configured</code> rather than
-            throwing. Nothing here is broken — a missing credential is a state,
-            not an error.
+          <Notice tone="warn" title="Not connected to Stripe">
+            This site isn&rsquo;t connected to Stripe yet, so there is nothing to
+            fix. Nothing is broken; a developer adds the Stripe key when card
+            payments should start.
           </Notice>
         )}
 
@@ -72,20 +73,18 @@ export function BillingSync(props: BillingSyncProps) {
               disabled={busy || !props.configured}
               onClick={() => publish.mutate()}
             >
-              {publish.isPending ? "Publishing…" : "Publish plans to Stripe"}
+              {publish.isPending ? "Sending…" : "Send prices to Stripe"}
             </Button>
             <span className="text-sm text-ink-muted">
               {props.unpublished === 0
-                ? "Every active plan already has a Stripe price."
-                : `${props.unpublished} active plan${props.unpublished === 1 ? " has" : "s have"} no Stripe price yet.`}
+                ? "Every price on sale is at Stripe."
+                : `${props.unpublished} price${props.unpublished === 1 ? " isn't" : "s aren't"} at Stripe yet, so nobody can pay ${props.unpublished === 1 ? "it" : "them"}.`}
             </span>
           </div>
           <p className="max-w-[70ch] text-sm text-ink-muted">
-            Creates the Stripe Product and Price each plan row bills against and
-            caches their ids. A Stripe price is immutable, so a repriced tier
-            gets a NEW price and the lookup key moves to it — the old one keeps
-            billing whoever is already on it, which is the only behavior that
-            does not silently restate what somebody agreed to pay.
+            Puts each plan&rsquo;s price on Stripe so people can pay it. When a
+            price changes, new customers pay the new price; everyone already on
+            the plan keeps paying what they agreed to.
           </p>
         </div>
 
@@ -96,19 +95,17 @@ export function BillingSync(props: BillingSyncProps) {
               disabled={busy || !props.configured}
               onClick={() => resync.mutate({ limit: 50 })}
             >
-              {resync.isPending ? "Re-pulling…" : "Re-sync subscriptions"}
+              {resync.isPending ? "Checking…" : "Check every plan with Stripe"}
             </Button>
             <span className="text-sm text-ink-muted">
-              {props.mirroredCount} subscription
-              {props.mirroredCount === 1 ? "" : "s"} recorded locally.
+              {props.mirroredCount} plan
+              {props.mirroredCount === 1 ? "" : "s"} on record here.
             </span>
           </div>
           <p className="max-w-[70ch] text-sm text-ink-muted">
-            Reads the most recent 50 subscriptions Stripe holds, in every status,
-            and writes each one through the same function the webhook uses. Each
-            is stamped with the instant it was read, so it wins against any event
-            still queued behind it — which is what makes this a repair rather
-            than a race.
+            Looks up the latest 50 plans at Stripe and makes this site match:
+            who is paying, who cancelled, and when each renews. Use it when a
+            customer says they paid but their account doesn&rsquo;t show it.
           </p>
         </div>
 
@@ -117,8 +114,8 @@ export function BillingSync(props: BillingSyncProps) {
             tone={publish.data.status === "ok" ? "info" : "warn"}
             title={
               publish.data.status === "ok"
-                ? `${publish.data.published} plan rows examined, ${publish.data.created} new price${publish.data.created === 1 ? "" : "s"} created`
-                : "Stripe is not configured here"
+                ? `${publish.data.published} prices checked, ${publish.data.created} new at Stripe`
+                : "Not connected to Stripe"
             }
             role="status"
           >
@@ -137,23 +134,21 @@ export function BillingSync(props: BillingSyncProps) {
             tone={resync.data.status === "ok" ? "info" : "warn"}
             title={
               resync.data.status === "ok"
-                ? `${resync.data.examined} examined, ${resync.data.mirrored} written`
-                : "Stripe is not configured here"
+                ? `${resync.data.examined} checked, ${resync.data.mirrored} brought up to date`
+                : "Not connected to Stripe"
             }
             role="status"
           >
             {resync.data.skipped.length === 0 ? (
               <p>
-                Nothing was skipped. Every subscription Stripe holds is now
-                recorded here as Stripe describes it.
+                Everything matches Stripe now.
               </p>
             ) : (
               <>
                 <p>
-                  {resync.data.skipped.length} were not written. That is not
-                  necessarily wrong — a recurring PRODUCT from the shop is a
-                  Stripe subscription this table deliberately does not own — but
-                  each one says why:
+                  {resync.data.skipped.length} left as they are. That is usually
+                  right (a repeat order from the shop isn&rsquo;t a plan); each
+                  says why:
                 </p>
                 <ul className="mt-1 flex flex-col gap-0.5">
                   {resync.data.skipped.map((row) => (
@@ -168,7 +163,7 @@ export function BillingSync(props: BillingSyncProps) {
         )}
 
         {(publish.error ?? resync.error) && (
-          <Notice tone="danger" title="Stripe did not answer" role="alert">
+          <Notice tone="danger" title="That didn't work" role="alert">
             {/* The server's own message. It distinguishes a plan that has not
                 been seeded from a price Stripe refused, and each needs a
                 different person to do a different thing. */}

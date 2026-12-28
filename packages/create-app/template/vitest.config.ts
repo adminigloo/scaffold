@@ -63,6 +63,13 @@ export default defineConfig({
           ...shared,
           ...loadsLocalSettings,
           name: "unit",
+          // 30 s, not Vitest's 5 s default. Several unit files start an
+          // in-process Postgres (src/test/pglite.ts: the generated proofs,
+          // alerts, booking), and with dozens of files running at once a cold
+          // start passes 5 s, and on a busy machine 15 s. Each passes alone in
+          // a few seconds; the full suite timed them out (found running a
+          // generated site's suite, 2026-11-26 and 2026-11-28).
+          testTimeout: 30_000,
           // `.ts` only. A component test needs `environment: "jsdom"`, which is
           // a third project and a dependency this template does not carry.
           include: ["src/**/*.test.ts"],

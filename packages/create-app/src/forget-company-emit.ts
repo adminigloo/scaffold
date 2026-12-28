@@ -54,6 +54,10 @@ export const FORGET_ENTRIES: Readonly<Record<string, string>> = {
   feedback: "feedback",
   assistant: "assistant",
   aeo: "aeo",
+  // create-app 0.49: this site's own reviews are under "site", never a
+  // company's id, so this forgets nothing a project writes today — and a
+  // company's own, once a later release keeps them, without another edit.
+  reviews: "reviews/server",
   "seo-reports": "seo-reports",
   analytics: "analytics",
   audience: "audience",
@@ -74,6 +78,7 @@ export const FORGET_NOT_HERE: Readonly<Record<string, string>> = {
   auth: "people's accounts are a person's, not a company's; tenancy clears anyone's current company pointing at a deleted one",
   tenancy: "tenancy's own deleteCompany forgets the team, invitations and address history, and keeps the emptied company row",
   observability: "the site's own audit and error logs, kept on purpose: the deletion's record is one of their rows",
+  signups: "the email list is this site's own, kept by address, with no company column",
 };
 
 /**

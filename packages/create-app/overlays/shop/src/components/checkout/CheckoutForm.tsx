@@ -1,11 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
+import { useEffect, useRef } from "react";
 import { formatMinor } from "__SCOPE__/catalog";
 import { api } from "@/trpc/client";
-import { Button, Card, CardBody, CardHeader, Notice } from "@/components/ui";
+import { Card, CardBody, CardHeader, Notice } from "@/components/ui";
+// SHARED with a plan's checkout and "Update card" (create-app 0.48): one
+// Payment Element form, one appearance, in the stripe overlay.
+import { PaymentElementForm } from "./PaymentElementForm";
 import { StripeProvider } from "./StripeProvider";
 
 /**
@@ -104,118 +105,21 @@ export function CheckoutForm(props: CheckoutFormProps) {
 
         {createIntent.data?.status === "requires_payment" && (
           <StripeProvider clientSecret={createIntent.data.clientSecret}>
-            <PaymentPanel
-              totalLabel={formatMinor(totalMinor, props.currency)}
-              recurring={props.interval !== null}
+            <PaymentElementForm
+              intent="payment"
+              returnPath={RETURN_PATH}
+              submitLabel={
+                props.interval !== null
+                  ? `Subscribe — ${formatMinor(totalMinor, props.currency)}`
+                  : `Pay ${formatMinor(totalMinor, props.currency)}`
+              }
+              backHref="/products"
+              backLabel="Back to products"
+              footnote="Card details go straight to Stripe from your browser. They never reach this application’s servers."
             />
           </StripeProvider>
         )}
       </CardBody>
     </Card>
-  );
-}
-
-/**
- * The part that must live INSIDE `<Elements>`.
- *
- * `useStripe` and `useElements` read that context and return null until Stripe.js
- * has finished loading, which is why the submit button is disabled on `!stripe`
- * rather than on a loading flag of our own — the flag would be a second source
- * of truth for the same fact and the two would disagree on a slow connection.
- */
-function PaymentPanel({
-  totalLabel,
-  recurring,
-}: {
-  readonly totalLabel: string;
-  readonly recurring: boolean;
-}) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const [submitting, setSubmitting] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!stripe || !elements) return;
-
-    setSubmitting(true);
-    setFailure(null);
-
-    const { error } = await stripe.confirmPayment({
-      elements,
-      confirmParams: {
-        // Absolute, and built here rather than baked in at build time — see
-        // RETURN_PATH. Stripe rejects a relative return_url outright.
-        return_url: new URL(RETURN_PATH, window.location.origin).toString(),
-      },
-    });
-
-    // ONLY REACHED WHEN THE PAYMENT FAILED IMMEDIATELY. Anything that needs the
-    // customer to do something — 3-D Secure, a bank app, a redirect-based
-    // method — navigates away instead, and comes back to RETURN_PATH with the
-    // outcome in the query string. There is no success branch here on purpose:
-    // this code cannot run after a successful confirmation, so a `setState`
-    // celebrating one would be dead code that a later edit turns into a lie.
-    if (error) {
-      setSubmitting(false);
-      // THE REAL STRIPE MESSAGE, not our own copy. "Your payment failed" hides
-      // the one thing the customer can act on — "insufficient funds", "your
-      // card has expired", "the postcode does not match" — and every one of
-      // those becomes a support ticket instead of a second attempt.
-      setFailure(
-        error.message ??
-          `The payment could not be completed (${error.code ?? error.type}).`,
-      );
-    }
-  }
-
-  return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <PaymentElement
-        options={{ layout: "tabs" }}
-        onLoadError={(event) =>
-          setFailure(
-            event.error.message ??
-              "The payment form could not be loaded. Reload the page to try again.",
-          )
-        }
-      />
-
-      {failure && (
-        <Notice tone="danger" role="alert" title="Payment declined">
-          {failure}
-        </Notice>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/products"
-          className="text-sm text-ink-muted underline underline-offset-2"
-        >
-          Back to products
-        </Link>
-        <Button
-          type="submit"
-          variant="primary"
-          // `!stripe` covers Stripe.js still loading. Without the `submitting`
-          // half, a double-click sends a second `confirmPayment` for the same
-          // intent while the first is in flight, and the customer sees a
-          // spurious "payment already succeeded" error on the slower one.
-          disabled={!stripe || submitting}
-        >
-          {submitting
-            ? "Confirming…"
-            : recurring
-              ? `Subscribe — ${totalLabel}`
-              : `Pay ${totalLabel}`}
-        </Button>
-      </div>
-
-      <p className="text-xs text-ink-muted">
-        Card details go straight to Stripe from your browser. They never reach
-        this application&rsquo;s servers.
-      </p>
-    </form>
   );
 }

@@ -1,6 +1,7 @@
 /**
- * Install the roles on a DEPLOYED database. Run by the deploy, after the
- * migrations, on every release:
+ * Install the roles (and, in a project that sells plans, the plan rows from
+ * src/plans.ts: scripts/deploy-seeds.ts) on a DEPLOYED database. Run by the
+ * deploy, after the migrations, on every release:
  *
  *   pnpm db:seed:deploy   (.github/workflows/deploy.yml, staging and production)
  *
@@ -28,6 +29,9 @@ import { drizzle } from "drizzle-orm/neon-serverless";
 // side effect, which a Node job needs to open a socket at all.
 import "__SCOPE__/db";
 import { describeScriptFailure, seedPermissions } from "../src/permissions/seed";
+// What else every deploy writes (create-app 0.48): the plan rows from
+// src/plans.ts in a project that sells plans. Generated; see that file.
+import { DEPLOY_SEEDS } from "./deploy-seeds";
 
 /**
  * The same load drizzle.config.ts and scripts/migrate.ts do. In CI there is no
@@ -93,10 +97,16 @@ async function main(): Promise<void> {
 
   const pool = new Pool({ connectionString });
   try {
-    await seedPermissions(drizzle(pool), {
+    const database = drizzle(pool);
+    await seedPermissions(database, {
       bootstrapEmail: readEnv("BOOTSTRAP_ADMIN_EMAIL") ?? null,
       log: (line) => console.log(`  ${line}`),
     });
+    for (const seed of DEPLOY_SEEDS) {
+      console.log("");
+      console.log(`Seeding ${seed.name}`);
+      await seed.run(database, (line) => console.log(`  ${line}`));
+    }
   } finally {
     // In a `finally`: a failed seed that leaves the pool open holds the job
     // open until the runner's timeout, with the real error scrolled away.

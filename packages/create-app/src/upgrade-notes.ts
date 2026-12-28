@@ -1,4 +1,4 @@
-import { consumerProduct, personEmails, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
+import { adsOn, consumerProduct, personEmails, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
 import { cardPaymentsSetup } from "./payments-emit.js";
 import { personalPlans } from "./personal-plans-emit.js";
 
@@ -33,6 +33,141 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
   const companies = answers.tenantNoun !== "none";
   const noun = tenantLabel(answers).toLowerCase();
   const crossed = (version: string) => (compareVersions(fromVersion, version) ?? -1) < 0;
+  // 0.49.0 — the marketing defaults: what each marketing site of ours built
+  // by hand, out of the box.
+  if (crossed("0.49.0")) {
+    if (answers.includeAnalytics) {
+      notes.push(
+        "@adminigloo/analytics 0.8: a visit that came only with Facebook's or Instagram's fbclid (every link out of their apps, ads or not) " +
+          "now counts as social, not paid. Run this ONCE after the upgrade is deployed, so the visits already counted are read the same way: " +
+          "`await analytics.reclassifySources({ tenantId: SITE_ANALYTICS })` (src/server/website.ts" +
+          (answers.tenantNoun !== "none" ? "; and once per company with its own id" : "") +
+          "). It is safe to run twice. Your \"paid\" share will drop and \"social\" will rise: that is the number becoming honest, not a loss of ads traffic.",
+      );
+    }
+    if (adsOn(answers)) {
+      notes.push(
+        "Ad tags and \"Your privacy choices\" (analytics 0.8's ./ads) are now in every project with a public site, inert until an ID is set: " +
+          "src/components/SiteAdTagsSlot.tsx in app/(site)/layout.tsx, src/components/PrivacyChoicesSlot.tsx in src/components/SiteFooter.tsx, " +
+          "the pages they never load on (src/ad-tags.ts) and /privacy-choices. If you edited the layout or the footer, fold their .new. " +
+          "Set NEXT_PUBLIC_META_PIXEL_ID, NEXT_PUBLIC_GOOGLE_TAG_ID, NEXT_PUBLIC_TIKTOK_PIXEL_ID or NEXT_PUBLIC_PINTEREST_TAG_ID on production " +
+          "only when you run ads. `upgrade --set ads=false` takes them out.",
+      );
+    }
+    notes.push(
+      "app/sitemap.ts is now built on every request (`export const dynamic = \"force-dynamic\"`): a `revalidate` there still served the " +
+        "sitemap frozen at the build. next.config.ts turns on experimental.inlineCss; measure the home page on the deployed site " +
+        "(PageSpeed Insights) before and after, and delete the block if it got slower. Fold their .new if you edited them.",
+      "`pnpm dev` and `pnpm start` now listen on this machine only (`-H localhost` in package.json" +
+        (answers.businessModel !== "none" ? " and scripts/dev.ts" : "") +
+        "), never the network. On Windows localhost is ::1, so http://127.0.0.1:<port> stops answering: open " +
+        "http://localhost:<port>, or http://<name>.localhost:<port> when another project's Clerk cookies get in the way. " +
+        "If you run `pnpm start` on a server or in a container (not Vercel), start it with `pnpm exec next start -H 0.0.0.0` instead.",
+      "New tests in src/__tests__: title-budget.test.ts (every public page's title fits 60 characters with the brand) and " +
+        "llms-claims.test.ts (an empty list of claims llms.txt must never make: fill it in). docs/seo/baseline-template.md is the rank " +
+        "baseline to fill in before you change any title.",
+      "New features you can add with `create-app add <feature>`: signups (an email list: a form on the landing page, one-click " +
+        "unsubscribe, the list at /admin/email-list; needs --marketing, an admin panel and SIGNUPS_UNSUBSCRIBE_SECRET), reviews " +
+        "(this site's reviews: /reviews, approved at /admin/reviews, quoted on the landing and pricing pages; needs an admin panel) and " +
+        "qr (printed QR codes' short links at /q/<slug>, from src/qr.ts). `add` lists the steps each one needs.",
+    );
+  }
+  // 0.48.2 — the trial checkout saves the card first. Files only; an edited
+  // plan-payments.ts left as it was would save a trial's card and start no plan.
+  if (crossed("0.48.2") && answers.businessModel !== "none") {
+    notes.push(
+      "0.48.2 (stripe 0.9): during a free trial the checkout page saves the card first, and the subscription is made only " +
+        "once the card is saved, so opening the page never signs anyone up. src/server/plan-payments.ts (saveCardFrom now starts " +
+        "the plan through subscribeFromTrialCard), the billing router's finishSetup and app/api/webhooks/stripe/route.ts changed: fold their " +
+        ".new if you edited them, or a trial's saved card starts no plan. Nothing to migrate.",
+    );
+  }
+  // 0.48.1 — the staging test's fixes. Files only; what an edited copy must fold in.
+  if (crossed("0.48.1") && answers.businessModel !== "none") {
+    notes.push(
+      "0.48.1 (billing 0.7.1, stripe 0.8.1): src/server/plan-gate.ts gains forgetPlanStanding, which the billing router " +
+        "imports; if you edited plan-gate.ts, fold its .new (or add `export function forgetPlanStanding(tenantId: string): void " +
+        "{ planGate.forget?.(tenantId); }`) or the build fails. " +
+        (companies
+          ? "src/components/CompanyGate.tsx now says the plan sentence (src/plan-banner-words.ts none/ended) with a link to " +
+            "Billing when a page is refused because the plan is closed; src/components/PlanBannerSlot.tsx says dates in the " +
+            noun + "'s time zone: fold their .new if you edited them. "
+          : "") +
+        "Plans are card-only by default: add planPaymentMethods: [\"card\", \"us_bank_account\"] to src/server/billing-options.ts " +
+        "to take a US bank account too. Nothing to migrate.",
+    );
+  }
+  // 0.48.0 — selling a plan to each company: two billing tables, a new staff
+  // key, and the webhook events a plan bought outright needs.
+  if (crossed("0.48.0") && answers.businessModel !== "none") {
+    notes.push(
+      "Billing 0.7 adds two tables (company_prices, company_billing_terms): run pnpm db:generate and read the migration; " +
+        "the deploy job migrates. scripts/deploy-seeds.ts now writes the plan rows from src/plans.ts on every deploy " +
+        "(scripts/seed-deploy.ts runs it): fold the .new if you changed seed-deploy.ts.",
+      "New staff key staff.billing.manage (admin only) for a " + noun + "'s own price, switching, cancelling and test " +
+        "clocks: if you edited src/permissions/catalog.ts, fold its .new, then pnpm db:seed (the deploy does it on the servers).",
+      "Plans are now paid for on this site's own pages, never Stripe's hosted checkout or portal: " +
+        "/account/billing/checkout (?plan=&interval=month|year|once&currency=), /account/billing/checkout/done (the return), " +
+        "/account/billing/card (Update card), with the shop's Payment Element form shared from src/components/checkout/ " +
+        "(StripeProvider.tsx moved there from the shop overlay; PaymentElementForm.tsx is new). Fold the .new of " +
+        "app/(site)/account/billing/page.tsx, PlanChooser.tsx and SubscriptionActions.tsx if you edited them. " +
+        "Run pnpm install: @stripe/stripe-js and @stripe/react-stripe-js are now dependencies of every project that takes money, " +
+        "and NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY must be set wherever STRIPE_SECRET_KEY is.",
+      "Billing 0.7 also adds subscriptions.stripe_payment_intent_id and stripe_invoice_id (a plan bought outright keeps the " +
+        "payment that bought it; only that payment's refund ends it): included in the same pnpm db:generate.",
+      "On BOTH Stripe webhook endpoints (Events on your account) enable: customer.subscription.created, .updated, .deleted, " +
+        "invoice.paid, invoice.payment_failed, payment_intent.succeeded, payment_intent.payment_failed, setup_intent.succeeded " +
+        "and charge.refunded (DEPLOYMENT.md lists them). checkout.session.* only if you opt in to hosted checkout " +
+        "(hostedCheckout in src/server/billing-options.ts; the customer portal is customerPortal there). " +
+        "To sell a plan outright, add a once: price to a tier in src/plans.ts. " +
+        "CHECKOUT_PROMOTION_CODES (hosted checkout only) and CHECKOUT_AUTOMATIC_TAX are new switches, off unless set to true.",
+    );
+    if (companies) {
+      notes.push(
+        "A " + noun + "'s Billing card mounts on /admin/companies/[id] through src/components/admin/CompanyPanels.tsx. " +
+          "If your staff pages live elsewhere (/ops), render <CompanyPanels tenantId={id} /> on your own " + noun + " page, " +
+          "and pass detailBase=\"/ops/companies\" to <CompanyPlans>.",
+      );
+    }
+  }
+  // 0.45.0 — what adminigloo-studio learned: the project's own tables and alert
+  // kinds get files of their own, and every page starts with a skip link.
+  if (crossed("0.45.0")) {
+    notes.push(
+      "Your own tables now go in src/db/app-schema.ts, which src/db/schema.ts imports, re-exports (for drizzle-kit) and spreads " +
+        "into `schema`, like a package's. If you added tables to src/db/schema.ts, move them into app-schema.ts and take the new " +
+        "schema.ts (written beside yours as schema.ts.new when you had edited it). The old advice there, a table below `schema` " +
+        "named inside it, threw a ReferenceError when the module loaded. The tables themselves don't change, so there's nothing to migrate.",
+    );
+    if (answers.includeNotifications) {
+      notes.push(
+        `Alert kinds of your own go in src/server/app-alerts.ts (APP_ALERT_KINDS, APP_ALERT_HREFS${companies ? "" : " and APP_ALERT_STAFF_KEYS"}), ` +
+          "which src/server/alerts.ts composes into its registry. If you added kinds to alerts.ts by hand, move them there, then take the new alerts.ts.",
+      );
+    }
+    if (answers.includeEstimator) {
+      notes.push(
+        "@adminigloo/estimator 0.8 no longer keeps an unsalted hash of each visitor's address: a visitor's key is now a hash " +
+          "under that UTC day's random salt, and it's cleared after the day. Run `pnpm db:generate` and `pnpm db:migrate` for " +
+          "its two new tables (estimator_requester_salts, estimator_photo_requests). The keys 0.7 stored are cleared the " +
+          "first time a photo is sent or the estimator cron runs, so each visitor's daily photo count starts again that day; " +
+          "the daily budget still holds." +
+          (answers.includeAi
+            ? ` Every photo sent to be read is now logged for 30 days (src/server/estimator-photo-log.ts) and shown at ` +
+              `${companies ? "/app/estimates/photos" : "/admin/estimator/photos"}, on the permission that sees estimate costs` +
+              (answers.includeNotifications ? ", with alerts near the day's budget, at it, and on unusual traffic." : ".") +
+              (answers.includeMarketing || answers.businessModel !== "none"
+                ? " The privacy page lists the log; read it before you publish."
+                : "")
+            : ""),
+      );
+    }
+    notes.push(
+      'Every page starts with a "Skip to content" link (src/components/SkipLink.tsx) that jumps past the header to the page, ' +
+        'wrapped in id="content" by src/components/SiteFrame.tsx. If you restyled SiteFrame.tsx, copy the skip link and the ' +
+        'id="content" wrapper from SiteFrame.tsx.new. `pnpm test:pages` now checks both, and that no heading after the <h1> skips a level.',
+    );
+  }
   // 0.44.1 — from the 2026-11-16 audit of Almanac and Hinderstap: no payment
   // is taken that can't be recorded, restricted Stripe keys work, and CI stops
   // paying twice for every push.
@@ -57,7 +192,7 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
     notes.push(
       "Refunds: enable charge.refunded and charge.dispute.created on BOTH Stripe webhook endpoints (test and live). " +
         "A refund made in Stripe now marks the order refunded (or part refunded) and takes back the refunded share of what it granted " +
-        "(credits from the buyer's wallet, never below zero; a whole refund also ends entitlements and marks licence keys revoked); " +
+        "(credits from the buyer's wallet, never below zero; a whole refund also ends entitlements and marks license keys revoked); " +
         "a dispute does all of that at once and flags the order. Run pnpm db:seed for the new shop.orders.view staff key" +
         (answers.adminShell === "none" ? "." : "; staff see every order at /admin/orders."),
     );
@@ -165,7 +300,7 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
     if (answers.businessModel === "subscription") {
       notes.push(
         "A project that sells plans has no shop any more (--model subscription): /products, /checkout, /account/orders, the " +
-          "product builder (/admin/products), licence keys and seed-shop are gone, and so are the catalog and commerce packages. " +
+          "product builder (/admin/products), license keys and seed-shop are gone, and so are the catalog and commerce packages. " +
           "`pnpm db:generate` writes a migration that DROPS their tables (products, orders, discounts, shipments…): read it before " +
           "`pnpm db:migrate`. If you ever sold anything through the shop, switch to --model both instead " +
           "(`create-app upgrade --set businessModel=both`), which keeps it.",
@@ -220,7 +355,7 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
         " then holds one tier of each line on ONE Stripe subscription; /account/billing shows a card per line, adding a line is " +
         "prorated and charged that day, and stopping one line puts its unused time on the account as credit toward the next bill. " +
         "Keep your tier keys as they are: a tier moved " +
-        "into a named line is read by its key, and its rows are re-labelled by their next Stripe event.",
+        "into a named line is read by its key, and its rows are relabeled by their next Stripe event.",
     );
     if ((answers.businessModel === "subscription" || answers.businessModel === "both") && companies) {
       notes.push(
@@ -665,7 +800,7 @@ export function switchNotesFor(before: Answers, after: Answers): string[] {
       onePersonPerAccountNote(),
       "Plans are each person's now: `requireEntitlement(feature)` (src/server/access.ts) and `<Entitled feature>` read the " +
         "person's OWN account, and the founder sees who pays for what at /admin/billing/subscribers and on the dashboard " +
-        "(subscribers by plan, MRR and ARR, new and cancelled, failed payments, free to paid).",
+        "(subscribers by plan, MRR and ARR, new and canceled, failed payments, free to paid).",
     );
   }
   if (fromConsumers) {
@@ -678,7 +813,7 @@ export function switchNotesFor(before: Answers, after: Answers): string[] {
   if (shopBefore && !shopAfter && after.businessModel !== "none") {
     notes.push(
       "No shop any more (--model " + after.businessModel + "): /products, /checkout, /account/orders, the product builder, " +
-        "licence keys and seed-shop are gone, and so are the catalog and commerce packages — and their tables, listed above.",
+        "license keys and seed-shop are gone, and so are the catalog and commerce packages — and their tables, listed above.",
     );
   }
   return notes;
@@ -693,7 +828,7 @@ export function onePersonPerAccountNote(): string {
   return (
     "Run `pnpm db:seed` (every deploy runs it too). In a consumers project it takes the invite, remove, change-role and " +
     "hand-over keys back from the shipped roles in the database and seals them, so no per-person setting can give them back " +
-    "(a role you customised is left as it is, and the seed names it), and it suspends anyone who is a member of somebody " +
+    "(a role you customized is left as it is, and the seed names it), and it suspends anyone who is a member of somebody " +
     "else's account — an invitation accepted while the project was --audience business — naming each one in its output."
   );
 }

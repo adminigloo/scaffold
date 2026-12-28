@@ -123,7 +123,9 @@ describe("every checkpoint asks it", () => {
   it("the banner is above every page, and says nothing where plans aren't sold", async () => {
     const layout = file(await plan(SAAS), "app", "(site)", "layout.tsx");
     expect(layout).toContain("<PlanBannerSlot />");
-    expect(file(await plan(SAAS), "src", "components", "PlanBannerSlot.tsx")).toContain("Free trial:");
+    // The sentences live in the project's own src/plan-banner-words.ts (create-app 0.48, K5).
+    expect(file(await plan(SAAS), "src", "components", "PlanBannerSlot.tsx")).toContain("words.trial({ name, days: daysLeft");
+    expect(file(await plan(SAAS), "src", "plan-banner-words.ts")).toContain("Free trial:");
     expect(file(await plan(SINGLE), "src", "components", "PlanBannerSlot.tsx")).toContain("return null;");
   });
 
@@ -174,7 +176,8 @@ describe("never charged twice (the double-charge fix)", () => {
     expect(router).toContain("customer: prepared.customerId,");
     expect(router).toContain("previewPlanChange: requireTenant(\"subscriptions.manage\")");
     expect(router).toContain("changePlan: requireTenant(\"subscriptions.manage\")");
-    expect(router).toContain("idempotencyKey: `plan_change:${ctx.tenantId}:${row.key}:${input.prorationDate}`");
+    // One rule for the owner and staff since create-app 0.48 (changePlanFor).
+    expect(router).toContain("idempotencyKey: `plan_change:${tenantId}:${row.key}:${input.prorationDate}`");
     const chooser = await readFile(join(OVERLAYS_DIR, "account", "src", "components", "account", "PlanChooser.tsx"), "utf8");
     expect(chooser).toContain("const changing = props.hasPaidPlan && !simulated;");
   });

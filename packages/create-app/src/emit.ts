@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import {
+  adsOn,
   assertAnswersCompatible,
   consumerProduct,
   deferredUntilDeployedFor,
@@ -13,6 +14,7 @@ import {
   requiredEnvFor,
   tenantLabel,
   tenantLabelPlural,
+  vercelRegionFor,
   type Answers,
 } from "./answers.js";
 import {
@@ -132,10 +134,13 @@ import {
 } from "./digest-emit.js";
 import { bookingFiles, bookingHostsQuota } from "./booking-emit.js";
 import { socialFiles, socialSiteScreens } from "./social-emit.js";
+import { marketingDefaultsFiles } from "./marketing-defaults-emit.js";
 import { cardPaymentsOn, cardPaymentsSetup, paymentsFiles, renderNavBadges } from "./payments-emit.js";
 import { storeFiles, storeProductsQuota } from "./store-emit.js";
 import { customersFiles, customersListener, customersListenerImport, hasCustomerLinkPages, renderCustomerLinkSlot } from "./customers-emit.js";
 import { renderForgetCompany, renderForgetCompanyTest } from "./forget-company-emit.js";
+import { renderCompanyPanels, renderDeploySeeds, renderPlanBannerWords } from "./dealer-billing-emit.js";
+import { estimatorPhotosPath, estimatorReadsPhotos, renderEstimatorPhotoLog } from "./estimator-photos-emit.js";
 import {
   aiMentionChecksQuota,
   hasCompanyWebsitePage,
@@ -166,6 +171,7 @@ import {
   renderAlertsCron,
   renderAlertsLinks,
   renderAlertsRoutes,
+  renderAppAlerts,
   renderFiles,
   renderFilesRoutes,
   renderRecordFilesSlot,
@@ -451,6 +457,9 @@ export async function planEmit(
   files.set(join("app", "layout.tsx"), renderRootLayout(answers));
   files.set(join("src", "env.ts"), renderEnvModule(answers));
   files.set(join("src", "db", "schema.ts"), renderSchemaModule(answers));
+  // The project's own tables (create-app 0.45): imported, re-exported and spread
+  // by schema.ts like a package's, so adding one needs no edit there.
+  files.set(join("src", "db", "app-schema.ts"), renderAppSchemaModule(answers));
   files.set(
     join("src", "permissions", "catalog.ts"),
     renderPermissionsCatalog(answers),
@@ -528,7 +537,9 @@ export async function planEmit(
     // The customer list (create-app 0.35): a single business's is worked on staff keys.
     (!isCompanies(answers) && answers.includeCustomers) ||
     // Social posts (create-app 0.41): this site's own (/admin/posts) are worked on staff keys, in both modes.
-    socialSiteScreens(answers)
+    socialSiteScreens(answers) ||
+    // create-app 0.49: this site's own reviews (/admin/reviews) are moderated on staff keys, in both modes.
+    answers.includeReviews
   ) {
     files.set(join("src", "server", "staff-access.ts"), renderStaffAccess(answers));
   }
@@ -594,6 +605,12 @@ export async function planEmit(
   // whose a route is, which brand a card is drawn in and whether a metered
   // model writes the words around the facts. See social-emit.ts.
   for (const [path, body] of socialFiles(answers)) files.set(join(...path.split("/")), body);
+  // THE MARKETING DEFAULTS (create-app 0.49): ad tags and the privacy choice
+  // (the two slots the (site) layout and the footer render, in every project),
+  // printed QR codes' short links, email sign-ups, this site's reviews, the
+  // IndexNow button, the landing and pricing pages' slots, and the title-budget
+  // and banned-claims tests. See marketing-defaults-emit.ts.
+  for (const [path, body] of marketingDefaultsFiles(answers)) files.set(join(...path.split("/")), body);
   // "Customer: Mrs Lee →" on an estimate's and an invoice's page: the link
   // with --customers, nothing without — the record pages carry no `if`.
   if (hasCustomerLinkPages(answers)) {
@@ -636,6 +653,9 @@ export async function planEmit(
   // See alerts-files-emit.ts.
   if (answers.includeNotifications) {
     files.set(join("src", "server", "alerts.ts"), renderAlerts(answers));
+    // The project's own alert kinds (create-app 0.45), composed into the registry,
+    // the hrefs and (one business) the staff keys by alerts.ts above.
+    files.set(join("src", "server", "app-alerts.ts"), renderAppAlerts(answers));
     files.set(join("src", "server", "alerts-routes.ts"), renderAlertsRoutes(answers));
     files.set(join("app", "api", "cron", "alerts", "route.ts"), renderAlertsCron(answers));
   }
@@ -674,6 +694,9 @@ export async function planEmit(
     files.set(join("src", "server", "estimator-notify.ts"), renderEstimatorNotify(answers));
     files.set(join("src", "server", "estimator-services.ts"), renderEstimatorServices(answers));
     files.set(join("src", "server", "estimator-features.ts"), renderEstimatorFeatures(answers));
+    // The photo-request log (create-app 0.45): the wrap with --ai, the handlers
+    // as they are without. See estimator-photos-emit.ts.
+    files.set(join("src", "server", "estimator-photo-log.ts"), renderEstimatorPhotoLog(answers));
   }
   // COMPANIES (Tenancy 1), in every project. Generated rather than copied
   // because each file differs by mode (companies or single-business), by the
@@ -732,6 +755,21 @@ export async function planEmit(
   // everywhere else, so none of those files carries an `if`. See plans-emit.ts.
   files.set(join("src", "server", "plan-gate.ts"), renderPlanGate(answers));
   files.set(join("src", "components", "PlanBannerSlot.tsx"), renderPlanBannerSlot(answers));
+  // create-app 0.48 (K5): the banner's sentences, in a file of the project's
+  // own to reword, wherever the banner says something.
+  if (plansEnforced(answers)) {
+    files.set(join("src", "plan-banner-words.ts"), renderPlanBannerWords(answers));
+  }
+  // create-app 0.48 (K2): what every deploy writes after the roles —
+  // the plan rows from src/plans.ts where there are plans, nothing elsewhere.
+  // scripts/seed-deploy.ts (template) runs the list.
+  files.set(join("scripts", "deploy-seeds.ts"), renderDeploySeeds(answers));
+  // create-app 0.48: what one company's operator page shows below its people
+  // (admin-minimal's /admin/companies/[id]) — its Billing card where plans are
+  // sold to companies, nothing elsewhere.
+  if (answers.adminShell !== "none") {
+    files.set(join("src", "components", "admin", "CompanyPanels.tsx"), renderCompanyPanels(answers));
+  }
   // The proof that a company's plan holds at every checkpoint, in every project
   // that sells plans (the open stand-in elsewhere has nothing to prove).
   if (plansEnforced(answers)) {
@@ -1173,6 +1211,25 @@ export {
 const STRIPE_DEV_SCRIPT = "tsx scripts/dev.ts";
 
 /**
+ * `pnpm dev` and `pnpm start` listen on this machine only. Next with no `-H`
+ * listens on every network interface, and on Windows that asks the firewall
+ * to let the whole network reach a server nobody else needs.
+ *
+ * `localhost`, NOT `127.0.0.1`. Bound to the IP alone, Next 16.2 hands each
+ * page request back to itself at http://localhost:<port> ("Failed to proxy")
+ * once Clerk's middleware runs: ::1 refuses, 127.0.0.1 loops, and every page
+ * answers 500 (pages-test-emit.ts records the same). `localhost` is whichever
+ * loopback address the machine resolves it to first — ::1 on Windows, so
+ * http://127.0.0.1:<port> does not answer there; open http://localhost:<port>
+ * or http://<name>.localhost:<port>. scripts/dev.ts (the stripe overlay)
+ * passes the same flag.
+ *
+ * A server or a container (DEPLOYMENT.md, "Off Vercel") starts the app with
+ * `next start -H 0.0.0.0` behind its own proxy instead; Vercel runs neither.
+ */
+const LOCAL_HOST_FLAG = "-H localhost";
+
+/**
  * Third-party versions a generated project pins that a TEST holds to the
  * workspace, so the two can't drift.
  *
@@ -1254,10 +1311,12 @@ export function renderPackageJson(answers: Answers): string {
   if (answers.businessModel !== "none") {
     deps["stripe"] = "^22.6.0";
   }
-  if (sellsShop(answers)) {
-    // The shop's Payment Element runs in the browser, so its checkout needs the
-    // client SDK as well as the server one. Plans check out on Stripe's own
-    // page, so a project with plans and no shop never loads it.
+  if (answers.businessModel !== "none") {
+    // The Payment Element runs in the browser, so every checkout needs the
+    // client SDK as well as the server one: the shop's, and (create-app 0.48)
+    // a plan's and "Update card", which are on this site's own pages too,
+    // never Stripe's hosted checkout. The shared form ships in the stripe
+    // overlay (src/components/checkout/).
     deps["@stripe/stripe-js"] = "^9.13.0";
     deps["@stripe/react-stripe-js"] = "^6.8.0";
   }
@@ -1304,9 +1363,12 @@ export function renderPackageJson(answers: Answers): string {
       // are only exercised in production are webhooks nobody has tested — and
       // it degrades to just the app on a machine with no Stripe CLI, rather
       // than refusing to start. See STRIPE_DEV_SCRIPT.
-      dev: answers.businessModel === "none" ? "next dev" : STRIPE_DEV_SCRIPT,
+      //
+      // ON THIS MACHINE ONLY (LOCAL_HOST_FLAG): never every network interface,
+      // which asks the firewall to let the whole network in.
+      dev: answers.businessModel === "none" ? `next dev ${LOCAL_HOST_FLAG}` : STRIPE_DEV_SCRIPT,
       build: "next build",
-      start: "next start",
+      start: `next start ${LOCAL_HOST_FLAG}`,
       typecheck: "tsc --noEmit",
       test: "vitest run",
       "db:generate": "drizzle-kit generate",
@@ -1478,9 +1540,14 @@ export function renderVercelJson(answers: Answers): string {
   if (personEmails(answers)) {
     crons.push({ path: "/api/cron/digest", schedule: "0 15 * * *" });
   }
+  // The server functions next to the database (`--neon-region`, igloo
+  // upstream #10). Absent without it: Vercel's own default, and the file is
+  // byte-identical to every project made before.
+  const region = vercelRegionFor(answers.neonRegion);
   const config = {
     $schema: "https://openapi.vercel.sh/vercel.json",
     framework: "nextjs",
+    ...(region ? { regions: [region] } : {}),
     git: { deploymentEnabled: { main: false, staging: false } },
     crons,
   };
@@ -1555,14 +1622,27 @@ import "./src/env";
 const config: NextConfig = {
   reactStrictMode: true,
   // \`next dev\` opened as http://127.0.0.1 as well as localhost. Next 16 refuses
-  // its dev resources (the hot-reload socket) to any origin not listed here,
-  // and a page opened by IP then renders and NEVER HYDRATES: nothing on it
-  // runs, the browser console is empty, and the one clue is a warning in the
-  // server log. The IP is how you reach the app when localhost won't do: on
-  // Windows, or when localhost carries another project's Clerk cookies
-  // (cookies ignore the port, so two dev servers share them). Dev only; a
-  // build ignores it.
+  // its dev resources (the hot-reload socket) to any origin not listed here
+  // (localhost and *.localhost are allowed already), and a page opened by IP
+  // then renders and NEVER HYDRATES: nothing on it runs, the browser console
+  // is empty, and the one clue is a warning in the server log. \`pnpm dev\`
+  // listens on localhost only (-H localhost), so the IP answers only where
+  // localhost IS 127.0.0.1 — not on Windows, where it is ::1. When localhost
+  // carries another project's Clerk cookies (cookies ignore the port, so two
+  // dev servers share them), open http://<name>.localhost:<port> instead
+  // (DEPLOYMENT.md). Dev only; a build ignores it.
   allowedDevOrigins: ["127.0.0.1"],
+  experimental: {
+    // CSS INLINED INTO THE HTML instead of a <link> the browser must fetch
+    // before it paints (create-app 0.49, playbook 10.1): the biggest single
+    // win for a page whose largest element is text or a static image — the
+    // landing page, pricing, the legal pages. THE CAVEAT: every page carries
+    // its CSS in its own HTML (nothing cached between pages), and a dynamic
+    // page whose largest element waits on a late script can get SLOWER. Measure
+    // the home page on the DEPLOYED site (PageSpeed Insights, the doctor's
+    // --speed) before and after; delete this block if it lost.
+    inlineCss: true,
+  },
   // Packages Next must NOT bundle, and must \`require\` from node_modules at
   // request time instead.
   //
@@ -1930,6 +2010,28 @@ export function renderEnvLocal(answers: Answers): string {
     );
   }
 
+  if (adsOn(answers)) {
+    lines.push(
+      "",
+      "# --- Ad tags (create-app 0.49) -----------------------------------------------",
+      "# Nothing loads until an ID is set. Leave them unset here: set them on the",
+      "# production deployment once you run ads, so your own testing never counts.",
+      "# NEXT_PUBLIC_META_PIXEL_ID=",
+      "# NEXT_PUBLIC_GOOGLE_TAG_ID=",
+      "# NEXT_PUBLIC_TIKTOK_PIXEL_ID=",
+      "# NEXT_PUBLIC_PINTEREST_TAG_ID=",
+    );
+  }
+  if (answers.includeSignups) {
+    lines.push(
+      "",
+      "# --- Email list (create-app 0.49) -------------------------------------------",
+      "# Signs the unsubscribe links. Locally the form works without it (the links",
+      "# answer 503); a deployment refuses to start without it. Make one with:",
+      "#   openssl rand -base64 48",
+      "# SIGNUPS_UNSUBSCRIBE_SECRET=",
+    );
+  }
   if (answers.includeStorage) {
     lines.push(
       "",
@@ -2047,6 +2149,13 @@ const OPTIONAL_ENV_NOTES: Readonly<Record<string, readonly string[]>> = {
     "Any 8 to 128 letters, digits or dashes (openssl rand -hex 16), public by design:",
     "served at /indexnow-key.txt, and sent by pnpm seo:indexnow after a launch.",
   ],
+  NEXT_PUBLIC_META_PIXEL_ID: [
+    "Ad tags (create-app 0.49): nothing loads until an ID is set. Meta's pixel ID",
+    "(digits), from Events Manager. Set the IDs on production only.",
+  ],
+  NEXT_PUBLIC_GOOGLE_TAG_ID: ["Google's tag ID: G-… (GA4) and/or AW-… (Google Ads), comma-separated."],
+  NEXT_PUBLIC_TIKTOK_PIXEL_ID: ["TikTok's pixel ID, from Events Manager."],
+  NEXT_PUBLIC_PINTEREST_TAG_ID: ["Pinterest's tag ID (digits), from Ads Manager -> Conversions."],
   PLANS_ENFORCED_FROM: [
     "Only on a project that ran BEFORE plans were enforced: the day you deployed",
     "this (YYYY-MM-DD), so every existing company gets a fresh free trial from",
@@ -2069,6 +2178,10 @@ export function renderEnvExample(answers: Answers): string {
   // so it belongs only in the deployment environment (Vercel). See CLAUDE.md.
   for (const name of requiredEnvFor(answers)) {
     if (name === "ANTHROPIC_API_KEY") lines.push("# Deployment only — never a laptop's .env.local:");
+    // create-app 0.49: a secret you make, not one a service issues.
+    if (name === "SIGNUPS_UNSUBSCRIBE_SECRET") {
+      lines.push("# Signs every email-list unsubscribe link. Make one: openssl rand -base64 48", "# A deployment refuses to start without it; changing it retires every link sent.");
+    }
     lines.push(`${name}=`);
   }
 
@@ -2114,7 +2227,7 @@ export function renderEnvExample(answers: Answers): string {
  */
 /** The SCAFFOLD.md label for each answer. A missing one falls back to the key. */
 const ANSWER_LABELS: Partial<Record<keyof Answers, string>> = {
-  tenantNoun: "Customer organisation",
+  tenantNoun: "Customer organization",
   businessModel: "Business model",
   adminShell: "Admin shell",
   includeAi: "AI routes",
@@ -2123,6 +2236,10 @@ const ANSWER_LABELS: Partial<Record<keyof Answers, string>> = {
   includeSeoReports: "Search check",
   includeNotifications: "In-app notifications",
   includeStorage: "File storage",
+  includeAds: "Ad tags and the privacy choice",
+  includeSignups: "Email sign-ups",
+  includeReviews: "Customer reviews",
+  includeQr: "Printed QR codes",
   includeAssistant: "AI assistant",
   includeMarketing: "Public marketing site",
   includeEstimator: "Estimator",
@@ -2136,6 +2253,7 @@ const ANSWER_LABELS: Partial<Record<keyof Answers, string>> = {
   includeStore: "Store",
   includeCustomers: "Customers",
   includeSocial: "Social posts",
+  neonRegion: "Neon region",
 };
 
 export function renderScaffoldRecord(manifest: ProjectManifest): string {
@@ -2344,16 +2462,25 @@ export function renderEnvModule(answers: Answers): string {
     // somebody demos a shop that refuses every click.
     serverSpreads.push(
       'ALLOW_SIMULATED_CHECKOUT: z.enum(["true", "false"]).default("false")',
+      // create-app 0.48: two switches on a plan's checkout, both OFF until the
+      // owner turns them on — promotion codes made in Stripe's dashboard, and
+      // Stripe Tax (only after an accountant says which states tax this).
+      'CHECKOUT_PROMOTION_CODES: z.enum(["true", "false"]).default("false")',
+      'CHECKOUT_AUTOMATIC_TAX: z.enum(["true", "false"]).default("false")',
     );
     runtime.push(
       "STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET",
       "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
       "ALLOW_SIMULATED_CHECKOUT: process.env.ALLOW_SIMULATED_CHECKOUT",
+      "CHECKOUT_PROMOTION_CODES: process.env.CHECKOUT_PROMOTION_CODES",
+      "CHECKOUT_AUTOMATIC_TAX: process.env.CHECKOUT_AUTOMATIC_TAX",
     );
     features.push(
       `{ name: "Payments", vars: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY"], disables: "Checkout, subscriptions and the webhook ledger." }`,
       `{ name: "Simulated checkout", vars: ["ALLOW_SIMULATED_CHECKOUT"], disables: "Nothing. Set it to true on a staging deployment that has no Stripe key, to record orders without taking a payment. Locally it is not needed, and on production the simulated checkout is never available." }`,
+      `{ name: "Promotion codes", vars: ["CHECKOUT_PROMOTION_CODES"], disables: "Nothing. Set it to true to show a promotion code box on a plan's checkout; the codes themselves are made in Stripe's dashboard. Off when unset." }`,
+      `{ name: "Sales tax", vars: ["CHECKOUT_AUTOMATIC_TAX"], disables: "Nothing. Set it to true to have Stripe Tax work out sales tax on a plan's checkout (turn Stripe Tax on in the dashboard first). Off when unset." }`,
     );
   }
 
@@ -2675,6 +2802,38 @@ export function renderEnvModule(answers: Answers): string {
     features.push(
       `{ name: "Search engine verification", vars: ["GOOGLE_SITE_VERIFICATION", "BING_SITE_VERIFICATION"], disables: "Nothing. Each is the content of the engine's HTML-tag verification (Google Search Console, Bing Webmaster Tools), written as a meta tag on every page; set them on production, then press Verify. A DNS TXT record verifies the same without these." }`,
       `{ name: "IndexNow", vars: ["INDEXNOW_KEY"], disables: "Telling Bing, Yandex and the other IndexNow engines about new pages the moment they're published: /indexnow-key.txt answers 404 and pnpm seo:indexnow refuses. Any 8 to 128 letters, digits or dashes (\`openssl rand -hex 16\`); it's public by design. Google doesn't take part; it reads the sitemap." }`,
+    );
+  }
+
+  // create-app 0.49: the ad tags' IDs, read by the (site) layout
+  // (src/components/SiteAdTagsSlot.tsx) and /privacy-choices. Public by design
+  // (every visitor's browser reads them), each checked for its platform's
+  // shape so a mistyped ID fails at boot rather than loading nothing.
+  if (adsOn(answers)) {
+    clientSpreads.push(
+      'NEXT_PUBLIC_META_PIXEL_ID: z.string().regex(/^\\d{6,20}$/, "the Meta pixel ID: digits only").optional()',
+      'NEXT_PUBLIC_GOOGLE_TAG_ID: z.string().regex(/^(?:G|AW|GT|DC)-[A-Za-z0-9]{4,20}(?:\\s*,\\s*(?:G|AW|GT|DC)-[A-Za-z0-9]{4,20})*$/, "a Google tag ID (G-…, AW-…), or several separated by commas").optional()',
+      'NEXT_PUBLIC_TIKTOK_PIXEL_ID: z.string().regex(/^[A-Za-z0-9]{8,32}$/, "the TikTok pixel ID: letters and digits").optional()',
+      'NEXT_PUBLIC_PINTEREST_TAG_ID: z.string().regex(/^\\d{6,20}$/, "the Pinterest tag ID: digits only").optional()',
+    );
+    runtime.push(
+      "NEXT_PUBLIC_META_PIXEL_ID: process.env.NEXT_PUBLIC_META_PIXEL_ID",
+      "NEXT_PUBLIC_GOOGLE_TAG_ID: process.env.NEXT_PUBLIC_GOOGLE_TAG_ID",
+      "NEXT_PUBLIC_TIKTOK_PIXEL_ID: process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID",
+      "NEXT_PUBLIC_PINTEREST_TAG_ID: process.env.NEXT_PUBLIC_PINTEREST_TAG_ID",
+    );
+    features.push(
+      `{ name: "Ad tags", vars: ["NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID"], disables: "Nothing until you run ads: with no ID set no ad tag loads anywhere. Set one, and that platform's tag runs on the public pages (never sign-in, account, checkout or private-link pages), with each visitor's choice under Your privacy choices in the footer and at /privacy-choices." }`,
+    );
+  }
+  // create-app 0.49: what every email-list unsubscribe link is signed with.
+  // Required on a deployment (in the deferred list, from
+  // deferredUntilDeployedFor); a laptop runs the form without it.
+  if (answers.includeSignups) {
+    serverSpreads.push('SIGNUPS_UNSUBSCRIBE_SECRET: z.string().min(32, "at least 32 characters (openssl rand -base64 48)").optional()');
+    runtime.push("SIGNUPS_UNSUBSCRIBE_SECRET: process.env.SIGNUPS_UNSUBSCRIBE_SECRET");
+    features.push(
+      `{ name: "Email list", vars: ["SIGNUPS_UNSUBSCRIBE_SECRET"], disables: "The unsubscribe link on list emails (/api/signups answers 503)${answers.includeEmail ? " and the welcome email" : ""}. The form on the landing page still adds people to the list. 32+ characters (\`openssl rand -base64 48\`); changing it retires every link already sent." }`,
     );
   }
 
@@ -3504,6 +3663,48 @@ export function renderPermissionsCatalog(answers: Answers): string {
     defaultFor: ["admin"],
   },`
     : "";
+  // create-app 0.49: the email list (seeing it, and exporting every address,
+  // which is admin only), this site's reviews, and the IndexNow button.
+  const signupsStaffKeys = answers.includeSignups
+    ? `
+  "staff.signups.view": {
+    label: "See the email list",
+    description: "How many joined the list, from where, and who; whether each can still be written to.",
+    category: "Website",
+    defaultFor: ["admin", "cs_lead"],
+  },
+  "staff.signups.export": {
+    label: "Export the email list",
+    description: "Download every address on the list as a CSV file.",
+    category: "Website",
+    defaultFor: ["admin"],
+  },`
+    : "";
+  const reviewsStaffKeys = answers.includeReviews
+    ? `
+  "staff.reviews.view": {
+    label: "See this site's reviews",
+    description: "Every review, pending, approved, rejected or hidden, and who left it.",
+    category: "Website",
+    defaultFor: ["admin", "cs_lead"],
+  },
+  "staff.reviews.manage": {
+    label: "Approve and reject this site's reviews",
+    description: "Approve a review to show it on the site, reject or hide one, and feature the best.",
+    category: "Website",
+    defaultFor: ["admin", "cs_lead"],
+  },`
+    : "";
+  const indexNowStaffKeys =
+    answers.includeSeo && answers.adminShell !== "none"
+      ? `
+  "staff.indexnow.send": {
+    label: "Send the sitemap to IndexNow",
+    description: "Tell Bing and the other IndexNow engines about every page in the live sitemap. Engines throttle a site that sends too often.",
+    category: "Website",
+    defaultFor: ["admin"],
+  },`
+      : "";
   const staffSpread = [...staffFragments, "appStaffPermissions"];
   // ONE PERSON PER ACCOUNT (create-app 0.39): in a consumers project the
   // tenancy fragment is spread with its team keys held by nobody.
@@ -3646,13 +3847,23 @@ const appStaffPermissions = {
     // giving them the button is giving them the database.
     defaultFor: ["admin", "cs_lead"],
   },
+  // create-app 0.48: the MONEY actions on one ${label.toLowerCase()}'s plan — a price of
+  // its own, switching or cancelling its plan, and Stripe test clocks off
+  // production. Admin only: each one changes what a customer is charged.
+  // (Free months and a trial's end stay on staff.billing.resync, for support leads.)
+  "staff.billing.manage": {
+    label: "Change what a ${label.toLowerCase()} pays",
+    description: "Set a price for one ${label.toLowerCase()}, switch its plan between monthly and yearly, and cancel or resume it.",
+    category: "Billing",
+    defaultFor: ["admin"],
+  },
   "staff.tenants.impersonate": {
     label: "Open a customer's own screen",
     description: "Every entry is written to the audit log as sensitive access.",
     category: "${plural}",
     // Sealed: an override must not hand this to one person quietly.
     sealed: true,
-  },${schedulingStaffKeys}${estimatorStaffKeys}${invoicingStaffKeys}${commsStaffKeys}${alertsStaffKeys}${filesStaffKeys}${feedbackStaffKeys}${assistantStaffKeys}${analyticsStaffKeys}${searchCheckStaffKeys}${aiMentionsStaffKeys}${digestStaffKeys}${socialStaffKeys}
+  },${schedulingStaffKeys}${estimatorStaffKeys}${invoicingStaffKeys}${commsStaffKeys}${alertsStaffKeys}${filesStaffKeys}${feedbackStaffKeys}${assistantStaffKeys}${analyticsStaffKeys}${searchCheckStaffKeys}${aiMentionsStaffKeys}${digestStaffKeys}${socialStaffKeys}${signupsStaffKeys}${reviewsStaffKeys}${indexNowStaffKeys}
 } as const;
 
 export const staffCatalog = definePermissions(
@@ -5872,6 +6083,10 @@ export function schemaOwners(answers: Answers): string[] {
   if (answers.includeCustomers) owners.push("customers");
   // Social posts (create-app 0.41): the posts queue (social_posts).
   if (answers.includeSocial) owners.push("social");
+  // create-app 0.49: the email list and its suppressions (subscribers,
+  // email_suppressions), and this site's reviews (reviews).
+  if (answers.includeSignups) owners.push("signups");
+  if (answers.includeReviews) owners.push("reviews");
   return owners;
 }
 
@@ -5936,27 +6151,71 @@ export function renderSchemaModule(answers: Answers): string {
  * each package's own namespace sidesteps it, because those modules export their
  * tables directly rather than passing them on.
  *
- * ADD YOUR OWN TABLES TO BOTH. The type of \`db\` is derived from this object, so
- * a table defined below and left out of it is a compile error the first time
- * you write \`db.query.yourTable\` — not a silent absence.
+ * YOUR OWN TABLES GO IN ./app-schema.ts, not here. It is imported, re-exported
+ * and spread exactly like a package's schema, so drizzle-kit migrates its
+ * tables and \`db.query.yourTable\` is typed with no edit to this file. Not
+ * below \`schema\` either: a table declared after the object that names it is
+ * read before it exists, and the module throws a ReferenceError at load.
  */
 ${imports.join("\n")}
+// ${answers.projectName}'s own tables (src/db/app-schema.ts), spread like a package's.
+import * as appSchema from "./app-schema";
 
 ${[...reExports, ...clashes].join("\n")}
+export * from "./app-schema";
 
 /** Every table above, as the one object \`createDb\` needs. */
 export const schema = {
 ${spread.join("\n")}
+  ...appSchema,
 };
+`;
+}
 
-// ---------------------------------------------------------------------------
-// ${answers.projectName} tables go below. Use the shared column helpers so ids,
-// timestamps and money follow the same rules everywhere:
-//
-//   import { idColumn, createdAt, updatedAt, amountMinor } from "${scope}/db";
-//
-// Then add each one to the \`schema\` object above.
-// ---------------------------------------------------------------------------
+/**
+ * src/db/app-schema.ts (create-app 0.45): the project's own tables, kept apart
+ * from the generated schema module so adding one needs no edit there.
+ *
+ * Written once and then the project's: `upgrade` rewrites a file only when the
+ * generator's text for it changed, and this text is meant never to change.
+ * `export {}` keeps it a module while it has no tables yet, so the
+ * `import * as appSchema` in schema.ts compiles on day one.
+ */
+export function renderAppSchemaModule(answers: Answers): string {
+  return `/**
+ * ${answers.projectName}'s own tables.
+ *
+ * src/db/schema.ts imports this module, re-exports it (what drizzle-kit reads
+ * for migrations) and spreads it into \`schema\` (what types \`db\`), so a table
+ * exported here is migrated and queryable with no other edit:
+ *
+ *   import { pgTable, text } from "drizzle-orm/pg-core";
+ *   import { idColumn, createdAt, updatedAt, amountMinor } from "${answers.scope}/db";
+ *
+ *   export const quotesRequested = pgTable("quotes_requested", {
+ *     id: idColumn(),
+ *     tenantId: text("tenant_id").notNull(),
+ *     note: text("note").notNull(),
+ *     createdAt: createdAt(),
+ *     updatedAt: updatedAt(),
+ *   });
+ *
+ * Then \`pnpm db:generate\` and \`pnpm db:migrate\`.
+ *
+ * A table with a \`tenant_id\` holds a company's rows, so deleting the company
+ * must delete them: add a delete for it to \`forgetCompanyRows\` in
+ * src/server/forget-company.ts (or, for rows kept on purpose, a line in
+ * COMPANY_ROWS_KEPT there saying why). \`pnpm test\` fails until you do: its
+ * forget-company proof plants a row in every table with that column.
+ *
+ * Use the shared column helpers so ids, timestamps and money follow the same
+ * rules as every package's tables. Export tables (and their relations) here
+ * directly, never \`export * from\` another file: the spread in schema.ts needs
+ * this module's own exports (see the note there about Turbopack's re-export
+ * namespaces). Never copy a package's table here: the package owns it and its
+ * migrations.
+ */
+export {};
 `;
 }
 
@@ -6211,6 +6470,19 @@ export function renderSiteNav(answers: Answers): string {
       why:
         `The ${label}'s leads and quotes; its price book and estimate ` +
         "settings are linked from the Estimates page's header.",
+    });
+  }
+  if (!single && estimatorReadsPhotos(answers)) {
+    companyFeatureLinks.push({
+      href: estimatorPhotosPath(answers),
+      label: "Photo estimates",
+      permission: "estimator.costs.view",
+      group: "Work",
+      why:
+        `What reading the ${label}'s customers' photos has cost against its ` +
+        "daily budget, and who has been sending them (create-app 0.45, from " +
+        "the estimator-photos-companies overlay). On the role permission " +
+        "that sees what the work costs.",
     });
   }
   // Tenancy 2b-4c: the company's calls.
@@ -6544,6 +6816,21 @@ export function renderSiteNav(answers: Answers): string {
           "only takes one-off payments, because `src/legal.ts` is generated.",
       },
     );
+  }
+
+  // This site's reviews (create-app 0.49): where the form is, and every
+  // approved review — before the legal pages would be nicer, but the footer's
+  // order is the reader's: the business first, the fine print last, so it
+  // sits ahead of them.
+  if (answers.includeReviews) {
+    const legal = footer.findIndex((link) => link.href === "/privacy");
+    footer.splice(legal === -1 ? footer.length : legal, 0, {
+      href: "/reviews",
+      label: "Reviews",
+      why:
+        "What customers say, and the form to leave a review (--reviews). Every " +
+        "review waits for a person at /admin/reviews before it shows.",
+    });
   }
 
   // Nothing else in a generated project earns a footer entry, and inventing one
@@ -6934,6 +7221,38 @@ export function renderAdminNav(answers: Answers): string {
         "overlay, so a project without the answer has neither this page nor this entry.",
     });
   }
+  // create-app 0.49: the email list, this site's reviews, and IndexNow.
+  if (answers.includeSignups) {
+    operations.push({
+      href: "/admin/email-list",
+      label: "Email list",
+      permission: "staff.signups.view",
+      why:
+        "Everyone who joined the list from the landing page's form: how many, from " +
+        "where, who can still be written to, and the CSV export (admin only), from " +
+        "the signups package.",
+    });
+  }
+  if (answers.includeReviews) {
+    operations.push({
+      href: "/admin/reviews",
+      label: "Reviews",
+      permission: "staff.reviews.view",
+      why:
+        "This site's reviews, every one pending until a person approves it here; " +
+        "approved ones are quoted on the landing and pricing pages. From the reviews package.",
+    });
+  }
+  if (answers.includeSeo) {
+    operations.push({
+      href: "/admin/indexnow",
+      label: "IndexNow",
+      permission: "staff.indexnow.send",
+      why:
+        "Send every page in the live sitemap to Bing and the other IndexNow engines, " +
+        "by hand after a launch: the same as pnpm seo:indexnow.",
+    });
+  }
   // The customer list (create-app 0.35): a single business's (a company's is at /app/customers).
   if (answers.includeCustomers && answers.tenantNoun === "none") {
     operations.push({
@@ -7047,6 +7366,18 @@ export function renderAdminNav(answers: Answers): string {
           "budget, and the keys for putting the estimate on another website.",
       },
     );
+  }
+  if (single && estimatorReadsPhotos(answers) && answers.adminShell !== "none") {
+    fieldService.push({
+      href: estimatorPhotosPath(answers),
+      label: "Photo estimates",
+      permission: "staff.estimates.costs",
+      why:
+        "What reading customers' photos has cost today and this week against " +
+        "the daily budget, and who has been sending them (create-app 0.45, " +
+        "from the estimator-photos-admin overlay). On the key that sees what " +
+        "the work costs.",
+    });
   }
   if (single && answers.includeScheduling) {
     fieldService.push(
@@ -8780,6 +9111,20 @@ export function robotsDisallowed(answers: Answers): { readonly path: string; rea
       why: "Where a new sign-up lands first: it records the sign-up and sends them on with a redirect. Nothing to index.",
     });
   }
+  // Printed QR codes' short links (create-app 0.49): a redirect, never a page.
+  if (answers.includeQr) {
+    disallowed.push({
+      path: "/q/",
+      why: "A printed QR code's short link: a redirect to a real page, tagged. Nothing to index, and a crawler following one would count as a scan.",
+    });
+  }
+  // The email list's unsubscribe confirm page (create-app 0.49).
+  if (answers.includeSignups) {
+    disallowed.push({
+      path: "/email-list/",
+      why: "The page an email-list unsubscribe link opens. The URL carries that person's signed token: never a search result.",
+    });
+  }
   // A person's unsubscribe page (create-app 0.40): the link in each email.
   if (personEmails(answers)) {
     disallowed.push({
@@ -8899,6 +9244,19 @@ export function sitemapPages(answers: Answers): { readonly path: string; readonl
       why: "The storefront, from the shop overlay. Individual product pages are deliberately absent: they are database rows, so this file cannot know them — add a database read here when the catalogue is worth indexing.",
     });
   }
+  // create-app 0.49: this site's reviews, and the ad tags' privacy choices.
+  if (answers.includeReviews) {
+    pages.push({
+      path: "/reviews",
+      why: "What customers say, and the review form (from --reviews). Only approved, real reviews are on it.",
+    });
+  }
+  if (adsOn(answers)) {
+    pages.push({
+      path: "/privacy-choices",
+      why: "Which ad tags this site runs and how to turn them off: the footer's \"Your privacy choices\" says the same in a dialog.",
+    });
+  }
   if (answers.includeMarketing || sells) {
     pages.push(
       {
@@ -8930,10 +9288,13 @@ import { SITE_PAGES } from "@/site-pages";
  * paths is rejected wholesale rather than partially, so getting this wrong
  * costs the whole file.
  *
- * CACHED FOR AN HOUR, then built again (create-app 0.40): without it Next
- * builds this once, at \`next build\`, and the database-backed pages freeze.
+ * BUILT ON EVERY REQUEST (create-app 0.49): Next caches a metadata route like
+ * this one unless it uses a dynamic option, and a \`revalidate\` here still
+ * served a sitemap frozen at \`next build\` — the database-backed pages,
+ * and every page added since, missing.
+ * Crawlers ask for it rarely; building it each time costs nothing.
  */
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // No base URL, no sitemap: entries must be absolute, and a build without
@@ -9096,6 +9457,41 @@ export function renderLegalRecord(answers: Answers): string {
     });
   }
 
+  // The ad tags (create-app 0.49): each platform only once its ID is set, and
+  // then only for a visitor whose choice allows it — so each row names the
+  // variable that switches it on, the way Sentry's does below.
+  if (adsOn(answers)) {
+    subprocessors.push(
+      {
+        name: "Meta",
+        purpose: "Ad tags: which ads led to a visit or a purchase",
+        dataShared:
+          "The pages you visit here and what you do on them (a purchase, a sign-up), with Meta's own cookie, if your choice allows ad tags. Never on the sign-in, account, checkout or private-link pages.",
+        activatedBy: "NEXT_PUBLIC_META_PIXEL_ID",
+      },
+      {
+        // Not "Google" alone: with --ai the same table has Google's model row,
+        // and the privacy page keys its rows by name.
+        name: "Google Ads and Analytics",
+        purpose: "Ad tags and ad measurement",
+        dataShared: "The same, with Google's own cookie, if your choice allows ad tags.",
+        activatedBy: "NEXT_PUBLIC_GOOGLE_TAG_ID",
+      },
+      {
+        name: "TikTok",
+        purpose: "Ad tags",
+        dataShared: "The same, with TikTok's own cookie, if your choice allows ad tags.",
+        activatedBy: "NEXT_PUBLIC_TIKTOK_PIXEL_ID",
+      },
+      {
+        name: "Pinterest",
+        purpose: "Ad tags",
+        dataShared: "The same, with Pinterest's own cookie, if your choice allows ad tags.",
+        activatedBy: "NEXT_PUBLIC_PINTEREST_TAG_ID",
+      },
+    );
+  }
+
   // Both from @__SCOPE_NAME__/observability, which every project installs, and
   // both inert until a credential exists. Listed rather than omitted, because a
   // deployment that sets SENTRY_DSN is sending stack traces — which can carry a
@@ -9182,6 +9578,50 @@ export function renderLegalRecord(answers: Answers): string {
       body:
         "A record of each request to the assistant and its size, so usage can " +
         "be attributed and limited.",
+    });
+  }
+  // create-app 0.45: every photo sent to be read is logged at the route
+  // (src/server/estimator-photo-log.ts, estimator 0.8).
+  if (estimatorReadsPhotos(answers)) {
+    dataCategories.push({
+      heading: "Photo estimates",
+      body:
+        "When you ask for a photo to be read on the estimate page, a record " +
+        "of that request: when, for which product, how it ended, the country, " +
+        "region and city it came from, your browser's name, and a key for " +
+        "your network that is a hash under a random value changed every day, " +
+        "never your IP address, and cleared after that day. Kept for 30 days, " +
+        "so the business can see what reading photos costs and stop misuse. " +
+        "Not the photo, and nothing you typed.",
+    });
+  }
+  // create-app 0.49: the email list, reviews, and the ad tags' choice.
+  if (answers.includeSignups) {
+    dataCategories.push({
+      heading: "The email list",
+      body:
+        "If you join the list: your email address, which form you used and when. " +
+        "If you unsubscribe, your address is kept on a separate do-not-email list, " +
+        "so you are never written to again.",
+    });
+  }
+  if (answers.includeReviews) {
+    dataCategories.push({
+      heading: "Reviews you leave",
+      body:
+        "Your rating, what you wrote and the name you gave. A person reads it before " +
+        "it appears; once approved, it is shown with your first name and last initial.",
+    });
+  }
+  if (adsOn(answers)) {
+    dataCategories.push({
+      heading: "Ad tags and your choice",
+      body:
+        "When this site runs ad tags (the platforms are listed above and at /privacy-choices), " +
+        "they learn which ads led to a visit or a purchase. Your choice about them is kept in " +
+        "a cookie in your browser for 400 days; turn them off any time under Your privacy " +
+        "choices, at the foot of every page. They never run when your browser sends Global " +
+        "Privacy Control or Do Not Track.",
     });
   }
   if (answers.includeFeedback) {

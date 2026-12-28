@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Notice } from "@/components/ui";
+import { Button, Notice, buttonClass } from "@/components/ui";
 import type { SubscriptionAction } from "@/account";
 import { PERSONAL_ACCOUNTS } from "@/account-copy";
 import { api } from "@/trpc/client";
@@ -45,6 +46,13 @@ export interface SubscriptionActionsProps {
   readonly line?: string | null;
   /** The sentence under the button, when the page knows better (stopping one line of several ends it now). */
   readonly hint?: string;
+  /**
+   * ON OUR OWN PAGES (create-app 0.48, the default): a payment that failed is
+   * fixed at "Update card" (`cardHref`), and a first payment that never
+   * finished at the plan's own checkout (`finishHref`). Omitted (a project
+   * that opted in to Stripe's portal): "Manage billing" below does both.
+   */
+  readonly inApp?: { readonly cardHref: string; readonly finishHref: string | null };
 }
 
 export function SubscriptionActions(props: SubscriptionActionsProps) {
@@ -73,6 +81,25 @@ export function SubscriptionActions(props: SubscriptionActionsProps) {
 
   // Handled by `BillingPortalButton`, which is rendered on the same page. The
   // sentence still belongs here, because it is the one the state chose.
+  if ((props.action.kind === "settle" || props.action.kind === "portal") && props.inApp) {
+    const finishing = props.action.label === "Finish paying" && props.inApp.finishHref !== null;
+    const href = finishing ? props.inApp.finishHref! : props.inApp.cardHref;
+    return (
+      <div className="flex flex-col gap-2">
+        {props.canManage ? (
+          <Link href={href} className={buttonClass("primary", "self-start")}>
+            {finishing ? "Finish paying" : "Update card"}
+          </Link>
+        ) : (
+          <Button variant="secondary" disabled className="self-start">
+            {finishing ? "Finish paying" : "Update card"}
+          </Button>
+        )}
+        <p className="max-w-[62ch] text-sm text-ink-muted">{props.action.hint}</p>
+      </div>
+    );
+  }
+
   if (props.action.kind === "settle" || props.action.kind === "portal") {
     return (
       <p className="max-w-[62ch] text-sm text-ink-muted">

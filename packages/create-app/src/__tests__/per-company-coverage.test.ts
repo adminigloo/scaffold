@@ -69,6 +69,9 @@ export const PER_COMPANY_COVERAGE: Readonly<Record<string, Status>> = {
   // Tenancy 2b-4b: each company's search check and its AI mentions.
   "seo-reports": "per-company",
   aeo: "per-company",
+  // Search Console 0.1: one Google property per app (its own site), the way
+  // two client sites use it; not per company yet.
+  "search-console": "chunk:a later search-console release that keys its rows by company and reads each company's own Google property, plus create-app wiring",
   // Tenancy 2b-4c: each company's calls and its booking page.
   booking: "per-company",
   "booking-widget": "per-company",
@@ -86,7 +89,14 @@ export const PER_COMPANY_COVERAGE: Readonly<Record<string, Status>> = {
   // Social posts (create-app 0.41): each company's own posts for its own
   // accounts, and its cards in its own name. The site's own posts stay the site's.
   social: "per-company",
+  // Reviews (create-app 0.49): the package keys every review by business, but a
+  // generated project collects this site's own only, under one fixed id.
+  reviews: "chunk:per-company reviews (each company's own review list and its moderation under /app), a later create-app release",
+  // Imports (intake 0.1): every upload, row and learned rule is kept per company
+  // inside the package, but no generated project mounts it yet.
+  intake: "chunk:create-app wiring (a later intake release), which adds its routes to the isolation proof and its forgetTenant to deleting a company",
   // Not about any one business, by design.
+  "shopify-migrate": "shared:pure functions that turn another store's product export into Shopify files; it has no tables of its own and keeps no records",
   db: "shared:the database connection and migration tools every package uses; it keeps no business's records",
   env: "shared:reads the site's own settings when it starts; nothing in it belongs to a business",
   license: "shared:checks the site's own licence key with the seller; one per site, not per business",
@@ -94,6 +104,7 @@ export const PER_COMPANY_COVERAGE: Readonly<Record<string, Status>> = {
   digest: "shared:each person's own email choices and digests, keyed by the person: they follow them, not any one business",
   characters: "shared:pure functions for AI characters, with no tables of its own; the app that uses it keeps any records",
   dashboard: "shared:each staff member's own arrangement of dashboard cards, kept by the person; every card reads its feature's records through that feature's own rules",
+  signups: "shared:this site's own email list and its do-not-email list, kept by address, with no company column",
   wallet: "shared:each person's credits from this site's own shop, keyed by the person who bought them, not by any one business",
   "create-app": "shared:the generator itself; it writes the project and is never installed into it",
 };

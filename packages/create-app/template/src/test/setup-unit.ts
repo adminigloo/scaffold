@@ -40,3 +40,7 @@ export function loadLocalSettings(): void {
 }
 
 loadLocalSettings();
+
+// CI has no .env.local, so the invitation route had no app URL and five unit
+// tests failed on the runner. A value from .env.local or the environment wins.
+process.env.NEXT_PUBLIC_APP_URL ??= "http://localhost:3000";

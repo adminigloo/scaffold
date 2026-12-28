@@ -2,6 +2,7 @@ import { clientIpKey, createEstimatorHandlers } from "__SCOPE__/estimator";
 import { db } from "@/db";
 import { estimatorRateLimit, reportEstimatorError, resolveEstimatorTenant } from "@/server/estimator";
 import { ESTIMATOR_EMAILS_ENABLED, onEstimatorEvent } from "@/server/estimator-notify";
+import { withEstimatorPhotoLog } from "@/server/estimator-photo-log";
 import { estimatorPhotoStore, estimatorTakeoff } from "@/server/estimator-services";
 
 export const runtime = "nodejs";
@@ -40,8 +41,13 @@ export const maxDuration = 30;
  *
  * `emailsEnabled` is told the truth, because the widget reads it: when this
  * deployment sends no email, the estimate page stops promising one.
+ *
+ * `withEstimatorPhotoLog` (src/server/estimator-photo-log.ts, create-app 0.45)
+ * writes down every photo sent to be read, here at the route so the ones the
+ * rate limit refuses are counted too. Without --ai it hands the handlers back
+ * as they are.
  */
-const estimator = createEstimatorHandlers({
+const estimator = withEstimatorPhotoLog(createEstimatorHandlers({
   db,
   resolveTenant: resolveEstimatorTenant,
   photoStore: estimatorPhotoStore,
@@ -51,7 +57,7 @@ const estimator = createEstimatorHandlers({
   requesterKey: clientIpKey,
   rateLimit: estimatorRateLimit,
   onError: reportEstimatorError,
-});
+}));
 
 export const GET = estimator.handle;
 export const POST = estimator.handle;

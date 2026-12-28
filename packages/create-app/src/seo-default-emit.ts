@@ -1,6 +1,6 @@
 /**
  * SEO BY DEFAULT (create-app 0.40), in EVERY project — the parts the review of
- * the founder's Almanac found missing or hand-written ("Fix in AdminIgloo",
+ * the founder's Almanac found missing or hand-written (fix-in-the-kit
  * item 9):
  *
  *   src/brand.ts                the brand colours, for what can't read CSS
@@ -47,6 +47,9 @@ const PAGE_WORDS: Readonly<Record<string, { readonly title: string; readonly sum
   "/products": { title: "Products", summary: "Published products available to buy." },
   "/privacy": { title: "Privacy policy", summary: "Privacy policy; the list of who else sees your data comes from the software this site actually runs." },
   "/terms": { title: "Terms of service", summary: "Terms of service." },
+  // create-app 0.49.
+  "/reviews": { title: "Reviews", summary: "What customers say, and where to leave a review; a person reads each one before it appears." },
+  "/privacy-choices": { title: "Your privacy choices", summary: "Which ad tags this site runs, who they tell, and how to turn them off." },
 };
 
 // ---------------------------------------------------------------------------

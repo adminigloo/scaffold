@@ -66,7 +66,8 @@ describe("ADV-5, ADV-7: the cron keeps going until the work is done or its time 
     expect(cron).toContain("export const maxDuration = 60;");
     const body = code(cron);
     expect(body).toMatch(/expireQuotes\(db, tenantId, \{ onEvent: onEstimatorEvent, timeBudgetMs: [\d_]+ \}\)/);
-    expect(body).toMatch(/purgeOrphanPhotos\(db, estimatorPhotoStore, \{ timeBudgetMs: [\d_]+ \}\)/);
+    // create-app 0.45: with an onError for the key clean-up estimator 0.8 runs in the same call.
+    expect(body).toMatch(/purgeOrphanPhotos\(db, estimatorPhotoStore, \{\s*timeBudgetMs: [\d_]+,\s*onError: \(error, context\) => \{/);
     const budgets = [...body.matchAll(/timeBudgetMs: (\d[\d_]*)/g)].map((m) => Number(m[1]!.replace(/_/g, "")));
     // Both together, with room for the rest of the request, inside the 60 s.
     expect(budgets.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(50_000);

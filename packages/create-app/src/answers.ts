@@ -45,6 +45,37 @@ export type Audience = (typeof AUDIENCES)[number];
 export type AdminShell = (typeof ADMIN_SHELLS)[number];
 export type TenantNoun = (typeof TENANT_NOUNS)[number];
 
+/**
+ * WHERE THE SERVER FUNCTIONS RUN, from where the database is (igloo upstream
+ * #10). Vercel runs a project's functions in iad1 (Washington, D.C.) unless
+ * `vercel.json` says otherwise; a Neon project made in aws-us-west-2 (Oregon)
+ * then pays a cross-country round trip on every query. One client measured
+ * about 1.6 s per imported row, twenty queries each, before it pinned pdx1.
+ *
+ * Neon's region id → the Vercel function region next to it. Only Neon's AWS
+ * regions: for any other, set `regions` in vercel.json by hand (DEPLOYMENT.md).
+ */
+export const VERCEL_REGION_FOR_NEON = {
+  "aws-us-east-1": "iad1",
+  "aws-us-east-2": "cle1",
+  "aws-us-west-2": "pdx1",
+  "aws-eu-central-1": "fra1",
+  "aws-eu-west-2": "lhr1",
+  "aws-ap-southeast-1": "sin1",
+  "aws-ap-southeast-2": "syd1",
+  "aws-sa-east-1": "gru1",
+} as const;
+
+export type NeonRegion = keyof typeof VERCEL_REGION_FOR_NEON;
+
+export const NEON_REGIONS = Object.keys(VERCEL_REGION_FOR_NEON) as readonly NeonRegion[];
+
+/** The Vercel function region for a Neon region, or null when none was given (Vercel's own default, iad1). */
+export function vercelRegionFor(neonRegion: string | undefined): string | null {
+  if (neonRegion === undefined) return null;
+  return Object.prototype.hasOwnProperty.call(VERCEL_REGION_FOR_NEON, neonRegion) ? VERCEL_REGION_FOR_NEON[neonRegion as NeonRegion] : null;
+}
+
 export interface Answers {
   /** Directory and package name. Lowercase, url-safe. */
   readonly projectName: string;
@@ -198,7 +229,7 @@ export interface Answers {
    * (/t/{web address}) are counted for it, it registers its own website and
    * pastes one line to count that too, and it reads its numbers at
    * /app/website. This site's own numbers are at /admin/analytics. A single
-   * business counts its one site, as adminigloo.com does.
+   * business counts its one site, as the reference site does.
    *
    * DEFAULTS TO FALSE: it is a sellable feature, and what is for sale arrives
    * by being asked for (the SEO reports' rule).
@@ -264,6 +295,55 @@ export interface Answers {
    * DEFAULTS TO FALSE: it is a sellable feature.
    */
   readonly includeSocial: boolean;
+  /**
+   * AD TAGS AND THE PRIVACY CHOICE (create-app 0.49, @adminigloo/analytics/ads):
+   * the Meta, Google, TikTok and Pinterest tags on the public site's pages
+   * (never on the sign-in, account, checkout or private-link pages), "Your
+   * privacy choices" in the footer, a /privacy-choices page that names only
+   * the platforms whose ID is set, and the ad conversion beside the email
+   * sign-up. NOTHING LOADS until an ID is set in the environment
+   * (NEXT_PUBLIC_META_PIXEL_ID and friends), so it is ON BY DEFAULT and inert
+   * until the owner opens an ad account. Only where there is a public site
+   * with a privacy page to point at (`adsOn`): --marketing, or a project that
+   * takes money. --no-ads leaves every trace of it out.
+   */
+  readonly includeAds: boolean;
+  /**
+   * VISITOR EMAIL SIGN-UPS (create-app 0.49, @adminigloo/signups): the
+   * "join the list" form on the landing page, the one-click unsubscribe
+   * (RFC 8058) and its confirm page, the list's count and CSV export at
+   * /admin/email-list, and a suppression list every bulk email consults. ON
+   * BY DEFAULT WITH A MARKETING SITE AND AN ADMIN PANEL (`signupsByDefault`);
+   * needs both (the form is on the landing page, the list is read under
+   * /admin). Needs SIGNUPS_UNSUBSCRIBE_SECRET on a deployment.
+   */
+  readonly includeSignups: boolean;
+  /**
+   * CUSTOMER REVIEWS (create-app 0.49, @adminigloo/reviews): THIS SITE's own —
+   * a /reviews page with the review form, every review landing "pending" for
+   * staff to approve at /admin/reviews, the approved ones quoted on the
+   * landing page and beside the pricing page's buttons (nothing below two
+   * real reviews, never a made-up one), and the pricing page's Product
+   * JSON-LD rated only from real approved reviews. Needs an admin panel. ON
+   * BY DEFAULT FOR A SHOP (`reviewsByDefault`): --model one-time or both, or
+   * a single business's --store.
+   */
+  readonly includeReviews: boolean;
+  /**
+   * PRINTED QR CODES (create-app 0.49, @adminigloo/analytics/qr): /q/<slug>,
+   * a short link for a code printed on a flyer, sign or package, that always
+   * lands on this site tagged utm_source=qr&utm_medium=physical (so a scan
+   * counts as "offline", not "direct"), from the codes listed in src/qr.ts.
+   * /q/ stays out of search. OFF BY DEFAULT: not every project prints codes.
+   */
+  readonly includeQr: boolean;
+  /**
+   * The Neon project's region (`--neon-region aws-us-west-2`): vercel.json
+   * then pins the server functions next to it (`"regions": ["pdx1"]`, see
+   * VERCEL_REGION_FOR_NEON). Unset (the default, and every project made before
+   * create-app 0.47): no `regions`, Vercel's own default (iad1).
+   */
+  readonly neonRegion?: NeonRegion;
   /** Scope the packages are published under. */
   readonly scope: string;
 }
@@ -293,6 +373,10 @@ export const DEFAULT_ANSWERS: Answers = {
   includeStore: false,
   includeCustomers: false,
   includeSocial: false,
+  includeAds: true,
+  includeSignups: false,
+  includeReviews: false,
+  includeQr: false,
   scope: "@adminigloo",
 };
 
@@ -311,6 +395,36 @@ export function customersByDefault(answers: Pick<Answers, "tenantNoun" | "adminS
   return field && (answers.tenantNoun !== "none" || answers.adminShell !== "none");
 }
 
+/**
+ * Does this project have a PUBLIC SITE with a privacy page to point at — a
+ * marketing site, or the legal pages a project that takes money always has?
+ * The `legal` overlay's condition, and where ad tags can go.
+ */
+export function hasPublicSite(answers: Pick<Answers, "includeMarketing" | "businessModel">): boolean {
+  return answers.includeMarketing || answers.businessModel !== "none";
+}
+
+/** Ad tags and the privacy choice (create-app 0.49): asked for (the default) and a public site to put them on. */
+export function adsOn(answers: Pick<Answers, "includeAds" | "includeMarketing" | "businessModel">): boolean {
+  return answers.includeAds && hasPublicSite(answers);
+}
+
+/** Email sign-ups' default (create-app 0.49): a landing page to put the form on, and an admin panel to read the list in. */
+export function signupsByDefault(answers: Pick<Answers, "includeMarketing" | "adminShell">): boolean {
+  return answers.includeMarketing && answers.adminShell !== "none";
+}
+
+/**
+ * Reviews' default (create-app 0.49): on for a shop — this site's own
+ * (--model one-time or both) or a single business's store — with an admin
+ * panel to moderate them in. A companies project's stores are each
+ * company's, and this release collects this site's own reviews only.
+ */
+export function reviewsByDefault(answers: Pick<Answers, "businessModel" | "includeStore" | "tenantNoun" | "adminShell">): boolean {
+  const shop = answers.businessModel === "one-time" || answers.businessModel === "both" || (answers.includeStore && answers.tenantNoun === "none");
+  return shop && answers.adminShell !== "none";
+}
+
 export class IncompatibleAnswersError extends Error {
   readonly name = "IncompatibleAnswersError";
 }
@@ -326,6 +440,14 @@ export class IncompatibleAnswersError extends Error {
  * pages that 404.
  */
 export function assertAnswersCompatible(answers: Answers): void {
+  // A region the table doesn't know would write no `regions` at all, quietly
+  // leaving the functions a country away from the database. Refused instead.
+  if (answers.neonRegion !== undefined && vercelRegionFor(answers.neonRegion) === null) {
+    throw new IncompatibleAnswersError(
+      `--neon-region ${String(answers.neonRegion)} isn't a Neon region create-app knows (${NEON_REGIONS.join(", ")}). ` +
+        "Leave it out and set `regions` in vercel.json by hand (DEPLOYMENT.md, \"vercel.json regions\").",
+    );
+  }
   // CONSUMERS SIGN UP AS THEMSELVES (billing 0.5): a project whose customers
   // are companies has no "consumers" — its people sign up into a company they
   // name. Refused rather than ignored, so the flag never silently does nothing.
@@ -366,6 +488,28 @@ export function assertAnswersCompatible(answers: Answers): void {
     throw new IncompatibleAnswersError(
       "Social posts need an admin panel in a single-business project: posts are written, approved and marked posted at /admin/posts. " +
         "With --admin none nobody could see a draft. Use --admin minimal (or full) with --social.",
+    );
+  }
+  // EMAIL SIGN-UPS (create-app 0.49) need the landing page their form is on,
+  // and an admin panel to read and export the list in.
+  if (answers.includeSignups && !answers.includeMarketing) {
+    throw new IncompatibleAnswersError(
+      "Email sign-ups need the marketing site: the \"join the list\" form is on its landing page. " +
+        "Use --marketing with --signups, or leave it off with --no-signups.",
+    );
+  }
+  if (answers.includeSignups && answers.adminShell === "none") {
+    throw new IncompatibleAnswersError(
+      "Email sign-ups need an admin panel: the list's count and its CSV export are at /admin/email-list. " +
+        "With --admin none nobody could read who signed up. Use --admin minimal (or full) with --signups, or --no-signups.",
+    );
+  }
+  // REVIEWS (create-app 0.49) need an admin panel: every review lands
+  // pending, and is approved (or not) at /admin/reviews.
+  if (answers.includeReviews && answers.adminShell === "none") {
+    throw new IncompatibleAnswersError(
+      "Reviews need an admin panel: every review waits for a person to approve it at /admin/reviews before anyone sees it. " +
+        "With --admin none no review would ever show. Use --admin minimal (or full) with --reviews.",
     );
   }
   if (answers.includeScheduling && answers.adminShell === "none") {
@@ -557,7 +701,14 @@ export function packagesFor(answers: Answers): readonly string[] {
   // audience, so selling one without the other would sell numbers with the
   // owner's own browsing in them.
   if (answers.includeAnalytics) optional.push("analytics", "audience");
+  // Ad tags and printed QR codes (create-app 0.49) need only analytics'
+  // `./ads` and `./qr` entries, which keep no tables and count nothing: the
+  // package alone, without the audience, where visits aren't counted.
+  else if (adsOn(answers) || answers.includeQr) optional.push("analytics");
   if (answers.includeSeo) optional.push("seo");
+  // Email sign-ups and reviews (create-app 0.49): one package each.
+  if (answers.includeSignups) optional.push("signups");
+  if (answers.includeReviews) optional.push("reviews");
   // Social posts (create-app 0.41): one package — the queue, the handler, the
   // screens (./ui), the cards (./cards, ./fonts) and the metered call (./anthropic).
   if (answers.includeSocial) optional.push("social");
@@ -594,6 +745,8 @@ export function requiredEnvFor(answers: Answers): readonly string[] {
   // went unmentioned and the app refused to boot.
   if (answers.includeEmail) vars.push("RESEND_API_KEY", "EMAIL_FROM");
   if (answers.includeAi) vars.push("ANTHROPIC_API_KEY");
+  // create-app 0.49: what every email-list unsubscribe link is signed with.
+  if (answers.includeSignups) vars.push("SIGNUPS_UNSUBSCRIBE_SECRET");
   return vars;
 }
 
@@ -637,6 +790,9 @@ export function deferredUntilDeployedFor(answers: Answers): readonly string[] {
     "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
   ];
   if (answers.includeEmail) vars.push("EMAIL_FROM");
+  // create-app 0.49: a deployment can't sign an unsubscribe link without it
+  // (a laptop runs the form with nothing set; the links answer 503).
+  if (answers.includeSignups) vars.push("SIGNUPS_UNSUBSCRIBE_SECRET");
   return vars;
 }
 
@@ -678,6 +834,11 @@ export function optionalEnvFor(answers: Answers): readonly string[] {
     // Search basics, part 2 (create-app 0.43): the engines' ownership tokens
     // and the IndexNow key. Optional, and none of them secret.
     vars.push("GOOGLE_SITE_VERIFICATION", "BING_SITE_VERIFICATION", "INDEXNOW_KEY");
+  }
+  if (adsOn(answers)) {
+    // Ad tags (create-app 0.49): each platform's ID. Nothing loads until one
+    // is set; public by design (every visitor's browser reads them).
+    vars.push("NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID");
   }
   if (answers.includeEmail) {
     vars.push("EMAIL_REPLY_TO", "RESEND_WEBHOOK_SECRET");
@@ -1086,6 +1247,14 @@ export function overlayNamesFor(answers: Answers): readonly string[] {
       if (shell) names.push(`${feature.name}-admin`);
     }
   }
+  // PHOTO ESTIMATES (create-app 0.45, estimator 0.8): what reading customers'
+  // photos has cost and who has been sending them, only where a model reads
+  // them (--ai). `estimator-photos` is the screen's body, shared; the page is
+  // a company's /app/estimates/photos or the business's
+  // /admin/estimator/photos, which needs the shell.
+  if (answers.includeEstimator && answers.includeAi && (companies || shell)) {
+    names.push("estimator-photos", companies ? "estimator-photos-companies" : "estimator-photos-admin");
+  }
   // Tenancy 2b-4b: AI mentions, cut the same way as the search check.
   if (answers.includeAeo) names.push("aeo");
   if (answers.includeAeo && answers.adminShell !== "none") {
@@ -1398,6 +1567,14 @@ export function capabilitiesFor(answers: Answers): readonly string[] {
   if (answers.includeSocial && answers.adminShell !== "none") keys.push("social.posts");
   if (answers.includeSocial && companies) keys.push("social.companies");
   if (answers.includeSocial && answers.includeAi) keys.push("social.ai-words");
+  // create-app 0.49: the marketing defaults — ad tags and the privacy choice,
+  // email sign-ups, this site's reviews, printed QR codes' short links, and
+  // the IndexNow button under the shell.
+  if (adsOn(answers)) keys.push("ads.tags");
+  if (answers.includeSignups) keys.push("signups.list");
+  if (answers.includeReviews) keys.push("reviews.collect");
+  if (answers.includeQr) keys.push("qr.short-links");
+  if (answers.includeSeo && answers.adminShell !== "none") keys.push("seo.indexnow-button");
 
   // The public face. Three keys rather than one, because a consumer asking
   // "does this project have a pricing page" is asking something a single

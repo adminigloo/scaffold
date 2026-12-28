@@ -43,7 +43,7 @@ thirty-second fix rather than a rebuild.
 > **Resetting staging from production copies production DATA into staging** —
 > and staging credentials are on a laptop and in Preview builds. On a real
 > customer database that is a data-protection event, not a housekeeping step.
-> Reset from parent freely before launch. After launch, use Neon's anonymised
+> Reset from parent freely before launch. After launch, use Neon's anonymized
 > branch or restore from a schema-only dump instead.
 
 Each branch gives you two connection strings, and both are needed:
@@ -101,9 +101,14 @@ hand-runs a production migration" true rather than agreed.
 `VERCEL_ENV` and the app reads it; nobody has to do anything. On Docker, Fly,
 Railway, Render, ECS or a plain VPS there is no such variable, so the app falls
 back to `NODE_ENV` — which every production server sets, and which therefore
-tells it "this is a production artefact" and nothing more. A deployment that
+tells it "this is a production artifact" and nothing more. A deployment that
 says no more than that is treated as an **unnamed deployment**: cautious about
 anything dangerous, lenient about anything missing.
+
+**Start it with `pnpm exec next start -H 0.0.0.0`, not `pnpm start`.** The
+`start` script listens on `localhost` only (`-H localhost`), for checking a
+production build on your own machine without opening it to the network; in a
+container or behind a server's proxy, that address can't be reached.
 
 | | named (`APP_ENV=staging` or `production`) | unnamed |
 | --- | --- | --- |
@@ -170,6 +175,38 @@ database, so a preview whose migration has not yet reached `staging` will fail
 on the first query that touches the new column. Push to `staging` before asking
 anyone to look.
 
+### `vercel.json` regions: the functions next to the database
+
+Vercel runs the server functions in `iad1` (Washington, D.C.) unless
+`vercel.json` names a region, and every query from a function to a Neon
+database somewhere else crosses that distance. A request that runs twenty
+queries pays it twenty times: one project measured about 1.6 s per imported
+row with its database in Oregon and its functions in Virginia.
+
+Generated with `--neon-region <your Neon project's region>`, `vercel.json`
+already pins the functions next to the database, for example:
+
+```json
+"regions": ["pdx1"]
+```
+
+Without the flag there is no `regions` line. Add one by hand for the region
+your Neon project was created in (Neon → Settings; it is also in the
+connection string's host, `ep-….us-west-2.aws.neon.tech`):
+
+| Neon region                    | `regions`  |
+| ------------------------------ | ---------- |
+| aws-us-east-1 (N. Virginia)    | `["iad1"]` |
+| aws-us-east-2 (Ohio)           | `["cle1"]` |
+| aws-us-west-2 (Oregon)         | `["pdx1"]` |
+| aws-eu-central-1 (Frankfurt)   | `["fra1"]` |
+| aws-eu-west-2 (London)         | `["lhr1"]` |
+| aws-ap-southeast-1 (Singapore) | `["sin1"]` |
+| aws-ap-southeast-2 (Sydney)    | `["syd1"]` |
+| aws-sa-east-1 (São Paulo)      | `["gru1"]` |
+
+It takes effect from the next deployment.
+
 ### `vercel.json` crons
 
 The list is written by the generator from what you installed. With comms it
@@ -178,7 +215,7 @@ Vercel's Hobby plan accepts. On Pro, tighten it (every 15 minutes, `*/15 * * * *
 is a good resolution for appointment reminders), or point any external
 scheduler at the URL with the secret. Either way set `CRON_SECRET` in the
 Vercel project: the route refuses every call without it. Immediate messages
-(the acknowledgement of a booking request, the confirmation when staff accept
+(the acknowledgment of a booking request, the confirmation when staff accept
 it) are sent in the request that causes them and never wait for this.
 
 With scheduling it also holds `/api/cron/scheduling`, once a day: it releases
@@ -234,7 +271,9 @@ The business's name, tax rate, quote rules and who hears about new leads are
 set by the owner in `/admin/estimator/settings`. Until the owner has saved the
 name and tax rate there, `/estimate` says instant estimates aren't available
 and no quote can be sent: a customer never gets an email from a business with
-no name, at a tax rate nobody chose. `ESTIMATOR_TIME_ZONE` only
+no name, at a tax rate nobody chose. Instant estimates start **off**, so
+`/estimate` stays closed after that too, until the owner turns on "Take instant
+estimates" there (Your website). `ESTIMATOR_TIME_ZONE` only
 chooses the zone quotes are dated in the first time the estimator runs
 (SCHEDULING_TIME_ZONE, then America/Denver, when unset). The price book starts
 empty: the owner builds it, or loads the sample catalog, at
@@ -292,7 +331,8 @@ feature branch ──PR──▶ staging ──▶ Preview deploy   (test-mode, 
 
 **Schema change:**
 
-1. Edit `src/db/schema.ts` (or the package that owns the table).
+1. Edit `src/db/app-schema.ts`, where your own tables live (or the package
+   that owns the table). `src/db/schema.ts` takes them from there.
 2. `pnpm db:generate` — writes a migration under `drizzle/`.
 3. **Commit the migration with the schema change, in the same commit.** A schema
    change without its migration passes CI, deploys, and fails at runtime.
@@ -374,13 +414,33 @@ Three more things hold it up:
 
 **Neon** — one project. Rename the default branch to `production`, create
 `staging` as a child of it. Copy four connection strings (pooled and direct,
-per branch).
+per branch). Create it in the region nearest your customers, and keep the
+server functions there too: `vercel.json`'s `regions` (section 2, "vercel.json
+regions") must match it, or every query crosses the distance.
 
 **Vercel** — import the repo. Production branch = `main`. Set env vars in the
 Preview scope (staging values) and the Production scope (production values).
 Add `GITHUB_TOKEN` to both scopes — `.npmrc` interpolates it to install
 `__SCOPE__/*` from GitHub Packages during the build (the same classic token
 as `PACKAGES_READ_TOKEN` below).
+
+**`vercel link` can overwrite `.env.local`.** Linking a folder may also pull
+the Development variables into `.env.local`, replacing what you had there (one
+project was left with nothing but `VERCEL_OIDC_TOKEN`). Copy it OUTSIDE the
+project folder first (a copy inside it isn't gitignored, and it holds your
+keys) and check it afterwards, or link before you fill it in. You need `vercel link` only for `.vercel/project.json` (the
+`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` below).
+
+**A new Vercel project's first deployment becomes its production
+deployment**, whatever the command asked for. If that first one is the
+`staging` job's preview deploy, the production domain serves a staging build:
+built with the Preview variables (Clerk's test keys on a production domain fail
+with `KeyModeMismatchError`, and every link points at staging) until the first
+`main` release replaces it. So make the first deployment a production one: set
+the Production-scope variables, then push `main` before the first push to
+`staging` (the workflow's production job builds and deploys it with `--prod`).
+If it has already happened, the next push to `main` puts a real production
+build on the production domain.
 
 **Vercel needs these in BOTH scopes, or the build refuses to start** — set them
 before the first push to `main`, or that release stops halfway (the
@@ -498,7 +558,7 @@ A project generated without email gets it with
 - **The deploy installs the roles.** Right after `pnpm db:migrate:deploy`, both
   migrate jobs run `pnpm db:seed:deploy` (`scripts/seed-deploy.ts`): the role
   templates, what each may do, and the owner-role backfill. Idempotent, and it
-  never touches a role you customised. A permission a new feature adds reaches
+  never touches a role you customized. A permission a new feature adds reaches
   production's roles in the same release.
 - **The first administrator** is `BOOTSTRAP_ADMIN_EMAIL` — set as a GitHub
   variable (for the deploy seed) and in Vercel (for the app). They become an
@@ -554,7 +614,7 @@ working. The production database has not been touched.
 | Deploy succeeded, site serves the wrong URLs in links and emails | `NEXT_PUBLIC_APP_URL` in the Vercel scope | Fix the variable, then **redeploy**. `NEXT_PUBLIC_*` is inlined at build time; editing it alone changes nothing. |
 | Boot fails with `KeyModeMismatchError` | which key is in which scope | A `_test_` key in Production or a `_live_` key in Preview. This check cannot be disabled — the values are wrong, not the check. |
 | Preview 500s on a query against a new column | whether `staging` has the migration | Merge to `staging` first; feature-branch previews share the staging database. |
-| A `staging` push seems to have been skipped | the Actions queue | Deploys serialise on one concurrency group. A run queued behind a production approval is superseded by the next push to the same branch. Approve or cancel the pending production run. |
+| A `staging` push seems to have been skipped | the Actions queue | Deploys serialize on one concurrency group. A run queued behind a production approval is superseded by the next push to the same branch. Approve or cancel the pending production run. |
 | `pnpm install` fails in Actions with 401 from `npm.pkg.github.com` | `PACKAGES_READ_TOKEN` | Missing, expired, fine-grained, or without `read:packages`. Make a new classic token. Both `ci.yml` and `deploy.yml` use it. |
 | `pnpm install` fails with 404 from `npm.pkg.github.com` | which account the token belongs to | The token works, but that GitHub account has no access to the `__SCOPE__` packages yet. Ask your seller for access. |
 | `vercel build` stops on the environment check after the migrations ran | the table in §5 | A variable from "Vercel needs these in BOTH scopes" is missing in that scope. Add it and run the deploy again. |
@@ -562,7 +622,8 @@ working. The production database has not been touched.
 | /admin says "The roles aren't installed yet" | the deploy's `db:seed:deploy` step | Re-run the deploy, or `pnpm db:seed` locally. |
 | /admin says "You do not have access" and you run the site | whether an administrator exists | Run the Admin grant workflow (production) or `pnpm admin:grant` (local/staging). |
 | Someone deleted in Clerk can still sign in | the Clerk webhook for that instance | Set it up (§5); deletions reach the app only through it. |
-| Locally, sign-in loops or errors after Clerk's redirect, while the same page works in a private window | whether another project's dev server on `localhost` set Clerk cookies | Cookies ignore the port, so two projects on `localhost` share them. Set `NEXT_PUBLIC_APP_URL=http://127.0.0.1:<port>` in `.env.local` and open the app there (`next.config.ts` already allows that origin in dev). |
+| Locally, sign-in loops or errors after Clerk's redirect, while the same page works in a private window | whether another project's dev server on `localhost` set Clerk cookies | Cookies ignore the port, so two projects on `localhost` share them. Give this project a host name of its own: set `NEXT_PUBLIC_APP_URL=http://<name>.localhost:<port>` in `.env.local` and open the app there. Every `*.localhost` name is this machine, its cookies are its own, and Next's dev server already allows it. Not `http://127.0.0.1:<port>`: `pnpm dev` listens on `localhost` only, which on Windows is `::1`, so the IP doesn't answer. |
+| Locally, `http://127.0.0.1:<port>` doesn't answer while `http://localhost:<port>` does | nothing is wrong | `pnpm dev` and `pnpm start` listen on this machine only (`-H localhost`), never the network, and on Windows `localhost` is `::1`. Not `-H 127.0.0.1`: bound to the IP alone, Next answers every page with a 500 ("Failed to proxy"). |
 | On Windows, `next build` (or `pnpm dev`) says `Module not found: Can't resolve '__SCOPE__/…-widget/admin'` although it is installed | how long the project folder's path is | pnpm keeps each package several folders deep inside `node_modules`, and the build can't read a file whose full path is over 260 characters. This project's `.npmrc` already keeps those folders short (`virtual-store-dir-max-length=40`); if it still happens, move the project to a short folder (`C:\sites\my-site`; under about 80 characters), delete `node_modules` and run `pnpm install` again. |
 
 ## 8. Demo data

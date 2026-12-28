@@ -16,6 +16,41 @@ function answers(overrides: Partial<Answers> = {}): Answers {
 }
 
 /**
+ * Runs `worker` over every item, a fixed number at a time, rather than all 768
+ * at once.
+ *
+ * THE OOM FIX. The two sweeps below used to `Promise.all` the whole of
+ * `EVERY_CONFIGURATION`, which starts all ~768 `planEmit` calls in the same
+ * tick and then — because every one of them is awaited before any of their
+ * results can be read — keeps every one of those ~768 fully-rendered projects
+ * (a `Map` of every file this generator can emit, for that configuration)
+ * alive at once until the whole batch resolves. That is not garbage waiting
+ * on a GC that has not run yet: at the moment the heap gave out, almost
+ * nothing a Mark-Compact pass touched was collectible, because almost all of
+ * it was still reachable from that one array. CI's "Ineffective mark-compacts
+ * near heap limit" is what that looks like from the outside, and it reproduces
+ * locally the same way: `NODE_OPTIONS=--max-old-space-size=1024 pnpm --filter
+ * @adminigloo/create-app test -- capabilities.test.ts` crashes the same way
+ * before this fix, and passes after it.
+ *
+ * Batching keeps the concurrency the comment below asks for — this is still
+ * not one `planEmit` at a time, which is what regressed to a timeout the day
+ * the suite-feature axis doubled the matrix — while bounding how many
+ * complete projects are ever alive together to `BATCH_SIZE` rather than the
+ * whole product.
+ */
+const BATCH_SIZE = 24;
+
+async function forEachBatched<T>(
+  items: readonly T[],
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  for (let start = 0; start < items.length; start += BATCH_SIZE) {
+    await Promise.all(items.slice(start, start + BATCH_SIZE).map(worker));
+  }
+}
+
+/**
  * Every configuration, because the lie this catches is configuration-shaped.
  *
  * `ai.streaming` was claimed only under `--ai`, so it was false in exactly the
@@ -48,6 +83,10 @@ const EVERY_CONFIGURATION = ["none", "one-time", "subscription", "both"].flatMap
                         // Book a call needs the shell only for one business.
                         `${includeSuite && !(tenantNoun === "none" && adminShell === "none") ? " --booking --store --customers --social" : ""}` +
                         `${includeMarketing ? " --marketing" : ""}` +
+                        // create-app 0.49: QR codes on the suite axis, reviews
+                        // with it where there is a shell; email sign-ups by
+                        // their own default (a marketing site and a shell).
+                        `${includeSuite ? " --qr" : ""}${includeSuite && adminShell !== "none" ? " --reviews" : ""}` +
                         ` --tenant ${tenantNoun}`,
                       {
                         businessModel,
@@ -71,6 +110,9 @@ const EVERY_CONFIGURATION = ["none", "one-time", "subscription", "both"].flatMap
                         includeCustomers: includeSuite && !(tenantNoun === "none" && adminShell === "none"),
                         includeSocial: includeSuite && !(tenantNoun === "none" && adminShell === "none"),
                         includeMarketing,
+                        includeSignups: includeMarketing && adminShell !== "none",
+                        includeReviews: includeSuite && adminShell !== "none",
+                        includeQr: includeSuite,
                         tenantNoun,
                       },
                     ] as const,
@@ -130,17 +172,13 @@ describe("the manifest can prove everything it claims", () => {
     // project grew the thing and the manifest never said so. A `--admin none`
     // project that somehow emitted app/admin/page.tsx would pass every other
     // test in this file.
-    // Planned in parallel like the prune test below: sequential awaits here
-    // timed out the day the suite-feature axis doubled the matrix.
-    const planned = await Promise.all(
-      EVERY_CONFIGURATION.map(async ([label, overrides]) => ({
-        label,
-        plan: await planEmit(TEMPLATE_DIR, "/out", answers(overrides)),
-        claimed: new Set(capabilitiesFor(answers(overrides))),
-      })),
-    );
+    // Batched (see forEachBatched above): each plan is checked against every
+    // evidence row and then dropped, so at most BATCH_SIZE fully-rendered
+    // projects are ever alive at once rather than all of EVERY_CONFIGURATION.
+    await forEachBatched(EVERY_CONFIGURATION, async ([label, overrides]) => {
+      const plan = await planEmit(TEMPLATE_DIR, "/out", answers(overrides));
+      const claimed = new Set(capabilitiesFor(answers(overrides)));
 
-    for (const { label, plan, claimed } of planned) {
       for (const row of CAPABILITY_EVIDENCE) {
         if (claimed.has(row.capability)) continue;
         if (
@@ -159,7 +197,7 @@ describe("the manifest can prove everything it claims", () => {
             `cannot tell it from a sibling.`,
         ).toBe(false);
       }
-    }
+    });
   // Plans every configuration: ~25s alone, past 30s when the whole suite runs at once.
   }, 120_000);
 
@@ -168,19 +206,33 @@ describe("the manifest can prove everything it claims", () => {
     // is provable in a configuration that does not claim it; the day the
     // generator emits something structural for one of these, no such
     // configuration exists and this fails, telling you to delete the entry.
-    const plans = await Promise.all(
-      EVERY_CONFIGURATION.map(async ([, overrides]) => ({
-        plan: await planEmit(TEMPLATE_DIR, "/out", answers(overrides)),
-        claimed: new Set(capabilitiesFor(answers(overrides))),
-      })),
+    //
+    // One pass over EVERY_CONFIGURATION (batched, see forEachBatched above),
+    // checking every undistinguished key against each plan as it is made
+    // rather than keeping all ~768 plans around to scan afterwards — the
+    // `stillAmbiguous` map is the only thing that needs to survive past a
+    // single configuration, and it holds nothing bigger than a boolean per
+    // key.
+    const stillAmbiguousByKey = new Map<string, boolean>(
+      Object.keys(UNDISTINGUISHED_CAPABILITIES).map((key) => [key, false]),
     );
+
+    await forEachBatched(EVERY_CONFIGURATION, async ([, overrides]) => {
+      const plan = await planEmit(TEMPLATE_DIR, "/out", answers(overrides));
+      const claimed = new Set(capabilitiesFor(answers(overrides)));
+
+      for (const key of stillAmbiguousByKey.keys()) {
+        if (stillAmbiguousByKey.get(key)) continue;
+        if (claimed.has(key)) continue;
+        const row = CAPABILITY_EVIDENCE.find((r) => r.capability === key);
+        if (row?.provenBy(plan) === true) stillAmbiguousByKey.set(key, true);
+      }
+    });
 
     for (const key of Object.keys(UNDISTINGUISHED_CAPABILITIES)) {
       const row = CAPABILITY_EVIDENCE.find((r) => r.capability === key);
       expect(row, `${key} is excused and has no evidence row`).toBeDefined();
-      const stillAmbiguous = plans.some(
-        ({ plan, claimed }) => !claimed.has(key) && row?.provenBy(plan) === true,
-      );
+      const stillAmbiguous = stillAmbiguousByKey.get(key) ?? false;
       expect(
         stillAmbiguous,
         `"${key}" is listed in UNDISTINGUISHED_CAPABILITIES and is no longer ` +

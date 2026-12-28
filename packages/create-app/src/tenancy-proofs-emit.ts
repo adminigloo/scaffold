@@ -70,6 +70,13 @@ export const ROUTER_SCOPES: readonly RouterScopeRow[] = [
   // Adding a product line to the one subscription (billing 0.5).
   { key: "billing.previewAddLine", scope: "tenant", installedBy: sells, source: "stripe/src/server/routers/billing.ts" },
   { key: "billing.addLine", scope: "tenant", installedBy: sells, source: "stripe/src/server/routers/billing.ts" },
+  // A plan bought outright (create-app 0.48): one payment, the owner's own.
+  { key: "billing.buyLifetime", scope: "tenant", installedBy: sells, source: "stripe/src/server/routers/billing.ts" },
+  // A plan paid for on our own page, and "Update card" (create-app 0.48): the owner's own.
+  { key: "billing.startPlanCheckout", scope: "tenant", installedBy: sells, source: "stripe/src/server/routers/billing.ts" },
+  { key: "billing.finishCheckout", scope: "tenant", installedBy: sells, source: "stripe/src/server/routers/billing.ts" },
+  { key: "billing.startCardUpdate", scope: "tenant", installedBy: sells, source: "stripe/src/server/routers/billing.ts" },
+  { key: "billing.cardOnFile", scope: "tenant", installedBy: sells, source: "stripe/src/server/routers/billing.ts" },
 ];
 
 /**
@@ -143,6 +150,20 @@ export const TENANT_PROCEDURES: readonly {
     globals: { tierKey: "starter", interval: "month", currency: "usd", prorationDate: 1800000000 },
     allow: { prorationDate: "the Unix time the caller's own preview gave, so the charge matches it; it names no row" },
   },
+  // create-app 0.48: B buys its OWN plan outright (looked up by ctx.tenantId).
+  { path: "billing.buyLifetime", installedBy: sells, globals: { tierKey: "starter", currency: "usd" } },
+  // create-app 0.48, in-app checkout: B's OWN plan, card and Stripe customer (looked up by ctx.tenantId).
+  { path: "billing.startPlanCheckout", installedBy: sells, globals: { tierKey: "starter", interval: "month", currency: "usd" } },
+  {
+    path: "billing.finishCheckout",
+    installedBy: sells,
+    // A Stripe payment or setup id and its client secret, both required: the
+    // intent is read from Stripe only with its own secret and only when it is
+    // stamped with the caller's own company. Neither names a row here.
+    globals: { intentId: "pi_isolation_0000", clientSecret: "pi_isolation_0000_secret_x" },
+  },
+  { path: "billing.startCardUpdate", installedBy: sells },
+  { path: "billing.cardOnFile", installedBy: sells },
   {
     path: "billing.simulateSubscription",
     installedBy: sells,

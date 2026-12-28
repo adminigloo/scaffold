@@ -16,6 +16,8 @@ import { metadataFor } from "@/seo";
 // typography, reads as two different websites.
 import { Section, SectionHeading } from "@/components/marketing/Section";
 import { ComparisonTable } from "@/components/marketing/pricing/ComparisonTable";
+import { InlineReviewSlot } from "@/components/marketing/pricing/InlineReviewSlot";
+import { PricingJsonLd } from "@/components/marketing/pricing/PricingJsonLd";
 import { PlanColumns } from "@/components/marketing/pricing/PlanColumns";
 import { PricingControls } from "@/components/marketing/pricing/PricingControls";
 import {
@@ -173,6 +175,13 @@ export default async function PricingPage({
             <PlanColumns interval={interval} currency={currency} signedIn={signedIn} />
           </div>
         )}
+
+        {/* One real review quote beside the buttons (create-app 0.49), and
+            the plans as Product JSON-LD in the currency shown — each
+            generated in two variants: nothing without --reviews / --seo, and
+            no quote below two approved reviews. */}
+        <InlineReviewSlot />
+        <PricingJsonLd currency={currency} />
       </section>
 
       {plans.lines.map((line) => (

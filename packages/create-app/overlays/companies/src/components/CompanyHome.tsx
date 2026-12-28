@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { PublicCompanyWire } from "__SCOPE__/tenancy-widget";
+import { SKIP_TARGET, SKIP_TARGET_CLASS, SkipLink } from "@/components/SkipLink";
 import { buttonClass } from "@/components/ui";
 import type { CompanyHome } from "@/server/company-home";
 import { PUBLIC_COMPANY_PAGES } from "@/tenancy";
@@ -45,6 +46,8 @@ export function CompanyHomeView({ company, home }: { readonly company: PublicCom
   const tel = home?.phone ? `tel:${home.phone.replace(/[^\d+]/g, "")}` : null;
   return (
     <div className="flex min-h-dvh flex-col bg-canvas">
+      {/* First on the page: past the bar to the page (WCAG 2.4.1). */}
+      <SkipLink />
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -76,7 +79,7 @@ export function CompanyHomeView({ company, home }: { readonly company: PublicCom
         </div>
       </header>
 
-      <section aria-label={company.name} className="border-b border-line bg-surface">
+      <section id={SKIP_TARGET} tabIndex={-1} aria-label={company.name} className={`border-b border-line bg-surface ${SKIP_TARGET_CLASS}`}>
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-20">
           <h1 className="max-w-[20ch] text-[clamp(2rem,5vw,3.25rem)] leading-[1.08] font-semibold tracking-[-0.03em] text-balance text-ink">
             {company.name}

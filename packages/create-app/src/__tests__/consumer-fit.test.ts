@@ -69,8 +69,8 @@ describe("upgrade --audience / --set: switching an answer", () => {
   let project: string;
   let previousDir: string;
   beforeEach(async () => {
-    project = await mkdtemp(join(tmpdir(), "adminigloo-switch-project-"));
-    previousDir = await mkdtemp(join(tmpdir(), "adminigloo-switch-previous-"));
+    project = await mkdtemp(join(tmpdir(), "igloo-switch-project-"));
+    previousDir = await mkdtemp(join(tmpdir(), "igloo-switch-previous-"));
   });
   afterEach(async () => {
     await rm(project, { recursive: true, force: true });
@@ -260,9 +260,12 @@ describe("plans are not a shop (--model subscription)", () => {
     expect(schema).not.toContain("/catalog/schema");
     expect(schema).not.toContain("/commerce/schema");
     const pkg = JSON.parse(file(p, "package.json")) as { dependencies: Record<string, string>; scripts: Record<string, string> };
-    for (const name of ["@adminigloo/catalog", "@adminigloo/commerce", "@stripe/stripe-js", "@stripe/react-stripe-js"]) {
+    for (const name of ["@adminigloo/catalog", "@adminigloo/commerce"]) {
       expect(pkg.dependencies[name], name).toBeUndefined();
     }
+    // create-app 0.48: a plan is paid for on this site's own page (the Payment
+    // Element), so plans alone need Stripe's browser SDK too; not the shop's packages.
+    for (const name of ["@stripe/stripe-js", "@stripe/react-stripe-js"]) expect(pkg.dependencies[name], name).toBeDefined();
     expect(pkg.scripts["db:seed:shop"]).toBeUndefined();
     expect(pkg.scripts["db:seed:demo"]).not.toContain("seed-shop");
     expect(file(p, "src/nav.ts")).not.toContain('"/products"');
@@ -301,7 +304,8 @@ describe("crawlable public pages", () => {
   it("a generated test boots the build and checks every sitemap page as a crawler: 200 with its h1 in the shell, a 404, a 307", async () => {
     const p = await plan(BUSINESS_PLANS);
     const test = file(p, "tests/pages/public-pages.test.ts");
-    expect(test).toContain('const PAGES: readonly string[] = ["/","/pricing","/privacy","/terms"];');
+    // create-app 0.49: and /privacy-choices, wherever the ad tags can run.
+    expect(test).toContain('const PAGES: readonly string[] = ["/","/pricing","/privacy-choices","/privacy","/terms"];');
     expect(test).toContain('[{"path":"/admin","to":"/sign-in"},{"path":"/members","to":"/settings/team"}]');
     expect(test).toContain("toBeLessThan(shellEnd(html))");
     expect(test).toContain("expect(response.status).toBe(404);");
@@ -362,7 +366,8 @@ describe("one plan presentation", () => {
     const chooser = file(p, "src/components/account/PlanChooser.tsx");
     expect(chooser).toContain("{simulated && props.staff ? (");
     const billing = file(p, "app/(site)/account/billing/page.tsx");
-    expect(billing).toContain("{!stripe && !staff ? null : (");
+    // Stripe's portal card only for staff with no keys, or a project that opted in (create-app 0.48).
+    expect(billing).toContain("{(!stripe && !staff) || (stripe && !billingOptions.customerPortal) ? null : (");
     const pricing = file(p, "src/marketing-copy.ts");
     expect(pricing).toContain('title: "Start free. Upgrade when you want more."');
     expect(pricing).not.toContain("size of your business");

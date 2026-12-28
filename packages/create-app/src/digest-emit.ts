@@ -1,7 +1,7 @@
 /**
  * EACH PERSON'S OWN EMAILS (create-app 0.40, @adminigloo/digest), in a
  * project whose customers are people and that sends email
- * (`--audience consumers --email`) — the review's "Fix in AdminIgloo" item 11:
+ * (`--audience consumers --email`) — the review's fix-in-the-kit item 11:
  *
  *   src/digests.ts                      YOUR emails: the digests (and their
  *                                       SECTIONS) and the alert kinds a person

@@ -72,6 +72,11 @@ export const ADDABLE_FEATURES = [
   "store",
   "customers",
   "social",
+  // create-app 0.49: the marketing defaults.
+  "ads",
+  "signups",
+  "reviews",
+  "qr",
 ] as const;
 
 export type FeatureName = (typeof ADDABLE_FEATURES)[number];
@@ -97,6 +102,10 @@ const FEATURE_ANSWER: Record<FeatureName, keyof Answers> = {
   store: "includeStore",
   customers: "includeCustomers",
   social: "includeSocial",
+  ads: "includeAds",
+  signups: "includeSignups",
+  reviews: "includeReviews",
+  qr: "includeQr",
 };
 
 export class UnknownFeatureError extends Error {

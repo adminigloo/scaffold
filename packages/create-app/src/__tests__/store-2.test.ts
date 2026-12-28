@@ -253,7 +253,8 @@ describe("docs, versions and the upgrade notes", () => {
     // stripe 0.7: product lines on one subscription, one customer per tenant, each item's amount).
     // commerce 0.5 (create-app 0.44): `shopOrderPermissions`, the shop's orders on the staff ladder.
     expect(packageVersions()["commerce"]).toMatch(/^0\.5\.\d+$/);
-    expect(packageVersions()["stripe"]).toMatch(/^0\.7\.\d+$/);
+    // stripe 0.8 since create-app 0.48 (selling a plan to each company); 0.9 since 0.48.2 (a trial's card first).
+    expect(packageVersions()["stripe"]).toMatch(/^0\.9\.\d+$/);
     // catalog 0.5 (create-app 0.43): the `credits` grant kind.
     expect(packageVersions()["catalog"]).toMatch(/^0\.5\.\d+$/);
     const notes = upgradeNotesFor(answers(COMPANIES), "0.33.0").join("\n");

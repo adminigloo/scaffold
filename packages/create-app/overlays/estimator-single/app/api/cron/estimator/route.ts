@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { expireQuotes, purgeOrphanPhotos } from "__SCOPE__/estimator";
 import { db } from "@/db";
 import { env } from "@/env";
+import { reportError } from "@/server/error-reporter";
 import { resolveEstimatorTenant } from "@/server/estimator";
 import { onEstimatorEvent } from "@/server/estimator-notify";
 import { estimatorPhotoStore } from "@/server/estimator-services";
@@ -52,7 +53,15 @@ async function handle(request: Request): Promise<Response> {
   // 20 s + 20 s of work inside the 60 s this route may run, with room for the
   // emails an expiry sends and the response.
   const expired = await expireQuotes(db, tenantId, { onEvent: onEstimatorEvent, timeBudgetMs: 20_000 });
-  const photos = await purgeOrphanPhotos(db, estimatorPhotoStore, { timeBudgetMs: 20_000 });
+  const photos = await purgeOrphanPhotos(db, estimatorPhotoStore, {
+    timeBudgetMs: 20_000,
+    // Since estimator 0.8 the same run forgets visitors' keys from before
+    // yesterday and the photo-request log's old keys and rows (create-app
+    // 0.45). A failure there is reported and never stops the purge.
+    onError: (error, context) => {
+      void reportError({ error, source: "route", tenantId: null, context: { feature: "estimator", route: "cron:estimator", step: context.step } });
+    },
+  });
   return NextResponse.json({
     expired: expired.expired,
     announced: expired.announced,

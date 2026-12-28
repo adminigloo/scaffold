@@ -342,10 +342,12 @@ describe("files: the dev disk (review BO-08) and the links (review G2)", () => {
 });
 
 describe("the registry and the records list exactly the installed features, on declared permissions", () => {
-  const FRAGMENTS: ReadonlyArray<readonly [keyof Answers | "companies", string, string]> = [
+  const FRAGMENTS: ReadonlyArray<readonly [keyof Answers | "companies" | "photos", string, string]> = [
     ["companies", "tenancyAlertKinds", "tenancy"],
     ["includeScheduling", "schedulingAlertKinds", "scheduling"],
     ["includeEstimator", "estimatorAlertKinds", "estimator"],
+    // create-app 0.45: photo reading's spend alerts, where a model reads photos.
+    ["photos", "estimatorPhotoAlertKinds", "estimator"],
     ["includeInvoicing", "invoicingAlertKinds", "invoicing"],
     ["includeComms", "commsAlertKinds", "comms"],
     ["includeStorage", "storageAlertKinds", "storage"],
@@ -355,14 +357,16 @@ describe("the registry and the records list exactly the installed features, on d
     ["includeEstimator", "estimatorFileRecords", "estimator"],
     ["includeInvoicing", "invoicingFileRecords", "invoicing"],
   ];
-  const on = (a: Answers, flag: keyof Answers | "companies") => (flag === "companies" ? a.tenantNoun !== "none" : Boolean(a[flag]));
+  const on = (a: Answers, flag: keyof Answers | "companies" | "photos") =>
+    flag === "companies" ? a.tenantNoun !== "none" : flag === "photos" ? a.includeEstimator && a.includeAi : Boolean(a[flag]);
 
   it.each(WITH_ALERTS)("%s: the alert registry", async (_label, overrides) => {
     const a = answers(overrides);
     const p = await plan(overrides);
     const fragments = registryFragments(code(file(p, "src", "server", "alerts.ts")));
     const expected = FRAGMENTS.filter(([flag]) => on(a, flag)).map(([, name]) => name);
-    expect(fragments).toEqual(expected);
+    // Every installed package's, then the project's own (src/server/app-alerts.ts, create-app 0.45).
+    expect(fragments).toEqual([...expected, "APP_ALERT_KINDS"]);
     // Every permission a kind asks is one this project's people can hold.
     const named = (await Promise.all(FRAGMENTS.filter(([flag]) => on(a, flag)).map(([, , pkg]) => permissionsNamedBy(pkg, "alerts")))).flat();
     await expectDeclared(p, a, named);
@@ -574,15 +578,15 @@ describe("what the project installs and says (17)", () => {
     );
     for (const [pkg, range] of [
       ["notifications", "^0.3.0"],
-      ["notifications-widget", "^0.1.0"],
+      ["notifications-widget", "^0.2.0"],
       ["storage", "^0.4.0"],
       ["storage-widget", "^0.1.0"],
       ["tenancy", "^0.9.0"],
-      ["tenancy-widget", "^0.6.0"],
+      ["tenancy-widget", "^0.7.0"],
       ["scheduling", "^0.7.0"],
       ["scheduling-widget", "^0.5.0"],
-      ["estimator", "^0.7.0"],
-      ["estimator-widget", "^0.7.0"],
+      ["estimator", "^0.9.0"],
+      ["estimator-widget", "^0.11.0"],
       ["invoicing", "^0.8.0"],
       ["invoicing-widget", "^0.4.0"],
       ["comms", "^0.6.0"],

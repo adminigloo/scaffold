@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { resolveAppEnv } from "__SCOPE__/env";
+import { PrivacyChoicesSlot } from "@/components/PrivacyChoicesSlot";
 import { FOOTER_LINKS, SITE_LINKS, type SiteLink } from "@/nav";
 import { SITE_DISCLAIMER, SITE_NAME } from "@/seo";
 import { operatorView } from "@/server/operator";
@@ -69,6 +70,10 @@ export async function SiteFooter() {
               {link.label}
             </Link>
           ))}
+          {/* "Your privacy choices" (create-app 0.49): the ad tags' on/off
+              switch, generated in two variants (src/components/
+              PrivacyChoicesSlot.tsx) — nothing where no ad tags can run. */}
+          <PrivacyChoicesSlot />
         </nav>
         {/* A site about somebody else's work says so on every page (src/seo.ts, create-app 0.43). */}
         {SITE_DISCLAIMER ? <p className="w-full text-xs text-ink-muted">{SITE_DISCLAIMER}</p> : null}

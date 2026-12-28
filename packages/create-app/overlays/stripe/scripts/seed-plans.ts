@@ -2,7 +2,8 @@
  * Put the plan record into the `plans` table, so there is something to price.
  *
  *   pnpm db:seed        role templates and their grants — run this FIRST
- *   pnpm db:seed:plans  THIS file: the tiers in src/plans.ts, as rows
+ *   pnpm db:seed:plans  THIS file: the tiers in src/plans.ts, as rows (every
+ *                       deploy writes them too: scripts/deploy-seeds.ts)
  *   pnpm db:seed:demo   people, plans and the shop, in that order
  *
  * WHY THIS EXISTS. `src/plans.ts` is the source of truth for what each tier
@@ -39,8 +40,7 @@
  * price is immutable — so overwriting them from here with NULL would orphan
  * every live subscription's price with nothing recording where it went.
  */
-import { reconcilePlans } from "__SCOPE__/billing";
-import { plans as planTable } from "__SCOPE__/billing/schema";
+import { seedPlanRows } from "__SCOPE__/billing/server";
 import { isDbConfigured } from "__SCOPE__/db";
 import { db } from "../src/db";
 import { env } from "../src/env";
@@ -65,26 +65,6 @@ function describeDatabase(connectionString: string | undefined): string {
   }
 }
 
-/**
- * Everything already in the table, restricted to the keys the record projects
- * PLUS whatever else is there.
- *
- * Read whole rather than filtered, because the interesting rows are precisely
- * the ones the record does NOT project — an orphan is invisible to a query that
- * only asks about keys the record knows.
- */
-async function readExisting(): Promise<
-  readonly { readonly key: string; readonly isActive: boolean }[]
-> {
-  // Awaited rather than returned, so the query builder is resolved here. It is
-  // thenable rather than a Promise, and handing one back from an async function
-  // makes the failure surface at the await in `main` instead of at the query.
-  const rows = await db
-    .select({ key: planTable.key, isActive: planTable.isActive })
-    .from(planTable);
-  return rows;
-}
-
 async function main(): Promise<void> {
   if (!isDbConfigured(db)) {
     fail(
@@ -101,38 +81,9 @@ async function main(): Promise<void> {
   console.log(`  currencies ${plans.currencies.join(", ")}`);
   console.log("");
 
-  const reconciliation = reconcilePlans(plans, await readExisting());
-
-  for (const row of reconciliation.upsert) {
-    await db
-      .insert(planTable)
-      .values({
-        key: row.key,
-        name: row.name,
-        description: row.description,
-        interval: row.interval,
-        priceMinor: row.priceMinor,
-        currency: row.currency,
-        isActive: row.isActive,
-        sortOrder: row.sortOrder,
-        // `tenant_id` is deliberately not set. The record is code, so every row
-        // it projects is catalogue-wide and takes the column's FIRM_WIDE
-        // default; a tenant-specific plan is a row somebody wrote by hand, and
-        // this projection must never adopt one.
-      })
-      .onConflictDoUpdate({
-        target: planTable.key,
-        set: {
-          name: row.name,
-          description: row.description,
-          interval: row.interval,
-          priceMinor: row.priceMinor,
-          currency: row.currency,
-          isActive: row.isActive,
-          sortOrder: row.sortOrder,
-        },
-      });
-  }
+  // billing 0.7: the same projection the deploy runs (scripts/deploy-seeds.ts)
+  // and "Publish prices" runs first — one function, so the three can't differ.
+  const reconciliation = await seedPlanRows(db, plans);
 
   for (const tier of plans.tiers) {
     const rows = reconciliation.upsert.filter((row) => row.tierKey === tier.key);

@@ -224,19 +224,28 @@ export const STRIPE_WEBHOOK_MARKER = "<!-- adminigloo:stripe-webhook -->";
 
 /**
  * The events /api/webhooks/stripe acts on in this project, in DEPLOYMENT.md's
- * order. The last five are @adminigloo/stripe's SUBSCRIPTION_EVENT_TYPES (the
- * route refuses to load without a handler for each); a shop adds its payment,
- * its refunds and its disputes. Empty when the project takes no money.
+ * order: @adminigloo/stripe's PLATFORM_WEBHOOK_EVENT_TYPES (create-app 0.48, the
+ * in-app checkout: the subscription mirror, a plan's payments, a card saved,
+ * a refund; the route refuses to load without a handler for each), and a
+ * shop's disputes. Empty when the project takes no money.
+ *
+ * `checkout.session.*` is NOT here: Stripe's hosted checkout is off by
+ * default, and enabled only in a project that opts in
+ * (src/server/billing-options.ts), which DEPLOYMENT.md says separately.
  */
 export function stripeWebhookEvents(answers: Pick<Answers, "businessModel">): readonly string[] {
   if (answers.businessModel === "none") return [];
   return [
-    ...(sellsShop(answers) ? ["payment_intent.succeeded", "charge.refunded", "charge.dispute.created"] : []),
     "customer.subscription.created",
     "customer.subscription.updated",
     "customer.subscription.deleted",
     "invoice.paid",
     "invoice.payment_failed",
+    "payment_intent.succeeded",
+    "payment_intent.payment_failed",
+    "setup_intent.succeeded",
+    "charge.refunded",
+    ...(sellsShop(answers) ? ["charge.dispute.created"] : []),
   ];
 }
 
@@ -257,7 +266,8 @@ export function renderDeploymentStripeWebhook(answers: Pick<Answers, "businessMo
     "",
     "Stripe sends only the events an endpoint has enabled, and nothing in this app",
     "can notice one missing. Make one endpoint in each mode, both at",
-    "`/api/webhooks/stripe`, and enable the same events on each:",
+    "`/api/webhooks/stripe`, choose **Events on your account** (not connected",
+    "accounts: the route ignores those), and enable the same events on each:",
     "",
     "| Mode | Endpoint URL | Secret goes in |",
     "| --- | --- | --- |",
@@ -266,18 +276,31 @@ export function renderDeploymentStripeWebhook(answers: Pick<Answers, "businessMo
     "",
     "The events, on both endpoints:",
     "",
+    `- \`customer.subscription.created\`, \`customer.subscription.updated\`, \`customer.subscription.deleted\`: the state of a subscription to ${renews}.`,
+    "- `invoice.paid`, `invoice.payment_failed`: a renewal, and a failed payment" +
+      (answers.businessModel === "one-time" ? "." : "; and a plan bought outright, recorded from its paid invoice."),
+    "- `payment_intent.succeeded`, `payment_intent.payment_failed`: a payment made on this site's own checkout page" +
+      (shop ? " (a purchase from the shop is booked as an order; " : " (") +
+      "a plan bought outright is recorded; a failed one is logged, nothing is charged).",
+    "- `setup_intent.succeeded`: a card saved on this site (\"Update card\", or the card a plan on its free trial is first " +
+      "charged on) becomes the card the plan is charged on, and a failed payment is retried with it.",
+    "- `charge.refunded`: a refund made in Stripe (refunds are made there, never in this app)." +
+      (shop
+        ? " The shop's order records it, and the refunded share of what it granted comes back: credits from the buyer's " +
+          "balance, never below zero, and once the whole order is refunded, its entitlements and license keys too."
+        : "") +
+      (answers.businessModel !== "one-time" ? " A full refund of a plan bought outright ends that plan, only when it is the payment that bought it." : ""),
     ...(shop
       ? [
-          "- `payment_intent.succeeded`: a purchase from the shop was paid. The order is booked and what it grants is given.",
-          "- `charge.refunded`: a refund made in Stripe (refunds are made there, never in this app). The order records it, " +
-            "and the refunded share of what it granted comes back: credits from the buyer's balance, never below zero, " +
-            "and once the whole order is refunded, its entitlements and licence keys too.",
           "- `charge.dispute.created`: a dispute, treated as a full refund of what the order granted, and the order is " +
             "flagged. Winning it later restores nothing by itself; staff adjust by hand.",
         ]
       : []),
-    `- \`customer.subscription.created\`, \`customer.subscription.updated\`, \`customer.subscription.deleted\`: the state of a subscription to ${renews}.`,
-    "- `invoice.paid`, `invoice.payment_failed`: a renewal, and a failed payment.",
+    "",
+    "Plans are paid for on this site's own pages (`/account/billing/checkout`, `/account/billing/card`), never on",
+    "Stripe's hosted checkout or portal. Only a project that opts in to those (`hostedCheckout` in",
+    "`src/server/billing-options.ts`) also enables `checkout.session.completed` and",
+    "`checkout.session.async_payment_succeeded`.",
     "",
     "The test endpoint reaches staging past Vercel's login the way Clerk's does",
     "(the exception above). Locally no endpoint is needed: `pnpm dev` runs",

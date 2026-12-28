@@ -43,7 +43,7 @@ export const PACKAGE_TABLES: Readonly<Record<string, readonly string[]>> = {
   // create-app 0.43: the balances a `credits` grant fills, and their ledger.
   wallet: ["wallet_balances", "wallet_ledger"],
   commerce: ["discount_codes", "order_items", "order_shipments", "orders", "store_alerts", "store_checkouts", "store_settings"],
-  billing: ["entitlements", "plans", "subscriptions"],
+  billing: ["company_billing_terms", "company_prices", "entitlements", "plans", "subscriptions"],
   ai: ["ai_usage"],
   email: ["email_events"],
   // create-app 0.40: each person's email choices and the digests' ledger.
@@ -98,10 +98,12 @@ export const PACKAGE_TABLES: Readonly<Record<string, readonly string[]>> = {
     "estimator_estimates",
     "estimator_option_values",
     "estimator_options",
+    "estimator_photo_requests",
     "estimator_photos",
     "estimator_product_components",
     "estimator_products",
     "estimator_quote_tokens",
+    "estimator_requester_salts",
     "estimator_settings",
     "estimator_takeoffs",
   ],
@@ -128,6 +130,9 @@ export const PACKAGE_TABLES: Readonly<Record<string, readonly string[]>> = {
   customers: ["customer_addresses", "customer_links", "customer_merges", "customer_notices", "customers"],
   // create-app 0.41: the posts queue.
   social: ["social_posts"],
+  // create-app 0.49: the email list and its do-not-email list; this site's reviews.
+  signups: ["email_suppressions", "subscribers"],
+  reviews: ["reviews"],
 };
 
 /** Where every project's schema module lives, as a plan's file map keys it. */

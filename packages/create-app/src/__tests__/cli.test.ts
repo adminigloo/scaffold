@@ -29,6 +29,7 @@ import {
   UnknownFlagValueError,
 } from "../cli.js";
 import { defaultsOnlyPrompter } from "../prompt.js";
+import { upgradeNotesFor } from "../upgrade-notes.js";
 import {
   assertTargetUsable,
   type EmitPlan,
@@ -114,6 +115,10 @@ describe("packagesFor — the only structural branch", () => {
       // First released with create-app 0.43, in the same changeset run as the
       // catalog 0.5 whose `credits` grant it holds.
       "@adminigloo/wallet",
+      // Published since Tenancy 2b-4a; installed for its ./ads entry in every
+      // project with a public site since create-app 0.49 (ad tags, inert until
+      // an ID is set).
+      "@adminigloo/analytics",
     ]);
     for (const model of ["none", "one-time", "subscription", "both"] as const) {
       for (const pkg of packagesFor(answers({ businessModel: model }))) {
@@ -360,8 +365,35 @@ describe("renderPackageJson", () => {
 
   it("keeps dev simple when there is no Stripe", () => {
     const plain = JSON.parse(renderPackageJson(answers()));
-    expect(plain.scripts.dev).toBe("next dev");
+    expect(plain.scripts.dev).toBe("next dev -H localhost");
     expect(plain.devDependencies).not.toHaveProperty("concurrently");
+  });
+
+  it("serves dev and start on this machine only, on localhost and never the bare IP", async () => {
+    // No -H listens on every network interface, and Windows asks the firewall
+    // to let the network in. -H 127.0.0.1 is no better: bound to the IP alone,
+    // Next 16.2 proxies each page back to itself at localhost ("Failed to
+    // proxy") and every page answers 500.
+    for (const businessModel of ["none", "one-time", "subscription", "both"] as const) {
+      const scripts = JSON.parse(renderPackageJson(answers({ businessModel }))).scripts as Record<string, string>;
+      expect(scripts.start, businessModel).toBe("next start -H localhost");
+      for (const [name, line] of Object.entries(scripts)) {
+        if (!/next (dev|start)/.test(line)) continue;
+        expect(line, `${businessModel} ${name}`).toContain("-H localhost");
+        expect(line, `${businessModel} ${name}`).not.toMatch(/127\.0\.0\.1|0\.0\.0\.0/);
+      }
+    }
+    // The money-taking dev script runs next dev itself, with the same flag and its one port.
+    const plan = await planEmit(TEMPLATE_DIR, "/out", answers({ businessModel: "one-time" }));
+    const devScript = plan.files.get(join("scripts", "dev.ts"));
+    expect(devScript).toContain("start(`next dev -H localhost --port ${port}`, \"next\")");
+    expect(devScript).not.toMatch(/next dev --port/);
+
+    // An upgraded project hears about it, and how to start it off Vercel.
+    const notes = upgradeNotesFor(answers({ businessModel: "one-time" }), "0.48.2").join("\n");
+    expect(notes).toContain("now listen on this machine only (`-H localhost` in package.json and scripts/dev.ts)");
+    expect(notes).toContain("`pnpm exec next start -H 0.0.0.0`");
+    expect(upgradeNotesFor(answers(), "0.49.0").join("\n")).not.toContain("-H localhost");
   });
 
   it("depends on exactly the packages the answers selected", () => {
@@ -2500,6 +2532,16 @@ describe("the audit vocabulary", () => {
  * not a page nobody noticed.
  */
 const UNLINKED_BY_DESIGN: Readonly<Record<string, string>> = {
+  "/account/billing/checkout":
+    "a plan's checkout on this site (create-app 0.48): opened from the plan " +
+    "chooser's Choose and Buy outright buttons and Finish paying, each for one " +
+    "plan, so it needs ?plan=…&interval=… and is never a nav entry.",
+  "/account/billing/checkout/done":
+    "where Stripe's Payment Element sends someone back after paying or saving " +
+    "a card (create-app 0.48): the return URL, never a nav entry.",
+  "/account/billing/card":
+    "Update card (create-app 0.48): linked from the billing page's Card card " +
+    "and a failed payment's Update card button, not from the nav.",
   "/account/billing/return":
     "where Stripe's checkout sends someone who paid (create-app 0.39): it " +
     "marks a first payment and 307s to /account/billing, so it is the " +
@@ -2522,6 +2564,20 @@ const UNLINKED_BY_DESIGN: Readonly<Record<string, string>> = {
     "the install manifest's icon (create-app 0.40), named by " +
     "/manifest.webmanifest, never by a page.",
   "/icon-512.png": "the same, at 512 px.",
+  "/privacy-choices":
+    "the ad tags' choice as a page (create-app 0.49): the footer's \"Your " +
+    "privacy choices\" opens the same choice as a dialog on every page, so a " +
+    "footer link with the same words beside it would be noise. The page is " +
+    "its address for the privacy policy, the sitemap and the SEO doctor.",
+  "/indexnow-key.txt":
+    "IndexNow's key file (create-app 0.43, --seo): read by the IndexNow " +
+    "engines when the site sends them its pages, never by a person.",
+  "/q/[slug]":
+    "a printed QR code's short link (create-app 0.49, --qr): reached by " +
+    "scanning a code on paper, and only redirects; never a page anyone browses to.",
+  "/email-list/unsubscribe":
+    "where an email-list unsubscribe link opens (create-app 0.49): the link " +
+    "carries that person's signed token, so there is no href to put in a nav.",
   "/unsubscribe":
     "the page every email's unsubscribe link opens (create-app 0.40): the " +
     "link carries that person's signed token, so there is no href to put in a nav.",
@@ -2607,7 +2663,7 @@ function navHrefsIn(plan: EmitPlan): string[] {
 }
 
 describe("every generated page is reachable from somewhere", () => {
-  const REACHABILITY = [...SELLING_MODELS, "none"].flatMap((businessModel) =>
+  const REACHABILITY = ([...SELLING_MODELS, "none"].flatMap((businessModel) =>
     [...ADMIN_SHELLS, "none"].flatMap((adminShell) =>
       [true, false].map(
         (includeEmail) =>
@@ -2617,7 +2673,14 @@ describe("every generated page is reachable from somewhere", () => {
           ] as const,
       ),
     ),
-  ) as readonly (readonly [string, Partial<Answers>])[];
+  ) as readonly (readonly [string, Partial<Answers>])[]).concat([
+    // create-app 0.49: every marketing default at once — /reviews, /privacy-choices,
+    // the email list's pages, /admin/reviews, /admin/email-list, /admin/indexnow.
+    [
+      "--model both --admin full --email --marketing --signups --reviews --seo --qr",
+      { businessModel: "both", adminShell: "full", includeEmail: true, includeMarketing: true, includeSignups: true, includeReviews: true, includeSeo: true, includeQr: true },
+    ] as const,
+  ]) as readonly (readonly [string, Partial<Answers>])[];
 
   it.each(REACHABILITY)("nothing is stranded in %s", async (_label, overrides) => {
     const plan = await planEmit(TEMPLATE_DIR, "/out", answers(overrides));
@@ -2652,8 +2715,10 @@ describe("every generated page is reachable from somewhere", () => {
     const plan = await planEmit(
       TEMPLATE_DIR,
       "/out",
-      // With --analytics, whose /welcome is excused too (create-app 0.39).
-      answers({ businessModel: "both", adminShell: "full", includeEmail: true, includeAnalytics: true }),
+      // With --analytics, whose /welcome is excused too (create-app 0.39), and
+      // a marketing site with email sign-ups, whose /email-list/unsubscribe
+      // and /privacy-choices are (create-app 0.49).
+      answers({ businessModel: "both", adminShell: "full", includeEmail: true, includeAnalytics: true, includeMarketing: true, includeSignups: true, includeQr: true, includeSeo: true }),
     );
     // And a project whose customers are people, with email: its /unsubscribe
     // page is excused too (create-app 0.40).

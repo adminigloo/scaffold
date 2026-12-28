@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { PlanColumn } from "__SCOPE__/billing";
@@ -85,6 +86,25 @@ export interface PlanChooserProps {
    * one cadence). Null: the person chooses.
    */
   readonly cadence?: { readonly interval: "month" | "year"; readonly currency: string } | null;
+  /**
+   * PLANS THAT CAN BE BOUGHT OUTRIGHT (create-app 0.48): one payment, never
+   * renewing — each tier with a one-time (`once:`) price, by currency, the
+   * price already formatted on the server. Empty or omitted: none offered.
+   */
+  readonly lifetime?: Readonly<Record<string, readonly { readonly tierKey: string; readonly name: string; readonly price: string }[]>>;
+  /**
+   * OUR OWN CHECKOUT PAGE (create-app 0.48, the default): "Choose" and "Buy
+   * outright" go to `/account/billing/checkout`, where the card is typed into
+   * the Payment Element on this site. False only in a project that opted in to
+   * Stripe's hosted Checkout (src/server/billing-options.ts).
+   */
+  readonly inAppCheckout?: boolean;
+}
+
+/** Our own checkout page for one plan: `/account/billing/checkout?plan=…&interval=…&currency=…`. */
+function planCheckoutHref(tierKey: string, interval: "month" | "year" | "once", currency: string): string {
+  const query = new URLSearchParams({ plan: tierKey, interval, currency });
+  return `/account/billing/checkout?${query.toString()}`;
 }
 
 /** What a plan change costs, as the server worked it out. */
@@ -128,6 +148,19 @@ export function PlanChooser(props: PlanChooserProps) {
     },
   });
 
+  // A PLAN BOUGHT OUTRIGHT (create-app 0.48): Stripe's checkout for one
+  // payment, or, with no Stripe here, recorded at once like a simulated plan.
+  const buyLifetime = api.billing.buyLifetime.useMutation({
+    onSuccess: (result) => {
+      if (result.url !== null) {
+        setLeaving(true);
+        window.location.assign(result.url);
+      } else {
+        router.refresh();
+      }
+    },
+  });
+
   const simulate = api.billing.simulateSubscription.useMutation({
     onSuccess: () => {
       // Everything on this page — the banner, the card, the meters, the
@@ -161,7 +194,7 @@ export function PlanChooser(props: PlanChooserProps) {
       setChangeNote(
         result.applied
           ? "Done. It's on your plan now, and on the same bill."
-          : "The payment didn't go through, so nothing was added. Update your card under Payment methods and try again.",
+          : "The payment didn't go through, so nothing was added. Update your card on this page and try again.",
       );
       router.refresh();
     },
@@ -172,13 +205,14 @@ export function PlanChooser(props: PlanChooserProps) {
       setChangeNote(
         result.applied
           ? "Done. The new plan shows here within a few seconds."
-          : "The payment for the change didn't go through, so you're still on your current plan. Update your card under Payment methods and try again.",
+          : "The payment for the change didn't go through, so you're still on your current plan. Update your card on this page and try again.",
       );
       router.refresh();
     },
   });
 
   const busy =
+    buyLifetime.isPending ||
     subscribe.isPending ||
     simulate.isPending ||
     leaving ||
@@ -191,7 +225,8 @@ export function PlanChooser(props: PlanChooserProps) {
   const unavailable = props.mode.kind === "unavailable";
   const changing = props.hasPaidPlan && !simulated;
   const adding = props.addsToPlan === true && !props.hasPaidPlan && !simulated;
-  const error = subscribe.error ?? simulate.error ?? previewChange.error ?? changePlan.error ?? previewAdd.error ?? addLine.error;
+  const error = subscribe.error ?? simulate.error ?? previewChange.error ?? changePlan.error ?? previewAdd.error ?? addLine.error ?? buyLifetime.error;
+  const outright = props.lifetime?.[currency] ?? [];
 
   const columns = props.columns[`${interval}:${currency}`] ?? [];
 
@@ -233,6 +268,15 @@ export function PlanChooser(props: PlanChooserProps) {
       );
     }
     const primary = column.key === props.pickedTierKey || (props.pickedTierKey === null && column.highlight);
+    if (props.inAppCheckout === true && !changing && !adding && !simulated) {
+      // A link, not a mutation: the checkout page creates the payment when it
+      // opens, on this site, and a double click opens one page.
+      return (
+        <Link href={planCheckoutHref(column.key, interval, currency)} className={buttonClass(primary ? "primary" : "secondary", "w-full")}>
+          Choose {column.name}
+        </Link>
+      );
+    }
     return (
       <Button
         variant={primary ? "primary" : "secondary"}
@@ -384,6 +428,33 @@ export function PlanChooser(props: PlanChooserProps) {
           </PlanCardCell>
         ))}
       </PlanCards>
+
+      {outright.length > 0 && !props.hasPaidPlan && !unavailable ? (
+        // Pay once instead (create-app 0.48): the plan is yours for good.
+        <div className="flex flex-col gap-2 border-t border-line pt-4" data-plans-lifetime="">
+          <p className="text-sm font-medium text-ink">Or pay once</p>
+          {outright.map((offer) => (
+            <div key={offer.tierKey} className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-sm text-ink-muted">
+                {offer.name} for {offer.price}, once. It never renews.
+              </span>
+              {props.inAppCheckout === true && !simulated && props.canManage ? (
+                <Link href={planCheckoutHref(offer.tierKey, "once", currency)} className={buttonClass("secondary")}>
+                  Buy {offer.name} outright
+                </Link>
+              ) : (
+                <Button
+                  variant="secondary"
+                  disabled={busy || !props.canManage}
+                  onClick={() => buyLifetime.mutate({ tenantId: props.tenantId, tierKey: offer.tierKey, currency })}
+                >
+                  {buyLifetime.isPending ? "Working…" : `Buy ${offer.name} outright`}
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {!props.canManage && <p className="max-w-[62ch] text-sm text-ink-muted">{props.ownerOnly}</p>}
     </div>

@@ -163,7 +163,7 @@ export class VariantNotFoundError extends Error {
     super(
       `Variant "${variantId}" does not exist. A payment cannot be booked ` +
         `against a variant that was hard-deleted between checkout and ` +
-        `fulfilment — the order would have no price and no name.`,
+        `fulfillment — the order would have no price and no name.`,
     );
   }
 }
@@ -396,8 +396,8 @@ export class InvalidFulfilmentReferenceError extends Error {
   readonly name = "InvalidFulfilmentReferenceError";
   constructor(reference: string, source: FulfilmentSource) {
     super(
-      `"${reference}" is not a valid ${source} fulfilment reference. A Stripe ` +
-        `fulfilment must be keyed on the PaymentIntent id (pi_…) and a ` +
+      `"${reference}" is not a valid ${source} fulfillment reference. A Stripe ` +
+        `fulfillment must be keyed on the PaymentIntent id (pi_…) and a ` +
         `simulated one on simulatedReference() (sim_…). The reference becomes ` +
         `orders.idempotency_key, so a malformed or empty one either collapses ` +
         `every order onto a single row or makes a redelivery create a second.`,
@@ -561,7 +561,7 @@ async function bookOrder(
       // does not exist.
       throw new Error(
         `fulfilPurchase: order "${idempotencyKey}" conflicted on insert but ` +
-          `could not be read back. Refusing to report a fulfilment that may ` +
+          `could not be read back. Refusing to report a fulfillment that may ` +
           `not have happened.`,
       );
     }

@@ -254,7 +254,7 @@ describe("and can write one", () => {
   it.each(corners.map((c) => [c.label, c] as const))(
     "writes every planned file for %s",
     async (_label, config) => {
-      const dir = await mkdtemp(join(tmpdir(), "adminigloo-emit-"));
+      const dir = await mkdtemp(join(tmpdir(), "igloo-emit-"));
       try {
         const target = join(dir, config.answers.projectName);
         await assertTargetUsable(target);

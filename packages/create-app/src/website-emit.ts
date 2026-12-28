@@ -206,7 +206,11 @@ const BEACON = {
   clientIp: visitorIp,
   resolveCountry: (req: Request) => req.headers.get("x-vercel-ip-country"),
   timeZone: ANALYTICS_SALT_ZONE,
-  pathPatterns: PATH_PATTERNS,
+  pathPatterns: PATH_PATTERNS,${answers.includeQr ? `
+  // Printed QR codes (create-app 0.49): an untagged landing on a path a code
+  // printed before /q/ existed encodes counts as "offline", not "direct"
+  // (src/qr.ts). New codes use /q/<slug>, already tagged.
+  printedQrPaths: PRINTED_QR_PATHS,` : ""}
   onSession: observeVisit,
   onError: (error: unknown, where: string) => reportWebsiteError(error, { tenantId: null, route: \`beacon:\${where}\` }),
 };
@@ -429,6 +433,8 @@ function imports(answers: Answers, extra: { tenancy: boolean }): string {
     ...(extra.tenancy ? [`import { tenantInvitations, tenantMembers } from "${scope}/tenancy/schema";`] : []),
     `import { db } from "@/db";`,
     `import { env } from "@/env";`,
+    // create-app 0.49: codes printed before /q/ existed, read by every beacon.
+    ...(answers.includeQr ? [`import { PRINTED_QR_PATHS } from "@/qr";`] : []),
     `import { SITE_NAME } from "@/seo";`,
   ].join("\n");
 }
@@ -442,7 +448,7 @@ import { authorizeStaffFor } from "@/server/staff-access";
 /**
  * The app's side of ${scope}/analytics and ${scope}/audience for this single
  * business (Tenancy 2b-4a): ONE site — this one — counted the way
- * adminigloo.com counts its own. Its pages' visits arrive through the
+ * the reference site counts its own. Its pages' visits arrive through the
  * beacon in the (site) layout; any other website it registers (a site on
  * Wix or WordPress) through the one line it pastes (/api/w). Its staff are
  * left out of the numbers, and its owner reads them at /admin/analytics. The

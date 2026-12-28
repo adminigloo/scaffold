@@ -61,11 +61,12 @@ describe("packages, overlays, versions and capabilities", () => {
     expect(packagesFor(answers({ includeSeo: true }))).toContain("@adminigloo/seo");
     expect(packagesFor(answers()).filter((name) => /\/(analytics|audience|seo)$/.test(name))).toEqual([]);
     const versions = packageVersions();
-    // The release lines (analytics 0.5: a conversion that counts once; audience 0.3: forgetTenant;
-    // seo 0.3: dataset(), ownImage and robots.txt as one group, create-app 0.40).
-    expect(versions.analytics).toMatch(/^0\.5\.\d+$/);
+    // The release lines (analytics 0.8: ./qr, printedQrPaths and fbclid read as social, create-app 0.49;
+    // audience 0.3: forgetTenant; seo 0.6: pricingPlanProduct, the IndexNow admin handler and ./testing's
+    // title and claims checks, create-app 0.49).
+    expect(versions.analytics).toMatch(/^0\.8\.\d+$/);
     expect(versions.audience).toMatch(/^0\.3\.\d+$/);
-    expect(versions.seo).toMatch(/^0\.4\.\d+$/);
+    expect(versions.seo).toMatch(/^0\.6\.\d+$/);
   });
 
   it("selects the analytics overlays by their conditions", () => {
@@ -164,7 +165,7 @@ describe("companies mode", () => {
 
   it("a company whose plan has closed is shut like a suspended one: no widget, no counter, no crawler log, not indexed", async () => {
     const sells = file(await plan({ ...COMPANIES, ...FIELD, ...SELLS }), "src", "components", "PublicCompanyGate.tsx");
-    expect(sells).toContain('import { planStandingOf } from "@/server/plan-gate";');
+    expect(sells).toContain('import { pageKeptOpenWhilePlanClosed, planStandingOf } from "@/server/plan-gate";');
     expect(sells).toContain("return (await planStandingOf(found.company.id)).open;");
     expect(sells).toContain("(await companyOpen(slug)) && !options.noReferrer");
     expect(sells).toContain("if (open && classifyCrawler(userAgent)) {");

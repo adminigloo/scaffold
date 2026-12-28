@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { reportClientError } from "@/report-error";
-import { Button, buttonClass } from "@/components/ui";
+// From the module, not the "@/components/ui" barrel: the error boundaries are
+// in every page's first JavaScript, and the barrel brings the whole design
+// system with it (SetupNotices, Card, Table and the rest) for one button.
+import { Button, buttonClass } from "@/components/ui/Button";
 
 /**
  * What every error boundary in this app renders, and the only thing that
