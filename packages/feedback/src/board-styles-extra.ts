@@ -9,7 +9,7 @@
  * sheet along the bottom of the screen, and no fixed width exceeds the phone.
  */
 export const EXTRA_CSS = `
-/* The filter toolbar (0.11.0) — Ask Lou's dropdown model. */
+/* The filter toolbar (0.11.0). */
 .aib-filterbar { position: relative; }
 .aib-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .aib-search { position: relative; flex: 1 1 260px; min-width: 0; max-width: 520px; }

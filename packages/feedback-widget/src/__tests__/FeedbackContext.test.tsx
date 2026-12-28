@@ -112,7 +112,7 @@ describe("capture happens BEFORE the feedback window opens", () => {
 
     await act(async () => {
       resolveOverlays([]);
-      await new Promise((r) => setTimeout(r, 150)); // the page screenshot and the stitch, plus settle
+      await tick(150); // the page screenshot and the stitch, plus settle
       await new Promise((r) => setTimeout(r, 0));
     });
 
@@ -506,7 +506,7 @@ describe("a screenshot that didn't upload is said on the sent screen (QA 2026-12
     await act(async () => {
       await latest!.openFeedback();
     });
-    expect(latest!.screenshot).not.toBeNull();
+    expect(latest!.sentScreenshot).not.toBeNull();
     await act(async () => latest!.setDescription("The export button does nothing at all."));
     await act(async () => {
       await latest!.submit();

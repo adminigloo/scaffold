@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { clip, firstLines, parseBrowserInfo, parseOSInfo, RingBuffer, wellFormed } from "../recorder.js";
+import { clip, firstLines, parseBrowserInfo, parseOSInfo, RingBuffer, wellFormed, withoutRequestDetails } from "../recorder.js";
+
+describe("withoutRequestDetails — tRPC's logged request, by name only (0.6.0)", () => {
+  it("in every format a browser sends: the raw css line, directives applied, and colours off", () => {
+    const raw = '%c << mutation #12 %cbudget.saveLine%c %O background-color: #904dfc; {"input":{"amount":125000}}';
+    expect(withoutRequestDetails(raw)).toBe("<< mutation budget.saveLine (request details left out)");
+    expect(withoutRequestDetails("<< mutation #12 budget.saveLine {input: {amount: 125000}}")).toBe(
+      "<< mutation budget.saveLine (request details left out)",
+    );
+    expect(withoutRequestDetails('<< query #4 cashFlow.statement {"input":{}}')).toBe("<< query cashFlow.statement (request details left out)");
+    expect(withoutRequestDetails("%c >> subscription #2 %cchat.on-message%c %O")).toBe(">> subscription chat.on-message (request details left out)");
+  });
+
+  it("leaves every other message alone", () => {
+    for (const message of ["Chart failed to draw", "<< not a request", "%c styled text", ""]) expect(withoutRequestDetails(message)).toBe(message);
+  });
+});
 
 describe("RingBuffer", () => {
   it("keeps the newest entries once past capacity, in order", () => {
@@ -23,38 +39,23 @@ describe("RingBuffer", () => {
   });
 });
 
-describe("user agent parsing", () => {
-  const chromeOnWindows =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
-  const edgeOnWindows = chromeOnWindows + " Edg/120.0";
-  const safariOnMac =
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
-
-  it("tells Edge apart from Chrome (both carry 'Chrome')", () => {
-    expect(parseBrowserInfo(chromeOnWindows)).toBe("Chrome");
-    expect(parseBrowserInfo(edgeOnWindows)).toBe("Edge");
-  });
-
-  it("reads OS names", () => {
-    expect(parseOSInfo(chromeOnWindows)).toBe("Windows");
-    expect(parseOSInfo(safariOnMac)).toBe("macOS");
-  });
-});
-
-describe("wellFormed — repairing a surrogate pair a slice split (ask-lou cb11e5b6)", () => {
-  it("leaves ordinary text, including a whole emoji, untouched", () => {
+describe("wellFormed — repairing a surrogate pair a slice split in half", () => {
+  it("leaves ordinary text, including a complete emoji, untouched", () => {
     expect(wellFormed("plain text")).toBe("plain text");
     expect(wellFormed("rocket 🚀 ship")).toBe("rocket 🚀 ship");
   });
 
-  it("replaces a lone leading (high) surrogate with the replacement character", () => {
-    const broken = "rocket \uD83D"; // half of 🚀, the other half sliced off
-    expect(wellFormed(broken)).toBe("rocket �");
+  it("replaces a lone leading surrogate (the half left behind by a slice mid-emoji)", () => {
+    const brokenInHalf = "ship 🚀".slice(0, 6); // cuts the rocket emoji's surrogate pair in two
+    expect(brokenInHalf.length).toBe(6);
+    expect(wellFormed(brokenInHalf)).toBe("ship �");
   });
 
-  it("replaces a lone trailing (low) surrogate with the replacement character", () => {
-    const broken = "\uDE80 ship"; // the other half of the same pair
-    expect(wellFormed(broken)).toBe("� ship");
+  it("replaces a lone trailing surrogate the same way", () => {
+    const loneTrailing = "🚀".slice(1); // just the low surrogate, the high half dropped
+    expect(wellFormed(loneTrailing)).toBe("�");
+    // And with text after it: only the lone half is replaced.
+    expect(wellFormed("\uDE80 ship")).toBe("� ship");
   });
 });
 
@@ -69,23 +70,29 @@ describe("wellFormed — the NUL character (Postgres refuses it in JSON and text
   });
 });
 
-describe("clip — cut to a length limit, then repair the cut", () => {
-  it("returns the text unchanged when it is already within the limit", () => {
-    expect(clip("short", 100)).toBe("short");
+describe("clip — cuts to a length limit, and never leaves a broken surrogate behind", () => {
+  it("returns short text unchanged", () => {
+    expect(clip("short", 2000)).toBe("short");
   });
 
-  it("cuts to exactly `max` characters when the text is longer", () => {
-    expect(clip("a".repeat(50), 10)).toBe("a".repeat(10));
-    expect(clip("a".repeat(50), 10).length).toBe(10);
+  it("cuts text longer than max down to exactly max characters", () => {
+    const long = "a".repeat(3000);
+    const result = clip(long, 2000);
+    expect(result.length).toBe(2000);
+    expect(result).toBe("a".repeat(2000));
   });
 
-  it("repairs a surrogate pair the cut itself split, instead of emitting a broken character", () => {
-    const text = `${"x".repeat(9)}🚀${"y".repeat(9)}`; // emoji straddles index 9/10
-    const cut = clip(text, 10); // slice(0, 10) lands inside the pair
-    expect(cut).toHaveLength(10);
-    expect(cut.endsWith("�")).toBe(true);
+  it("repairs a surrogate pair the cut itself split — the actual bug this guards", () => {
+    // Built so the cut lands exactly inside the emoji's two-code-unit pair.
+    const long = "x".repeat(1999) + "🚀" + "y".repeat(100);
+    const result = clip(long, 2000);
+    expect(result.length).toBe(2000);
+    // The rocket's high surrogate survived the cut; its low half did not —
+    // a plain slice() would leave that lone high surrogate dangling.
+    expect(result.endsWith("�")).toBe(true);
+    expect(result).not.toContain("🚀");
     // The repaired string must itself be well-formed (no lone surrogate left).
-    expect(cut).toBe(wellFormed(cut));
+    expect(result).toBe(wellFormed(result));
   });
 
   it("a report-sized console.error dump never exceeds the limit a strict schema enforces", () => {
@@ -112,5 +119,23 @@ describe("firstLines — a stack's top frames, whole lines only", () => {
   it("returns a short stack as it is, and cuts a single over-long line", () => {
     expect(firstLines(frames(2), 1000)).toBe(frames(2));
     expect(firstLines("z".repeat(3000), 1000)).toHaveLength(1000);
+  });
+});
+
+describe("user agent parsing", () => {
+  const chromeOnWindows =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+  const edgeOnWindows = chromeOnWindows + " Edg/120.0";
+  const safariOnMac =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+
+  it("tells Edge apart from Chrome (both carry 'Chrome')", () => {
+    expect(parseBrowserInfo(chromeOnWindows)).toBe("Chrome");
+    expect(parseBrowserInfo(edgeOnWindows)).toBe("Edge");
+  });
+
+  it("reads OS names", () => {
+    expect(parseOSInfo(chromeOnWindows)).toBe("Windows");
+    expect(parseOSInfo(safariOnMac)).toBe("macOS");
   });
 });

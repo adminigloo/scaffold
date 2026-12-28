@@ -236,6 +236,8 @@ ${TOKEN_SCOPE}:where([data-aib-theme="dark"]) { ${paletteDeclarations(DARK_PALET
   border-bottom: 1px solid var(--aib-line); margin-bottom: 2px; }
 .aib-report { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; color: var(--aib-ink); }
 .aib-shot-wrap { display: block; }
+.aib-shot-scroll { display: block; max-height: 32rem; overflow-y: auto; border-radius: 10px; }
+.aib-shot-badge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: var(--aib-accent-strong); background: var(--aib-accent-soft); }
 .aib-shot { display: block; width: 100%; border: 1px solid var(--aib-line); border-radius: 10px; }
 .aib-shot-label { display: block; margin-top: 5px; font-size: 11px; color: var(--aib-ink-faint); }
 .aib-detail-h { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
@@ -254,6 +256,7 @@ ${TOKEN_SCOPE}:where([data-aib-theme="dark"]) { ${paletteDeclarations(DARK_PALET
 .aib-err-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
 .aib-err-time { font-size: 11px; color: var(--aib-ink-faint); font-variant-numeric: tabular-nums; }
 .aib-err-kind { font-size: 10px; font-weight: 600; border: 1px solid; border-radius: 4px; padding: 0 5px; }
+.aib-err-count { font-size: 11px; font-weight: 600; color: var(--aib-ink-muted); font-variant-numeric: tabular-nums; }
 .aib-err-danger { color: var(--aib-danger); border-color: var(--aib-danger); }
 .aib-err-warn { color: var(--aib-warn); border-color: var(--aib-warn); }
 .aib-err-msg { margin: 0; white-space: pre-wrap; line-height: 1.45; }

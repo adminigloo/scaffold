@@ -17,7 +17,7 @@ import type { ScreenshotData } from "../types.js";
  * These run in the node test environment — no DOM, no canvas — so they pin the
  * contracts that hold WITHOUT a browser: the SSR guards and the no-op paths.
  * The capture and compositing themselves are proven with pixels in a real
- * browser: scaffold/e2e (feedback-capture, feedback-centered-modal,
+ * browser: e2e/ (feedback-capture, feedback-centered-modal,
  * feedback-layers, feedback-over-radix specs).
  */
 
@@ -79,24 +79,12 @@ describe("screenshot capture contracts", () => {
     expect(isUsableScreenshot(`${"A".repeat(200)}`)).toBe(false);
   });
 
-  it("captureScreenshot throws outside a browser (SSR / node)", async () => {
-    await expect(captureScreenshot()).rejects.toThrow(/browser/);
-  });
-
-  it("pageBackground falls back to white without a document (SSR / node)", () => {
-    // Pins the fix from the sibling project (Riddler Go, FB-2026-001): the
-    // capture's canvas color must match what the page actually painted, not
-    // a hardcoded white — a dark page captured onto a white canvas showed
-    // dark cards floating on white. The paint logic itself (reading
-    // getComputedStyle on body/documentElement) needs a real DOM, pinned in
-    // scaffold/e2e; this only pins the no-document guard.
-    expect(pageBackground()).toBe("#ffffff");
-  });
-
   it("isStickyPosition — the one computed-style check that makes a sticky header a layer", () => {
     // Pixel-level proof that a sticky header/column survives a scrolled
-    // capture lives in the e2e specs; this pins the plain contract
-    // `collectLayers` is built on, without a browser.
+    // capture lives in the e2e specs (feedback-capture-regressions.spec.ts:
+    // "a sticky header on a scrolled page is in the shot", "sticky bars
+    // inside a scrolled modal stay where the reporter saw them"); this pins
+    // the plain contract `collectLayers` is built on, without a browser.
     expect(isStickyPosition("sticky")).toBe(true);
     expect(isStickyPosition("fixed")).toBe(false);
     expect(isStickyPosition("static")).toBe(false);
@@ -131,5 +119,19 @@ describe("screenshot capture contracts", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(captureOverlays(DEFAULT_OVERLAY_SELECTORS, { signal: controller.signal })).resolves.toEqual([]);
+  });
+
+  it("captureScreenshot throws outside a browser (SSR / node)", async () => {
+    await expect(captureScreenshot()).rejects.toThrow(/browser/);
+  });
+
+  it("pageBackground falls back to white without a document (SSR / node)", () => {
+    // Pins the fix from a sibling project (its FB-2026-001): the
+    // capture's canvas color must match what the page actually painted, not
+    // a hardcoded white — a dark page captured onto a white canvas showed
+    // dark cards floating on white. The paint logic itself (reading
+    // getComputedStyle on body/documentElement) needs a real DOM, pinned in
+    // e2e; this only pins the no-document guard.
+    expect(pageBackground()).toBe("#ffffff");
   });
 });
