@@ -185,6 +185,46 @@ On a project that ran before plans were enforced, start every existing
 company's trial from the day you deploy (create-app's `PLANS_ENFORCED_FROM`
 does this), or they're closed the moment you turn the check on.
 
+## Selling to one company (0.7)
+
+What an operator needs for one company, all in `@adminigloo/billing/server`:
+
+- **`seedPlanRows(db, plans)`**: the plan record into the `plans` table, the
+  one projection a deploy job, a "Publish prices" button and
+  `db:seed:plans` all run. Upserts on the key, never deletes, never touches
+  the cached Stripe ids; reports rows the record no longer has.
+- **A price of its own.** `setCompanyPrice(db, { tenantId, tierKey, interval,
+  currency, priceMinor, note, createdBy })` ends the live one and records the
+  new one (table `company_prices`; history kept); `customPriceFor(db, key)` is
+  what checkout and a plan change ask before the list price;
+  `clearCompanyPrice`, `companyPriceHistory`, `cacheCompanyStripePrice`. The
+  Stripe side is `@adminigloo/stripe`'s `ensureCompanyPrice`.
+- **A trial end staff set.** `setCompanyTrialEnd(db, { tenantId, trialEndsAt })`
+  (table `company_billing_terms`) and `companyTrialEnd(db, tenantId)`; pass it
+  to `loadCompanyPlan` / `planStanding` as `trialEndsAt` and it wins over
+  `trialStartedAt + trialDays`, longer or shorter. It only matters before a
+  company has had a plan.
+- **A plan bought outright.** A live row on a one-time (`once`) plan row with
+  no Stripe subscription stands `active` with no `until` and `lifetime: true`.
+  `liveLifetimePlan(db, tenantId)` finds it; a refund recorded as `canceled`
+  ends it.
+
+`forgetTenant` forgets both new tables. Both are new tables: run your
+migrations generator after upgrading.
+
+### Paid on your own page (0.7, in-app checkout)
+
+- A plan bought outright keeps the payment that bought it:
+  `subscriptions.stripe_payment_intent_id` and `stripe_invoice_id` (nullable;
+  NULL on every other row). `liveLifetimePlan` returns both, so a refund ends
+  the plan only when it is that PaymentIntent's.
+- `lifetimePurchases(db, tenantId)`: every outright purchase, live and ended,
+  with its PaymentIntent and invoice, newest first. What a checkout reads to
+  refuse paying twice, and what a webhook reads so a late "paid" event never
+  brings a refunded plan back.
+- A company's own price can be `once` too (`company_prices.interval`): what it
+  pays to buy the plan outright.
+
 ## Not included
 
 - **Several Stripe subscriptions for one tenant.** Product lines are items of
@@ -198,6 +238,6 @@ does this), or they're closed the moment you turn the check on.
   promotion codes if you turn them on there.
 - **A different limit for one company.** Every company on a plan gets that
   plan's limits; give a company more by moving it to a bigger plan or giving
-  it free months of one.
+  it free months of one. (A different PRICE for one company is included: 0.7.)
 - **Usage-based pricing** (charging per estimate or per GB). Limits here stop
   at the plan's number; they don't bill for going over.

@@ -178,9 +178,45 @@ export const STORE_UNKNOWN_VISITOR = "unknown";
 const CART_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const COUNTRY = /^[A-Z]{2}$/;
 
-/** A visitor's key as stored: a hash, so no address is kept. */
-export function storeVisitorHash(visitor: string | null | undefined): string {
-  return createHash("sha256").update(visitor && visitor.length > 0 ? visitor : STORE_UNKNOWN_VISITOR).digest("hex");
+/**
+ * A visitor's key as stored: a hash of the business and the address, so no
+ * address is kept and one visitor can't be matched across businesses.
+ *
+ * A hash of an IPv4 address alone can be reversed by trying all 2^32 of them,
+ * so the key is also short-lived: the limits only look back an hour, and once
+ * a page is older than `STORE_VISITOR_KEY_KEEP_MS` its key is replaced with
+ * `STORE_CLEARED_VISITOR` (`clearOldStoreVisitorKeys`, run with every lapse
+ * sweep). Until then, anyone with a copy of the table can still recover the
+ * last two hours of addresses.
+ */
+export function storeVisitorHash(visitor: string | null | undefined, tenantId?: string): string {
+  const address = visitor && visitor.length > 0 ? visitor : STORE_UNKNOWN_VISITOR;
+  return createHash("sha256").update(tenantId ? `store|${tenantId}|${address}` : address).digest("hex");
+}
+
+/** How long a page keeps its visitor's key: twice the hourly limit's look-back, and far past a page's half hour open. */
+export const STORE_VISITOR_KEY_KEEP_MS = 2 * 60 * 60 * 1000;
+/** The key an old page is left with. No hash looks like it, so it never counts toward anyone's limit. */
+export const STORE_CLEARED_VISITOR = "cleared";
+
+/**
+ * Forget who opened this business's pages more than two hours ago: their
+ * visitor keys become `STORE_CLEARED_VISITOR`. The limits never look that
+ * far back, so nothing they count changes. Returns how many were cleared.
+ */
+export async function clearOldStoreVisitorKeys(db: StoreDb, tenantId: string, now: Date = new Date()): Promise<number> {
+  const cleared = (await db
+    .update(storeCheckouts)
+    .set({ visitorKey: STORE_CLEARED_VISITOR })
+    .where(
+      and(
+        eq(storeCheckouts.tenantId, tenantId),
+        ne(storeCheckouts.visitorKey, STORE_CLEARED_VISITOR),
+        lt(storeCheckouts.createdAt, new Date(now.getTime() - STORE_VISITOR_KEY_KEEP_MS)),
+      ),
+    )
+    .returning({ id: storeCheckouts.id })) as Array<{ id: string }>;
+  return cleared.length;
 }
 
 /**
@@ -708,7 +744,8 @@ async function closeCheckout(db: StoreDb, tenantId: string, checkoutId: string, 
 /**
  * Pages past their half hour that Stripe never told us about: closed here at
  * 31 minutes, their holds given back. Asked before every checkout and when
- * the store or the products list is read.
+ * the store or the products list is read. Old pages' visitor keys are
+ * cleared at the same time (`clearOldStoreVisitorKeys`).
  */
 export async function releaseLapsedStoreCheckouts(db: StoreDb, tenantId: string, now: Date = new Date()): Promise<number> {
   const lapsed = (await db
@@ -724,6 +761,7 @@ export async function releaseLapsedStoreCheckouts(db: StoreDb, tenantId: string,
     .limit(200)) as Array<{ id: string }>;
   let released = 0;
   for (const row of lapsed) if (await closeCheckout(db, tenantId, row.id, ["open", "creating"], "expired")) released += 1;
+  await clearOldStoreVisitorKeys(db, tenantId, now);
   return released;
 }
 
@@ -847,7 +885,7 @@ export async function startStoreCheckout(
   if (typeof input.cartId !== "string" || !CART_ID.test(input.cartId)) throw new StoreRefusal("invalid", "Your cart couldn't be read. Refresh the page and try again.");
   const wanted = wantedLines(input.lines);
   const cartKey = storeCartKey(input.cartId);
-  const visitor = storeVisitorHash(input.visitorKey);
+  const visitor = storeVisitorHash(input.visitorKey, input.tenantId);
   await releaseLapsedStoreCheckouts(db, input.tenantId, now);
   const ready = await payments.ready(input.tenantId);
   if (!ready.ready) throw new StoreRefusal("unavailable", `${name} isn't taking orders online right now.`);

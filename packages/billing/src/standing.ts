@@ -30,6 +30,12 @@ export interface PlanStanding {
   readonly until: Date | null;
   /** The plan's tier key (`pro`), when the company has or had one. */
   readonly tierKey: string | null;
+  /**
+   * PAID ONCE, FOR GOOD (billing 0.7): the company bought the plan outright
+   * (a lifetime purchase). Its state is `active` with no `until` — it never
+   * renews and never ends by itself; a full refund ends it. Absent otherwise.
+   */
+  readonly lifetime?: true;
 }
 
 /** The company's most recent subscription row, as far as standing needs it. */
@@ -38,6 +44,8 @@ export interface StandingSubscription {
   readonly cancelAtPeriodEnd: boolean;
   readonly currentPeriodEnd: Date | null;
   readonly tierKey: string | null;
+  /** A one-time (lifetime) purchase rather than a subscription (billing 0.7). */
+  readonly lifetime?: boolean;
 }
 
 export interface PlanStandingInput {
@@ -58,6 +66,12 @@ export interface PlanStandingInput {
   readonly trialStartedAt: Date | null;
   /** Length of the free trial. 0: no trial. */
   readonly trialDays: number;
+  /**
+   * When the free trial ends, set by staff for this company (billing 0.7:
+   * extended, or ended early on a test site). Wins over `trialStartedAt +
+   * trialDays` whenever it is given; null or omitted: the usual trial.
+   */
+  readonly trialEndsAt?: Date | null;
   readonly now: Date;
 }
 
@@ -105,7 +119,20 @@ export function planStanding(input: PlanStandingInput): PlanStanding {
       ? new Date(Math.min(...serving.map((at) => (at as Date).getTime())))
       : null;
     const tierKey = sub.tierKey;
-    if (!open) return { state: "ended", open: false, until: null, tierKey };
+    if (!open) {
+      // ENDED INSIDE THE COMPANY'S OWN FREE TRIAL (billing 0.7.1): a plan
+      // refunded, cancelled or ended on the day it was bought must not close
+      // a company whose trial (the usual one, or the end staff set) still
+      // runs. The staging test (2026-12-24) refunded a lifetime purchase made
+      // on a company's first day, and it was closed with a month of trial left.
+      const trialUntil = trialEnd(input, now);
+      if (trialUntil !== null) return { state: "trial", open: true, until: trialUntil, tierKey };
+      return { state: "ended", open: false, until: null, tierKey };
+    }
+    // Bought outright: open for good while the purchase stands (a refund ends it).
+    if (sub.lifetime === true && (sub.status === "active" || sub.status === "trialing") && !sub.cancelAtPeriodEnd && until === null) {
+      return { state: "active", open: true, until: null, tierKey, lifetime: true };
+    }
     switch (sub.status) {
       case "past_due":
       case "unpaid":
@@ -122,11 +149,24 @@ export function planStanding(input: PlanStandingInput): PlanStanding {
 
   // No plan yet (or a checkout that never finished): the free trial decides.
   const tierKey = sub?.tierKey ?? null;
+  const trialUntil = trialEnd(input, now);
+  if (trialUntil !== null) return { state: "trial", open: true, until: trialUntil, tierKey };
+  return { state: "none", open: false, until: null, tierKey };
+}
+
+/**
+ * When the company's own free trial ends, if it is still running at `now`:
+ * the end staff set (billing 0.7: it wins, longer or shorter), else
+ * `trialStartedAt + trialDays`. Null when there is no trial or it is over.
+ */
+function trialEnd(input: PlanStandingInput, now: number): Date | null {
+  const override = input.trialEndsAt ?? null;
+  if (override !== null) return override.getTime() > now ? override : null;
   if (input.trialStartedAt !== null && input.trialDays > 0) {
     const ends = input.trialStartedAt.getTime() + input.trialDays * DAY_MS;
-    if (ends > now) return { state: "trial", open: true, until: new Date(ends), tierKey };
+    if (ends > now) return new Date(ends);
   }
-  return { state: "none", open: false, until: null, tierKey };
+  return null;
 }
 
 /** How good a standing is, best first: what `combineStandings` keeps. */
@@ -201,6 +241,14 @@ export interface PlanGate {
   isOpen(tenantId: string): Promise<boolean>;
   /** The refusal sentence for this company, when its plan is closed. */
   closedMessage(tenantId: string): Promise<string>;
+  /**
+   * Drop this company's cached standing (billing 0.7.1), so the next ask
+   * reads it again: called right after anything that changes it (a payment
+   * recorded, staff moving the trial end), so the banner and the Ops badge
+   * never say the old state for the rest of `cacheMs`. Optional, so a
+   * hand-built gate in a test still fits.
+   */
+  forget?(tenantId: string): void;
 }
 
 export interface CreatePlanGateOptions {
@@ -256,6 +304,9 @@ export function createPlanGate(options: CreatePlanGateOptions): PlanGate {
     },
     async closedMessage(tenantId) {
       return planClosedMessage(await standing(tenantId), noun);
+    },
+    forget(tenantId) {
+      cache.delete(tenantId);
     },
   };
 }

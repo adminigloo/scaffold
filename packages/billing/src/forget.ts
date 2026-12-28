@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
-import { entitlements, plans, subscriptions } from "./schema.js";
+import { companyBillingTerms, companyPrices, entitlements, plans, subscriptions } from "./schema.js";
 
 function checkTenant(tenantId: string): void {
   if (typeof tenantId !== "string" || tenantId.trim() === "" || tenantId === "*") {
@@ -41,7 +41,8 @@ export async function livePaidSubscription(
  * FORGET ONE COMPANY (create-app's "delete a company"): the company's
  * subscriptions here (the history of its plan — Stripe keeps its own), its
  * limits and anything granted to it, and any plan of its own; each statement
- * filtered by the company's id, subscriptions before plans. Run it on the
+ * filtered by the company's id, subscriptions before plans, then the prices
+ * and trial end staff set for it (billing 0.7). Run it on the
  * deletion's transaction, after `livePaidSubscription` said it isn't paying
  * (or staff chose to delete it anyway). The site's own plans ("*") are never
  * one company's.
@@ -55,5 +56,8 @@ export async function forgetTenant(db: PgDatabase<any, any, any>, tenantId: stri
   counts["subscriptions"] = (await db.delete(subscriptions).where(eq(subscriptions.tenantId, tenantId)).returning(one)).length;
   counts["entitlements"] = (await db.delete(entitlements).where(eq(entitlements.tenantId, tenantId)).returning(one)).length;
   counts["plans"] = (await db.delete(plans).where(eq(plans.tenantId, tenantId)).returning(one)).length;
+  // Billing 0.7: the prices and trial end staff set for this company.
+  counts["company_prices"] = (await db.delete(companyPrices).where(eq(companyPrices.tenantId, tenantId)).returning(one)).length;
+  counts["company_billing_terms"] = (await db.delete(companyBillingTerms).where(eq(companyBillingTerms.tenantId, tenantId)).returning(one)).length;
   return counts;
 }

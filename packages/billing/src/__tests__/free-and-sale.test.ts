@@ -226,8 +226,28 @@ describe("the columns a plans page shows", () => {
 
   it("\"Most popular\" only where the record sets it", () => {
     expect(yearly.some((column) => column.highlight)).toBe(false);
-    const flagged = definePlans({ features: {}, tiers: [{ key: "p", name: "P", highlight: true, prices: { month: { usd: 100n } }, features: {} }] });
-    expect(planColumns(flagged, { interval: "month", currency: "usd" })[0]?.highlight).toBe(true);
+    const flagged = definePlans({
+      features: {},
+      tiers: [
+        { key: "b", name: "B", prices: { month: { usd: 50n } }, features: {} },
+        { key: "p", name: "P", highlight: true, prices: { month: { usd: 100n } }, features: {} },
+      ],
+    });
+    expect(planColumns(flagged, { interval: "month", currency: "usd" }).map((column) => column.highlight)).toEqual([false, true]);
+  });
+
+  it("no \"Most popular\" on the only plan on sale (billing 0.7.1, the staging test)", () => {
+    const only = definePlans({ features: {}, tiers: [{ key: "p", name: "P", highlight: true, prices: { month: { usd: 100n } }, features: {} }] });
+    expect(planColumns(only, { interval: "month", currency: "usd" })[0]?.highlight).toBe(false);
+    // A second tier only "coming" isn't on sale: still nothing to be more popular than.
+    const coming = definePlans({
+      features: {},
+      tiers: [
+        { key: "p", name: "P", highlight: true, prices: { month: { usd: 100n } }, features: {} },
+        { key: "q", name: "Q", onSale: "coming", prices: { month: { usd: 200n } }, features: {} },
+      ],
+    });
+    expect(planColumns(coming, { interval: "month", currency: "usd" })[0]?.highlight).toBe(false);
   });
 
   it("headline features come first", () => {

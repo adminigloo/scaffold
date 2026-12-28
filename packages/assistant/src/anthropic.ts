@@ -32,7 +32,7 @@
  * constructor: @anthropic-ai/sdk is an OPTIONAL peer, the app constructs the
  * client and owns the key, and this module never reads a key.
  *
- * Copied from the AdminIgloo site's own assistant (src/server/assistant-
+ * Copied from the reference site's own assistant (src/server/assistant-
  * provider.ts), where it was measured: 5.03¢ → 2.26¢ a warm two-turn chat.
  */
 import type Anthropic from "@anthropic-ai/sdk";

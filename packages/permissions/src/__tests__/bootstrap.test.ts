@@ -97,13 +97,13 @@ describe("ensureBootstrapAdmin (D9)", () => {
   });
 
   it("PC-V1 end to end: sign-in before the seed → templates-missing; seed; again → granted", async () => {
-    const policy = { mode: "email", email: "ava@igloo.test" } as const;
-    expect(await ensureBootstrapAdmin(t.db, { principalId: "ava", email: "ava@igloo.test", policy })).toEqual({
+    const policy = { mode: "email", email: "ava@kit.test" } as const;
+    expect(await ensureBootstrapAdmin(t.db, { principalId: "ava", email: "ava@kit.test", policy })).toEqual({
       granted: false,
       reason: "templates-missing",
     });
     await seedPermissionCatalog(t.db, SEED_BOTH);
-    expect(await ensureBootstrapAdmin(t.db, { principalId: "ava", email: "ava@igloo.test", policy })).toEqual({ granted: true });
+    expect(await ensureBootstrapAdmin(t.db, { principalId: "ava", email: "ava@kit.test", policy })).toEqual({ granted: true });
   });
 
   it("uses the STAFF admin template, never the company 'admin' seeded at the same tenant id (T1-10)", async () => {

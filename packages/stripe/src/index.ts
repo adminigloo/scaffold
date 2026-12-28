@@ -70,6 +70,9 @@ export { previewPlanChange, changePlan, PlanChangeError, prepareCompanyCheckout,
 export type { PlanChangeInput, PlanChangePreview, ChangePlanInput, ChangePlanResult, CompanyCheckout, CompanyCheckoutInput } from "./plan-change.js";
 // stripe 0.6: product lines — one subscription, one item per line — and one Stripe customer per tenant.
 export { previewAddLine, addLine, addLineIdempotencyKey, removeLine, resolveStripeCustomer, isPlanSubscriptionFor, APP_USER_METADATA_KEY } from "./plan-change.js";
+// stripe 0.8.1: the company billing email and name on its customer, filled when missing.
+export { ensureCustomerContact } from "./plan-change.js";
+export type { CustomerContact } from "./plan-change.js";
 export type { AddLineInput, AddLineCallInput, AddLineKeyOptions, AddLineResult, RemoveLineInput, ResolveCustomerInput } from "./plan-change.js";
 
 // stripe 0.4: companies take card payments from their own customers (Connect).
@@ -114,3 +117,76 @@ export type { StripeFailure, StripeFailureKind, StripeSetupProblem } from "./fai
 
 // Delete a company (create-app 0.37): every row of one company, children first.
 export { forgetTenant } from "./forget.js";
+
+// stripe 0.8: selling a plan to a company — its own price, the trial carried to
+// checkout, a plan bought outright, invoices as people read them, the right
+// dashboard link, and test clocks off production.
+export {
+  ensureCompanyPrice,
+  repriceSubscriptionItem,
+  checkoutTrialEnd,
+  CHECKOUT_TRIAL_MIN_LEAD_MS,
+  lifetimeFromCheckoutSession,
+  LIFETIME_PURCHASE,
+  customerInvoice,
+  listCustomerInvoices,
+  isTestModeKey,
+  stripeDashboardUrl,
+  testClocksAllowed,
+  createTestClockCustomer,
+  advanceTestClock,
+  testClockStatus,
+} from "./company-billing.js";
+export type {
+  CustomerInvoice,
+  EnsureCompanyPriceInput,
+  EnsuredCompanyPrice,
+  LifetimePurchase,
+  RepriceSubscriptionItemInput,
+  TestClockCustomerInput,
+} from "./company-billing.js";
+
+// stripe 0.8, in-app checkout: a plan bought on the app's own page (the Payment
+// Element), never Stripe's hosted checkout or portal — month or year (paid now,
+// or the card saved for the end of the free trial), outright on a real
+// invoice, and a new card.
+export {
+  PLATFORM_WEBHOOK_EVENT_TYPES,
+  HOSTED_CHECKOUT_EVENT_TYPES,
+  PLAN_PAYMENT_PURPOSE_KEY,
+  PLAN_PAYMENT_PURPOSES,
+  PlanCheckoutError,
+  isPendingPlanSubscription,
+  hadPlanAtStripe,
+  startPlanSubscription,
+  startLifetimeInvoice,
+  lifetimeFromInvoice,
+  lifetimeFromPaymentIntent,
+  paymentIntentOfInvoice,
+  startCardUpdate,
+  paymentMethodOfSetupIntent,
+  applyDefaultPaymentMethod,
+  cardOnFile,
+  clientSecretMatches,
+  readReturnedIntent,
+  purposeOf,
+  // stripe 0.8.1: card-only plans by default, and a returned payment named by its invoice.
+  DEFAULT_PLAN_PAYMENT_METHOD_TYPES,
+  intentIdOfClientSecret,
+  stampOfReturnedPayment,
+  // stripe 0.9: during a trial the card is saved first; this starts the plan once it is.
+  subscribeFromTrialCard,
+} from "./plan-checkout.js";
+export type {
+  AppliedPaymentMethod,
+  ApplyDefaultPaymentMethodInput,
+  CardOnFile,
+  PlanCheckoutErrorCode,
+  PlanPaymentPurpose,
+  PlanPaymentStep,
+  ReturnedIntent,
+  ReturnedPaymentStamp,
+  StartLifetimeInvoiceInput,
+  StartPlanSubscriptionInput,
+  SubscribeFromTrialCardResult,
+} from "./plan-checkout.js";

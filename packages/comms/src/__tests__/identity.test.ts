@@ -185,7 +185,7 @@ describe("identity per tenant", () => {
       { tenantId: a, to: "8015551234", templateKey: "visit_text", vars: { date: "Tue" } },
       {
         sms: c.sms,
-        smsCompliance: { senderName: "Igloo Back Office" },
+        smsCompliance: { senderName: "Kit Back Office" },
         identity: () => ({ name: "Green Acres", replyTo: "gail@greenacres.test" }),
       },
     );

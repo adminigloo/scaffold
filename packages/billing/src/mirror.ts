@@ -304,7 +304,7 @@ export function subscriptionEntitlementWindow(
         return served(
           null,
           input.status === "trialing"
-            ? "Trialling and renewing, so the plan's rows are live with no deadline."
+            ? "Trialing and renewing, so the plan's rows are live with no deadline."
             : "Paid and renewing, so the plan's rows are live with no deadline.",
         );
       }

@@ -181,6 +181,8 @@ const CSS_TEXT = `
   background: var(--ainw-surface); color: var(--ainw-ink);
   border: 1px solid var(--ainw-line); border-radius: var(--ainw-radius); box-shadow: var(--ainw-shadow-lg);
 }
+/* Lined up with the bell's left edge, growing right: a bell near the left of the screen (AlertsBell's align). */
+.ainw-panel-start { right: auto; left: 0; }
 .ainw-backdrop { position: fixed; inset: 0; z-index: 999; background: var(--ainw-scrim); }
 .ainw-panel[data-ainw-mode="sheet"] {
   position: fixed; top: 0; left: 0; right: 0; width: 100%; max-width: 100%; max-height: 85vh;

@@ -140,3 +140,38 @@ describe("forgetReport", () => {
     expect(report.unknownKept).toEqual(["old_table"]);
   });
 });
+
+describe("plantCompanyRows and a CHECK on a number", () => {
+  // A rating between 1 and 5 (a review), whose unique stand-in is out of range.
+  const ratings = pgTable(
+    "ratings",
+    { id: text("id").primaryKey(), tenantId: text("tenant_id").notNull(), rating: integer("rating").notNull() },
+    (r) => [check("ratings_rating_range", sql`${r.rating} between 1 and 5`)],
+  );
+  const odd = pgTable(
+    "odd",
+    { id: text("id").primaryKey(), tenantId: text("tenant_id").notNull(), size: integer("size").notNull() },
+    (r) => [check("odd_size_seven", sql`${r.size} = 7`)],
+  );
+
+  it("tries once more with every number at 1, and plants the row", async () => {
+    const own = await createPgliteDb({ schema: { ratings }, logQueries: false });
+    try {
+      // Push the stand-in counter well past 5 first.
+      await plantCompanyRows(t.db, ["co_a", "co_b"]);
+      const planted = await plantCompanyRows(own.db, ["co_a", "co_b"]);
+      expect(planted.rows.filter((r) => r.table === "ratings").map((r) => r.tenantId)).toEqual(["co_a", "co_b"]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it("NEGATIVE CONTROL: a CHECK that 1 doesn't meet still fails the plant, naming the table and the database's reason", async () => {
+    const own = await createPgliteDb({ schema: { odd }, logQueries: false });
+    try {
+      await expect(plantCompanyRows(own.db, ["co_a"])).rejects.toThrow(/couldn't plant a row in odd/);
+    } finally {
+      await own.close();
+    }
+  });
+});

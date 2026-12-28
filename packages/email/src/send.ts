@@ -76,6 +76,64 @@ export interface EmailMessage {
    * otherwise). A custom transport receives it and decides for itself.
    */
   readonly idempotencyKey?: string | null | undefined;
+  /**
+   * Files sent with the message (0.6), e.g. a booking's `invite.ics`:
+   *
+   *   attachments: [{ filename: "invite.ics", content: icsBase64, contentType: "text/calendar; method=REQUEST" }]
+   *
+   * `content` is base64 text or the raw bytes (a `Uint8Array`, `Buffer`
+   * included); the transport always receives base64. At most 10 files, none
+   * empty, each at most 10 MB and all of them together at most 25 MB
+   * (decoded): Resend refuses an email over 40 MB once base64 has grown it by
+   * a third. A filename is cleaned, never refused (`cleanFilename`): the
+   * folder part, control characters and the characters a file system or a
+   * MIME header trips on go, and it is cut to 120 characters keeping its
+   * extension ("attachment" when nothing is left). `contentType` is a MIME
+   * type with optional parameters (default "application/octet-stream").
+   * Anything else is `EmailMessageInvalidError` (`field: "attachments"`).
+   *
+   * The log row never holds a file: its `metadata.attachments` lists each
+   * one's filename, content type and size in bytes, nothing more.
+   */
+  readonly attachments?: readonly EmailAttachment[] | null | undefined;
+  /**
+   * Blind copies (0.7), e.g. the business's own inbox on every booking
+   * confirmation, so the owner sees exactly what the customer got:
+   *
+   *   bcc: ["hello@yourbusiness.com"]
+   *
+   * One address or a list, bare or named, at most 5. An address equal to
+   * `to` is dropped (the customer never gets two), and so is a repeat. An
+   * unparseable one is `EmailMessageInvalidError` (`field: "bcc"`). The log
+   * row lists them in `metadata.bcc`; the customer's copy never shows them.
+   */
+  readonly bcc?: readonly string[] | string | null | undefined;
+  /**
+   * `"transactional"` (default) or `"bulk"` (0.8). Only `"bulk"` is ever
+   * checked against the sender's `isSuppressed` hook — a receipt, a booking
+   * confirmation, a password reset stays `"transactional"` (the default) and
+   * is never silenced by someone unsubscribing from a mailing list.
+   */
+  readonly category?: "transactional" | "bulk" | undefined;
+}
+
+/** One file to send with a message (0.6). */
+export interface EmailAttachment {
+  readonly filename: string;
+  /** Base64 text, or the raw bytes. */
+  readonly content: string | Uint8Array;
+  /** e.g. "text/calendar; method=REQUEST; charset=UTF-8". Default "application/octet-stream". */
+  readonly contentType?: string | null | undefined;
+}
+
+/** An attachment as the transport receives it (0.6): checked, its name cleaned, its content base64. */
+export interface OutboundAttachment {
+  readonly filename: string;
+  /** Base64, no line breaks. */
+  readonly content: string;
+  readonly contentType: string;
+  /** Decoded size in bytes. */
+  readonly bytes: number;
 }
 
 /** A validated message, formatted, as the transport receives it. */
@@ -90,6 +148,10 @@ export interface OutboundEmail {
   readonly headers?: Readonly<Record<string, string>> | null;
   /** The message's idempotency key, validated (0.5). Absent or null: none. */
   readonly idempotencyKey?: string | null;
+  /** The message's attachments, checked (0.6). Absent or null: none. */
+  readonly attachments?: readonly OutboundAttachment[] | null;
+  /** The message's blind copies, checked and formatted (0.7). Absent or null: none. */
+  readonly bcc?: readonly string[] | null;
 }
 
 export interface TransportResult {
@@ -126,16 +188,23 @@ export type SendOutcome =
   | { readonly status: "failed"; readonly error: Error; readonly log: EmailLogEntry };
 
 /**
- * Only one reason exists today, and it is spelled out rather than implied by
- * the status so a log line can say WHY nothing was sent. "skipped" alone reads
- * like a deliberate suppression rule.
+ * Spelled out rather than implied by the status so a log line can say WHY
+ * nothing was sent.
+ *
+ * `"suppressed"` (0.8): the recipient is on a `category: "bulk"` message and
+ * the sender's `isSuppressed` hook said so — an unsubscribe, a bounce, a
+ * complaint. Never applies to a message with no `category` or
+ * `category: "transactional"`: a password reset, a receipt or a booking
+ * confirmation is not "spam" in the CAN-SPAM sense, and a suppression list
+ * built for a mailing list must never silence those (the same split
+ * one live app's own `optOutBlocks(category)` makes, independently).
  */
-export type SkipReason = "no-transport";
+export type SkipReason = "no-transport" | "suppressed";
 
 export class EmailMessageInvalidError extends Error {
   readonly name = "EmailMessageInvalidError";
   constructor(
-    readonly field: "to" | "subject" | "body" | "replyTo" | "headers" | "idempotencyKey",
+    readonly field: "to" | "subject" | "body" | "replyTo" | "headers" | "idempotencyKey" | "attachments" | "bcc",
     reason: string,
   ) {
     super(`Refusing to send: ${field} ${reason}.`);
@@ -181,6 +250,16 @@ export interface CreateEmailSenderOptions {
   readonly send?: EmailTransport | undefined;
   /** Recorded in `email_events.provider`. */
   readonly provider?: string;
+  /**
+   * Checked for every `category: "bulk"` message's `to` address (0.8), e.g.
+   * `@adminigloo/signups`' `isSuppressed`. Absent: bulk mail sends exactly as
+   * any other message always has — this package ships no suppression list
+   * of its own and keeps none of its existing behaviour when this is unset,
+   * so adding it changes nothing for a caller who doesn't ask for it. Never
+   * consulted for a `"transactional"` message (the default when `category`
+   * is omitted) — see `SkipReason`'s `"suppressed"` note for why.
+   */
+  readonly isSuppressed?: (email: string) => boolean | Promise<boolean>;
 }
 
 export interface EmailSender {
@@ -280,6 +359,20 @@ export function createEmailSender(options: CreateEmailSenderOptions): EmailSende
       // unconfigured deployment would have sent wrong is refused there too.
       const headers = validHeaders(message.headers);
       const idempotencyKey = validIdempotencyKey(message.idempotencyKey);
+      const attachments = validAttachments(message.attachments);
+      const bcc = validBcc(message.bcc, to.email);
+
+      // The log names each file and its size, never its content (0.6): a
+      // calendar invite carries a manage link, and a log row is no place for it.
+      const withFiles: EmailMetadata | null =
+        attachments === null
+          ? (message.metadata ?? null)
+          : {
+              ...(message.metadata ?? {}),
+              attachments: attachments.map(({ filename, contentType, bytes }) => ({ filename, contentType, bytes })),
+            };
+      // The blind copies are named in the log (0.7), so the row says who else got it.
+      const metadata: EmailMetadata | null = bcc === null ? withFiles : { ...(withFiles ?? {}), bcc: [...bcc] };
 
       const base = {
         toAddress: formatSenderAddress(to, "to"),
@@ -289,8 +382,20 @@ export function createEmailSender(options: CreateEmailSenderOptions): EmailSende
         template: message.template ?? null,
         tenantId: message.tenantId ?? null,
         provider,
-        metadata: message.metadata ?? null,
+        metadata,
       } as const;
+
+      // A bulk send to a suppressed address (0.8): checked before the
+      // transport, so an unsubscribe stops the network call too, not just
+      // the inbox. Never checked for `"transactional"` (the default) — see
+      // `SkipReason`'s `"suppressed"` note.
+      if (message.category === "bulk" && options.isSuppressed && (await options.isSuppressed(to.email))) {
+        return {
+          status: "skipped",
+          reason: "suppressed",
+          log: { ...base, messageId: null, status: "skipped", error: null },
+        };
+      }
 
       if (transport === null) {
         // The whole point of the package. No credential, no network call, no
@@ -315,6 +420,8 @@ export function createEmailSender(options: CreateEmailSenderOptions): EmailSende
           // a transport exactly as it did before 0.5.
           ...(headers !== null ? { headers } : {}),
           ...(idempotencyKey !== null ? { idempotencyKey } : {}),
+          ...(attachments !== null ? { attachments } : {}),
+          ...(bcc !== null ? { bcc } : {}),
         });
       } catch (cause) {
         // Returned, not rethrown. A provider being down is not a defect in the
@@ -374,7 +481,18 @@ export function createResendTransport(apiKey: string): EmailTransport {
           ...(message.html !== null ? { html: message.html } : {}),
           ...(message.text !== null ? { text: message.text } : {}),
           ...(message.replyTo !== null ? { reply_to: message.replyTo } : {}),
+          ...(message.bcc && message.bcc.length > 0 ? { bcc: [...message.bcc] } : {}),
           ...(message.headers && Object.keys(message.headers).length > 0 ? { headers: { ...message.headers } } : {}),
+          // Resend's shape (0.6): base64 content and a snake_case content_type.
+          ...(message.attachments && message.attachments.length > 0
+            ? {
+                attachments: message.attachments.map((file) => ({
+                  filename: file.filename,
+                  content: file.content,
+                  content_type: file.contentType,
+                })),
+              }
+            : {}),
         }),
         // Without a deadline a hung provider holds the request open until the
         // platform kills the whole function, so the caller never reaches the
@@ -486,6 +604,121 @@ function validIdempotencyKey(input: string | null | undefined): string | null {
     throw new EmailMessageInvalidError("idempotencyKey", "must be 1 to 256 visible ASCII characters with no spaces");
   }
   return input;
+}
+
+const MAX_ATTACHMENTS = 10;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_ATTACHMENTS_TOTAL_BYTES = 25 * 1024 * 1024;
+const MAX_FILENAME = 120;
+const MIME_TOKEN = "[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*";
+const MIME_TYPE = new RegExp(`^${MIME_TOKEN}/${MIME_TOKEN}(?:\\s*;\\s*${MIME_TOKEN}=(?:${MIME_TOKEN}|"[^"\\\\]*"))*$`);
+
+const MAX_BCC = 5;
+
+/** The blind copies, checked (0.7): null when there are none; `to` itself and repeats dropped. */
+function validBcc(input: readonly string[] | string | null | undefined, toEmail: string): readonly string[] | null {
+  if (input === undefined || input === null) return null;
+  const list: unknown = typeof input === "string" ? [input] : input;
+  if (!Array.isArray(list)) throw new EmailMessageInvalidError("bcc", "must be an address or a list of addresses");
+  const seen = new Set<string>([toEmail.toLowerCase()]);
+  const out: string[] = [];
+  for (const raw of list as unknown[]) {
+    if (typeof raw !== "string") throw new EmailMessageInvalidError("bcc", "must be an address or a list of addresses");
+    if (raw.trim().length === 0) continue;
+    const parsed = parseSenderAddress(raw);
+    if (parsed === null) throw new EmailMessageInvalidError("bcc", `is not an address we can send to: ${JSON.stringify(raw)}`);
+    const key = parsed.email.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(formatSenderAddress(parsed, "bcc"));
+  }
+  if (out.length > MAX_BCC) throw new EmailMessageInvalidError("bcc", `has ${out.length} addresses; at most ${MAX_BCC} are sent`);
+  return out.length === 0 ? null : out;
+}
+
+/** The attachments, checked (0.6): null when there are none. */
+function validAttachments(input: readonly EmailAttachment[] | null | undefined): readonly OutboundAttachment[] | null {
+  if (input === undefined || input === null) return null;
+  if (!Array.isArray(input)) throw new EmailMessageInvalidError("attachments", "must be a list of files");
+  if (input.length === 0) return null;
+  if (input.length > MAX_ATTACHMENTS) {
+    throw new EmailMessageInvalidError("attachments", `has ${input.length} files; at most ${MAX_ATTACHMENTS} are sent`);
+  }
+  let total = 0;
+  const out = input.map((file: EmailAttachment, index: number): OutboundAttachment => {
+    if (typeof file !== "object" || file === null) {
+      throw new EmailMessageInvalidError("attachments", `has an entry (#${index + 1}) that isn't a file`);
+    }
+    const filename = cleanFilename(file.filename);
+    const contentType =
+      file.contentType === undefined || file.contentType === null ? "application/octet-stream" : String(file.contentType).trim();
+    if (contentType.length > 255 || hasControl(contentType) || !MIME_TYPE.test(contentType)) {
+      throw new EmailMessageInvalidError(
+        "attachments",
+        `gives ${filename} a content type that isn't a MIME type: ${JSON.stringify(file.contentType)}`,
+      );
+    }
+    let content: string;
+    let bytes: number;
+    if (file.content instanceof Uint8Array) {
+      bytes = file.content.byteLength;
+      content = bytesToBase64(file.content);
+    } else if (typeof file.content === "string") {
+      content = file.content.replace(/\s+/g, "");
+      if (content.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(content)) {
+        throw new EmailMessageInvalidError("attachments", `gives ${filename} content that isn't base64 (pass a Uint8Array for raw bytes)`);
+      }
+      bytes = (content.length / 4) * 3 - (content.endsWith("==") ? 2 : content.endsWith("=") ? 1 : 0);
+    } else {
+      throw new EmailMessageInvalidError("attachments", `gives ${filename} no content`);
+    }
+    if (bytes === 0) throw new EmailMessageInvalidError("attachments", `gives ${filename} no content`);
+    if (bytes > MAX_ATTACHMENT_BYTES) {
+      throw new EmailMessageInvalidError("attachments", `has ${filename} at ${bytes} bytes; one file is at most ${MAX_ATTACHMENT_BYTES}`);
+    }
+    total += bytes;
+    return { filename, content, contentType, bytes };
+  });
+  if (total > MAX_ATTACHMENTS_TOTAL_BYTES) {
+    throw new EmailMessageInvalidError("attachments", `come to ${total} bytes; all files together are at most ${MAX_ATTACHMENTS_TOTAL_BYTES}`);
+  }
+  return out;
+}
+
+/**
+ * A filename safe in a MIME header and on any file system (0.6): the folder
+ * part dropped ("../../etc/passwd" -> "passwd"), control characters and
+ * `\ / : * ? " < > |` removed, whitespace collapsed, leading and trailing
+ * dots and spaces trimmed, cut to 120 characters with the extension kept.
+ * "attachment" when nothing is left.
+ */
+export function cleanFilename(value: unknown): string {
+  const raw = typeof value === "string" ? value : "";
+  const base = raw.split(/[\\/]/).pop() ?? "";
+  let cleaned = "";
+  for (const char of base) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) continue;
+    if (/[:*?"<>|]/.test(char)) continue;
+    cleaned += char;
+  }
+  cleaned = cleaned.replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "");
+  const chars = Array.from(cleaned);
+  if (chars.length > MAX_FILENAME) {
+    const dot = cleaned.lastIndexOf(".");
+    const ext = dot > 0 && cleaned.length - dot <= 16 ? Array.from(cleaned.slice(dot)) : [];
+    cleaned = chars.slice(0, MAX_FILENAME - ext.length).join("").replace(/[\s.]+$/g, "") + ext.join("");
+  }
+  return cleaned.length > 0 ? cleaned : "attachment";
+}
+
+/** Bytes to base64 with only `btoa` (Node 16+ and every edge runtime), in chunks so a large file can't overflow the argument list. */
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
 }
 
 /** Any C0 control character or DEL. A scan, so this file holds none itself. */

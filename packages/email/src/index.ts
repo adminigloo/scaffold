@@ -7,6 +7,7 @@ export {
 export type { SenderAddress } from "./sender.js";
 
 export {
+  cleanFilename,
   createEmailSender,
   createResendTransport,
   EmailMessageInvalidError,
@@ -14,10 +15,12 @@ export {
 } from "./send.js";
 export type {
   CreateEmailSenderOptions,
+  EmailAttachment,
   EmailLogEntry,
   EmailMessage,
   EmailSender,
   EmailTransport,
+  OutboundAttachment,
   OutboundEmail,
   SendOutcome,
   SkipReason,

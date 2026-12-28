@@ -15,6 +15,10 @@ import {
   releaseHeldStock,
   saveStoreSettings,
   storeVisitorKey,
+  storeVisitorHash,
+  clearOldStoreVisitorKeys,
+  STORE_CLEARED_VISITOR,
+  STORE_VISITOR_KEY_KEEP_MS,
   listPublicStoreProducts,
   listStoreAlerts,
   listStoreOrders,
@@ -566,13 +570,13 @@ describe("the order emails", () => {
         lines: [{ name: "Pine soap", quantity: 2, unitPriceMinor: 1_250 }],
         placedAt: new Date(),
       },
-      { businessName: 'Green "Acres" <x>', appName: "Igloo", replyTo: "owner@green.test", ownerEmail: "owner@green.test", ordersUrl: "https://app.test/app/store" },
+      { businessName: 'Green "Acres" <x>', appName: "Kit", replyTo: "owner@green.test", ownerEmail: "owner@green.test", ordersUrl: "https://app.test/app/store" },
     );
-    expect(mail.fromName).toBe("Green Acres x via Igloo");
+    expect(mail.fromName).toBe("Green Acres x via Kit");
     expect(mail.customer).toMatchObject({ to: "buyer@example.test", replyTo: "owner@green.test" });
     expect(mail.customer!.subject).toBe("Your order from Green Acres x — ORD-20261017-000001-42");
     expect(mail.customer!.text).toContain("2 × Pine soap — $25.00");
-    expect(mail.customer!.text).toContain("Sent for Green Acres x by Igloo.");
+    expect(mail.customer!.text).toContain("Sent for Green Acres x by Kit.");
     expect(mail.owner).toMatchObject({ to: "owner@green.test", replyTo: "buyer@example.test" });
   });
 });
@@ -715,6 +719,24 @@ describe("cart spam can't tie up the stock", () => {
     await expect(checkout(a, [{ productId: soap.id, quantity: 1 }], cartId(), undefined, null)).rejects.toThrow(/3 checkouts open already/);
     expect(storeVisitorKey(new Request("https://x.test/", { headers: { "x-forwarded-for": "10.0.0.1, 2001:db8:aa:bb:1:2:3:4" } }))).toBe("2001:db8:aa:bb::/64");
     expect(storeVisitorKey(new Request("https://x.test/"))).toBeNull();
+  });
+
+  it("keeps no address: the key is per business, and pages over two hours old lose theirs", async () => {
+    const a = await company();
+    const b = await company();
+    const soap = await product(a.tenantId, { stock: 100 });
+    const visitor = "198.51.100.9";
+    expect(storeVisitorHash(visitor, a.tenantId)).not.toBe(storeVisitorHash(visitor, b.tenantId));
+    expect(storeVisitorHash(visitor, a.tenantId)).not.toContain(visitor);
+    const opened = new Date(Date.now() - STORE_VISITOR_KEY_KEEP_MS - 60 * 1000);
+    const old = await checkout(a, [{ productId: soap.id, quantity: 1 }], cartId(), opened, visitor);
+    const recent = await checkout(a, [{ productId: soap.id, quantity: 1 }], cartId(), undefined, visitor);
+    expect((await checkoutRow(recent.checkoutId)).visitorKey).toBe(storeVisitorHash(visitor, a.tenantId));
+    // The sweep at the next checkout (or store read) clears the old page only.
+    await releaseLapsedStoreCheckouts(t.db, a.tenantId);
+    expect((await checkoutRow(old.checkoutId)).visitorKey).toBe(STORE_CLEARED_VISITOR);
+    expect((await checkoutRow(recent.checkoutId)).visitorKey).toBe(storeVisitorHash(visitor, a.tenantId));
+    expect(await clearOldStoreVisitorKeys(t.db, a.tenantId)).toBe(0);
   });
 });
 

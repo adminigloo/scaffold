@@ -172,6 +172,15 @@ export const subscriptions = pgTable(
     priceMinor: bigint("price_minor", { mode: "bigint" }),
     stripeCustomerId: text("stripe_customer_id"),
     /**
+     * A PLAN BOUGHT OUTRIGHT (billing 0.7): the PaymentIntent that paid it
+     * (`pi_…`) and the Stripe invoice that is its receipt (`in_…`). A refund
+     * ends the plan only when the refunded PaymentIntent is THIS one, and a
+     * late or repeated "paid" event for an invoice already recorded writes
+     * nothing. NULL on every other row.
+     */
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    stripeInvoiceId: text("stripe_invoice_id"),
+    /**
      * Written only by `mapStripeSubscriptionStatus`, never copied out of a
      * webhook payload — see status.ts for what an unmapped status does to the
      * live-set predicate below.
@@ -329,4 +338,74 @@ export const entitlements = pgTable(
   ],
 );
 
-export const billingSchema = { plans, subscriptions, entitlements };
+/**
+ * A PRICE FOR ONE COMPANY (billing 0.7): what staff agreed to charge one
+ * tenant for a tier on one cadence, instead of the list price.
+ *
+ * A row per agreement rather than a column on `subscriptions`, because the
+ * agreement outlives any one subscription: a company priced at $39 before it
+ * ever checks out still pays $39 when it does, and the history ("who set this
+ * price, when, and why") is what a support call about an invoice starts from.
+ *
+ * Billed at Stripe as that company's OWN Price on the tier's Product
+ * (`ensureCompanyPrice` in @adminigloo/stripe), never as a coupon: the invoice
+ * then reads "Green Acres, monthly: $39.00", and repricing the public plan never
+ * touches the company. `stripe_price_id` caches that Price, as `plans` caches
+ * its own.
+ *
+ * ENDED, NEVER DELETED: clearing a custom price stamps `ended_at`, so the
+ * history stays readable. At most one live row per (tenant, tier, cadence,
+ * currency), enforced by the partial unique index below.
+ */
+export const companyPrices = pgTable(
+  "company_prices",
+  {
+    id: idColumn(),
+    tenantId: text("tenant_id").notNull(),
+    /** The tier from the plan record (`pro`), never a plan row key. */
+    tierKey: text("tier_key").notNull(),
+    /**
+     * `month`, `year`, or `once`: what the company pays to buy the plan
+     * outright instead of the tier's one-time list price.
+     */
+    interval: text("interval").$type<"month" | "year" | "once">().notNull(),
+    currency: text("currency").notNull().default("usd"),
+    /** What the company pays each period, in minor units. */
+    priceMinor: amountMinor("price_minor"),
+    /** The company's own Stripe Price, once one has been made. */
+    stripePriceId: text("stripe_price_id"),
+    /** Why: "first dealer", "agreed on the phone". Shown to staff only. */
+    note: text("note"),
+    /** Who set it (our users.id), when a person did. */
+    createdBy: text("created_by"),
+    createdAt: createdAt(),
+    /** When it stopped applying. NULL: it applies now. */
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("company_prices_live_idx")
+      .on(t.tenantId, t.tierKey, t.interval, t.currency)
+      .where(sql`${t.endedAt} is null`),
+    index("company_prices_tenant_idx").on(t.tenantId, t.createdAt),
+  ],
+);
+
+/**
+ * ONE COMPANY'S BILLING TERMS (billing 0.7): what staff changed about how the
+ * plan check treats it. Today one thing: when its free trial ends, which wins
+ * over "created + BILLING_TRIAL_DAYS" — an extended trial, or (on a test
+ * deployment) a trial ended yesterday to see what a closed company sees.
+ *
+ * One row per tenant, upserted; the audit log keeps the history.
+ */
+export const companyBillingTerms = pgTable("company_billing_terms", {
+  tenantId: text("tenant_id").primaryKey(),
+  /** When the free trial ends. NULL: the usual trial applies. */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  note: text("note"),
+  /** Who changed it last (our users.id). */
+  updatedBy: text("updated_by"),
+  updatedAt: updatedAt(),
+});
+
+export const billingSchema = { plans, subscriptions, entitlements, companyPrices, companyBillingTerms };

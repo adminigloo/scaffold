@@ -434,8 +434,19 @@ export interface ResolveCustomerInput {
   readonly userId?: string | null;
   /** The Stripe customer this tenant paid with before, from your own records, if any. */
   readonly knownCustomerId: string | null;
-  /** Put on a newly made customer, so Stripe's receipts reach someone. */
+  /**
+   * The company's billing email (its contact email, else its owner's). Put on
+   * a newly made customer, and (stripe 0.8.1) on a known or found one that has
+   * no email yet, so Stripe's receipts and invoices reach someone.
+   */
   readonly email: string | null;
+  /**
+   * THE NAME INVOICES ARE BILLED TO (stripe 0.8): the company's name, not a
+   * member's. Put on a newly made customer, and on a found one that has no
+   * name yet (never over a name the customer entered at checkout or in the
+   * portal). Omitted: invoices say "Bill to" the email only.
+   */
+  readonly name?: string | null;
   /**
    * When false, NOTHING IS WRITTEN — no customer made, none stamped: null when
    * the tenant has no customer yet (a portal must not open on an empty one,
@@ -469,15 +480,28 @@ const SEARCHABLE_ID = /^[A-Za-z0-9_-]{1,128}$/;
  * that is the other company's card and invoices.
  */
 export async function resolveStripeCustomer(client: StripeClient, input: ResolveCustomerInput): Promise<string | null> {
-  if (input.knownCustomerId !== null) return input.knownCustomerId;
+  const contact = { email: input.email, name: input.name ?? null };
+  const fills = input.create !== false && hasContact(contact);
+  if (input.knownCustomerId !== null) {
+    // stripe 0.8.1: a customer made without an email (a test clock's, or one
+    // from before) gets the billing email now, so Stripe can send its receipts.
+    if (fills) await ensureCustomerContact(client, input.knownCustomerId, contact);
+    return input.knownCustomerId;
+  }
   const byTenant = await client.stripe.customers.search({
     // Quotes and backslashes can't appear in our ids; stripped all the same,
     // so nothing can close the quoted value early.
     query: `metadata['tenantId']:'${input.tenantId.replace(/['\\]/g, "")}'`,
     limit: 1,
   });
-  const tenantCustomer = byTenant.data[0]?.id ?? null;
-  if (tenantCustomer !== null) return tenantCustomer;
+  const found = byTenant.data[0] ?? null;
+  if (found !== null) {
+    // A customer made before 0.8 (or in the dashboard, or for a test clock)
+    // with no name or no email: given the company's, so its next invoice is
+    // billed to the company (K4) and Stripe's receipts reach someone (0.8.1).
+    if (fills) await fillMissingContact(client, found, contact);
+    return found.id;
+  }
 
   const userId = input.userId ?? null;
   if (userId !== null && SEARCHABLE_ID.test(userId)) {
@@ -497,10 +521,54 @@ export async function resolveStripeCustomer(client: StripeClient, input: Resolve
     {
       metadata: { tenantId: input.tenantId, ...(userId !== null ? { [APP_USER_METADATA_KEY]: userId } : {}) },
       ...(input.email ? { email: input.email } : {}),
+      ...(input.name?.trim() ? { name: input.name.trim() } : {}),
     },
     { idempotencyKey: `company_customer:${input.tenantId}` },
   );
   return made.id;
+}
+
+/** Who a company's Stripe customer bills to: its billing email and its name. */
+export interface CustomerContact {
+  /** The company's billing email: its contact email, else its owner's. */
+  readonly email: string | null;
+  /** The company's name (null for a person's own account). */
+  readonly name: string | null;
+}
+
+function hasContact(contact: CustomerContact): boolean {
+  return (contact.email?.trim() ?? "") !== "" || (contact.name?.trim() ?? "") !== "";
+}
+
+async function fillMissingContact(client: StripeClient, customer: Stripe.Customer, contact: CustomerContact): Promise<readonly ("email" | "name")[]> {
+  const email = contact.email?.trim() ?? "";
+  const name = contact.name?.trim() ?? "";
+  const update: Stripe.CustomerUpdateParams = {};
+  // Never over what the customer has: only what's missing is filled.
+  if (email !== "" && !customer.email) update.email = email;
+  if (name !== "" && !customer.name) update.name = name;
+  const filled = Object.keys(update) as ("email" | "name")[];
+  if (filled.length > 0) await client.stripe.customers.update(customer.id, update);
+  return filled;
+}
+
+/**
+ * THE COMPANY'S BILLING EMAIL AND NAME ON ITS STRIPE CUSTOMER (stripe 0.8.1).
+ * The staging test (2026-12-24) found the customer of a subscription (and the
+ * test clock's) with "Email not provided", so Stripe couldn't email its
+ * receipts or invoices. Fills the email and the name when the customer has
+ * none; never replaces one (the owner may have typed their own). Answers
+ * which it filled. A deleted customer is left alone.
+ */
+export async function ensureCustomerContact(
+  client: StripeClient,
+  customerId: string,
+  contact: CustomerContact,
+): Promise<readonly ("email" | "name")[]> {
+  if (!hasContact(contact)) return [];
+  const customer = await client.stripe.customers.retrieve(customerId);
+  if ("deleted" in customer && customer.deleted) return [];
+  return fillMissingContact(client, customer as Stripe.Customer, contact);
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +584,8 @@ export interface CompanyCheckoutInput {
   readonly knownCustomerId: string | null;
   /** Put on a newly made customer, so Stripe's receipts reach someone. */
   readonly email: string | null;
+  /** The company's name, for the customer's invoices (stripe 0.8; see `ResolveCustomerInput.name`). */
+  readonly name?: string | null;
   /**
    * The person checking out — ONLY when the tenant is their own personal
    * workspace, so a customer the shop made for them is reused (stripe 0.6).
@@ -590,6 +660,7 @@ export async function prepareCompanyCheckout(client: StripeClient, input: Compan
     userId: input.userId ?? null,
     knownCustomerId: input.knownCustomerId,
     email: input.email,
+    ...(input.name !== undefined ? { name: input.name } : {}),
   });
   if (customerId === null) throw new Error("prepareCompanyCheckout: no Stripe customer was found or made.");
   const subscriptions = await client.stripe.subscriptions.list({ customer: customerId, status: "all", limit: 20 });

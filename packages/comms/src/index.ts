@@ -955,16 +955,28 @@ const enqueueInputSchema = enqueueSchema.superRefine((value, ctx) => {
   }
 });
 
+export interface EnqueueOptions {
+  /**
+   * The caller's clock: what "already past" is measured against (a sendAt
+   * with skipIfPast, an expiresAt). Default: now. A caller that runs on its
+   * own clock — the scheduling and estimator listeners take `now` — passes it
+   * here, so a reminder it judged on time is not then dropped by the
+   * machine's clock disagreeing.
+   */
+  now?: Date;
+}
+
 /**
  * Queue a message. Returns the row id — the EXISTING row's id when `dedupeKey`
  * was already used — or null when nothing was queued because the message
  * could no longer be on time (sendAt past with skipIfPast, or expiresAt
- * already past). Throws a ZodError for invalid input, including a recipient
- * that is not a valid address for the template's channel.
+ * already past, both on `options.now`). Throws a ZodError for invalid input,
+ * including a recipient that is not a valid address for the template's channel.
  */
-export async function enqueueMessage(db: CommsDb, input: EnqueueInput): Promise<string | null> {
+export async function enqueueMessage(db: CommsDb, input: EnqueueInput, options: EnqueueOptions = {}): Promise<string | null> {
   const parsed = enqueueInputSchema.parse(input);
-  const now = Date.now();
+  const given = options.now?.getTime();
+  const now = given !== undefined && Number.isFinite(given) ? given : Date.now();
   if (parsed.skipIfPast && parsed.sendAt.getTime() < now - ENQUEUE_PAST_GRACE_MS) return null;
   if (parsed.expiresAt && parsed.expiresAt.getTime() <= now) return null;
 
@@ -1549,8 +1561,8 @@ async function handleClaimed(
       if (decision === "skip" || (typeof decision === "object" && "skip" in decision && decision.skip)) {
         const reason =
           typeof decision === "object" && "skip" in decision && decision.reason
-            ? `cancelled at send time: ${decision.reason}`
-            : "cancelled at send time by beforeSend";
+            ? `canceled at send time: ${decision.reason}`
+            : "canceled at send time by beforeSend";
         const logged = await note("cancelled", reason);
         return { status: "cancelled", lastError: reason, messageId: logged.id };
       }

@@ -20,7 +20,8 @@ import type { PlanCatalog, PlanFeature, PlanFreeTier, PlanInterval, PlanTier } f
  *     "$10.00"); yearly first when a plan has both, with "2 months free".
  *   - a tier `onSale: "coming"` is shown with its price and marked coming; an
  *     `onSale: false` or retired tier is not shown at all.
- *   - "Most popular" only where the record set `highlight`.
+ *   - "Most popular" only where the record set `highlight`, and only when
+ *     more than one paid tier is on sale (billing 0.7.1).
  */
 
 /** One line in a column: the feature it is, and how it reads. */
@@ -58,7 +59,7 @@ export interface PlanColumn {
   readonly free: boolean;
   /** true: sold today; "coming": shown with its price, not sold yet. */
   readonly onSale: true | "coming";
-  /** "Most popular": only where the record set `highlight`. */
+  /** "Most popular": only where the record set `highlight`, beside another paid tier on sale. */
   readonly highlight: boolean;
   readonly price: PlanColumnPrice;
   /** "Everything in {buildsOn}, plus:" — the column this one adds to, or null. */
@@ -215,6 +216,11 @@ export function planColumns(catalog: PlanCatalog, options: PlanColumnsOptions): 
     shown.push({ key: tier.key, name: tier.name, description: tier.description, features: tier.features, tier, free: null });
   }
 
+  // "Most popular" means something only beside another plan to choose: with
+  // one paid tier on sale it is the only one, and the badge reads as filler
+  // (billing 0.7.1, the staging test).
+  const paidOnSale = shown.filter((column) => column.tier !== null && column.tier.onSale === true).length;
+
   return shown.map((column, index) => {
     const before = index > 0 ? shown[index - 1] : undefined;
     const everything = bulletsOf(column.features, () => true, headline, locale);
@@ -235,7 +241,7 @@ export function planColumns(catalog: PlanCatalog, options: PlanColumnsOptions): 
       description: column.description,
       free: column.tier === null,
       onSale: column.tier === null || column.tier.onSale === true ? true : "coming",
-      highlight: column.tier?.highlight ?? false,
+      highlight: paidOnSale > 1 && (column.tier?.highlight ?? false),
       price,
       buildsOn,
       includes,

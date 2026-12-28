@@ -52,3 +52,12 @@ export {
   renderInvitationEmail,
 } from "./emails/invitation.js";
 export type { InvitationEmailProps } from "./emails/invitation.js";
+
+export {
+  LeadMagnetEmail,
+  leadMagnetPlainText,
+  leadMagnetSubject,
+  renderLeadMagnetEmail,
+  renderLeadMagnetHtml,
+} from "./emails/lead-magnet.js";
+export type { LeadMagnetEmailProps } from "./emails/lead-magnet.js";

@@ -118,6 +118,7 @@ describe("prepareCompanyCheckout (review H2)", () => {
       customers: {
         search: async (...args: unknown[]) => (calls.push({ method: "customers.search", args }), { data: opts.found ? [{ id: opts.found }] : [] }),
         create: async (...args: unknown[]) => (calls.push({ method: "customers.create", args }), { id: "cus_new" }),
+        update: async (...args: unknown[]) => (calls.push({ method: "customers.update", args }), { id: args[0] }),
       },
       subscriptions: {
         list: async (...args: unknown[]) => (
@@ -141,6 +142,8 @@ describe("prepareCompanyCheckout (review H2)", () => {
     expect(out).toEqual({ customerId: "cus_a", existingSubscription: { id: "sub_live", status: "active" }, expiredSessions: 2, hadSubscription: true });
     expect(calls.filter((c) => c.method === "checkout.sessions.expire")).toHaveLength(2);
     expect(calls.some((c) => c.method === "customers.create")).toBe(false);
+    // stripe 0.8.1: the found customer had no email, so it gets the billing email.
+    expect(calls.filter((c) => c.method === "customers.update").map((c) => c.args)).toEqual([["cus_a", { email: "o@a.test" }]]);
   });
 
   it("makes the company's customer once (keyed by company), and counts a checkout never finished as already started", async () => {

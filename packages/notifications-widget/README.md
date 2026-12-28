@@ -79,6 +79,10 @@ export default function Page() { return <AlertSettings baseUrl={`/api/app/${comp
 - Open: the latest 10, "Mark all as read", "See all alerts" and "Alert
   settings". A popover from 640 px; a sheet across the top of a phone (focus
   stays inside, Escape and Close close it).
+- The popover stays on the screen wherever the bell is. A bell at the top
+  right opens it under the bell, growing left, as it always has; a bell in a
+  left sidebar opens it growing right instead of off the left edge. See
+  `align` under Props.
 - Choosing an alert marks it read and opens its page, only if that page is on
   this site. What a customer typed is shown as text, never as a link.
 - Two tabs: reading an alert in one tab updates the badge in the other.
@@ -115,7 +119,20 @@ All three take `baseUrl` (where the handlers are mounted) or `transport` (your
 own object of the `AlertsTransport` shape), and `theme` (`"auto"` default,
 `"light"`, `"dark"`), `nonce` (for a strict CSP), `className`, `style`,
 `locale` (for dates). The bell also takes `pollMs` (default 60000; 0 turns
-the background poll off).
+the background poll off) and `align`, which edge of the bell the popover lines
+up with (from 640 px; the phone sheet ignores it):
+
+| `align` | The popover |
+| --- | --- |
+| `"auto"` (default) | Measured each time it opens and when the window is resized while it is open. Its right edge on the bell's right edge (growing left) if it then fits on the screen with 8 px to spare; else its left edge on the bell's left edge (growing right) if that fits; else moved just enough to keep both edges 8 px inside the screen. A bell at the top right, 8 px or more in from the edge, always gets the first, so it looks exactly as before. |
+| `"end"` | Always its right edge on the bell's right edge, growing left (0.1's only behaviour). |
+| `"start"` | Always its left edge on the bell's left edge, growing right. |
+
+```tsx
+// A bell in a left sidebar needs nothing: "auto" opens it to the right.
+// Pin it only if your layout needs one side whatever the window:
+<AlertsBell baseUrl={`/api/app/${company.id}/alerts`} align="start" />
+```
 
 `<AlertsInbox hideTitle />` and `<AlertSettings hideTitle />` leave their own
 heading out, for a page whose header already shows it. On the inbox that also

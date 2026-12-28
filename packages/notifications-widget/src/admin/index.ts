@@ -4,7 +4,7 @@
  */
 export { NOTIFICATIONS_WIRE_VERSION } from "../version.js";
 export { AlertsBell } from "./AlertsBell.js";
-export type { AlertsBellProps } from "./AlertsBell.js";
+export type { AlertsBellProps, AlertsPanelAlign } from "./AlertsBell.js";
 export { AlertsInbox } from "./AlertsInbox.js";
 export type { AlertsInboxProps } from "./AlertsInbox.js";
 export { AlertSettings } from "./AlertSettings.js";

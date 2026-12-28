@@ -20,7 +20,9 @@
  * lines, an order's items), pointing at THAT company's row. Every column that
  * must be filled is filled with a stand-in of its type (text, numbers ≥ 1,
  * now, `{}`), each value unique, so unique indexes and the non-negative checks
- * hold. A column whose type it can't fill fails the plant naming the column.
+ * hold; a row a CHECK refuses (a rating between 1 and 5) is tried once more
+ * with every number at 1. A column whose type it can't fill fails the plant
+ * naming the column.
  *
  * Throwaway databases only (PGlite in a test): it writes rows that mean
  * nothing.
@@ -186,6 +188,23 @@ function splitColumn(ref: string): [string, string] {
   return [ref.slice(0, at), ref.slice(at + 1)];
 }
 
+const NUMERIC = /^(smallint|integer|bigint|numeric|real|double precision|decimal)/;
+
+/** The Postgres SQLSTATE of a failed statement, on the error or the driver error it wraps. */
+function sqlStateOf(error: unknown): string | null {
+  for (const candidate of [error, (error as { cause?: unknown } | null)?.cause]) {
+    const code = (candidate as { code?: unknown } | null | undefined)?.code;
+    if (typeof code === "string") return code;
+  }
+  return null;
+}
+
+/** The wrapped driver error's own words, when a wrapper's message is only the statement. */
+function causeOf(error: unknown): string {
+  const cause = (error as { cause?: unknown } | null)?.cause;
+  return cause instanceof Error && cause.message ? ` (${cause.message})` : "";
+}
+
 /** A stand-in for a column of `type`, unique per call; null when it can't make one. */
 function standIn(column: Column, seq: number): { value: unknown; cast: string } | null {
   const type = column.type;
@@ -272,7 +291,7 @@ export async function plantCompanyRows(
   /** A shared row in a table that isn't any company's (a person, say), for a required key pointing there. */
   const shared = new Map<string, Row>();
 
-  async function insert(table: Table, values: Map<string, { value: unknown; cast: string }>): Promise<Row> {
+  async function insert(table: Table, values: Map<string, { value: unknown; cast: string }>, retried = false): Promise<Row> {
     const names = [...values.keys()];
     const statement = names.length
       ? sql.join(
@@ -295,7 +314,16 @@ export async function plantCompanyRows(
     try {
       [row] = await rows(db, statement);
     } catch (error) {
-      throw new ForgetProofError(`couldn't plant a row in ${table.key} (${names.join(", ")}): ${(error as Error).message}`);
+      // A CHECK on a number (a rating between 1 and 5, a count in a range):
+      // the unique stand-in is out of range, so try once more with every
+      // number at 1, the smallest the stand-ins ever use.
+      const numeric = names.filter((n) => NUMERIC.test(values.get(n)!.cast));
+      if (!retried && sqlStateOf(error) === "23514" && numeric.length > 0) {
+        const retry = new Map(values);
+        for (const n of numeric) retry.set(n, { ...values.get(n)!, value: "1" });
+        return insert(table, retry, true);
+      }
+      throw new ForgetProofError(`couldn't plant a row in ${table.key} (${names.join(", ")}): ${(error as Error).message}${causeOf(error)}`);
     }
     if (row) return row;
     // Nothing written: a unique key this company already holds. Its existing row stands in.

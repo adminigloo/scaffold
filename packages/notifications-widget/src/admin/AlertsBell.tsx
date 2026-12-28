@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { channelName, openAlertsChannel, type AlertsChannel } from "../channel.js";
 import { createAlertsClient, type AlertsTransport } from "../client.js";
 import { go, safeHref } from "../href.js";
@@ -24,6 +24,10 @@ import { ALERTS, ALL_READ, badgeText, bellLabel, CLOSE, EMPTY, MARK_ALL, NOT_ON_
  * - Open: the latest 10, "Mark all as read", "See all alerts" and "Alert
  *   settings" when the server gives their links. A popover from 640 px; a
  *   sheet across the top of a phone, focus trapped, Escape and Close.
+ * - The popover stays on the screen (`align`, ticket FB-00003): by default it
+ *   lines up with the bell's right edge as it always has (a bell at the top
+ *   right), its left edge when that would run off the left (a bell in a left
+ *   sidebar), and is nudged inside the screen when neither fits.
  * - Choosing an alert marks it read, then goes to its page, only on this
  *   site (../href.ts, review G15).
  * - Two tabs: a mark posts the new count on a BroadcastChannel; the other
@@ -39,20 +43,82 @@ export interface AlertsBellProps extends ChromeProps {
   pollMs?: number;
   /** For dates ("Mon, Nov 2"). Default the browser's. */
   locale?: string;
+  /**
+   * Which edge of the bell the popover lines up with (from 640 px; the phone
+   * sheet ignores it).
+   * - "auto" (default): measured each time it opens and when the window is
+   *   resized while open. The bell's right edge if the popover then fits on
+   *   the screen with 8 px to spare (a bell at the top right: as before);
+   *   else the bell's left edge if that fits (a bell in a left sidebar); else
+   *   moved just enough to keep both edges 8 px inside the screen.
+   * - "end": always the bell's right edge, the popover growing left.
+   * - "start": always the bell's left edge, the popover growing right.
+   */
+  align?: AlertsPanelAlign;
 }
+
+/** Which edge of the bell the popover lines up with: see `AlertsBellProps.align`. */
+export type AlertsPanelAlign = "auto" | "start" | "end";
 
 /** Below this width the list is a sheet across the top of the screen. */
 export const SHEET_BELOW_PX = 640;
 
+/** How far inside the screen's edges the popover keeps, in px. */
+export const PANEL_MARGIN_PX = 8;
+
+/**
+ * Where the popover sits. `side` "end": its right edge on the bell's right
+ * edge (the stylesheet's `right: 0`). "start": its left edge on the bell's
+ * left edge (`.ainw-panel-start`). `left` is set only when neither fits: the
+ * px from the bell's left edge to the popover's, written on the popover as
+ * its inline `left`.
+ */
+export interface PanelPlacement {
+  side: "start" | "end";
+  left: number | null;
+}
+
+const AT_THE_END: PanelPlacement = { side: "end", left: null };
+
+/**
+ * The "auto" rule. `bell` is the bell button's box and `screen` the screen's
+ * width, both in px from the screen's left edge; `width` is the popover's.
+ * 1. "end" if the popover, lined up with the bell's right edge, keeps
+ *    `margin` px inside both edges of the screen. A bell at the top right,
+ *    `margin` px or more in from the edge, always lands here, so it looks
+ *    exactly as it did before.
+ * 2. Else "start" if lined up with the bell's left edge it does.
+ * 3. Else neither fits (a narrow window, a bell near the middle): start from
+ *    the "end" spot and move it the least that keeps both edges `margin` px
+ *    inside. A popover wider than the screen keeps its left edge in.
+ */
+export function placePanel(
+  bell: { left: number; right: number },
+  width: number,
+  screen: number,
+  margin: number = PANEL_MARGIN_PX,
+): PanelPlacement {
+  const fits = (left: number) => left >= margin && left + width <= screen - margin;
+  const endLeft = bell.right - width;
+  if (fits(endLeft)) return AT_THE_END;
+  if (fits(bell.left)) return { side: "start", left: null };
+  const left = Math.max(margin, Math.min(endLeft, screen - margin - width));
+  return { side: "start", left: left - bell.left };
+}
+
+/** useLayoutEffect in the browser (place the popover before it is painted), useEffect on a server render. */
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 type ListState = { status: "idle" } | { status: "loading" } | { status: "ready"; data: AlertListWire } | { status: "error"; message: string };
 
-export function AlertsBell({ baseUrl, transport: given, pollMs = 60_000, locale, theme, nonce, className, style }: AlertsBellProps) {
+export function AlertsBell({ baseUrl, transport: given, pollMs = 60_000, locale, align = "auto", theme, nonce, className, style }: AlertsBellProps) {
   const transport = useMemo(() => given ?? (baseUrl ? createAlertsClient({ baseUrl }) : null), [given, baseUrl]);
   const [count, setCount] = useState<AlertCountWire | null>(null);
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"popover" | "sheet">("popover");
   const [list, setList] = useState<ListState>({ status: "idle" });
+  const [placement, setPlacement] = useState<PanelPlacement>(AT_THE_END);
   const [status, setStatus] = useState("");
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -148,6 +214,25 @@ export function AlertsBell({ baseUrl, transport: given, pollMs = 60_000, locale,
     };
   }, [open, mode, close]);
 
+  // "auto": measure the bell and the popover once it is in the page, before
+  // the browser paints it, so its first frame is already in place; again
+  // whenever the window is resized while it is open. The sheet is never moved.
+  useIsoLayoutEffect(() => {
+    if (!open || mode !== "popover" || align !== "auto") return;
+    const place = () => {
+      const bell = buttonRef.current;
+      const panel = panelRef.current;
+      if (!bell || !panel) return;
+      // The page's width less its scrollbar; window.innerWidth where that reads 0.
+      const screen = document.documentElement.clientWidth || window.innerWidth;
+      const next = placePanel(bell.getBoundingClientRect(), panel.getBoundingClientRect().width, screen);
+      setPlacement((current) => (current.side === next.side && current.left === next.left ? current : next));
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, mode, align]);
+
   /** The sheet is modal on a phone: Tab stays inside it. */
   const trap = (event: KeyboardEvent<HTMLDivElement>) => {
     if (mode !== "sheet" || event.key !== "Tab" || !panelRef.current) return;
@@ -208,6 +293,9 @@ export function AlertsBell({ baseUrl, transport: given, pollMs = 60_000, locale,
   const data = list.status === "ready" ? list.data : null;
   const inbox = safeHref(data?.links.inbox ?? null) ? data!.links.inbox : null;
   const settings = safeHref(data?.links.settings ?? null) ? data!.links.settings : null;
+  // The sheet keeps its own place; the popover takes `align`, or what "auto" measured.
+  const side = mode === "sheet" ? "end" : align === "auto" ? placement.side : align;
+  const nudge = mode === "popover" && align === "auto" ? placement.left : null;
 
   return (
     <Root theme={theme} nonce={nonce} className={className} style={style} extraClass="ainw-bell-root" as="span">
@@ -235,7 +323,8 @@ export function AlertsBell({ baseUrl, transport: given, pollMs = 60_000, locale,
             <div
               ref={panelRef}
               id={panelId}
-              className="ainw-panel"
+              className={side === "start" ? "ainw-panel ainw-panel-start" : "ainw-panel"}
+              style={nudge === null ? undefined : { left: nudge }}
               data-ainw-mode={mode}
               role="dialog"
               aria-modal={mode === "sheet" ? true : undefined}

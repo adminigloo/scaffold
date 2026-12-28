@@ -32,9 +32,30 @@ Each person chooses their cards, stars the one they check first and drags the re
 | `glances/tenancy` | `companiesGlance`, `peopleGlance` | Companies, invitations, people, staff |
 | `glances/commerce` | `shopGlance` | Orders, takings, despatch, products |
 | `glances/billing` | `plansGlance` | Trials ending, payments due |
+| `glances/invoicing` | `moneyAcrossCompaniesGlance` | Invoices owed, overdue and paid this week, across every company |
 | `glances/observability` | `errorsGlance`, `auditGlance` | Unresolved errors, the audit log |
 
 Import only the ones for features you have; each needs only its own package installed.
+
+`moneyAcrossCompaniesGlance` (0.2) is an operator's card: every company's
+invoices added up, with what is owed written once per currency and never
+added across currencies. An invoice carries no currency of its own, so pass
+`currencyOf(tenantIds)` (each company's ISO code, from its profile) when your
+companies bill in more than one; without it every company counts in
+`currency` (default USD). `noun` names your companies ("across every
+dealer"), `href` is where every figure links.
+
+```ts
+import { moneyAcrossCompaniesGlance } from "@adminigloo/dashboard/glances/invoicing";
+
+glance: ({ now }) =>
+  moneyAcrossCompaniesGlance({
+    db,
+    now,
+    href: "/ops/companies",
+    currencyOf: async (ids) => Object.fromEntries((await profilesOf(ids)).map((p) => [p.id, p.currency])),
+  }),
+```
 
 ## Set up
 

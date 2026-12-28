@@ -135,6 +135,76 @@ the log. `createConnectAdminHandlers` answers with it, reports every failure
 through `onError` (`context.stripe`), and adds Stripe's sentence and the link
 (`error.staff`) only for callers its `staffDetail(req)` says are staff.
 
+## Selling a plan to a company (0.8)
+
+- **`ensureCompanyPrice(client, { tenantId, companyName, tierKey, planKey,
+  interval, currency, unitAmountMinor, productId })`**: one company's own
+  recurring Price on the tier's Product, stamped `{ planKey, tierKey, tenantId }`
+  so a subscription on it mirrors to the right plan. Idempotent (a lookup key
+  per company and plan row). `repriceSubscriptionItem` moves a paying
+  subscription onto it from the next renewal, with nothing charged today.
+- **`checkoutTrialEnd(trialEndsAt, now)`**: the app's own free trial as
+  Stripe's `subscription_data.trial_end` (null within Stripe's 48-hour floor),
+  so paying early never costs the free days left.
+- **`name` on `resolveStripeCustomer` / `prepareCompanyCheckout`**: the
+  company's name on its customer, so its invoices are billed to it.
+- **A plan bought outright**: a Checkout in `mode: "payment"` stamped
+  `purchase: LIFETIME_PURCHASE`; `lifetimeFromCheckoutSession(session)` reads a
+  paid one in the webhook.
+- **`listCustomerInvoices(client, { customerId, limit })`**: invoices with the
+  status in words, paid and due amounts, the hosted page and the PDF.
+- **`stripeDashboardUrl(secretKey, path)`**: test or live dashboard links.
+- **Test clocks**: `testClocksAllowed({ secretKey, appEnv })` (a test key and
+  never production), `createTestClockCustomer`, `advanceTestClock`.
+
+## A plan paid for on your own page (0.8, in-app checkout)
+
+No Stripe Checkout, popup or portal: the card goes into Stripe's Payment
+Element on your own page, and the server makes everything it confirms first.
+
+- **`startPlanSubscription(client, { customerId, tenantId, priceId, metadata,
+  trialEnd })`**: month or year. A subscription `payment_behavior:
+  "default_incomplete"`, `save_default_payment_method: "on_subscription"`,
+  paid through `latest_invoice.confirmation_secret` (`{ kind: "payment" }`).
+  With `trialEnd` (`checkoutTrialEnd`, stripe 0.9) NO subscription is made:
+  the step is `{ kind: "setup", subscriptionId: null }`, a SetupIntent that
+  only saves the card (stamped `purpose: "plan_trial_card"` with the Price,
+  the trial's end and the plan's metadata), so opening the page never signs
+  a company up.
+- **`subscribeFromTrialCard(client, setupIntent)`** (0.9): once that
+  SetupIntent has succeeded (the webhook's `setup_intent.succeeded` and the
+  return page both call it; safe twice), makes the subscription on the saved
+  card, on the trial (no trial, charged now, if under an hour is left).
+  `{ kind: "subscribed", subscriptionId, created }`, `{ kind:
+  "already_paying", subscriptionId }` when a live plan exists, or null for
+  any other SetupIntent.
+- **`startLifetimeInvoice(client, { … recordedInvoiceIds })`**: once. A real
+  invoice with one item (`pricing.price`), `auto_advance: false`, finalized,
+  paid through its `confirmation_secret`; stamped `purchase: "lifetime"` on
+  the invoice and its PaymentIntent. `lifetimeFromInvoice` /
+  `lifetimeFromPaymentIntent` read it back for `invoice.paid` /
+  `payment_intent.succeeded`.
+- **One attempt at a time**: a retry reuses the attempt already waiting at
+  Stripe; an attempt for anything else is cancelled (an invoice voided, a
+  draft deleted) first; creation is keyed by what is bought and how many
+  attempts came before, so a double click makes one. Paying now or buying
+  outright cancels a trial card still waiting. `PlanCheckoutError`
+  (`already_paying`, `lifetime_paid`) says why in words.
+- **The card**: `startCardUpdate` (a SetupIntent, `usage: "off_session"`),
+  `applyDefaultPaymentMethod` (the customer's and every live plan's default,
+  and an open invoice of a failed plan paid with it), `cardOnFile`.
+- **Back from the Payment Element**: `readReturnedIntent` reads the intent
+  only with its own client secret (never `redirect_status`);
+  `clientSecretMatches`; `purposeOf` names a stamp.
+- **`PLATFORM_WEBHOOK_EVENT_TYPES`**: the events the platform endpoint
+  enables: `customer.subscription.created/updated/deleted`, `invoice.paid`,
+  `invoice.payment_failed`, `payment_intent.succeeded`,
+  `payment_intent.payment_failed`, `setup_intent.succeeded`,
+  `charge.refunded`. `HOSTED_CHECKOUT_EVENT_TYPES` (`checkout.session.*`)
+  only where hosted checkout is opted in.
+- `ensureCompanyPrice` takes `interval: "once"` (a one-time Price);
+  `LifetimePurchase.invoiceId` is new (optional); `hadPlanAtStripe`.
+
 ## Not included
 
 - **Payouts to anyone but the company.** A company's card payments pay out to

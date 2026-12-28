@@ -349,8 +349,8 @@ describe("runDueMessages — deciding at send time", () => {
     });
     expect(result.cancelled).toBe(1);
     expect(sent).toHaveLength(0);
-    expect(scheduled()[0]).toMatchObject({ status: "cancelled", lastError: "cancelled at send time: invoice already paid" });
-    expect(rows("comms_messages")[0]).toMatchObject({ status: "cancelled", error: "cancelled at send time: invoice already paid" });
+    expect(scheduled()[0]).toMatchObject({ status: "cancelled", lastError: "canceled at send time: invoice already paid" });
+    expect(rows("comms_messages")[0]).toMatchObject({ status: "cancelled", error: "canceled at send time: invoice already paid" });
   });
 
   it("beforeSend can supply fresh values — the visit moved since it was queued", async () => {
@@ -428,6 +428,28 @@ describe("enqueueMessage", () => {
     expect(await enqueueMessage(db, { ...base, sendAt: new Date(Date.now() - 60 * MIN), skipIfPast: false })).toEqual(
       expect.any(String),
     );
+    expect(scheduled()).toHaveLength(2);
+  });
+
+  it("measures 'already past' on the caller's clock when it passes one, not the machine's", async () => {
+    const { db, scheduled } = setup();
+    const base = { tenantId: T, to: "sam@example.com", templateKey: "reminder" };
+    const YEAR = 365 * 24 * 60 * MIN;
+    // A caller a year behind the machine (a listener on a scenario clock):
+    // what it calls on time is queued…
+    const behind = new Date(Date.now() - YEAR);
+    const sendAt = new Date(behind.getTime() + 60 * MIN);
+    const expiresAt = new Date(behind.getTime() + 2 * 60 * MIN);
+    expect(await enqueueMessage(db, { ...base, sendAt, expiresAt, skipIfPast: false }, { now: behind })).toEqual(expect.any(String));
+    expect(await enqueueMessage(db, { ...base, sendAt }, { now: behind })).toEqual(expect.any(String));
+    // …where the machine's clock alone drops it, by its expiry and by its sendAt.
+    expect(await enqueueMessage(db, { ...base, sendAt, expiresAt, skipIfPast: false })).toBeNull();
+    expect(await enqueueMessage(db, { ...base, sendAt })).toBeNull();
+    // A caller ahead of the machine: its past is past, whatever the machine says.
+    const ahead = new Date(Date.now() + YEAR);
+    expect(await enqueueMessage(db, { ...base, sendAt: new Date(Date.now() + 60 * MIN) }, { now: ahead })).toBeNull();
+    // An unusable clock falls back to the machine's.
+    expect(await enqueueMessage(db, { ...base, sendAt }, { now: new Date(Number.NaN) })).toBeNull();
     expect(scheduled()).toHaveLength(2);
   });
 

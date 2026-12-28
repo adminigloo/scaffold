@@ -3,7 +3,7 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { FIRM_WIDE } from "@adminigloo/permissions";
 import { DEFAULT_PLAN_LINE } from "../plans.js";
-import { billingSchema, entitlements, plans, subscriptions } from "../schema.js";
+import { billingSchema, companyBillingTerms, companyPrices, entitlements, plans, subscriptions } from "../schema.js";
 
 function columnsOf(table: PgTable) {
   return new Map(getTableConfig(table).columns.map((c) => [c.name, c]));
@@ -99,5 +99,24 @@ describe("billingSchema", () => {
     expect(billingSchema.plans).toBe(plans);
     expect(billingSchema.subscriptions).toBe(subscriptions);
     expect(billingSchema.entitlements).toBe(entitlements);
+  });
+});
+
+describe("company_prices and company_billing_terms (billing 0.7)", () => {
+  it("allows ONE live price per company, tier, cadence and currency; ended rows are history", () => {
+    const [index] = getTableConfig(companyPrices).indexes.filter((i) => i.config.unique);
+    expect(index?.config.name).toBe("company_prices_live_idx");
+    expect(index?.config.columns.map((c) => ("name" in c ? c.name : null))).toEqual(["tenant_id", "tier_key", "interval", "currency"]);
+    expect(index?.config.where).toBeDefined();
+  });
+
+  it("keeps money in minor units and one terms row per company", () => {
+    expect(columnsOf(companyPrices).get("price_minor")?.notNull).toBe(true);
+    expect(columnsOf(companyBillingTerms).get("tenant_id")?.primary).toBe(true);
+  });
+
+  it("is in billingSchema, so a project's migrations include it", () => {
+    expect(billingSchema.companyPrices).toBe(companyPrices);
+    expect(billingSchema.companyBillingTerms).toBe(companyBillingTerms);
   });
 });

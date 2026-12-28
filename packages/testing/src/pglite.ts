@@ -78,7 +78,7 @@ function render(value: SQL, where: string): string {
   if (query.params.length > 0) {
     // A parameter cannot be bound into DDL; Postgres would reject "$1" in a
     // default or an index predicate with a message that names neither.
-    throw new PgliteDdlError(`${where} has a parameterised expression, which DDL cannot carry: ${query.sql}`);
+    throw new PgliteDdlError(`${where} has a parameterized expression, which DDL cannot carry: ${query.sql}`);
   }
   return query.sql;
 }

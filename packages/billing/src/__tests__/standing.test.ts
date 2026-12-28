@@ -74,10 +74,31 @@ describe("planStanding", () => {
     expect(s.open).toBe(true);
   });
 
-  it("an ended plan is never rescued by the trial", () => {
+  it("a plan that ends INSIDE the free trial falls back to the trial (billing 0.7.1, the staging test)", () => {
+    // Bought on day one and refunded (or cancelled) the same day: the company's own trial still runs.
     const s = planStanding({ ...base, subscription: sub("canceled"), planRowExpiries: [at(-1)], trialStartedAt: at(-1) });
+    expect(s).toEqual({ state: "trial", open: true, until: at(13), tierKey: "crew" });
+    // A lifetime purchase refunded inside the trial: the same.
+    const refunded = planStanding({
+      ...base,
+      subscription: { status: "canceled", cancelAtPeriodEnd: false, currentPeriodEnd: NOW, tierKey: "crew", lifetime: true },
+      planRowExpiries: [NOW],
+      trialStartedAt: at(-1),
+    });
+    expect(refunded).toMatchObject({ state: "trial", open: true, until: at(13) });
+  });
+
+  it("an ended plan stays ended once the trial is over", () => {
+    const s = planStanding({ ...base, subscription: sub("canceled"), planRowExpiries: [at(-1)], trialStartedAt: at(-30) });
     expect(s.state).toBe("ended");
     expect(s.open).toBe(false);
+  });
+
+  it("a cancelled plan still paid up says ending; the trial takes over when it ends", () => {
+    const ending = planStanding({ ...base, subscription: sub("canceled"), planRowExpiries: [at(3)], trialStartedAt: at(-1) });
+    expect(ending).toMatchObject({ state: "ending", open: true, until: at(3) });
+    const later = planStanding({ ...base, now: at(5), subscription: sub("canceled"), planRowExpiries: [at(3)], trialStartedAt: at(-1) });
+    expect(later).toMatchObject({ state: "trial", open: true, until: at(13) });
   });
 });
 
@@ -120,6 +141,17 @@ describe("createPlanGate", () => {
     clock = 1001;
     await gate.isOpen("a");
     expect(reads).toBe(2);
+  });
+
+  it("forget(tenantId) drops one company's cached standing at once (billing 0.7.1), nobody else's", async () => {
+    let reads = 0;
+    const gate = createPlanGate({ standing: async () => (reads++, open), cacheMs: 60_000, now: () => 0 });
+    await gate.isOpen("a");
+    await gate.isOpen("b");
+    gate.forget?.("a");
+    await gate.isOpen("a");
+    await gate.isOpen("b");
+    expect(reads).toBe(3);
   });
 
   it("a failed read is not cached", async () => {
@@ -231,6 +263,22 @@ describe("loadCompanyPlan (PGlite)", () => {
     const a = await loadCompanyPlan(db, { tenantId: "a", now: NOW, trialStartedAt: null, trialDays: 0 });
     expect(a.standing).toMatchObject({ state: "active", tierKey: "crew" });
     expect(await liveStripeSubscription(db, "a")).toEqual({ stripeSubscriptionId: "sub_new", stripeCustomerId: "cus_a", planKey: "crew:month:usd", status: "active" });
+    await pg.close();
+  });
+
+  it("free months still running under a newer plan that ended keep the company open until they end (billing 0.7.1)", async () => {
+    const { pg, db } = await setup();
+    await pg.exec(`
+      insert into plans (id, key, name, interval) values ('p3', 'crew:once:usd', 'Crew', 'once');
+      insert into subscriptions (id, tenant_id, plan_id, stripe_subscription_id, status, current_period_end, last_event_id, created_at)
+        values ('s1', 'a', 'p1', null, 'active', '2026-11-20T00:00:00Z', 'comp:staff', '2026-09-01'),
+               ('s2', 'a', 'p3', null, 'canceled', '2026-10-15T00:00:00Z', 'refund:pi_1', '2026-10-10');
+    `);
+    const a = await loadCompanyPlan(db, { tenantId: "a", now: NOW, trialStartedAt: null, trialDays: 0 });
+    expect(a.standing).toMatchObject({ state: "active", open: true, tierKey: "crew", until: new Date("2026-11-20T00:00:00Z") });
+    // Once the free months are over too, it is ended.
+    const later = await loadCompanyPlan(db, { tenantId: "a", now: new Date("2026-12-01T00:00:00Z"), trialStartedAt: null, trialDays: 0 });
+    expect(later.standing).toMatchObject({ state: "ended", open: false });
     await pg.close();
   });
 

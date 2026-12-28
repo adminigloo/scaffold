@@ -311,7 +311,7 @@ describe("the payments screen API", () => {
       refreshUrl: () => "https://app.test/app/payments",
       feeBps: 250,
       webhookReady: true,
-      siteName: "Igloo Back Office",
+      siteName: "Kit Back Office",
       onDisconnect: (tenantId) => void disconnected.push(tenantId),
     });
   const disconnected: string[] = [];
@@ -329,7 +329,7 @@ describe("the payments screen API", () => {
     const h = handlers(null);
     const status = (await (await call(h, "co_none", "status")).json()) as { configured: boolean; configuredReason: string; takingPayments: boolean; feeOn100: number; feeText: string };
     expect(status).toMatchObject({ configured: false, takingPayments: false, feeOn100: 250 });
-    expect(status.configuredReason).toBe("Card payments aren't set up on this site yet — contact Igloo Back Office.");
+    expect(status.configuredReason).toBe("Card payments aren't set up on this site yet — contact Kit Back Office.");
     expect(status.configuredReason).not.toMatch(/[A-Z]{3,}_[A-Z]/);
     expect(status.feeText).toContain("not returned on refunds");
     expect((await call(h, "co_none", "connect")).status).toBe(409);
@@ -380,7 +380,7 @@ describe("the payments screen API", () => {
         refreshUrl: () => "https://app.test/app/payments",
         feeBps: 0,
         webhookReady: true,
-        siteName: "Igloo Back Office",
+        siteName: "Kit Back Office",
         staffDetail: () => staff,
         onError: (_error, context) => void reported.push({ route: context.route, kind: context.stripe?.kind }),
       });
@@ -413,7 +413,7 @@ describe("the payments screen API", () => {
         refreshUrl: () => "https://app.test/b",
         feeBps: 0,
         webhookReady: true,
-        siteName: "Igloo Back Office",
+        siteName: "Kit Back Office",
         staffDetail: () => true,
         onError: (_error, context) => void reported.push({ route: context.route, kind: context.stripe?.kind, fixUrl: context.stripe?.fixUrl }),
       });
@@ -449,7 +449,7 @@ describe("the payments screen API", () => {
       refreshUrl: () => "https://app.test/b",
       feeBps: 0,
       webhookReady: true,
-      siteName: "Igloo Back Office",
+      siteName: "Kit Back Office",
       staffDetail: () => true,
       onError: (error) => void reported.push(error instanceof Error ? error.message : String(error)),
     });
