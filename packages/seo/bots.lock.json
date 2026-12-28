@@ -1,6 +1,6 @@
 {
   "fingerprint": "bd853cbeec30cd25",
-  "analytics": "0.2.0",
+  "analytics": "0.8.0",
   "bots": [
     "ChatGPT-User",
     "OAI-SearchBot",

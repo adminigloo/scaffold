@@ -215,6 +215,14 @@ export interface AnalyticsHandlerConfig {
   pathPatterns?: readonly PathPattern[];
   /** Content dimensions read from the path. */
   contentTypes?: readonly ContentType[];
+  /**
+   * Paths a printed QR code encodes with no UTM tags, so an untagged scan —
+   * no referrer, no UTM, no click id — lands this new session in the
+   * `offline` bucket instead of `direct`. Default empty: behavior is
+   * unchanged unless you set this. See `classifySource`'s `printedQrPaths`
+   * and `./qr` for a short link that tags every new code instead.
+   */
+  printedQrPaths?: readonly string[];
   /** Event names that mark the session converted when sent from the client. */
   conversionEvents?: readonly string[];
   /**
@@ -576,6 +584,7 @@ export function createHandlerIn(ctx: AnalyticsContext, options: AnalyticsHandler
           userAgent,
           country: options.resolveCountry?.(req) ?? null,
           contentTypes: options.contentTypes ?? [],
+          printedQrPaths: options.printedQrPaths ?? [],
           durationDelta,
           at,
         });
@@ -694,6 +703,7 @@ async function recordPageView(
     userAgent: string;
     country: string | null;
     contentTypes: readonly ContentType[];
+    printedQrPaths: readonly string[];
     durationDelta: number;
     at: Date;
   },
@@ -738,7 +748,7 @@ async function recordPageView(
           utmContent: scrubUtm(params.get("utm_content"), limits.maxUtmLength),
           utmTerm: scrubUtm(params.get("utm_term"), limits.maxUtmLength),
           clickIdKind,
-          sourceBucket: classifySource({ referrerHost: input.referrerHost, utmSource, utmMedium, clickIdKind }),
+          sourceBucket: classifySource({ referrerHost: input.referrerHost, utmSource, utmMedium, clickIdKind, landingPath: input.path, printedQrPaths: input.printedQrPaths }),
           classifierVersion: SOURCE_CLASSIFIER_VERSION,
           country: input.country?.slice(0, 8) ?? null,
           device: ua.device,

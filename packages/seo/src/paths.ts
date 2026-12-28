@@ -162,7 +162,7 @@ export function definePaths(input: PathListInput): PathList {
       continue;
     }
     if (pathCovers("/_next", path)) {
-      issues.add(`"${path}" cannot be private: /_next/ serves the CSS, JavaScript and optimised images a search engine needs to render the site`);
+      issues.add(`"${path}" cannot be private: /_next/ serves the CSS, JavaScript and optimized images a search engine needs to render the site`);
       continue;
     }
     if (claim(path, "private")) privatePaths.push(path);

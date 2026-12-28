@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/analytics",
-  "version": "0.5.1",
+  "version": "0.8.0",
   "description": "First-party, cookieless traffic analytics for an app's own site: where visitors come from (search, AI assistants by engine, social, campaigns), what they read and click, how fast it loads, and which AI crawlers are reading it — kept in the app's own database under a table prefix you choose, with staff, testers and automation left out of every report through @adminigloo/audience.",
   "license": "UNLICENSED",
   "type": "module",
@@ -62,6 +62,26 @@
         "types": "./dist/dashboard.d.cts",
         "default": "./dist/dashboard.cjs"
       }
+    },
+    "./ads": {
+      "import": {
+        "types": "./dist/ads.d.ts",
+        "default": "./dist/ads.js"
+      },
+      "require": {
+        "types": "./dist/ads.d.cts",
+        "default": "./dist/ads.cjs"
+      }
+    },
+    "./qr": {
+      "import": {
+        "types": "./dist/qr.d.ts",
+        "default": "./dist/qr.js"
+      },
+      "require": {
+        "types": "./dist/qr.d.cts",
+        "default": "./dist/qr.cjs"
+      }
     }
   },
   "files": [
@@ -83,7 +103,7 @@
     "drizzle-orm": "catalog:peers",
     "zod": "catalog:peers",
     "react": "^18.0.0 || ^19.0.0",
-    "@adminigloo/audience": "^0.3.0"
+    "@adminigloo/audience": "^0.3.1"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -101,7 +121,8 @@
     "react": "^19.2.4",
     "@types/react": "^19.2.7",
     "react-dom": "^19.2.4",
-    "@types/react-dom": "^19.2.4"
+    "@types/react-dom": "^19.2.4",
+    "happy-dom": "^20.0.0"
   },
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",

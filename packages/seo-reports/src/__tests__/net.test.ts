@@ -184,7 +184,8 @@ describe("createSafeFetcher", () => {
   it("sends its own User-Agent", async () => {
     const net = fakeNetwork({ "https://greenacres.com/": { body: "ok" } });
     await createSafeFetcher({ allowedHosts: ["greenacres.com"], resolve: net.resolve, transport: net.transport }).fetch("https://greenacres.com/");
-    expect(net.requests[0]?.userAgent).toMatch(/^AdminIgloo-SearchCheck\//);
+    // Starts with the name @adminigloo/analytics knows the site's own audit by.
+    expect(net.requests[0]?.userAgent).toMatch(/^adminigloo-seo-reports\//);
   });
 });
 

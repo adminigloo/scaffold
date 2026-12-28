@@ -640,6 +640,15 @@ export interface OrganizationInput {
   url?: string;
   /** A square raster image of at least 112×112 (not favicon.ico). */
   logo?: ImageInput;
+  /**
+   * Falls back to the site's own disclaimer (`defineSite({ disclaimer })`,
+   * for a site built around somebody else's work), appended as its own
+   * sentence when not already in `description` — the same line llms.txt and
+   * llms-full.txt carry under the summary, so an answer engine and a
+   * knowledge-graph reader get the same disambiguation (a hiking site's
+   * Organization node and its llms files both carry "Not to be confused
+   * with golf trail cards…").
+   */
   description?: string;
   legalName?: string;
   /** Social and directory profiles, never a page on this site. Empty and falsy entries are dropped; an empty list is omitted. */
@@ -653,6 +662,13 @@ export interface OrganizationInput {
   id?: string;
 }
 
+/** `description`, with the site's disclaimer (if any) appended as its own sentence — unless it is already there. */
+function withDisclaimer(site: Site, description: string | undefined): string | undefined {
+  if (!site.disclaimer) return description;
+  if (description && description.includes(site.disclaimer)) return description;
+  return description ? `${oneLine(description)} ${site.disclaimer}` : site.disclaimer;
+}
+
 export function organization(site: Site, input: OrganizationInput = {}): JsonLdNode {
   const issues = new Issues("organization");
   const type = oneOf(issues, input.type ?? "Organization", ORGANIZATION_TYPES, "type");
@@ -664,7 +680,7 @@ export function organization(site: Site, input: OrganizationInput = {}): JsonLdN
     legalName: text(issues, input.legalName, "legalName", false),
     url: url(site, issues, input.url, "url") ?? pageUrl(site, "/"),
     logo: logo(site, issues, input.logo, "logo"),
-    description: text(issues, input.description, "description", false),
+    description: text(issues, withDisclaimer(site, input.description), "description", false),
     email: input.email,
     telephone: input.telephone,
     address: address(issues, input.address, "address"),
@@ -925,6 +941,97 @@ export function product(site: Site, input: ProductInput): JsonLdNode {
           : offers.map((o, i) => offer(site, issues, o, `offers[${i}]`, canonical ?? undefined)),
     aggregateRating: aggregateRating(issues, input.aggregateRating, "aggregateRating"),
     review: input.reviews?.map((r, i) => review(site, issues, r, `reviews[${i}]`, rich)),
+  });
+}
+
+const MONTHLY_WORD = /\bmonth(ly)?\b/i;
+const YEARLY_WORD = /\b(year(ly)?|annual(ly)?)\b/i;
+
+/**
+ * A subscription plan's name with how often it bills, so the monthly and
+ * yearly rows of one plan don't read as two prices of the same product (a
+ * bare "Pro" sold both ways was exactly that until a client site's Rich
+ * Results report flagged the pair). A name that already says so is left
+ * alone; a one-time plan's name (no `cadence`) is unchanged.
+ */
+export function pricingPlanName(name: string, cadence: "monthly" | "yearly" | undefined): string {
+  const clean = oneLine(name);
+  if (cadence === "monthly") return MONTHLY_WORD.test(clean) ? clean : `${clean} (monthly)`;
+  if (cadence === "yearly") return YEARLY_WORD.test(clean) ? clean : `${clean} (yearly)`;
+  return clean;
+}
+
+export interface PricingPlanProductInput extends RichResultOption {
+  /** The plan's own page — usually the pricing page. */
+  path: string;
+  /** Without "(monthly)"/"(yearly)": `pricingPlanProduct` adds it unless the name already says so. */
+  name: string;
+  description?: string;
+  /**
+   * Major units (39.99), never cents. `null` for a plan with no public price
+   * (an "Enterprise — contact us" row): `pricingPlanProduct` returns `null`
+   * rather than an invalid bare Product — a Product with neither offers, an
+   * aggregate rating nor rated reviews is an invalid item in Google's Rich
+   * Results report.
+   */
+  price: number | string | null;
+  /** ISO 4217, e.g. "USD". */
+  currency: string;
+  /** Billed once a month or once a year; omit for a one-time purchase. */
+  cadence?: "monthly" | "yearly";
+  availability?: Availability;
+  /** The page the plan is bought on. Defaults to `path`. */
+  url?: string;
+  /**
+   * The brand's own logo: software has no product photo, and Google reads a
+   * Product with an Offer as a merchant listing, which requires one
+   * regardless. The same URL given to `organization({ logo })` works here.
+   */
+  image: ImageInput;
+  /** The plan's catalog slug (unique per plan, shared by its monthly and yearly rows). Becomes `sku`; never a `gtin` — a barcode doesn't apply to software. */
+  sku?: string;
+  /** A brand name, or a ref (e.g. to the site's Organization). Default: the site's Organization. */
+  brand?: string | Ref;
+  /** Only when real reviews exist — never invented to fill the field. `aggregateRatingFrom` turns raw ratings into this once there are enough of them. */
+  aggregateRating?: AggregateRatingInput;
+  /** Several plans on one page each need their own; default is `sku` (and `cadence`, so the monthly and yearly rows of one plan get distinct nodes). */
+  id?: string;
+}
+
+/**
+ * One pricing plan as a Product with a real Offer — software/subscription
+ * plans, generalized from a client site's `components/seo/schemas.ts`
+ * `pricingProductSchema` (`image` is the Organization's logo, `sku` is the
+ * plan's slug, the monthly and yearly rows of one plan get distinct names,
+ * no `gtin`, a rating only when real reviews are passed) — built on
+ * `product()`, so it gets the same by-construction checks (an image once
+ * there's an offer, a valid `gtin` shape, a Product that is not emitted
+ * bare).
+ *
+ * `null` for `price` (a plan with no public price, "Contact us") returns
+ * `null`: there is nothing to emit that would not be an invalid Product.
+ */
+export function pricingPlanProduct(site: Site, input: PricingPlanProductInput): JsonLdNode | null {
+  if (input.price === null || input.price === undefined) return null;
+  const idParts = [input.sku, input.cadence].filter(Boolean).join("-");
+  const id = input.id ?? (idParts || undefined);
+  return product(site, {
+    path: input.path,
+    name: pricingPlanName(input.name, input.cadence),
+    description: input.description,
+    image: input.image,
+    sku: input.sku,
+    brand: input.brand ?? ref(organizationId(site)),
+    offers: {
+      price: input.price,
+      currency: input.currency,
+      availability: input.availability,
+      url: input.url,
+      billing: input.cadence === "monthly" ? "month" : input.cadence === "yearly" ? "year" : undefined,
+    },
+    aggregateRating: input.aggregateRating,
+    richResult: input.richResult,
+    id,
   });
 }
 

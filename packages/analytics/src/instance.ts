@@ -48,6 +48,7 @@ import {
   type Website,
 } from "./websites.js";
 import { importVisitsIn, type ImportVisitsInput, type ImportVisitsResult } from "./import.js";
+import * as readiness from "./readiness.js";
 import * as reports from "./reports.js";
 import { analyticsTables, type AnalyticsTables } from "./schema.js";
 import { createCrawlerVerifier, type CrawlerVerifier } from "./verify.js";
@@ -250,11 +251,15 @@ export function createAnalytics(options: CreateAnalyticsOptions) {
     getLandingPages: gated(reports.getLandingPages),
     getTopClicks: gated(reports.getTopClicks),
     getEventVisits: gated(reports.getEventVisits),
+    /** Conversions recorded in the range, by name (0.7): to compare with the app's own counts. */
+    getConversionCounts: gated(reports.getConversionCounts),
     getWebVitals: gated(reports.getWebVitals),
     getAiAssistantTraffic: gated(reports.getAiAssistantTraffic),
     getCrawlers: gated(reports.getCrawlers),
     getRecentAiReads: gated(reports.getRecentAiReads),
     getAiCoverage: gated(reports.getAiCoverage),
+    /** The "ready to market" checklist (0.7): speed, counting, sources, campaigns, ad IDs, Search Console. For `<MarketReadiness>`. */
+    getMarketReadiness: gated(readiness.getMarketReadiness),
     /** Always leaves the internal audience out, whatever the caller passes. */
     getPublicSnapshot: gated(reports.getPublicSnapshot),
     /**

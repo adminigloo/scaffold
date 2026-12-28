@@ -1,5 +1,6 @@
 import { cardLayerUrl, type CardLayer, type CardMotion, type CardMotionPiece } from "../card-parts.js";
 import { DEFAULT_MOTION, groundScale, motionFrames, motionLayers, motionSeconds, pieceAt, wordsAt, type MotionLayer, type MotionSpec } from "./motion.js";
+import { DEFAULT_SCENE, sceneFrames, takeClocks, type Scene } from "./scene.js";
 import { DEFAULT_SLIDESHOW, frameLayers, slideshowFrames, type FrameLayer, type SlideshowSpec } from "./timeline.js";
 
 /**
@@ -91,13 +92,13 @@ function even(n: number): number {
   return Math.max(2, Math.round(n / 2) * 2);
 }
 
-/** Draws frame `f` onto the canvas. */
-type DrawFrame = (ctx: Context2D, frame: number) => void;
+/** Draws frame `f` onto the canvas (a scene may need a moment to flatten its stage). */
+type DrawFrame = (ctx: Context2D, frame: number) => void | Promise<void>;
 
 /** Every frame, drawn and encoded: H.264 in an MP4, the moov atom first, no sound. */
 async function encodeFrames(width: number, height: number, fps: number, frames: number, draw: DrawFrame, options: Pick<MakeVideoOptions, "onProgress" | "signal">): Promise<MadeVideo> {
   const stop = () => {
-    if (options.signal?.aborted) throw new DOMException("The video was cancelled.", "AbortError");
+    if (options.signal?.aborted) throw new DOMException("The video was canceled.", "AbortError");
   };
   stop();
   const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH } = await import("mediabunny");
@@ -112,7 +113,7 @@ async function encodeFrames(width: number, height: number, fps: number, frames: 
   try {
     for (let f = 0; f < frames; f++) {
       stop();
-      draw(ctx, f);
+      await draw(ctx, f);
       await source.add(f / fps, 1 / fps);
       options.onProgress?.((f + 1) / frames);
     }
@@ -142,7 +143,7 @@ export async function makeSlideshowVideo(imageUrls: readonly string[], options: 
   };
   const fetcher = options.fetcher ?? fetch;
   const stop = () => {
-    if (options.signal?.aborted) throw new DOMException("The video was cancelled.", "AbortError");
+    if (options.signal?.aborted) throw new DOMException("The video was canceled.", "AbortError");
   };
 
   const slides = await Promise.all(
@@ -354,5 +355,63 @@ export async function makeCardVideo(cards: readonly VideoCard[], options: MakeCa
     throw error;
   } finally {
     for (const bitmap of opened) bitmap.close();
+  }
+}
+
+export interface MakeSceneVideoOptions {
+  /** Frames a second (default 30). Keep it at 23 or more: TikTok and Instagram refuse slower video. */
+  readonly fps?: number;
+  /** How many times the loop plays (default 2). */
+  readonly loops?: number;
+  /** The video's size; the scene's own when left out. The stage is drawn to fill it. */
+  readonly width?: number;
+  readonly height?: number;
+  /**
+   * Take over the page's clocks while the video is made (default true): performance.now(),
+   * requestAnimationFrame and every CSS and Web animation step with the video's own time
+   * (./scene.ts `takeClocks`). Leave it on for a stage with live characters.
+   */
+  readonly clocks?: boolean;
+  /** Called after each frame with how much is done, 0 to 1. */
+  readonly onProgress?: (done: number) => void;
+  /** Stops the work; the promise rejects with an AbortError. */
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * A scene (./scene.ts) as an MP4 clip, frame by frame on the scene's own clock: each frame
+ * the page's clocks are set to its moment, the scene is put there, and its stage is
+ * flattened and drawn. A whole number of loops, so the clip repeats with no seam. Takes as
+ * long as the drawing takes (a stage with two live characters, about a minute for two
+ * 12-second loops on a laptop); the clip plays at its own speed regardless.
+ */
+export async function makeSceneVideo(scene: Scene, options: MakeSceneVideoOptions = {}): Promise<MadeVideo> {
+  const fps = options.fps ?? DEFAULT_SCENE.fps;
+  const loops = options.loops ?? DEFAULT_SCENE.loops;
+  const width = even(options.width ?? scene.width);
+  const height = even(options.height ?? scene.height);
+  const frames = sceneFrames(scene.loop, { fps, loops });
+  const clock = options.clocks === false ? null : takeClocks();
+  try {
+    return await encodeFrames(
+      width,
+      height,
+      fps,
+      frames,
+      async (ctx, f) => {
+        const t = f / fps;
+        clock?.tick(t);
+        scene.seek(t);
+        clock?.settle(t);
+        const picture = await scene.snapshot();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(picture, 0, 0, width, height);
+      },
+      options,
+    );
+  } finally {
+    clock?.release();
   }
 }

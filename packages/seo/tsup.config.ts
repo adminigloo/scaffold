@@ -5,7 +5,7 @@ import { defineConfig } from "tsup";
 const analyticsVersion: string = JSON.parse(readFileSync("node_modules/@adminigloo/analytics/package.json", "utf8")).version;
 
 /**
- * Three entries, one build: none of them is a client module.
+ * Four entries, one build: none of them is a client module.
  *
  *   - `.` is the pure core: no React, no Next, no Node APIs (it runs on the
  *     edge). It BUNDLES @adminigloo/analytics' `crawlers` module (a
@@ -16,6 +16,10 @@ const analyticsVersion: string = JSON.parse(readFileSync("node_modules/@adminigl
  *   - `./react` is a server-safe component (no hooks), so it gets NO
  *     "use client" banner: structured data belongs in the server HTML.
  *   - `./og` imports `next/og`, an optional peer, kept external.
+ *   - `./testing` is no-network helpers a project's own vitest suite calls
+ *     (NAP consistency, metadata-fits). Pure too, and deliberately separate
+ *     from `.`: a page bundle that only ever imports from `.` never carries
+ *     test-only code.
  *
  * `clean` is done once in the build script (the feedback package's lesson).
  *
@@ -26,10 +30,10 @@ const analyticsVersion: string = JSON.parse(readFileSync("node_modules/@adminigl
  * package.
  */
 export default defineConfig({
-  entry: ["src/index.ts", "src/react.tsx", "src/og.tsx"],
+  entry: ["src/index.ts", "src/react.tsx", "src/og.tsx", "src/testing.ts"],
   format: ["esm", "cjs"],
   dts: true,
   clean: false,
   external: ["react", "react/jsx-runtime", "react-dom", "next", "next/og"],
-  define: { __ADMINIGLOO_ANALYTICS_VERSION__: JSON.stringify(analyticsVersion) },
+  define: { __KIT_ANALYTICS_VERSION__: JSON.stringify(analyticsVersion) },
 });

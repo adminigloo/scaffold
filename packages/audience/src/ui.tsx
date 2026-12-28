@@ -24,7 +24,7 @@ import type { DateLike, ExcludedView, PreviewView, RuleDraft, RuleView, RunView 
 /**
  * @adminigloo/audience/ui — the admin components. Display only: they fetch
  * nothing, store nothing, and take plain data plus callbacks, so a Riddler Go
- * page fills them with server actions, the AdminIgloo site with tRPC, anything
+ * page fills them with server actions, the reference site with tRPC, anything
  * with fetch. Every callback may reject; the component shows the error's
  * message and stays usable.
  *

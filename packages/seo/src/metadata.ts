@@ -146,6 +146,12 @@ export interface PageMetadataWithOwnImage extends Omit<PageMetadata, "openGraph"
  * removed: "X | Brand | Brand" → "X | Brand", "Brand — Tagline | Brand" →
  * "Brand — Tagline" (both shapes were live on trailcards). A hyphen joins
  * words, so "Go-Kart Racing" does not name the brand "Go".
+ *
+ * `pageMetadata` enforces no length budget: a title of any length reaches
+ * `pageMetadata` unchanged. Build a title that already fits with
+ * `titleBudget(site)` and `fitTitle` (`./title-budget`) before calling
+ * `pageMetadata`, the way `brandTitle` itself assumes a budget of `60 -
+ * (site.titleSeparator + site.name).length` characters.
  */
 export function brandTitle(site: Pick<Site, "name" | "titleSeparator">, title: string, options: { brand?: boolean } = {}): string {
   let clean = oneLine(title);

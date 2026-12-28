@@ -2,6 +2,37 @@ import { useCallback, useEffect, useState, type ReactElement } from "react";
 import type { SearchCheckOverviewWire, SiteCheckSummaryWire, SiteCheckWire, WorkItemWire } from "./wire.js";
 
 /**
+ * The report's other panels — a rank-check history table, a "pages on
+ * Google" counter, a search-performance chart, a plain-text "Copy report"
+ * button, and the layout shell that composes sections around them — live
+ * in `./report-ui.js` and are re-exported here so they ship on this same
+ * `./ui` entry, beside `<SearchCheck>`.
+ */
+export {
+  CopyReportButton,
+  formatRankPositions,
+  pagesOnGoogleVerdictTone,
+  pagesOnGoogleVerdictWord,
+  PagesOnGoogleCounter,
+  RankCheckHistory,
+  ReportLayout,
+  ReportSection,
+  searchPerformancePctChange,
+  SearchPerformanceChart,
+  Sparkline,
+  toRankPositions,
+} from "./report-ui.js";
+export type {
+  CopyReportButtonProps,
+  PagesOnGoogleCounterProps,
+  RankCheckHistoryProps,
+  ReportLayoutProps,
+  ReportSectionProps,
+  SearchPerformanceChartProps,
+  SparklineProps,
+} from "./report-ui.js";
+
+/**
  * THE DROP-IN SEARCH CHECK SCREEN (0.2), on the `./ui` entry:
  *
  *   <SearchCheck transport={createSearchCheckTransport({ baseUrl: "/api/app/{id}/search-check" })} />

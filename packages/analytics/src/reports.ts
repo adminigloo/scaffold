@@ -589,6 +589,35 @@ export async function getEventVisits(ctx: AnalyticsContext, query: ReportQuery, 
   return out;
 }
 
+/**
+ * Conversions recorded in the range, by the name (or label) they were
+ * recorded under, for comparing with the app's own counts of the same thing:
+ * "14 of 21 purchases came with a visit" (0.7, the readiness checklist). Every
+ * conversion counts, so two purchases in one visit are two. One that found no
+ * live visit was never recorded at all, which is what the comparison shows.
+ */
+export async function getConversionCounts(ctx: AnalyticsContext, query: ReportQuery, names: readonly string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = Object.fromEntries(names.map((name) => [name, 0]));
+  if (names.length === 0) return out;
+  const e = ctx.t.events;
+  const result = await ctx.db
+    .select({ label: e.label, conversions: sql<number>`count(*)::int` })
+    .from(e)
+    .where(
+      and(
+        eq(e.tenantId, query.tenantId),
+        eq(e.name, "conversion"),
+        gte(e.occurredAt, query.from),
+        lt(e.occurredAt, query.to),
+        inArray(e.label, [...names]),
+        countedThroughSession(ctx, e.sessionId, query),
+      ),
+    )
+    .groupBy(e.label);
+  for (const row of result) if (row.label && row.label in out) out[row.label] = n(row.conversions);
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Speed
 // ---------------------------------------------------------------------------

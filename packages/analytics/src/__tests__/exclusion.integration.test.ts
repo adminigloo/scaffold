@@ -8,6 +8,7 @@ import { getOverview as legacyGetOverview } from "../legacy.js";
 import type { ReportQuery } from "../reports.js";
 import { createTestDb, tenant, type TestDb } from "./pglite.js";
 import { analyticsTables, type AnalyticsTables } from "../schema.js";
+import { SOURCE_CLASSIFIER_VERSION } from "../sources.js";
 
 /**
  * Rachel's requirement, end to end on real Postgres: a staff member browsing
@@ -145,6 +146,7 @@ const SESSION_REPORTS: Record<string, (a: Analytics, q: ReportQuery) => Promise<
   getTopClicks: async (a, q) => sum((await a.getTopClicks(q)).map((row) => row.clicks)),
   "getTopClicks:visits": async (a, q) => sum((await a.getTopClicks(q)).map((row) => row.visits)),
   getEventVisits: async (a, q) => sum(Object.values(await a.getEventVisits(q, ["book_call", "call_booked"]))),
+  getConversionCounts: async (a, q) => sum(Object.values(await a.getConversionCounts(q, ["call_booked"]))),
   getWebVitals: async (a, q) => (await a.getWebVitals(q)).summary.find((entry) => entry.metric === "LCP")?.samples ?? 0,
   "getWebVitals:byEntryPage": async (a, q) =>
     sum((await a.getWebVitals(q)).byEntryPage.flatMap((page) => page.metrics.filter((m) => m.metric === "LCP").map((m) => m.samples))),
@@ -162,6 +164,7 @@ const NOT_VISITOR_READS: Record<string, string> = {
   getRecentAiReads: "crawler rows; tested below",
   getAiCoverage: "crawler rows; tested below",
   getPublicSnapshot: "always excludes — tested below",
+  getMarketReadiness: "sentences built from the counted reports above (vitals, trend, overview, conversion counts, campaigns) — tested below",
 };
 
 describe("every report leaves the internal audience out by default", () => {
@@ -187,7 +190,7 @@ describe("every report leaves the internal audience out by default", () => {
     expect(sessions.find((row) => row.id !== staffVisit.sessionId)!.internalReason).toBeNull();
     for (const row of sessions) {
       expect(row.actorKey).toBeNull();
-      expect(row.classifierVersion).toBe(2);
+      expect(row.classifierVersion).toBe(SOURCE_CLASSIFIER_VERSION);
       expect(JSON.stringify(row)).not.toContain(STAFF_IP);
       expect(JSON.stringify(row)).not.toContain(CUSTOMER_IP);
     }
@@ -218,6 +221,13 @@ describe("every report leaves the internal audience out by default", () => {
     const unlisted = reports.filter((key) => !measured.has(key) && !(key in NOT_VISITOR_READS));
     expect(unlisted).toEqual([]);
     for (const reason of Object.values(NOT_VISITOR_READS)) expect(reason.length).toBeGreaterThan(10);
+  });
+
+  it("the readiness checklist counts the customer's booking, not the staff member's", async () => {
+    const line = async (includeInternal: boolean) =>
+      (await ctx.analytics.getMarketReadiness({ ...q, includeInternal, expected: { call_booked: 2 }, now: NOW })).checks.find((check) => check.title.includes("call_booked"))!.detail;
+    expect(await line(false)).toBe("1 of 2 came with a visit (50%), so the rest can't be traced to an ad, a post or a search.");
+    expect(await line(true)).toBe("2 of 2 came with a visit (100%).");
   });
 
   it("includeInternal is per call: the next call excludes again", async () => {
@@ -352,7 +362,7 @@ describe("the site's own SEO audit", () => {
     expect(counted.topPaths.map((row) => row.path).sort()).toEqual(["/", "/pricing"]);
 
     const everyone = await ctx.analytics.getCrawlers({ ...q, includeInternal: true });
-    expect(everyone.bots.map((bot) => bot.botName).sort()).toEqual(["AdminIgloo audit", "ChatGPT-User", "GPTBot"]);
+    expect(everyone.bots.map((bot) => bot.botName).sort()).toEqual(["ChatGPT-User", "GPTBot", "AdminIgloo audit"].sort()); // sorted, so the brand's spelling can't move it
     expect(everyone.byKind["seo-tool"]).toBe(3);
     // AI numbers were never touched by it.
     expect(everyone.aiHits).toBe(counted.aiHits);

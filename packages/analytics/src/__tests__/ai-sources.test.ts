@@ -9,7 +9,10 @@ import {
   referrerHostOf,
   SOURCE_CLASSIFIER_VERSION,
 } from "../sources.js";
-import { ASSISTANT_BOT_ENGINES, classifyCrawler } from "../crawlers.js";
+import { ASSISTANT_BOT_ENGINES, classifyCrawler, DEFAULT_EXCLUDED_BOTS, SEO_AUDIT_BOT_NAME } from "../crawlers.js";
+// The fetcher's own source (it imports only node built-ins), so the two
+// packages are checked against each other at the same commit.
+import { DEFAULT_USER_AGENT } from "../../../seo-reports/src/net.js";
 
 const own = ["adminigloo.com"];
 /** What ingest stores and classifies: the referrer HOST (never its path) plus the utm source. */
@@ -143,13 +146,20 @@ describe("AI assistant traffic, by engine", () => {
     }
   });
 
-  it("is classifier version 2 (0.1 rows carry null)", () => {
-    expect(SOURCE_CLASSIFIER_VERSION).toBe(2);
+  it("is classifier version 3 (0.1 rows carry null)", () => {
+    expect(SOURCE_CLASSIFIER_VERSION).toBe(3);
   });
 });
 
 describe("the site's own SEO audit", () => {
   it("is a bot, never a visitor", () => {
     expect(classifyCrawler("adminigloo-seo-reports/0.1")).toMatchObject({ name: "AdminIgloo audit", kind: "seo-tool" });
+  });
+
+  // seo-reports 0.2 and 0.3 sent "AdminIgloo-SearchCheck/0.2" alone, so the site's own
+  // check landed in the crawler reports as an outside bot.
+  it("is what @adminigloo/seo-reports' fetcher actually sends, and the reports leave it out by default", () => {
+    expect(classifyCrawler(DEFAULT_USER_AGENT)).toMatchObject({ name: SEO_AUDIT_BOT_NAME, kind: "seo-tool" });
+    expect(DEFAULT_EXCLUDED_BOTS).toContain(SEO_AUDIT_BOT_NAME);
   });
 });

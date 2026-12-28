@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifySource, clickIdKindOf, referrerHostOf } from "../sources.js";
+import { classifySource, clickIdKindOf, isPaidClickIdKind, isSocialClickIdKind, referrerHostOf, type ClickIdKind } from "../sources.js";
 import { classifyCrawler, isAiCrawlerKind } from "../crawlers.js";
 import { contentOf, hmacHex, isEngaged, looksLikeToken, normalizePath, parseUserAgent } from "../visitor.js";
 import { dayIn, scrubLabel, scrubUtm } from "../ingest.js";
@@ -8,8 +8,12 @@ import { rateWebVital, summarizeWebVitals } from "../vitals.js";
 import { daysIn, deltaPct, kpi, lastDays, priorPeriod, zeroFill } from "../periods.js";
 
 const own = ["adminigloo.com"];
-const src = (referrer: string | null, utm: { source?: string; medium?: string } = {}, clickIdKind: "gclid" | null = null) =>
-  classifySource({ referrerHost: referrerHostOf(referrer, own), utmSource: utm.source, utmMedium: utm.medium, clickIdKind });
+const src = (
+  referrer: string | null,
+  utm: { source?: string; medium?: string } = {},
+  clickIdKind: ClickIdKind | null = null,
+  extra: { landingPath?: string | null; printedQrPaths?: readonly string[] } = {},
+) => classifySource({ referrerHost: referrerHostOf(referrer, own), utmSource: utm.source, utmMedium: utm.medium, clickIdKind, ...extra });
 
 describe("classifySource", () => {
   it("buckets the common referrers", () => {
@@ -60,6 +64,48 @@ describe("classifySource", () => {
     expect(clickIdKindOf(new URLSearchParams("gclid=abc123&x=1"))).toBe("gclid");
     expect(clickIdKindOf(new URLSearchParams("fbclid=zzz"))).toBe("fbclid");
     expect(clickIdKindOf(new URLSearchParams("q=1"))).toBeNull();
+  });
+
+  it("fbclid alone is social, not paid — Facebook and Instagram add it to every outbound link", () => {
+    expect(src(null, {}, "fbclid")).toBe("social");
+    expect(src("https://www.facebook.com/", {}, "fbclid")).toBe("social");
+    // Still follows the referrer when there is one that isn't social: the click id alone never overrides a host.
+    expect(src("https://www.google.com/", {}, "fbclid")).toBe("organic");
+    expect(src("https://somebody.dev/post", {}, "fbclid")).toBe("referral");
+  });
+
+  it("fbclid plus a paid utm, or plus a paid click id on the same link, is paid", () => {
+    expect(src(null, { medium: "paid_social" }, "fbclid")).toBe("paid");
+    expect(src(null, { source: "facebook_ads" }, "fbclid")).toBe("paid");
+    // clickIdKindOf finds the first PRESENT param, paid ones first, so a link with both reads as paid.
+    expect(clickIdKindOf(new URLSearchParams("gclid=abc&fbclid=zzz"))).toBe("gclid");
+    expect(src(null, {}, "gclid")).toBe("paid");
+  });
+
+  it("every paid click id, including the two added for this fix, reads as paid on its own", () => {
+    const paidKinds: ClickIdKind[] = ["gclid", "gbraid", "wbraid", "dclid", "msclkid", "epik", "ttclid", "li_fat_id", "twclid"];
+    for (const kind of paidKinds) {
+      expect([kind, src(null, {}, kind)]).toEqual([kind, "paid"]);
+      expect([kind, isPaidClickIdKind(kind)]).toEqual([kind, true]);
+      expect([kind, isSocialClickIdKind(kind)]).toEqual([kind, false]);
+    }
+    expect(isPaidClickIdKind("fbclid")).toBe(false);
+    expect(isSocialClickIdKind("fbclid")).toBe(true);
+    expect(isPaidClickIdKind(null)).toBe(false);
+    expect(isSocialClickIdKind(undefined)).toBe(false);
+  });
+
+  it("printedQrPaths: an untagged landing on a listed path is offline, but only with no referrer, utm or click id", () => {
+    expect(src(null, {}, null, { landingPath: "/go", printedQrPaths: ["/go"] })).toBe("offline");
+    expect(src(null, {}, null, { landingPath: "/go/", printedQrPaths: ["/go"] })).toBe("offline"); // a trailing slash still matches
+    expect(src(null, {}, null, { landingPath: "/go?x=1", printedQrPaths: ["/go"] })).toBe("offline"); // query dropped before matching
+    // Unchanged without it: the default is empty, and a path not in the list is still direct.
+    expect(src(null, {}, null, { landingPath: "/go" })).toBe("direct");
+    expect(src(null, {}, null, { landingPath: "/elsewhere", printedQrPaths: ["/go"] })).toBe("direct");
+    // Weaker than any other evidence: a referrer, a utm tag or a click id all win.
+    expect(src("https://www.google.com/", {}, null, { landingPath: "/go", printedQrPaths: ["/go"] })).toBe("organic");
+    expect(src(null, { source: "newsletter", medium: "email" }, null, { landingPath: "/go", printedQrPaths: ["/go"] })).toBe("email");
+    expect(src(null, {}, "fbclid", { landingPath: "/go", printedQrPaths: ["/go"] })).toBe("social");
   });
 });
 

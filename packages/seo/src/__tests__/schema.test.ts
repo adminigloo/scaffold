@@ -9,6 +9,7 @@ import {
   breadcrumbId,
   breadcrumbList,
   collectionPage,
+  defineSite,
   event,
   faqPage,
   graph,
@@ -23,6 +24,8 @@ import {
   personId,
   place,
   PLACE_TYPES,
+  pricingPlanName,
+  pricingPlanProduct,
   product,
   ref,
   SeoError,
@@ -39,6 +42,7 @@ import {
   type JsonLdNode,
 } from "../index.js";
 import { site } from "./fixtures.js";
+import { SITE_INPUT } from "./fixtures.js";
 
 function issuesOf(build: () => unknown): string[] {
   try {
@@ -492,6 +496,105 @@ describe("aggregateRatingFrom", () => {
       worstRating: 1,
       ratingCount: 3,
     });
+  });
+});
+
+/**
+ * Generalized from a client app's components/seo/schemas.ts pricingProductSchema
+ * (image = the brand mark, sku = the plan's slug, a subscription's name ends
+ * in "(monthly)"/"(yearly)", no gtin, no invented rating), built on product()
+ * so the same by-construction checks apply.
+ */
+describe("pricingPlanProduct", () => {
+  const pricingSite = defineSite({ ...SITE_INPUT, url: "https://example.com" });
+
+  it("builds a monthly plan: the brand's logo as image, the slug as sku, the cadence in the name, no gtin", () => {
+    const pro = pricingPlanProduct(pricingSite, {
+      path: "/pricing",
+      name: "Pro",
+      image: "/marketing/logo.png",
+      sku: "pro",
+      price: 29,
+      currency: "USD",
+      cadence: "monthly",
+    })!;
+    expect(pro).toMatchObject({
+      "@type": "Product",
+      "@id": "https://example.com/pricing#pro-monthly",
+      name: "Pro (monthly)",
+      image: ["https://example.com/marketing/logo.png"],
+      sku: "pro",
+      brand: { "@id": organizationId(pricingSite) },
+      offers: {
+        "@type": "Offer",
+        price: "29.00",
+        priceCurrency: "USD",
+        url: "https://example.com/pricing",
+        priceSpecification: { "@type": "UnitPriceSpecification", unitCode: "MON", billingIncrement: 1 },
+      },
+    });
+    expect(JSON.stringify(pro)).not.toContain("gtin");
+    expect(pro.aggregateRating).toBeUndefined();
+  });
+
+  it("builds the yearly row of the same plan with a different name and @id", () => {
+    const yearly = pricingPlanProduct(pricingSite, { path: "/pricing", name: "Pro", image: "/logo.png", sku: "pro", price: 290, currency: "USD", cadence: "yearly" })!;
+    expect(yearly.name).toBe("Pro (yearly)");
+    expect(yearly["@id"]).toBe("https://example.com/pricing#pro-yearly");
+    expect((yearly.offers as { priceSpecification: { unitCode: string } }).priceSpecification.unitCode).toBe("ANN");
+  });
+
+  it("leaves a name alone that already says how it bills", () => {
+    expect(pricingPlanProduct(pricingSite, { path: "/pricing", name: "Pro Monthly", image: "/logo.png", price: 29, currency: "USD", cadence: "monthly" })!.name).toBe("Pro Monthly");
+    expect(pricingPlanProduct(pricingSite, { path: "/pricing", name: "Pro Annual", image: "/logo.png", price: 290, currency: "USD", cadence: "yearly" })!.name).toBe("Pro Annual");
+  });
+
+  it("leaves a one-time plan's name and offer unchanged, with no billing period", () => {
+    const oneTime = pricingPlanProduct(pricingSite, { path: "/shop/widget", name: "Widget", image: "/widget.png", price: 15, currency: "USD" })!;
+    expect(oneTime.name).toBe("Widget");
+    expect(oneTime.offers).not.toHaveProperty("priceSpecification");
+    expect(oneTime["@id"]).toBe("https://example.com/shop/widget#product"); // no sku, no cadence: falls back to product()'s own default
+  });
+
+  it("returns null for a plan with no public price, instead of an invalid bare Product", () => {
+    expect(pricingPlanProduct(pricingSite, { path: "/pricing", name: "Enterprise", image: "/logo.png", price: null, currency: "USD" })).toBeNull();
+  });
+
+  it("forwards an aggregateRating only when one is given — never invents one", () => {
+    const rated = pricingPlanProduct(pricingSite, {
+      path: "/pricing",
+      name: "Pro",
+      image: "/logo.png",
+      sku: "pro",
+      price: 29,
+      currency: "USD",
+      cadence: "monthly",
+      aggregateRating: { value: 4.8, count: 25 },
+    })!;
+    expect(rated.aggregateRating).toMatchObject({ ratingValue: 4.8, ratingCount: 25 });
+  });
+
+  it("an explicit id wins over the sku-cadence default", () => {
+    expect(pricingPlanProduct(pricingSite, { path: "/pricing", id: "custom", name: "Pro", image: "/logo.png", sku: "pro", price: 29, currency: "USD", cadence: "monthly" })!["@id"]).toBe(
+      "https://example.com/pricing#custom",
+    );
+  });
+
+  it("still throws for data product() itself refuses, e.g. a malformed price", () => {
+    expect(issuesOf(() => pricingPlanProduct(pricingSite, { path: "/pricing", name: "Pro", image: "/logo.png", price: "$5", currency: "USD" }))).toEqual(['offers.price must be a plain decimal like "39.99"']);
+  });
+});
+
+describe("pricingPlanName", () => {
+  it('appends "(monthly)" or "(yearly)" unless the name already says so', () => {
+    expect(pricingPlanName("Pro", "monthly")).toBe("Pro (monthly)");
+    expect(pricingPlanName("Pro", "yearly")).toBe("Pro (yearly)");
+    expect(pricingPlanName("Pro Monthly", "monthly")).toBe("Pro Monthly");
+    expect(pricingPlanName("Pro Annual", "yearly")).toBe("Pro Annual");
+  });
+
+  it("leaves a name unchanged with no cadence, trimmed and whitespace-collapsed", () => {
+    expect(pricingPlanName("  Pro   Plan  ", undefined)).toBe("Pro Plan");
   });
 });
 

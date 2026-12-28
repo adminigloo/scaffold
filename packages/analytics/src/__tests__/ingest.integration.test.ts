@@ -273,6 +273,35 @@ describe("the beacon body", () => {
   });
 });
 
+describe("printedQrPaths (0.8): an untagged scan of a known printed path", () => {
+  it("counts as offline when the path is listed, and the same bare landing elsewhere stays direct", async () => {
+    const tenantId = tenant("qr");
+    const { handler } = handlerFor(tenantId, { printedQrPaths: ["/go"] });
+    // Different IPs: two visitors, not a second page of the same visit.
+    await handler.handle(beacon({ t: "pageview", d: "doc_qr_00000001", p: "/go" }, { "x-forwarded-for": "203.0.113.10" }));
+    await handler.handle(beacon({ t: "pageview", d: "doc_qr_00000002", p: "/" }, { "x-forwarded-for": "203.0.113.11" }));
+    const byPath = Object.fromEntries((await sessionsOf(tenantId)).map((row) => [row.landingPath, row.sourceBucket]));
+    expect(byPath["/go"]).toBe("offline");
+    expect(byPath["/"]).toBe("direct");
+  });
+
+  it("changes nothing unless it's set: the same bare landing on /go stays direct", async () => {
+    const tenantId = tenant("qr_unset");
+    const { handler } = handlerFor(tenantId);
+    await handler.handle(beacon({ t: "pageview", d: "doc_qr_00000003", p: "/go" }));
+    expect((await sessionsOf(tenantId))[0]?.sourceBucket).toBe("direct");
+  });
+
+  it("still loses to a real referrer or a tag: the path alone is the weakest evidence", async () => {
+    const tenantId = tenant("qr_weak");
+    const { handler } = handlerFor(tenantId, { printedQrPaths: ["/go"] });
+    await handler.handle(beacon({ t: "pageview", d: "doc_qr_00000004", p: "/go", r: "https://www.google.com/" }, { "x-forwarded-for": "203.0.113.20" }));
+    await handler.handle(beacon({ t: "pageview", d: "doc_qr_00000005", p: "/go", q: "?utm_source=newsletter&utm_medium=email" }, { "x-forwarded-for": "203.0.113.21" }));
+    const bucketsOf = (await sessionsOf(tenantId)).map((row) => row.sourceBucket).sort();
+    expect(bucketsOf).toEqual(["email", "organic"]);
+  });
+});
+
 describe("server-side conversions honour the visitor's privacy signals", () => {
   it("an opted-out request records nothing, though a visit with its key is live", async () => {
     const tenantId = tenant("conv");

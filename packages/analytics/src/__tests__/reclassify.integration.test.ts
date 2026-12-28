@@ -63,11 +63,11 @@ describe("reclassifySources", () => {
       scanned: 4,
       changed: 3,
       changes: [{ from: "referral", to: "aiAssistant", sessions: 3 }],
-      version: 2,
+      version: SOURCE_CLASSIFIER_VERSION,
       dryRun: true,
       complete: true,
     });
-    expect((await buckets(tenantId)).map((row) => row.version)).toEqual([null, null, null, null, 2]);
+    expect((await buckets(tenantId)).map((row) => row.version)).toEqual([null, null, null, null, SOURCE_CLASSIFIER_VERSION]);
 
     const before = await analytics.getAiAssistantTraffic({ tenantId, from: new Date(NOW.getTime() - 60 * DAY), to: NOW });
     expect(before.engines.map((row) => row.engine)).toEqual(["chatgpt"]);
@@ -75,11 +75,11 @@ describe("reclassifySources", () => {
     const real = await analytics.reclassifySources({ tenantId }, { batchSize: 2 });
     expect(real).toMatchObject({ scanned: 4, changed: 3, changes: [{ from: "referral", to: "aiAssistant", sessions: 3 }], dryRun: false, complete: true });
     expect(await buckets(tenantId)).toEqual([
-      { host: "copilot.cloud.microsoft", utm: null, bucket: "aiAssistant", version: 2 },
-      { host: "android-app:com.anthropic.claude", utm: null, bucket: "aiAssistant", version: 2 },
-      { host: null, utm: "perplexity.ai", bucket: "aiAssistant", version: 2 },
-      { host: "chatgpt.com", utm: null, bucket: "aiAssistant", version: 2 },
-      { host: "google.com", utm: null, bucket: "organic", version: 2 },
+      { host: "copilot.cloud.microsoft", utm: null, bucket: "aiAssistant", version: SOURCE_CLASSIFIER_VERSION },
+      { host: "android-app:com.anthropic.claude", utm: null, bucket: "aiAssistant", version: SOURCE_CLASSIFIER_VERSION },
+      { host: null, utm: "perplexity.ai", bucket: "aiAssistant", version: SOURCE_CLASSIFIER_VERSION },
+      { host: "chatgpt.com", utm: null, bucket: "aiAssistant", version: SOURCE_CLASSIFIER_VERSION },
+      { host: "google.com", utm: null, bucket: "organic", version: SOURCE_CLASSIFIER_VERSION },
     ]);
 
     const after = await analytics.getAiAssistantTraffic({ tenantId, from: new Date(NOW.getTime() - 60 * DAY), to: NOW });
@@ -89,6 +89,26 @@ describe("reclassifySources", () => {
     expect(await analytics.reclassifySources({ tenantId })).toMatchObject({ scanned: 0, changed: 0, changes: [], complete: true });
     // force re-reads every row and finds them all right.
     expect(await analytics.reclassifySources({ tenantId }, { force: true })).toMatchObject({ scanned: 5, changed: 0 });
+  });
+
+  it("0.8's upgrade: a bare fbclid version 2 stored as paid moves to social, version and all", async () => {
+    const tenantId = tenant("reclassify");
+    await tdb.db.insert(s).values([
+      // version 2 unconditionally read ANY click id as paid; a bare fbclid (no referrer, no paid utm) is social now.
+      { tenantId, visitorKey: "v0", landingPath: "/", clickIdKind: "fbclid", sourceBucket: "paid", classifierVersion: 2, startedAt: new Date(NOW.getTime() - 5 * DAY), lastSeenAt: new Date(NOW.getTime() - 5 * DAY), pageViewCount: 1 },
+      // fbclid WITH a paid medium stays paid — only the version moves.
+      { tenantId, visitorKey: "v1", landingPath: "/", clickIdKind: "fbclid", utmMedium: "paid_social", sourceBucket: "paid", classifierVersion: 2, startedAt: new Date(NOW.getTime() - 4 * DAY), lastSeenAt: new Date(NOW.getTime() - 4 * DAY), pageViewCount: 1 },
+      // a real paid click id was always right.
+      { tenantId, visitorKey: "v2", landingPath: "/", clickIdKind: "gclid", sourceBucket: "paid", classifierVersion: 2, startedAt: new Date(NOW.getTime() - 3 * DAY), lastSeenAt: new Date(NOW.getTime() - 3 * DAY), pageViewCount: 1 },
+    ]);
+    const result = await createAnalytics({ db: tdb.db }).reclassifySources({ tenantId });
+    expect(result).toMatchObject({ scanned: 3, changed: 1, changes: [{ from: "paid", to: "social", sessions: 1 }], version: SOURCE_CLASSIFIER_VERSION });
+    const rows = await tdb.db.select({ visitor: s.visitorKey, bucket: s.sourceBucket, version: s.classifierVersion }).from(s).where(eq(s.tenantId, tenantId)).orderBy(asc(s.visitorKey));
+    expect(rows).toEqual([
+      { visitor: "v0", bucket: "social", version: SOURCE_CLASSIFIER_VERSION },
+      { visitor: "v1", bucket: "paid", version: SOURCE_CLASSIFIER_VERSION },
+      { visitor: "v2", bucket: "paid", version: SOURCE_CLASSIFIER_VERSION },
+    ]);
   });
 
   it("never touches a session a NEWER classifier stored (a rolling deploy), even with force", async () => {

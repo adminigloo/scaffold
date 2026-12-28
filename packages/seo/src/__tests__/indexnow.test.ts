@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { indexNowKeyFile, INDEXNOW_ENDPOINT, isIndexNowKey, SeoError, submitUrls } from "../index.js";
+import { defineSite, extractSitemapLocs, indexNowKeyFile, indexNowSubmitAllHandler, INDEXNOW_ENDPOINT, isIndexNowKey, SeoError, submitSitemapUrls, submitUrls } from "../index.js";
 import { site, staging } from "./fixtures.js";
+import { SITE_INPUT } from "./fixtures.js";
 
 const KEY = "4f1c2b7e9d8a4c3b8e6f5a4d3c2b1a09";
 
@@ -151,5 +152,150 @@ describe("keyLocation", () => {
     expect(calls).toHaveLength(0);
     await submitUrls(site, ["/pricing"], { key: KEY, fetch, keyLocation: `/${KEY}.txt` });
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("extractSitemapLocs", () => {
+  it("reads every <loc>, decodes entities, drops duplicates, keeps document order", () => {
+    const xml = `<urlset><url><loc>https://x.com/a?x=1&amp;y=2</loc></url><url><loc>https://x.com/b</loc></url><url><loc>https://x.com/b</loc></url></urlset>`;
+    expect(extractSitemapLocs(xml)).toEqual(["https://x.com/a?x=1&y=2", "https://x.com/b"]);
+  });
+
+  it("is empty for a sitemap with no <loc>", () => {
+    expect(extractSitemapLocs("<urlset></urlset>")).toEqual([]);
+  });
+});
+
+/** Dispatches by exact URL, so one fake can stand in for the sitemap, the key file and the IndexNow endpoint. */
+function routedFetch(routes: Record<string, () => Response>) {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const fn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const href = String(url);
+    calls.push({ url: href, init });
+    const respond = routes[href];
+    if (!respond) throw new Error(`unexpected fetch: ${href}`);
+    return respond();
+  });
+  return { fetch: fn as unknown as typeof fetch, calls };
+}
+
+/** The sitemap tests' own site: the shared fixture, moved to example.com. */
+const exampleSite = defineSite({ ...SITE_INPUT, url: "https://example.com" });
+const exampleStaging = defineSite({ ...SITE_INPUT, url: "https://staging.example.com", indexable: false });
+
+const SITEMAP_ONE = `<urlset><url><loc>https://example.com/templates/a</loc></url></urlset>`;
+const SITEMAP_TWO = `<urlset><url><loc>https://example.com/templates/a</loc></url><url><loc>https://example.com/pricing</loc></url></urlset>`;
+const KEY_URL = `https://example.com/${KEY}.txt`;
+
+describe("submitSitemapUrls", () => {
+  it("dry run: fetches only the sitemap, checks neither the key file nor sends anything", async () => {
+    const { fetch, calls } = routedFetch({ "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }) });
+    const result = await submitSitemapUrls(exampleSite, { key: KEY, fetch, dryRun: true });
+    expect(result).toEqual({ ok: true, submitted: 0, sitemapUrlCount: 1, dryRun: true, batches: [] });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("checks the key file is live before sending, then submits everything the sitemap lists", async () => {
+    const { fetch, calls } = routedFetch({
+      "https://example.com/sitemap.xml": () => new Response(SITEMAP_TWO, { status: 200 }),
+      [KEY_URL]: () => new Response(KEY, { status: 200 }),
+      [INDEXNOW_ENDPOINT]: () => new Response(null, { status: 200 }),
+    });
+    const result = await submitSitemapUrls(exampleSite, { key: KEY, fetch });
+    expect(result.ok).toBe(true);
+    expect(result.submitted).toBe(2);
+    expect(result.sitemapUrlCount).toBe(2);
+    expect(result.dryRun).toBe(false);
+    expect(calls.map((c) => c.url)).toEqual(["https://example.com/sitemap.xml", KEY_URL, INDEXNOW_ENDPOINT]);
+    const body = JSON.parse(String(calls[2]!.init!.body)) as { urlList: string[] };
+    expect([...body.urlList].sort()).toEqual(["https://example.com/pricing", "https://example.com/templates/a"]);
+  });
+
+  it("refuses to send when the key file isn't live yet, never reaching the IndexNow endpoint", async () => {
+    const { fetch, calls } = routedFetch({
+      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      [KEY_URL]: () => new Response(null, { status: 404 }),
+    });
+    await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch })).rejects.toThrow(/is not live yet.*deploy the key file/s);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("refuses to send when the key file answers but holds the wrong text", async () => {
+    const { fetch } = routedFetch({
+      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      [KEY_URL]: () => new Response("not the key", { status: 200 }),
+    });
+    await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch })).rejects.toThrow(/is not live yet/);
+  });
+
+  it("sends nothing off production, without fetching the sitemap at all", async () => {
+    const { fetch, calls } = routedFetch({});
+    expect(await submitSitemapUrls(exampleStaging, { key: KEY, fetch })).toEqual({ ok: true, submitted: 0, skipped: "not-indexable", sitemapUrlCount: 0, dryRun: false, batches: [] });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("throws for a sitemap with no URLs", async () => {
+    const { fetch } = routedFetch({ "https://example.com/sitemap.xml": () => new Response("<urlset></urlset>", { status: 200 }) });
+    await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch })).rejects.toThrow(/lists no URLs/);
+  });
+
+  it("throws when the sitemap request itself fails", async () => {
+    const { fetch } = routedFetch({ "https://example.com/sitemap.xml": () => new Response(null, { status: 500 }) });
+    await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch })).rejects.toThrow(/answered 500/);
+  });
+
+  it("is host-locked: refuses a sitemapUrl on another host before fetching anything", async () => {
+    const { fetch, calls } = routedFetch({});
+    await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch, sitemapUrl: "https://evil.example.com/sitemap.xml" })).rejects.toThrow(/is not on https:\/\/example.com/);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("indexNowSubmitAllHandler", () => {
+  it("never throws: a dry run comes back ok with a count, not a result object to parse", async () => {
+    const { fetch } = routedFetch({ "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }) });
+    expect(await indexNowSubmitAllHandler(exampleSite, { key: KEY, fetch, dryRun: true })).toEqual({
+      ok: true,
+      message: "1 URL(s) in the sitemap. Dry run: nothing sent.",
+      submitted: 0,
+      dryRun: true,
+    });
+  });
+
+  it("a real send comes back ok with how many were sent", async () => {
+    const { fetch } = routedFetch({
+      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      [KEY_URL]: () => new Response(KEY, { status: 200 }),
+      [INDEXNOW_ENDPOINT]: () => new Response(null, { status: 200 }),
+    });
+    expect(await indexNowSubmitAllHandler(exampleSite, { key: KEY, fetch })).toEqual({ ok: true, message: "Sent 1 URL(s) to IndexNow.", submitted: 1, dryRun: false });
+  });
+
+  it("catches a thrown SeoError (the key file not live yet) and turns it into a readable, non-throwing result", async () => {
+    const { fetch } = routedFetch({
+      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      [KEY_URL]: () => new Response(null, { status: 404 }),
+    });
+    const result = await indexNowSubmitAllHandler(exampleSite, { key: KEY, fetch });
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/is not live yet/);
+    expect(result.submitted).toBe(0);
+  });
+
+  it("reports when IndexNow itself refuses the submission", async () => {
+    const { fetch } = routedFetch({
+      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      [KEY_URL]: () => new Response(KEY, { status: 200 }),
+      [INDEXNOW_ENDPOINT]: () => new Response(null, { status: 403 }),
+    });
+    const result = await indexNowSubmitAllHandler(exampleSite, { key: KEY, fetch });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain("forbidden");
+    expect(result.submitted).toBe(0);
+  });
+
+  it("reports plainly when this deployment is not indexable", async () => {
+    const { fetch } = routedFetch({});
+    expect(await indexNowSubmitAllHandler(exampleStaging, { key: KEY, fetch })).toEqual({ ok: true, message: "This deployment is not indexable; nothing was sent.", submitted: 0, dryRun: false });
   });
 });

@@ -43,7 +43,20 @@ export { SEO_REPORTS_ADMIN_ROUTE_PERMISSIONS, SEO_REPORTS_ADMIN_ROUTES } from ".
 export type { SeoReportsAdminRouteKind, SeoReportsRoute } from "./routes.js";
 export { seoReportsPermissions } from "./permissions.js";
 export type { SeoReportsPermission, SeoReportsPermissionDefinition } from "./permissions.js";
-export type { SearchCheckOverviewWire, SeoReportsErrorCodeWire, SeoReportsErrorWire, SiteCheckSummaryWire, SiteCheckWire, WorkItemWire } from "./wire.js";
+export type {
+  PagesOnGoogleRow,
+  RankCheckComparisonRow,
+  SearchCheckOverviewWire,
+  SearchPerformanceDay,
+  SearchPerformancePageRow,
+  SearchPerformanceQueryRow,
+  SearchPerformanceTotals,
+  SeoReportsErrorCodeWire,
+  SeoReportsErrorWire,
+  SiteCheckSummaryWire,
+  SiteCheckWire,
+  WorkItemWire,
+} from "./wire.js";
 
 // Delete a company (create-app 0.37): every row of one company, children first.
 export { forgetTenant } from "./forget.js";

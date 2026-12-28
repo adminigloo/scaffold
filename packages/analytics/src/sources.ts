@@ -7,12 +7,22 @@
  * port carried fixed: host matching is by registrable suffix (google.co.uk,
  * lm.facebook.com and android-app:// referrers used to fall through to
  * "referral"), the two entries that were paths and could never match a host
- * are gone, ad click ids count as paid (gclid-only Google Ads traffic used to
- * read as organic), and email has its own bucket.
+ * are gone, most ad click ids count as paid (gclid-only Google Ads traffic
+ * used to read as organic), and email has its own bucket.
+ *
+ * fbclid is NOT one of those paid signals: Facebook and Instagram add it to
+ * every outbound link, organic posts included. On its own it reads as social
+ * (or follows the referrer, exactly like having no click id at all) — a Meta
+ * ad counts as paid only once it ALSO carries a paid medium or source
+ * (`utm_medium=paid_social`, for one). See `PAID_CLICK_ID_PARAMS` and
+ * `SOCIAL_CLICK_ID_PARAMS`. A client site found this the hard way (2026-12-23):
+ * its "paid" share was ordinary Facebook and Instagram organic traffic.
  *
  * FIRST MATCH WINS, in this order — each step is more specific evidence than
- * the next: offline (a printed QR code says so explicitly) > paid > email >
- * AI assistant > organic search > social > referral > direct.
+ * the next: offline (an explicit QR/physical tag, or an untagged landing on
+ * a known printed path — see `printedQrPaths`) > paid > email > AI assistant
+ * > organic search > social (a host match, or a bare fbclid with no
+ * referrer) > referral > direct.
  */
 
 export const SOURCE_BUCKETS = [
@@ -38,9 +48,49 @@ export const SOURCE_LABELS: Record<SourceBucket, string> = {
   direct: "Direct",
 };
 
-/** Ad-platform click ids. Only WHICH one was present is kept — never its value. */
-export const CLICK_ID_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "msclkid", "ttclid", "li_fat_id", "twclid"] as const;
+/**
+ * Ad-platform click ids. Only WHICH one was present is kept — never its
+ * value. Two kinds, paid ones first in `CLICK_ID_PARAMS` (and so first out of
+ * `clickIdKindOf`): a landing URL carrying both a paid id and `fbclid` — a
+ * Meta ad clicked from inside the Facebook or Instagram app, say — reads as
+ * paid, not social.
+ */
+export const PAID_CLICK_ID_PARAMS = [
+  "gclid", // Google Ads
+  "gbraid", // Google Ads (iOS app-to-web)
+  "wbraid", // Google Ads (iOS web-to-app)
+  "dclid", // Google Display & Video 360 / Campaign Manager
+  "msclkid", // Microsoft Advertising (Bing)
+  "epik", // Pinterest ads
+  "ttclid", // TikTok ads
+  "li_fat_id", // LinkedIn ads
+  "twclid", // X (Twitter) ads
+] as const;
+
+/**
+ * Names which platform a click came from but NOT that it was an ad: Facebook
+ * and Instagram add `fbclid` to every outbound link, organic posts included.
+ * A Meta ad counts as paid only when it is ALSO tagged with a paid medium or
+ * source (`utm_medium=paid_social`, for one) — see `classifySource()`.
+ */
+export const SOCIAL_CLICK_ID_PARAMS = ["fbclid"] as const;
+
+/** Every click-id param the beacon looks for, paid ones first. */
+export const CLICK_ID_PARAMS = [...PAID_CLICK_ID_PARAMS, ...SOCIAL_CLICK_ID_PARAMS] as const;
 export type ClickIdKind = (typeof CLICK_ID_PARAMS)[number];
+
+const PAID_CLICK_ID_KINDS: ReadonlySet<string> = new Set<string>(PAID_CLICK_ID_PARAMS);
+const SOCIAL_CLICK_ID_KINDS: ReadonlySet<string> = new Set<string>(SOCIAL_CLICK_ID_PARAMS);
+
+/** True for a click id that is only ever an ad (`gclid`, `dclid`, `ttclid`…) — never `fbclid`. */
+export function isPaidClickIdKind(kind: string | null | undefined): kind is ClickIdKind {
+  return kind != null && PAID_CLICK_ID_KINDS.has(kind);
+}
+
+/** True for a click id a platform adds to any outbound link, ad or not (`fbclid`). */
+export function isSocialClickIdKind(kind: string | null | undefined): kind is ClickIdKind {
+  return kind != null && SOCIAL_CLICK_ID_KINDS.has(kind);
+}
 
 /**
  * Which version of this classifier a session's `source_bucket` came from —
@@ -56,8 +106,13 @@ export type ClickIdKind = (typeof CLICK_ID_PARAMS)[number];
  *      And two hosts NARROWED: `openai.com` → only `chatgpt.com` and
  *      `chat.openai.com` (community., help., platform.openai.com are forums
  *      and docs), `deepseek.com` → `chat.deepseek.com` (platform., api-docs.).
+ *   3  0.8.0: a click id now names ONE of two kinds. `fbclid` alone no
+ *      longer counts as paid — it reads as social, or follows the referrer
+ *      like any visit with no click id at all — unless the visit also
+ *      carries a paid medium or source. `dclid` (Campaign Manager) and
+ *      `epik` (Pinterest ads) are recognized for the first time, as paid.
  */
-export const SOURCE_CLASSIFIER_VERSION = 2;
+export const SOURCE_CLASSIFIER_VERSION = 3;
 
 /**
  * The AI assistants a visit can come from, by name. Matched on the referrer's
@@ -239,6 +294,20 @@ export interface ClassifySourceInput {
   utmSource?: string | null;
   utmMedium?: string | null;
   clickIdKind?: ClickIdKind | null;
+  /**
+   * The visit's landing path (`/go`) — only for a session's first hit, never
+   * a later page of the same visit. Paired with `printedQrPaths`; omit it (or
+   * leave `printedQrPaths` empty) and nothing here changes.
+   */
+  landingPath?: string | null;
+  /**
+   * Paths a printed QR code encodes with no UTM tags, so an untagged scan —
+   * no referrer, no UTM, no click id, landing on one of these — counts as
+   * `offline` instead of `direct`. Default empty: behavior is unchanged
+   * unless you set this. A newly printed code should carry its own tag
+   * instead of relying on this list — see `./qr`.
+   */
+  printedQrPaths?: readonly string[] | null;
 }
 
 function lower(value: string | null | undefined): string | null {
@@ -249,6 +318,19 @@ function lower(value: string | null | undefined): string | null {
 /** True when `host` is `domain` or a subdomain of it. */
 export function hostMatches(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
+}
+
+/** Lower-cased, query/hash and a trailing slash dropped. `""` means the site root. */
+function normalizedPath(path: string): string {
+  const bare = path.split(/[?#]/, 1)[0] ?? path;
+  return bare.toLowerCase().replace(/\/+$/, "");
+}
+
+/** True when `path` is one of `printedPaths` (see `ClassifySourceInput.printedQrPaths`). */
+function isPrintedQrPath(path: string | null | undefined, printedPaths: readonly string[] | null | undefined): boolean {
+  if (!path || !printedPaths || printedPaths.length === 0) return false;
+  const landed = normalizedPath(path);
+  return printedPaths.some((printed) => normalizedPath(printed) === landed);
 }
 
 /**
@@ -302,7 +384,7 @@ export function classifySource(input: ClassifySourceInput): SourceBucket {
 
   if (utmSource === "qr" || (utmMedium && OFFLINE_MEDIUMS.has(utmMedium))) return "offline";
 
-  if (input.clickIdKind) return "paid";
+  if (isPaidClickIdKind(input.clickIdKind)) return "paid";
   if (utmMedium && PAID_MEDIUMS.has(utmMedium)) return "paid";
   if (utmSource && PAID_SOURCES.has(utmSource)) return "paid";
 
@@ -322,6 +404,16 @@ export function classifySource(input: ClassifySourceInput): SourceBucket {
   if (host && isSearchHost(host)) return "organic";
   if (host && isSocialHost(host)) return "social";
   if (host) return "referral";
+
+  // A social click id (fbclid) with no referrer at all is still a
+  // Facebook/Instagram click — their in-app browsers often send none — but
+  // not proof of an ad. See SOCIAL_CLICK_ID_PARAMS.
+  if (isSocialClickIdKind(input.clickIdKind)) return "social";
+
+  // An untagged landing on a path a printed QR code encodes, with no UTM
+  // tags, no click id and no referrer at all: a scan of a code printed
+  // before it carried its own tag (see ./qr), or one simply reprinted bare.
+  if (!input.clickIdKind && !utmSource && !utmMedium && isPrintedQrPath(input.landingPath, input.printedQrPaths)) return "offline";
 
   // A utm_source with no referrer (a link in a PDF, an app, a bookmarked
   // campaign URL) is still somebody's campaign, not a typed-in address.

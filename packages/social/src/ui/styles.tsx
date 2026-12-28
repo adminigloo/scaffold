@@ -679,6 +679,14 @@ export const socialCss = `
   background: var(--_canvas);
 }
 
+/* A scene (0.8): the app's own stage, shown at the column's width, with its time bar under it. */
+.social-scene { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 640px; }
+.social-scene-frame { position: relative; width: 100%; overflow: hidden; border-radius: var(--_radius); background: #000; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 10px 28px rgb(0 0 0 / 0.16); }
+.social-scene-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.social-scene-time { display: flex; align-items: center; gap: 10px; color: var(--_muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.social-scene-time input[type="range"] { flex: 1; min-width: 0; accent-color: var(--_accent); }
+.social-scene-still { display: block; width: 100%; max-width: 640px; border-radius: var(--_radius); border: 1px solid var(--_line); }
+
 @media (max-width: 640px) {
   .social-viewer {
     padding: 8px;

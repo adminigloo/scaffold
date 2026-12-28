@@ -7,13 +7,19 @@ import { pageUrl, type Site } from "./site.js";
  * engines the moment a page is published or changed, instead of waiting for
  * a crawl. (Google does not take part; its sitemap still matters.)
  *
- * Two pieces:
+ * Three pieces:
  *   1. The key file. The engines fetch `https://{host}/{key}.txt` and expect
  *      the key as its whole body. `indexNowKeyFile(key)` gives the path and
  *      body; serve it from a route or your proxy.
  *   2. `submitUrls(site, urls, { key })` after a publish. Production only:
  *      off production it sends nothing. Batches of up to 10,000 URLs (the
  *      protocol's limit), one POST each, with an injectable `fetch`.
+ *   3. `submitSitemapUrls(site, { key })`, BY HAND, after a launch or a
+ *      batch of pages that went live without a save of their own: reads the
+ *      site's own live sitemap and resends everything it lists, once.
+ *      `indexNowSubmitAllHandler` is the same, wrapped so a server action or
+ *      route handler behind an admin button never has to catch a thrown
+ *      `SeoError` itself.
  *
  * The site's path list decides what may be announced, as it decides the
  * sitemap: a URL under a `private` path is a programming error (it throws),
@@ -176,4 +182,127 @@ export async function submitUrls(site: Site, urls: readonly string[], options: S
     ...leftOut,
     batches,
   };
+}
+
+// ---------------------------------------------------------------------------
+// submitSitemapUrls: resend everything the live sitemap lists, once.
+// ---------------------------------------------------------------------------
+
+const XML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/** Every `<loc>` URL in a sitemap (or a sitemap index) body, entities decoded, duplicates dropped, in document order. */
+export function extractSitemapLocs(xml: string): string[] {
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  for (const match of xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)) {
+    const url = match[1]!.replace(/&(amp|lt|gt|quot|apos);/g, (_entity, name: string) => XML_ENTITIES[name]!);
+    if (!seen.has(url)) {
+      seen.add(url);
+      urls.push(url);
+    }
+  }
+  return urls;
+}
+
+export interface SubmitSitemapOptions extends SubmitUrlsOptions {
+  /** Where the sitemap is: a path, or an absolute URL on the site's own host. Default "/sitemap.xml". */
+  sitemapUrl?: string;
+  /** Fetch the sitemap (and report its URL count) without checking the key file or calling the IndexNow endpoint. */
+  dryRun?: boolean;
+}
+
+export interface SubmitSitemapResult extends IndexNowResult {
+  /** `<loc>` URLs the sitemap listed, before any were excluded (noindex) or refused (another host, a private path). */
+  sitemapUrlCount: number;
+  dryRun: boolean;
+}
+
+/**
+ * Reads the site's OWN live sitemap and submits every URL it lists, once —
+ * the manual "resend everything" a launch, or a batch of pages that went
+ * live without a save of their own, needs. A routine publish should
+ * announce just its own URL with `submitUrls`, not re-run this.
+ *
+ * Before sending anything for real, fetches the key file and checks it
+ * answers with the key itself (a client site's `scripts/indexnow-submit.mjs`): a
+ * key file not yet deployed gets every participating engine refusing the
+ * submission with 403, which this turns into one clear error ("deploy the
+ * key file, then run this again") instead.
+ *
+ * Host-locked like `submitUrls`: the sitemap and the key file must both be
+ * on the site's own origin, or this throws rather than fetching elsewhere.
+ */
+export async function submitSitemapUrls(site: Site, options: SubmitSitemapOptions): Promise<SubmitSitemapResult> {
+  const issues = new Issues("submitSitemapUrls", "invalid_config");
+  issues.check(isIndexNowKey(options.key), "key must be 8 to 128 letters, digits or dashes (INDEXNOW_KEY)");
+  let sitemapUrl: URL | undefined;
+  try {
+    sitemapUrl = new URL(options.sitemapUrl ?? "/sitemap.xml", `${site.url}/`);
+  } catch {
+    issues.add(`sitemapUrl "${options.sitemapUrl}" is not a path or URL`);
+  }
+  if (sitemapUrl && sitemapUrl.origin !== site.url) issues.add(`sitemapUrl ${sitemapUrl.href} is not on ${site.url}: this reads the site's own sitemap only`);
+  issues.throwIfAny();
+
+  const dryRun = options.dryRun ?? false;
+  if (!site.indexable) return { ok: true, submitted: 0, skipped: "not-indexable", sitemapUrlCount: 0, dryRun, batches: [] };
+
+  const doFetch = options.fetch ?? globalThis.fetch;
+  const sitemapResponse = await doFetch(sitemapUrl!.href);
+  if (!sitemapResponse.ok) throw new SeoError("invalid_config", "submitSitemapUrls", [`GET ${sitemapUrl!.href} answered ${sitemapResponse.status}`]);
+  const urls = extractSitemapLocs(await sitemapResponse.text());
+  if (urls.length === 0) throw new SeoError("invalid_config", "submitSitemapUrls", [`${sitemapUrl!.href} lists no URLs`]);
+
+  if (dryRun) return { ok: true, submitted: 0, sitemapUrlCount: urls.length, dryRun: true, batches: [] };
+
+  const keyLocation = options.keyLocation ?? `/${options.key}.txt`;
+  let keyUrl: URL;
+  try {
+    keyUrl = new URL(keyLocation, `${site.url}/`);
+  } catch {
+    throw new SeoError("invalid_config", "submitSitemapUrls", [`keyLocation "${keyLocation}" is not a path or URL`]);
+  }
+  if (keyUrl.origin !== site.url) throw new SeoError("invalid_config", "submitSitemapUrls", [`keyLocation ${keyUrl.href} is not on ${site.url}`]);
+  const keyResponse = await doFetch(keyUrl.href);
+  const keyBody = keyResponse.ok ? (await keyResponse.text()).trim() : "";
+  if (!keyResponse.ok || keyBody !== options.key) {
+    throw new SeoError("invalid_config", "submitSitemapUrls", [`${keyUrl.href} is not live yet (or doesn't hold the key exactly): deploy the key file, then run this again`]);
+  }
+
+  const result = await submitUrls(site, urls, options);
+  return { ...result, sitemapUrlCount: urls.length, dryRun: false };
+}
+
+export interface IndexNowAdminResult {
+  ok: boolean;
+  /** A line for the admin button's own result/toast; never a stack trace. */
+  message: string;
+  submitted: number;
+  dryRun: boolean;
+}
+
+/**
+ * The body of an admin "Send every sitemap page to IndexNow" button
+ * (a client site's `app/admin/site` `IndexNowCard`): wraps `submitSitemapUrls`
+ * so a server action or route handler always gets back a plain, serializable
+ * result — never a thrown `SeoError` it would have to catch itself.
+ */
+export async function indexNowSubmitAllHandler(site: Site, options: SubmitSitemapOptions): Promise<IndexNowAdminResult> {
+  const dryRun = options.dryRun ?? false;
+  try {
+    const result = await submitSitemapUrls(site, options);
+    if (result.skipped === "not-indexable") return { ok: true, message: "This deployment is not indexable; nothing was sent.", submitted: 0, dryRun };
+    if (result.dryRun) return { ok: true, message: `${result.sitemapUrlCount} URL(s) in the sitemap. Dry run: nothing sent.`, submitted: 0, dryRun: true };
+    if (!result.ok) {
+      const failed = result.batches
+        .filter((batch) => !batch.ok)
+        .map((batch) => batch.error)
+        .join("; ");
+      return { ok: false, message: `IndexNow refused part of the submission: ${failed}`, submitted: result.submitted, dryRun: false };
+    }
+    return { ok: true, message: `Sent ${result.submitted} URL(s) to IndexNow.`, submitted: result.submitted, dryRun: false };
+  } catch (error) {
+    const message = error instanceof SeoError ? error.message : `IndexNow submission failed: ${error instanceof Error ? error.message : String(error)}`;
+    return { ok: false, message, submitted: 0, dryRun };
+  }
 }

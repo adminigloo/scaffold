@@ -59,7 +59,7 @@ export function botListFingerprint(crawlers: ReadonlyArray<Pick<RobotsBot, "name
   return `${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
 }
 
-declare const __ADMINIGLOO_ANALYTICS_VERSION__: string | undefined;
+declare const __KIT_ANALYTICS_VERSION__: string | undefined;
 
 /**
  * Which @adminigloo/analytics list this build of the package carries: the
@@ -71,7 +71,7 @@ declare const __ADMINIGLOO_ANALYTICS_VERSION__: string | undefined;
  */
 export const ROBOTS_BOTS_SOURCE: { readonly analytics: string; readonly fingerprint: string } = /* @__PURE__ */ (() =>
   Object.freeze({
-    analytics: typeof __ADMINIGLOO_ANALYTICS_VERSION__ === "string" ? __ADMINIGLOO_ANALYTICS_VERSION__ : "workspace",
+    analytics: typeof __KIT_ANALYTICS_VERSION__ === "string" ? __KIT_ANALYTICS_VERSION__ : "workspace",
     fingerprint: botListFingerprint(ROBOTS_BOTS),
   }))();
 

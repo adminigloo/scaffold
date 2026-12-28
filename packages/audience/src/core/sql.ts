@@ -186,7 +186,7 @@ function marksExists(
 export function countedVisitorParts(visitorColumn: ColumnInput, options: CountedVisitorOptions): SqlPart[] {
   if ((options as CountedOptions).time === undefined) {
     throw new Error(
-      '@adminigloo/audience: countedVisitor needs `time` — the row\'s time column, e.g. { time: "s.created_at" } — so a rule\'s "only from" date is honoured the way excludedBreakdown honours it. Pass time: null only if this read has no time column.',
+      '@adminigloo/audience: countedVisitor needs `time` — the row\'s time column, e.g. { time: "s.created_at" } — so a rule\'s "only from" date is honored the way excludedBreakdown honors it. Pass time: null only if this read has no time column.',
     );
   }
   if ((options as CountedOptions).session === undefined) {

@@ -1,5 +1,7 @@
 # @adminigloo/audience
 
+> **Part of the SEO & AEO bundle.** "Add SEO from the igloo" means all of `@adminigloo/seo`, `@adminigloo/seo-reports`, `@adminigloo/analytics` with `@adminigloo/audience`, the Search Console pull (not packaged yet) and the "SEO & AEO" admin report (this package keeps the owner and crew out of the numbers). See [docs/seo-bundle.md](../../docs/seo-bundle.md) before installing any one of them.
+
 Keep your own people out of your numbers, and clean up the numbers they already polluted.
 
 Staff browsing the site, the client's consultant, test sign-ups, end-to-end runs, uptime monitors and preview deployments all count as visitors unless something stops them.

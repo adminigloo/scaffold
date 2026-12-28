@@ -1,5 +1,7 @@
 # @adminigloo/analytics
 
+> **Part of the SEO & AEO bundle.** "Add SEO from the igloo" means all of `@adminigloo/seo`, `@adminigloo/seo-reports`, `@adminigloo/analytics` with `@adminigloo/audience`, the Search Console pull (not packaged yet) and the "SEO & AEO" admin report. See [docs/seo-bundle.md](../../docs/seo-bundle.md) before installing any one of them.
+
 First-party, cookieless traffic analytics for an app's own site, kept in the app's own Postgres. It answers four questions:
 
 - **Where visitors came from:** search, AI assistants by name, social, email, campaigns.
@@ -11,15 +13,21 @@ With [`@adminigloo/audience`](../audience/README.md), staff, testers, automation
 
 **0.3: every company's websites, one deployment.** A platform with many businesses counts each one's visits apart: its pages on the platform, and its own website through a site key and a one-line snippet. Each company reads its own numbers through company-scoped handlers and a drop-in screen, with its own team left out. See [Every company's websites](#every-companys-websites-03).
 
-It ships five entry points:
+**0.7: ready to market.** The ad tags an app needs before its first ad (`./ads`: Meta, Google, TikTok, Pinterest, with the visitor's choice and each sale sent once), and the readiness checklist for the SEO & AEO page (`getMarketReadiness` and `<MarketReadiness>`): speed per landing page, visits counted, sales with a source, campaigns, ad IDs, Search Console. See [Ready to market](#7-ready-to-market-07) and [Ad tags](#8-ad-tags-07).
+
+**0.8: a bare `fbclid` is social, not paid, and printed QR codes get a short link.** Facebook and Instagram add `fbclid` to every outbound link, ads or not, so a visit carrying only that click id is now social (or follows the referrer) instead of always reading as paid — see [Ad click ids and printed QR codes](#ad-click-ids-and-printed-qr-codes-08). The ad opt-out cookie now lasts 400 days, Chrome's cap on any cookie, instead of 365. A new `./qr` entry turns a printed `/q/<slug>` code into a tagged, same-site link.
+
+It ships seven entry points:
 
 | Entry | What it is | Runs |
 | --- | --- | --- |
 | `@adminigloo/analytics` | `createAnalytics` (the beacon endpoint, conversions, the crawler log, maintenance and every report), the source and AI-engine classifiers, `reclassifySources`, and the 0.1 free functions (deprecated) | Server |
 | `@adminigloo/analytics/schema` | `defineAnalyticsTables({ prefix })` and the default tables (`analyticsSessions`, …) to add to your Drizzle schema | Server |
-| `@adminigloo/analytics/crawlers` | `classifyCrawler(userAgent)`, dependency-free, so a request proxy can test a user agent without loading the database layer; `KNOWN_CRAWLERS` and `ROBOTS_CONTROL_TOKENS`, the same list with each bot's robots.txt tokens (what @adminigloo/seo builds robots.txt from) | Server or edge |
+| `@adminigloo/analytics/crawlers` | `classifyCrawler(userAgent)`, dependency-free, so a request proxy can test a user agent without loading the database layer; `KNOWN_CRAWLERS` and `ROBOTS_CONTROL_TOKENS`, the same list with each bot's robots.txt tokens (what @adminigloo/seo builds robots.txt from); `isPrivateAddress(ip)` and `isOwnTraffic(request)`, so your own tests and local requests never land in the crawler log as a bot's real read | Server or edge |
 | `@adminigloo/analytics/client` | `<AnalyticsBeacon>`, the opt-out switch, `useAnalyticsVisit`, `describeThisVisit` | Browser (`"use client"`) |
-| `@adminigloo/analytics/dashboard` | Report components (KPI cards, trend chart, tables with CSV export, crawler panel, vitals, heatmap, health strip), and 0.3's drop-in screens: `<WebsiteTraffic>`, `<WebsitesSettings>` and their transport (`createAnalyticsTransport`) | Browser (`"use client"`) |
+| `@adminigloo/analytics/dashboard` | Report components (KPI cards, trend chart, tables with CSV export, crawler panel, vitals, heatmap, health strip, 0.7's readiness checklist `<MarketReadiness>`), and 0.3's drop-in screens: `<WebsiteTraffic>`, `<WebsitesSettings>` and their transport (`createAnalyticsTransport`) | Browser (`"use client"`) |
+| `@adminigloo/analytics/ads` | 0.7: `<AdTags>`, `<AdConversion>` and `trackAdConversion`, `<PrivacyChoicesLink>`, `<AdChoiceBanner>`, and the choice itself (`adsAllowed`, `setAdChoice`, `adRuleFor`) | Browser (`"use client"`) |
+| `@adminigloo/analytics/qr` | 0.8: `createQrShortLink`, a pure, generic short-link for a printed `/q/<slug>` code | Server or edge |
 
 ## What each install gets you
 
@@ -38,7 +46,7 @@ It ships five entry points:
 Say these out loud before anyone assumes otherwise:
 
 - **No cookies and no cross-day identity, unless you opt in.** A visitor is one visitor within a day: the key is an HMAC of IP, user agent and tenant under a salt deleted the day after next. "Returning visitors", cohorts and lifetime value are not possible, by design. The one exception is yours to make: if your `onSession` returns an `actorKey`, a signed-in person's visits are linkable to each other for as long as sessions are kept (see [the three session columns](#leaving-your-own-people-out)).
-- **No consent banner logic.** No cookie is set, so none is needed for analytics in most places. Global Privacy Control and Do Not Track are honoured by dropping the request, at the beacon and in `recordConversion` when you pass the request's `headers`. Not legal advice.
+- **No consent banner for the visit count.** No cookie is set, so none is needed for analytics in most places: never put the beacon behind a banner click, or the visitors who ignore the banner, and their sales, go uncounted (a client site, December 2026). Global Privacy Control and Do Not Track are honoured by dropping the request, at the beacon and in `recordConversion` when you pass the request's `headers`. The ad tags (0.7) are different and carry their own choice. Not legal advice.
 - **No staff filter of its own, and no lasting mark for a signed-out device.** Who is internal is `@adminigloo/audience`'s job. With no audience configured nothing is filtered, and the reports give 0.1's numbers. On this package's cookieless key (the audience's `visitorIds: "rotating"`) a device's key changes every day, so:
   - a signed-in staff page view marks that device's key for that day, and its signed-out visits that day go too;
   - `markVisitorInternal` reaches back about 48 hours (today's and yesterday's keys) and covers the rest of today;
@@ -170,7 +178,7 @@ The columns are nullable with no default, so no row is rewritten. Every other na
 
 **Once, after upgrading:** `await analytics.reclassifySources({ tenantId })`. It is idempotent and safe to run on a large table.
 
-## Wiring it into an app (the AdminIgloo site's shape)
+## Wiring it into an app (the reference site's shape)
 
 ### 1. Tables
 
@@ -328,14 +336,19 @@ Pass the request's `headers`: an opted-out request then records nothing, as the 
 ### 5. The crawler log and the daily job
 
 ```ts
-// proxy.ts — only once classifyCrawler (from ./crawlers) matched the user agent.
+// proxy.ts — only once classifyCrawler (from ./crawlers) matched the user agent,
+// and isOwnTraffic (also ./crawlers) says this isn't your own test or a local request.
 // If your proxy does no database work, call it from after() in a route instead.
-await analytics.recordCrawlerHit({ tenantId, userAgent, path, ip, country });
+if (classifyCrawler(userAgent) && !isOwnTraffic(req)) {
+  await analytics.recordCrawlerHit({ tenantId, userAgent, path, ip, country });
+}
 
 // the daily cron
 await analytics.runMaintenance({ timeZone: "America/Denver" });
 await audience.maintain();
 ```
+
+`isOwnTraffic(request)` is true for: the explicit `x-test-traffic` header (send this from your own page tests, which often ask as a crawler to prove a route is reachable, and nothing else); an address `isPrivateAddress` recognizes — loopback, private-network or link-local, IPv4 or IPv6 — whether you pass it directly as `ip` or it is read from `x-real-ip` / `x-forwarded-for`; or, with no address known at all, a `localhost` or `*.localhost` Host header. `request` needs only `{ headers: { get(name) }, ip? }`, so it works with a Next `NextRequest`, a plain `Request`, or a small wrapper around Node's own `req.headers`. Skip this and a project's own tests will fill its crawler log: one sibling project's test run wrote 286,123 rows before this was caught.
 
 `runMaintenance` does three things:
 
@@ -386,6 +399,81 @@ const [overview, trend, ai, excluded] = await Promise.all([
   analytics.getExcludedBreakdown(query),   // null without an audience
 ]);
 ```
+
+### 7. Ready to market (0.7)
+
+The checklist at the top of the SEO & AEO page, before any ad, outreach push or marketing report. It is the in-app half of the SEO playbook's phase 10 ([docs/seo-playbook.md](../../docs/seo-playbook.md#10-ready-to-market-before-any-ad-outreach-push-or-marketing-report)); the SEO doctor checks the code and the live pages.
+
+```ts
+const readiness = await analytics.getMarketReadiness({
+  ...query,                                            // tenantId, the last 30 days, timeZone
+  landingPages: ["/", "/pricing"],                     // where ads, posts and emails send people (default: the 3 busiest entry pages)
+  expected: { purchase: paidOrders, sign_up: newAccounts },   // the app's own counts, same days, no free or test orders
+  adTags: { meta: process.env.NEXT_PUBLIC_META_PIXEL_ID, google: process.env.NEXT_PUBLIC_GOOGLE_TAG_ID },
+  searchConsole: { connected: gscConnected, lastPull },        // from @adminigloo/search-console
+  extra: [{ step: "10.12", title: "AI answers can tell you apart", status: competitorsConfirmed ? "pass" : "manual", who: "owner", detail: "..." }],
+});
+```
+
+```tsx
+<AnalyticsScope>
+  <MarketReadiness report={readiness} />
+</AnalyticsScope>
+```
+
+| Line | Pass | Fail |
+| --- | --- | --- |
+| 10.1 each landing page's speed | Real visitors' largest content in 2.5 s or less for 3 in 4 loads (20 loads at least, `minSamples`), and no poor INP or CLS | Over 2.5 s, or a poor INP or CLS. Under 20 loads: waiting |
+| 10.2 visits are being counted | A counted visit today or yesterday | Nothing counted, or nothing for over a week (2 to 7 days: waiting) |
+| 10.3 each name in `expected` | 80% or more of the app's count came with a visit (visitors with Global Privacy Control are never traced) | Under 80%. Without `expected`: to do |
+| 10.4 the ad IDs (only with `adTags`) | At least one ID set | No ID set: to do, owner only |
+| 10.7 Search Console (only with `searchConsole`) | Connected, pulled in the last 3 days | Not connected, or a stopped pull |
+| 10.8 campaigns | A tagged link brought a visit | None: to do |
+
+Only counted reports are read, so the internal audience stays out of every line. `report.ready` is true with no FAIL line.
+
+### 8. Ad tags (0.7)
+
+The tags an app needs before its first ad, so a platform can tell which ads led to a visit or a sale. Ship them early: nothing loads until an ID is set.
+
+```tsx
+// The public layout (never admin or account pages): IDs from the environment.
+import { AdTags } from "@adminigloo/analytics/ads";
+<AdTags
+  meta={process.env.NEXT_PUBLIC_META_PIXEL_ID}
+  google={process.env.NEXT_PUBLIC_GOOGLE_TAG_ID}            // "G-..." and/or "AW-...", comma-separated
+  tiktok={process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID}
+  pinterest={process.env.NEXT_PUBLIC_PINTEREST_TAG_ID}
+  googleConversions={{ purchase: "AW-123456789/AbCdEf" }}   // Google Ads conversion actions, when used
+  privacyHref="/privacy"
+  countsVisits                                              // ONLY when this site also runs ./client's visit count
+/>
+
+// The footer of every public page (the same countsVisits as <AdTags>):
+import { PrivacyChoicesLink } from "@adminigloo/analytics/ads";
+<PrivacyChoicesLink privacyHref="/privacy" countsVisits />
+
+// The confirmation page, never for free, sample or test orders:
+import { AdConversion } from "@adminigloo/analytics/ads";
+<AdConversion kind="purchase" value={order.total} currency="USD" eventId={order.number} />
+// or, from your own code: trackAdConversion("sign_up", { eventId: user.id })
+```
+
+Who gets them:
+
+- **US visitors** (the `country` you pass, else the browser's time zone): on, unless they turn them off under "Your privacy choices".
+- **Everyone else:** off until they press Allow on a small bar, which shows only there, only once an ID is set, and only until they answer. `banner={false}` leaves it out.
+- **Never** with Global Privacy Control or Do Not Track, under automation (a test run is not a visitor), or with `disabled` (signed-in staff, a preview deployment).
+
+**`countsVisits`, on both `<AdTags>` and `<PrivacyChoicesLink>`:** pass it only when this site also runs the cookieless visit count (`./client` and its beacon). With it, the bar adds "Visits are counted without cookies either way." and the dialog opens with "This site counts visits without cookies, and that count never identifies you." Without it (the default), neither says anything about counting visits, so a site that installs `./ads` alone never claims a count it doesn't run.
+
+The choice is one first-party cookie, `kit_ads`, for 400 days — Chrome's cap on any cookie, so "no thanks" doesn't quietly expire about five weeks early the way a plain year would. Turning the tags off tells each platform, clears their cookies and reloads the page. The cookieless visit count is separate: it never waits for this choice.
+
+The tags load after the page has loaded and gone quiet, so they never hold back its own content (playbook 10.1). A conversion reported before then waits for them. Each conversion carries its event ID (`eventID` for Meta, `transaction_id` for Google, `event_id` for TikTok and Pinterest), and the browser remembers the last 200 it sent, so a refreshed confirmation page sends nothing.
+
+The events: purchase is Meta `Purchase`, Google `purchase`, TikTok `CompletePayment`, Pinterest `checkout`; sign_up is `CompleteRegistration`, `sign_up`, `CompleteRegistration`, `signup`; lead is `Lead`, `generate_lead`, `SubmitForm`, `lead`.
+
+A suggested privacy-page paragraph (playbook 10.6), naming only the platforms you use: *"With your OK (in the US, unless you turn them off under Your privacy choices), ad tags from Meta and Google learn which of our ads led to a visit or a purchase: the pages you visit here and a purchase's value. They may use that to show you ads elsewhere. Turn them off at any time under Your privacy choices at the bottom of every page; if your browser sends Global Privacy Control, they never load."* Not legal advice: whoever owns the privacy policy reads it.
 
 ## Every company's websites (0.3)
 
@@ -583,6 +671,50 @@ It re-runs the classifier over the stored referrer host, UTM source and medium a
 - It is idempotent: a second run scans nothing.
 - It ignores the audience, because it counts nobody.
 
+## Ad click ids and printed QR codes (0.8)
+
+**A bare `fbclid` is social, not paid.** Facebook and Instagram add `fbclid` to every outbound link they carry, organic posts included — it is proof someone came from Facebook or Instagram, not proof of an ad. `CLICK_ID_PARAMS` is split into two lists:
+
+| | Params | On its own |
+| --- | --- | --- |
+| `PAID_CLICK_ID_PARAMS` | `gclid`, `gbraid`, `wbraid`, `dclid`, `msclkid`, `epik`, `ttclid`, `li_fat_id`, `twclid` | Paid |
+| `SOCIAL_CLICK_ID_PARAMS` | `fbclid` | Social (or follows the referrer, exactly as if there were no click id at all) |
+
+A visit still counts as paid with `fbclid` present if it ALSO carries a paid medium or source (`utm_medium=paid_social`, for one) — an ad clicked inside the Facebook or Instagram app, say. `isPaidClickIdKind(kind)` and `isSocialClickIdKind(kind)` test which list a kind is in; `clickIdKindOf(params)` still returns the first one present, paid ones checked first, so a link carrying both reads as paid.
+
+**This changes historical attribution.** `SOURCE_CLASSIFIER_VERSION` moved from 2 to 3: any app already on the kit has sessions a version-2 classifier filed as "paid" that were really ordinary Facebook or Instagram traffic. **Once, after upgrading:** `await analytics.reclassifySources({ tenantId })` — it is idempotent and safe to run on a large table. Expect your "paid" share to drop and your "social" share to rise; tell whoever reads those numbers before they ask why paid traffic fell.
+
+**Printed QR codes, two ways:**
+
+- **A new code:** build it from `@adminigloo/analytics/qr`'s `createQrShortLink`, a pure, generic short link for `/q/<slug>`:
+
+  ```ts
+  // src/lib/qr.ts
+  import { createQrShortLink } from "@adminigloo/analytics/qr";
+  export const qrShortLinkTarget = createQrShortLink({
+    resolve: (slug) => (isKnownProductSlug(slug) ? `/products/${slug}` : null),
+    fallbackPath: "/",
+  });
+
+  // app/q/[slug]/route.ts
+  import { NextResponse } from "next/server";
+  import { qrShortLinkTarget } from "@/lib/qr";
+  export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
+    const { slug } = await params;
+    // 307, not 308: a browser remembers a permanent redirect, and a code already printed must follow a change to resolve().
+    return NextResponse.redirect(new URL(qrShortLinkTarget(slug), request.url), 307);
+  }
+  ```
+
+  The slug is checked against a strict pattern (lower-case letters, digits and single hyphens by default) before `resolve` ever sees it, and whatever `resolve` hands back is checked again before it is used (`isSameSitePath`: one leading `/`, no backslash, no `..` segment, no tab, line feed or other control character — the URL parser deletes those before reading the address, so `"/\t/evil.com"` would land on evil.com — and it must resolve to this site's own origin) — neither a hostile slug nor a careless `resolve` can send a scan off this site. A slug that doesn't resolve gets `fallbackPath`, tagged the same way (`utm_source=qr&utm_medium=physical`) with no `utm_content`.
+- **An already-printed, untagged code** (one that encodes a bare path with no query at all, from before this existed): pass `printedQrPaths` to `classifySource` (or to `createHandler`, which threads it through) — a landing on one of those paths with no referrer, no UTM and no click id counts as `offline` instead of `direct`. Default empty, so nothing changes unless you set it:
+
+  ```ts
+  analytics.createHandler({ ...config, printedQrPaths: ["/go"] });
+  ```
+
+  It is the weakest evidence the classifier has: a real referrer, any UTM tag or a click id all win over it. New codes should carry their own tag (`createQrShortLink`) instead of relying on this list.
+
 ## Limits
 
 | `limits.…` | Default | What |
@@ -613,6 +745,8 @@ Every method takes a `ReportQuery`: `{ tenantId, from, to, timeZone?, includeInt
 | `getEngagementBySource(q)`, `getActivity(q)` | Per bucket: engaged rate, time, pages and conversion rate. The hour-by-weekday heatmap. |
 | `getTopPages(q, limit = 20, onlyPaths?)`, `getLandingPages(q, limit = 20)` | Views and visits per path; landings with engagement and conversions |
 | `getTopClicks(q, limit = 20)`, `getEventVisits(q, names)` | Clicks, outbound links and conversions. Distinct visits per event name or conversion label, for a funnel. |
+| `getConversionCounts(q, names)` | 0.7: conversions recorded per name (or label), every one counted, to compare with the app's own counts |
+| `getMarketReadiness(q)` | 0.7: the readiness checklist. See [Ready to market](#7-ready-to-market-07) |
 | `getWebVitals(q, pathLimit = 10)` | p75 of LCP, INP and CLS over page loads (one sample per load), overall and per entry page |
 | `getAiAssistantTraffic(q, options?)` | See [AI assistant traffic](#ai-assistant-traffic) |
 | `getCrawlers(q, limit = 25)` | Bots with hits, verified hits, pages and last seen; hits by kind; top paths with AI hits |

@@ -44,6 +44,65 @@ posting-session list) and marks each one posted with its link.
   read and write is inside it: one company never sees, approves or forgets
   another's posts, even under the same key. `"*"` is the site's own posts.
 
+## New in 0.8: scenes, your app's own moving picture as a post
+
+A card video moves the parts of a signed card. A **scene** is the app's own
+drawing: a little stage it draws itself (a canvas, its characters as live SVG,
+an effects layer over them) that loops. The app says how to draw any moment;
+the package shows it live, copies a still and makes the MP4. It was built from
+a LinkedIn post (Nov 2026): two keepers, a rooster that crosses from
+one world into the other, lightning, and a foot from the sky.
+
+```tsx
+import { ScenePlayer } from "@adminigloo/social/ui";
+import { snapshotStage, type Scene } from "@adminigloo/social/video";
+
+function PostScene() {
+  const stage = useRef<HTMLDivElement>(null);
+  const [scene, setScene] = useState<Scene | null>(null);
+  useEffect(() => {
+    const el = stage.current!;
+    const mine = mountMyScene(el); // draws the layers into the stage
+    setScene({
+      width: 1200, height: 1200, loop: 12,  // seconds in one loop
+      seek: (t) => mine.drawAt(t),          // put the stage at t, synchronously
+      snapshot: () => snapshotStage(el),    // the stage as one picture
+    });
+    return () => mine.destroy();
+  }, []);
+  return (
+    <ScenePlayer scene={scene} width={1200} height={1200} name="my-post" label="What the picture shows">
+      <div ref={stage} style={{ position: "relative", width: 1200, height: 1200 }} />
+    </ScenePlayer>
+  );
+}
+```
+
+- **`<ScenePlayer>`** (`./ui`): the stage at the column's width, Pause/Play
+  and a time bar, **Copy picture** (the moment showing, onto the clipboard,
+  or shown to copy by hand), **Make a video** with progress and Cancel, then
+  the video to watch and **Download video**.
+- **`makeSceneVideo(scene, { fps, loops })`** (`./video`): the MP4 for your own
+  screens. 30 fps and two loops by default; the video is always a whole number
+  of loops, so it repeats on the feed with no seam. Each frame is drawn on the
+  scene's own clock (`takeClocks`), so a character that moves on
+  `requestAnimationFrame` or CSS animations is exactly where it should be,
+  however long a frame took to draw.
+- **`snapshotStage(stage)`**: a stage of layers (canvases, pictures, SVGs, or
+  boxes holding one) flattened to one canvas, each layer where it sits.
+  **`bakeSvg`** / **`svgPicture`** do one drawing: its page styles written onto
+  it, so a character styled by class comes out right on its own.
+- **What the app brings:** the stage and its drawing, the fonts and CSS its
+  characters need (on the page before the first frame), and its own pictures
+  (served from its own site, so the canvas can read them back).
+- **Browsers:** proven in Chrome on Windows (a 24-second, 1200 × 1200, two-loop
+  scene made in 39 seconds and played back frame-checked). Other WebCodecs
+  browsers are untested; where there's no encoder, Make a video doesn't show
+  and Copy picture still works.
+
+What we learned making the first one is in `docs/scene-video.md` at the
+repo's root.
+
 ## 0.7.3: the switch is back beside the dropdown
 
 0.7.2 put the switch in the dropdown as its last entry; 0.7.3 puts it back as

@@ -1,5 +1,7 @@
 # @adminigloo/seo
 
+> **Part of the SEO & AEO bundle.** "Add SEO from the igloo" means all of `@adminigloo/seo`, `@adminigloo/seo-reports`, `@adminigloo/analytics` with `@adminigloo/audience`, the Search Console pull (not packaged yet) and the "SEO & AEO" admin report. See [docs/seo-bundle.md](../../docs/seo-bundle.md) before installing any one of them.
+
 Everything a search engine and an answer engine read from your site, built from one site definition and one path list, with no database.
 
 - **Page metadata** whose canonical is always the page itself, with the brand in the title exactly once and a complete share card on every page.
@@ -21,6 +23,7 @@ No tables, so nothing can clash with an app's own (Riddler Go already has `aeo_q
 | `@adminigloo/seo` | Every builder. No React, no Next, no Node APIs: pure functions that return plain objects and strings | Server or edge |
 | `@adminigloo/seo/react` | `<JsonLd data={…} />`. Server-safe: no hooks, no `"use client"` | Server Component (or client) |
 | `@adminigloo/seo/og` | `ShareImage`, `shareImageResponse`, `loadFont`. Imports `next/og` | Edge or Node route |
+| `@adminigloo/seo/testing` | No-network helpers your own vitest suite calls: `checkNapConsistency`, `metadataFits` and friends. Never imported by app code | Your test suite |
 
 ## What each install gets you
 
@@ -110,9 +113,9 @@ export const site = defineSite({
 ```
 
 - **`indexable` is required**, so the decision is always made on purpose. It is the one value behind the robots meta tag, the `X-Robots-Tag` header, robots.txt, the sitemap, llms.txt and IndexNow, so they can never disagree. With `productionHosts`, `www.riddlergo.com` serving a duplicate of the real site refuses crawlers until the www redirect is in place.
-- **`url` is required.** A missing one throws at load with the fallback above in the message; the AdminIgloo site builds in CI without `NEXT_PUBLIC_APP_URL`.
+- **`url` is required.** A missing one throws at load with the fallback above in the message; the reference site builds in CI without `NEXT_PUBLIC_APP_URL`.
 - **Matching is by whole segment.** `/e` covers `/e`, `/e/ABC123` and `/e?code=x`, never `/elm-street-church/spring-hunt`. robots.txt says exactly the same (section 3).
-- **`disclaimer`** (0.4), for a site built around somebody else's work: `disclaimer: "An unofficial fan site; not affiliated with the author or publisher."` One line, printed under the summary in llms.txt and llms-full.txt so an answer engine quoting the site quotes it too. Show it in your footer and terms as well (create-app's do).
+- **`disclaimer`** (0.4), for a site built around somebody else's work: `disclaimer: "An unofficial fan site; not affiliated with the author or publisher."` One line, printed under the summary in llms.txt and llms-full.txt so an answer engine quoting the site quotes it too, and appended to `organization()`'s `description` (0.5, unless your own description already includes it) so a knowledge-graph reader gets the same line. Show it in your footer and terms as well (create-app's do).
 - **`verification`** (0.4): `{ google, bing, yandex }`, each the `content` of the engine's HTML-tag method. `siteMetadata` writes them as meta tags on every page (Bing's as `msvalidate.01`). A pasted DNS value (`google-site-verification=…`) works too, and empty or null is skipped, so `verification: { google: process.env.GOOGLE_SITE_VERIFICATION }` is safe on every deployment.
 
 ### 2. Metadata
@@ -166,6 +169,24 @@ export const metadata = pageMetadata(site, {
 />
 ```
 
+A plan sold both monthly AND yearly (two rows, same catalog item) uses `pricingPlanProduct` instead of calling `product` by hand for each: it appends "(monthly)"/"(yearly)" to the name so the two rows don't read as the same product at two prices, and defaults `image` and `brand` to the site's own Organization:
+
+```ts
+import { pricingPlanProduct } from "@adminigloo/seo";
+
+["monthly", "yearly"].map((cadence) =>
+  pricingPlanProduct(site, {
+    path: "/pricing",
+    name: plan.name,
+    sku: plan.key,
+    image: "/marketing/logo.png",
+    price: plan[cadence], // null → returns null, not an invalid bare Product
+    currency: "USD",
+    cadence,
+  }),
+);
+```
+
 The rules `pageMetadata` enforces:
 
 - **The canonical is the page itself.** `path` is required and there is no homepage fallback. Campaign parameters (`utm_*`, `gclid`, `fbclid`…) and the fragment are dropped, the trailing slash follows `site.trailingSlash`, and a URL on another host is refused.
@@ -175,6 +196,25 @@ The rules `pageMetadata` enforces:
 - **The layout sets no canonical and no `og:url`.** A layout's values are inherited by every page that does not set its own, so either one would point those pages at the homepage.
 - **Bad data throws.** An empty title, or an article time with no time zone, is a `SeoError`. In a `generateMetadata` fed by database rows, catch it and fall back, or one bad row is a 500.
 - **A page with its own card** (an `opengraph-image.tsx` in its route segment) passes `ownImage: true` (0.3): no image list is written, so Next names the route's own card. Any explicit list, even the site default or an empty one, hides it.
+
+**`pageMetadata` enforces no length budget** (0.5): a title of any length reaches it unchanged. Build a title that already fits, brand suffix included, before calling it:
+
+```ts
+import { titleBudget, fitTitle } from "@adminigloo/seo";
+
+// 60 minus the " | {brand}" suffix — the same number brandTitle assumes.
+const budget = titleBudget(site);
+
+// Longest/most descriptive first, shortest/safest last (a hiking site's
+// trailPageTitle: drop " Hike", then the state instead of the section, then
+// drop " Trail", then the bare name).
+const title = fitTitle(
+  [`${name} (${place}): ${miles} Hike`, `${name} (${place}): ${miles}`, `${name} (${state}): ${miles}`, name],
+  budget,
+);
+```
+
+`isTitleTaken(title, takenTitles)` is the twin-name check behind that last fallback: a shortened, ambiguous title ("Sunset Cliffs") only keeps its shorter form when nothing else on the site already renders it — otherwise give it back its disambiguating word ("Sunset Cliffs Trail"). `@adminigloo/seo/testing`'s `expectTitlesFit`/`assertTitlesFit` check a whole batch of titles — the search-result budget and uniqueness together — in one call from your own vitest suite (see [Testing your own site](#testing-your-own-site-adminiglooseotesting)).
 
 ### 3. robots.txt and the noindex header
 
@@ -328,6 +368,20 @@ await submitUrls(site, [`/templates/${slug}`], { key: process.env.INDEXNOW_KEY! 
 - **Answers:** each batch reports its answer. 200 and 202 mean accepted; 403 means the key file does not match; 422 means a URL is off-host; 429 means too often. It never throws for an engine's answer.
 - **Testing:** `fetch` is injectable, for tests.
 
+**Resend everything, once** (0.5), after a launch or a batch of pages that went live without a save of their own — not for a routine publish, which should call `submitUrls` with just its own URL:
+
+```ts
+// an admin "Send every sitemap page to IndexNow" button's server action
+"use server";
+import { indexNowSubmitAllHandler } from "@adminigloo/seo";
+
+export async function sendAllToIndexNow(dryRun = false) {
+  return indexNowSubmitAllHandler(site, { key: process.env.INDEXNOW_KEY!, dryRun });
+}
+```
+
+`submitSitemapUrls(site, { key, sitemapUrl, dryRun })` is the piece underneath: it reads the site's own live sitemap (`extractSitemapLocs` parses the `<loc>` URLs, entities decoded, duplicates dropped — pure, on its own too), checks the key file answers with the key itself before sending anything for real (a client site's `scripts/indexnow-submit.mjs`: a key file not deployed yet gets every engine refusing with 403, which this turns into one clear "deploy the key file, then run this again" instead), and then calls `submitUrls` with what it found. Both the sitemap and the key file must be on the site's own host — host-locked, like `submitUrls` itself. `indexNowSubmitAllHandler` wraps it so a server action or route handler always gets back a plain `{ ok, message, submitted, dryRun }`, never a thrown `SeoError` to catch itself.
+
 ### 7. The share image
 
 **The site's default card goes at a fixed address** (0.3): a route handler at
@@ -426,6 +480,7 @@ Every builder takes `(site, input)`, checks its input and throws one `SeoError` 
 | `speakable` | (part of a page) | exactly one of `cssSelector` / `xpath` |
 | `breadcrumbList` | `{page}#breadcrumb` | at least one item; only the last may omit its path (it becomes the page) |
 | `product` | `{page}#product` (or `id`) | needs offers, a rating or rated reviews; with offers, an `image` (an Offer makes it a merchant listing; `shipping` and `returnPolicy` are recommended there). Offers take the price in major units (formatted per currency), an ISO 4217 currency, `billing` for subscriptions (`unitCode` plus `billingIncrement: 1`), shipping (one DefinedRegion per country) and a return policy. Seller → organization. `richResult: false` lifts the offer, image and rating requirements |
+| `pricingPlanProduct` (0.5) | `{page}#{sku}-{cadence}` (or `id`) | `product` set up for one pricing plan: `image` is the brand's own logo (software has no product photo, and an Offer still requires one), `sku` is the plan's slug, `cadence: "monthly" \| "yearly"` appends "(monthly)"/"(yearly)" to the name unless it already says so (`pricingPlanName` on its own), never a `gtin`. `price: null` (a "Contact us" row) returns `null` rather than an invalid bare Product |
 | `softwareApplication` | `{page}#software` or `{origin}/#software` | Google's `applicationCategory` list; a price (0 for free) AND `aggregateRating` or `reviews`. `richResult: false` lifts both |
 | `event` | `{page}#event` | a start date (`richResult: false` lifts it); a date-time with a time zone, kept as written; end after start; a location matching `attendance` (a virtual location defaults to the page); `status: "rescheduled"` needs `previousStartDate`; `"moved-online"` needs online or mixed attendance |
 | `howTo` | `{page}#howto` | at least one step, ISO 8601 `totalTime` |
@@ -439,7 +494,8 @@ Every builder takes `(site, input)`, checks its input and throws one `SeoError` 
 | `touristAttraction` | `{page}#attraction` | as `place`, plus rating and reviews on the same node: one node per attraction |
 | `localBusiness` | `{origin}/#localbusiness` (or `id`) | a business type from a closed list, an address (0.2: `richResult: false` lifts it, for a business with no address yet), hours from 00:00 to 23:59 (open all day is 00:00 to 23:59, never 24:00); `logo` and `sameAs` as for `organization`. **No rating:** the business's own page, and Google ignores (and may act on) ratings a business publishes about itself |
 
-- **Ratings:** reviews and `aggregateRating` (value within best/worst, count at least 1) are accepted by `product`, `softwareApplication` and `touristAttraction`. A review on a product or app needs a rating and an author's name. `aggregateRatingFrom(ratings, { min: 3 })` averages raw ratings and returns nothing below a credibility threshold.
+- **Ratings:** reviews and `aggregateRating` (value within best/worst, count at least 1) are accepted by `product`, `softwareApplication` and `touristAttraction`. A review on a product or app needs a rating and an author's name. `aggregateRatingFrom(ratings, { min: 3 })` averages raw ratings and returns nothing below a credibility threshold. Pass a real `aggregateRating` to `pricingPlanProduct` only when there are reviews to average — never invented to fill the field.
+- **`pricingPlanName(name, cadence)`** is `pricingPlanProduct`'s naming rule on its own: `"Pro"` with `"monthly"` → `"Pro (monthly)"`; a name that already says `"month"`/`"year"`/`"annual"` (any case) is left alone; no `cadence` (a one-time purchase) leaves the name untouched.
 - **Dates:** every date is checked as section 4 says: a real calendar day, and a time zone on a date-time.
 - **Ids for references:** `organizationId`, `webSiteId`, `webPageId`, `breadcrumbId`, `personId` and `creativeWorkId` give you a node's id without building it, so `ref(personId(site, "dallin"))` links an article to an author defined elsewhere, and `ref(creativeWorkId(site, "the-wheel-of-time"))` links each book to its series.
 - **`graph(...nodes)`** writes one `@graph`. It skips `null`/`false`, flattens arrays, drops an exact duplicate, and throws when two different nodes claim one `@id` (two plans on one pricing page need their own `id`) or when two page nodes describe one URL (a `webPage()` beside a `faqPage()` is two pages: use `webPage({ faq })`).
@@ -462,12 +518,12 @@ Riddler Go keeps its pages and data. These pieces move onto the package; no migr
 
 The title fixes (the doubled "— Riddler Go" on pricing, templates and use-case pages) come from `pageMetadata` with the plain title. The missing share image on `/pricing` and `/how-it-works` comes from the site default.
 
-## Replacing the AdminIgloo site's own SEO code
+## Replacing the reference site's own SEO code
 
 | The site today (`src/seo.ts` and friends) | With the package |
 | --- | --- |
 | `INDEXABLE = resolveAppEnv() === "production"` | `indexable: isIndexable({ env: resolveAppEnv(), host: env.NEXT_PUBLIC_APP_URL, productionHosts: ["adminigloo.com"] })`, with `url: env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"` so CI builds without the variable |
-| `metadataBase` guard, `%s · adminigloo` template | `siteMetadata(site)` with `titleSeparator: " · "` |
+| `metadataBase` guard, `%s · <site name>` template | `siteMetadata(site)` with `titleSeparator: " · "` |
 | robots.txt's `DISALLOWED` list | the `private` list |
 | `featureJsonLd` (a SoftwareApplication with a priceless Offer, prices still to be set) | `softwareApplication(site, { path: featurePath, name, applicationCategory: "BusinessApplication", operatingSystem: "Web", richResult: false })` until there is a price and a rating, plus `breadcrumbList` |
 | llms.txt only | `llmsTxt(site, registry, { fullPath: false })`, with "Book a call" in `contact.links` |
@@ -486,6 +542,86 @@ The title fixes (the doubled "— Riddler Go" on pricing, templates and use-case
 | `sitemapXml(entries)`, `sitemapIndexXml(files)`, `splitSitemap(entries, { maxUrls, maxBytes })` | The pieces `buildSitemaps` is made of |
 | `isIndexNowKey(key)` | Whether a key is one IndexNow accepts |
 | `botListFingerprint(list)` | A short fingerprint of what robots.txt is built from, to compare with `ROBOTS_BOTS_SOURCE` |
+| `googleReviewUrl(placeId)` | The Google review link for a verified Place ID, or null when it is missing, blank or malformed — so a review link stays off until the Business Profile is really verified and the id is set (playbook 6.5) |
+| `titleBudget(site \| suffix, max?)` (0.5) | `max` (default 60) minus the brand suffix's length: the budget `fitTitle` works to, and the same number `brandTitle` assumes |
+| `fitTitle(candidates, budget)` (0.5) | The first candidate — longest/most descriptive first, shortest/safest last — that fits `budget`; the last candidate (even over budget) when none do |
+| `isTitleTaken(title, takenTitles)` (0.5) | Case/whitespace-insensitive: whether `title` is already in use by another item rendering alongside it, before keeping its shortened, ambiguous form |
+| `decodeBingRedirectUrl(href)` (0.5) | The real URL inside a Bing `ck/a` tracking-redirect link (`u=a1<base64url>`), for reading competitors' real URLs out of a rank-baseline search, by hand (see [docs/baseline-template.md](docs/baseline-template.md)); null when `href` isn't one |
+
+## Testing your own site (`./testing`)
+
+No-network helpers your own vitest suite calls — never a script, a one-off check or anything that runs outside a test (the house rule: test with Claude Code and your own suite, never a paid API, never a script run for its own sake). Each reads strings you already have and returns a structured result; nothing here fetches a page or renders anything itself.
+
+**One name, address and phone, everywhere a search engine compares them** — generalized from the check that caught this for the reference site (`google-setup.test.ts`, "one name and address, everywhere a search engine compares them"):
+
+```ts
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { checkNapConsistency, assertNapConsistent } from "@adminigloo/seo/testing";
+import { SiteFooter } from "@/components/SiteFooter";
+import { BUSINESS_NAME, BUSINESS_ADDRESS_LINE, BUSINESS_PHONE, homeStructuredData } from "@/seo";
+import LegalPage from "../../app/(site)/legal/page";
+
+const canonical = { name: BUSINESS_NAME, address: BUSINESS_ADDRESS_LINE, phone: BUSINESS_PHONE };
+
+const result = checkNapConsistency(canonical, [
+  { name: "footer", content: renderToStaticMarkup(createElement(SiteFooter)) },
+  { name: "Organization JSON-LD", content: JSON.stringify(homeStructuredData()) },
+  { name: "/legal", content: renderToStaticMarkup(createElement(LegalPage)) },
+]);
+assertNapConsistent(result); // throws, naming every surface and field, if any disagree
+```
+
+A surface that never shows a phone (a short teaser, say) passes its own `fields: ["name", "address"]` instead of being checked against every canonical field.
+
+**A page's title and description fit a search result** — generalized from "the retitled pages fit a search result" (`google-setup.test.ts`, 197-219):
+
+```ts
+import { metadataFits, assertMetadataFits } from "@adminigloo/seo/testing";
+import { metadata } from "../../app/(site)/services/page";
+
+it.each([
+  ["/", homeMetadata],
+  ["/services", servicesMetadata],
+])("%s fits a search result", (_path, pageMetadata) => {
+  assertMetadataFits(metadataFits(pageMetadata, { title: { brand: "| Acme Glass" } }), _path);
+});
+```
+
+`titleFits` and `descriptionFits` are the two halves on their own, each returning `{ ok, issues, ... }` instead of throwing, for a test that wants to assert on the detail rather than just pass or fail. `titleFits` reads a Next `Metadata["title"]` in any of its shapes (a plain string, or the resolved `{ absolute, default }`); `descriptionFits` defaults to 50–155 characters, the range a search result shows without cutting it, and both take their own `min`/`max`/`brand` overrides.
+
+**A whole batch of titles, at once** (0.5) — generalized from a hiking site's `page-titles.test.ts` (one `it.each` for the length and brand, a second test for uniqueness) and a client app's `seed-posts.test.ts`:
+
+```ts
+import { expectTitlesFit, assertTitlesFit } from "@adminigloo/seo/testing";
+
+it("every public page's title fits and is unique", () => {
+  assertTitlesFit(
+    { "/": homeMetadata.title, "/pricing": pricingMetadata.title, "/contact": contactMetadata.title },
+    { suffix: " | Acme Glass" }, // the titles here are the leaf, before pageMetadata adds the brand
+  );
+});
+```
+
+Pass already-rendered titles (brand included) with no `suffix`. `expectTitlesFit` returns every offending title (`{ key, title, issues }[]`, empty when none) instead of throwing; `unique: false` skips the uniqueness check when a batch is allowed to repeat on purpose.
+
+**A page, or an `llmsTxt`/`llmsFullTxt` file, never states a claim it shouldn't** (0.5) — generalized from a hiking site's `llms-claims.test.ts`:
+
+```ts
+import { expectNoBannedClaims, assertNoBannedClaims } from "@adminigloo/seo/testing";
+
+// Your OWN list: a material, a feature not built yet, a place you don't serve, a competitor's name.
+const BANNED_CLAIMS = ["gpx", "turn-by-turn", "made in utah"];
+
+it("llms-full.txt never promises what the real pages don't", () => {
+  assertNoBannedClaims(llmsFullTxt(site, llmsRegistry()).text, BANNED_CLAIMS);
+  // Run it again with an EMPTY registry: a banned claim can hide in a
+  // fallback string that only shows when there is no data to list.
+  assertNoBannedClaims(llmsFullTxt(site, { ...llmsRegistry(), sections: [] }).text, BANNED_CLAIMS);
+});
+```
+
+`phrases` is always your own list, kept where your tests live — a word nobody could write here stays true for one project and false for the next. Matching is case-insensitive substring (write the whole word when a shorter one would also match inside a longer one).
 
 ## Errors
 

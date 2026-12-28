@@ -13,5 +13,7 @@ export default defineConfig({
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    // The ad tags' suite runs in happy-dom: it must never fetch a platform's script.
+    environmentOptions: { happyDOM: { settings: { disableJavaScriptFileLoading: true, disableCSSFileLoading: true, handleDisabledFileLoadingAsSuccess: true } } },
   },
 });

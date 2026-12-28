@@ -19,7 +19,7 @@ import { analyticsTables, type AnalyticsTables } from "../schema.js";
 import { createTestDb, tenant, type TestDb } from "./pglite.js";
 
 /**
- * Two table sets in one database and one process — the AdminIgloo site's
+ * Two table sets in one database and one process — the reference site's
  * `analytics_*` beside Riddler Go's `aig_analytics_*` — never share a row or
  * a cache; the 0.1 free functions still work, over a default instance per
  * `db`; and the limits are the instance's, with 0.1's defaults.

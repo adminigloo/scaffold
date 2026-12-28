@@ -188,7 +188,7 @@ export function socialCardSecret(): string {
 /** Who the cards say posted: the name, the handle and the address. */
 export const SOCIAL_BYLINE = { name: SOCIAL_SITE_NAME, handle: process.env.SOCIAL_HANDLE ?? SOCIAL_SITE_NAME, site: SOCIAL_SITE_URL.replace(/^https?:\\/\\//, "") };
 
-/** The cards' colours: change them to your brand's. */
+/** The cards' colors: change them to your brand's. */
 export const SOCIAL_CARD_THEME: CardTheme = { ground: "#14181f", text: "#f5f6f8", muted: "#aab3bf", faint: "#5b6472", accent: "#e0a43a", onAccent: "#14181f" };
 
 const image = (spec: CardSpec): DraftImage => cardImage(spec, { base: \`\${SOCIAL_SITE_URL}/api/social/card\`, secret: socialCardSecret(), byline: SOCIAL_BYLINE });

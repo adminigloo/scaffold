@@ -40,6 +40,13 @@ const REPORT_CALLS: Record<string, (a: Analytics, q: ReportQuery) => Promise<unk
   getLandingPages: (a, q) => a.getLandingPages(q),
   getTopClicks: (a, q) => a.getTopClicks(q),
   getEventVisits: (a, q) => a.getEventVisits(q, ["book_call", "call_booked"]),
+  getConversionCounts: (a, q) => a.getConversionCounts(q, ["call_booked"]),
+  // Both shapes: with the app's own counts (conversion counts) and without (the overview).
+  getMarketReadiness: (a, q) =>
+    Promise.all([
+      a.getMarketReadiness({ ...q, now: NOW }),
+      a.getMarketReadiness({ ...q, landingPages: ["/", "/pricing"], expected: { call_booked: 1 }, adTags: {}, searchConsole: null, now: NOW }),
+    ]),
   getWebVitals: (a, q) => a.getWebVitals(q, 10),
   getAiAssistantTraffic: (a, q) => a.getAiAssistantTraffic(q),
   getCrawlers: (a, q) => a.getCrawlers(q),

@@ -60,6 +60,22 @@ describe("the disclaimer (defineSite, 0.4)", () => {
     const folded = defineSite({ url: "https://example.com", name: "Example", indexable: true, disclaimer: "Unofficial.\n  Not affiliated." });
     expect(folded.disclaimer).toBe("Unofficial. Not affiliated.");
   });
+
+  it("is also in the Organization node's description (0.5), the same disambiguation an answer engine and a knowledge-graph reader both need", () => {
+    expect(organization(fan).description).toBe("An unofficial fan site; not affiliated with the authors or publishers.");
+    expect(organization(fan, { description: "Taverns for two fandoms." }).description).toBe("Taverns for two fandoms. An unofficial fan site; not affiliated with the authors or publishers.");
+  });
+
+  it("is never duplicated when the description already carries it", () => {
+    const already = organization(fan, { description: "Taverns for two fandoms. An unofficial fan site; not affiliated with the authors or publishers." }).description;
+    expect(already).toBe("Taverns for two fandoms. An unofficial fan site; not affiliated with the authors or publishers.");
+  });
+
+  it("is absent from the Organization node of a site with no disclaimer", () => {
+    const plain = defineSite({ url: "https://example.com", name: "Example", indexable: true });
+    expect(organization(plain).description).toBeUndefined();
+    expect(organization(plain, { description: "Just a site." }).description).toBe("Just a site.");
+  });
 });
 
 describe("site verification (defineSite, 0.4)", () => {

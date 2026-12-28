@@ -107,7 +107,14 @@ export interface FetchedPage {
   readonly error: string | null;
 }
 
-export const DEFAULT_USER_AGENT = "AdminIgloo-SearchCheck/0.2 (a site check its owner asked for)";
+/**
+ * Starts with `adminigloo-seo-reports`: the name @adminigloo/analytics knows the
+ * site's own audit by ("AdminIgloo audit", left out of the crawler reports by
+ * default) and the robots.txt token @adminigloo/seo writes for it. 0.2 and 0.3
+ * sent `AdminIgloo-SearchCheck/0.2` alone, which analytics did not recognise, so
+ * the site's own check was counted as an outside crawler.
+ */
+export const DEFAULT_USER_AGENT = "adminigloo-seo-reports/0.2 (AdminIgloo-SearchCheck; a site check its owner asked for)";
 export const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 export const DEFAULT_TIMEOUT_MS = 8_000;
 

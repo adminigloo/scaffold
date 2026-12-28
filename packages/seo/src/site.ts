@@ -7,7 +7,7 @@ import { isHttpUrl, oneLine } from "./util.js";
  * the share image every page falls back to, its path list, and whether this
  * deployment may be indexed at all. One `indexable` value feeds the robots
  * meta tag, the X-Robots-Tag header, robots.txt, the sitemap and IndexNow, so
- * the page and the file can never say different things (the AdminIgloo site's
+ * the page and the file can never say different things (the reference site's
  * `INDEXABLE` rule).
  */
 

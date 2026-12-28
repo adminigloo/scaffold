@@ -175,9 +175,10 @@ export function isAiCrawlerKind(kind: CrawlerKind): boolean {
 
 /**
  * The name `classifyCrawler` gives @adminigloo/seo-reports' own fetcher
- * (`adminigloo-seo-reports/0.1`): the site auditing itself. It is a bot, so it
- * never becomes a visit; its crawler rows are still recorded, and the crawler
- * reports leave them out unless a call asks for `includeInternal`.
+ * (its user agent starts `adminigloo-seo-reports/`): the site auditing itself.
+ * It is a bot, so it never becomes a visit; its crawler rows are still
+ * recorded, and the crawler reports leave them out unless a call asks for
+ * `includeInternal`.
  */
 export const SEO_AUDIT_BOT_NAME = "AdminIgloo audit";
 
@@ -197,3 +198,72 @@ export const ASSISTANT_BOT_ENGINES: Readonly<Record<string, string>> = {
   DuckAssistBot: "duckai",
   "Meta-ExternalFetcher": "meta",
 };
+
+/**
+ * THIS PROJECT'S OWN TRAFFIC, NEVER A CRAWLER'S READ: a page test that asks
+ * as a crawler to prove a route is reachable, a curl from the machine
+ * building the project, anything from a loopback or private-network
+ * address. Without this, a project's own tests fill its own crawler log —
+ * one sibling project's test run wrote 286,123 rows before this was caught,
+ * because `classifyCrawler` alone has no way to tell "GPTBot, for real" from
+ * "a test pretending to be GPTBot".
+ *
+ * With nothing in front of a server, a request made on the machine running
+ * it names the connection's own address in `x-forwarded-for` (127.0.0.1,
+ * ::1, or ::ffff:127.0.0.1); one that names no address at all is judged by
+ * the address it was sent to, since localhost is this machine.
+ */
+
+/** Loopback, private-network, link-local or unspecified: `127/8`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `0/8`, `::1`, `::`, `fc00::/7`, `fe80::/10`. */
+export function isPrivateAddress(address: string): boolean {
+  const ip = address.trim().toLowerCase();
+  const v4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}(?::\d+)?$/.exec(ip);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    return a === 127 || a === 10 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+  }
+  const v6 = ip.replace(/^\[|\](?::\d+)?$/g, "");
+  return v6 === "::1" || v6 === "::" || /^f[cd][0-9a-f]{2}:/.test(v6) || /^fe[89ab][0-9a-f]:/.test(v6);
+}
+
+/** What a project's own page tests send, to say plainly "this is us, not a crawler's read" (`isOwnTraffic` trusts it unconditionally: never send it from anything but a test). */
+export const TEST_TRAFFIC_HEADER = "x-test-traffic";
+
+/**
+ * The minimal shape `isOwnTraffic` needs: a Next `NextRequest` or a plain
+ * `Request` already has `headers.get`; a bare Node `http.IncomingMessage`
+ * does not, so wrap it (`{ get: (name) => req.headers[name.toLowerCase()] ?? null }`).
+ */
+export interface HeadersLike {
+  get(name: string): string | null;
+}
+
+export interface OwnTrafficRequestLike {
+  headers: HeadersLike;
+  /**
+   * The caller's own resolved client address, when it already has one
+   * (Next's `request.ip`, or a reverse proxy's trusted header read before
+   * this call). When omitted, `isOwnTraffic` reads `x-real-ip` or the first
+   * hop of `x-forwarded-for` from `headers` itself.
+   */
+  ip?: string | null;
+}
+
+/**
+ * This request is this project's own traffic, never a crawler's real read:
+ * the explicit `x-test-traffic` header, an address `isPrivateAddress`
+ * recognizes (`ip`, or else `x-real-ip` / `x-forwarded-for`), or — when no
+ * address is known at all — a `localhost` or `*.localhost` Host header. A
+ * real crawler reads the site from a public address, by the site's own
+ * name, so none of these ever fire on a genuine crawler hit.
+ */
+export function isOwnTraffic(request: OwnTrafficRequestLike): boolean {
+  const headers = request.headers;
+  if (headers.get(TEST_TRAFFIC_HEADER) !== null) return true;
+  const ip = request.ip ?? headers.get("x-real-ip") ?? headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  if (ip) return isPrivateAddress(ip);
+  const host = (headers.get("host") ?? "").trim().toLowerCase();
+  const name = host.startsWith("[") ? host.slice(1, host.indexOf("]")) : host.replace(/:\d+$/, "");
+  return name === "localhost" || name.endsWith(".localhost") || isPrivateAddress(name);
+}

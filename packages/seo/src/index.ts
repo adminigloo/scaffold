@@ -54,6 +54,8 @@ export {
   type OpenGraphPageType,
 } from "./metadata.js";
 
+export { titleBudget, fitTitle, isTitleTaken } from "./title-budget.js";
+
 export {
   graph,
   jsonLd,
@@ -79,6 +81,8 @@ export {
   speakable,
   breadcrumbList,
   product,
+  pricingPlanProduct,
+  pricingPlanName,
   softwareApplication,
   event,
   howTo,
@@ -117,6 +121,7 @@ export {
   type SpeakableSpecification,
   type BreadcrumbItemInput,
   type ProductInput,
+  type PricingPlanProductInput,
   type OfferInput,
   type ShippingInput,
   type ReturnPolicyInput,
@@ -201,11 +206,20 @@ export {
 
 export {
   submitUrls,
+  submitSitemapUrls,
+  extractSitemapLocs,
+  indexNowSubmitAllHandler,
   indexNowKeyFile,
   isIndexNowKey,
   INDEXNOW_ENDPOINT,
   INDEXNOW_MAX_BATCH,
   type SubmitUrlsOptions,
+  type SubmitSitemapOptions,
+  type SubmitSitemapResult,
+  type IndexNowAdminResult,
   type IndexNowResult,
   type IndexNowBatch,
 } from "./indexnow.js";
+
+export { googleReviewUrl } from "./google.js";
+export { decodeBingRedirectUrl } from "./bing.js";

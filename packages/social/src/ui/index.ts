@@ -9,6 +9,7 @@
  *   <ComposeForm onCompose />                                       a post from your own facts
  *   <CardFormats sets />                                            every card format
  *   <ImageViewer images start onClose />                            the pictures in a pop-up (0.5)
+ *   <ScenePlayer scene width height name>{stage}</ScenePlayer>       an app's own moving picture (0.8)
  */
 export { PostsAdmin, type PostsAdminProps } from "./PostsAdmin.js";
 export { PostQueue, type PostQueueProps } from "./PostQueue.js";
@@ -16,6 +17,7 @@ export { PostCard, attempt, lookOf, messageOf, type ActionResult, type QueueActi
 export { canShareFiles, imageFileName, imageFiles, ShareImages, shareLabel, type ShareImagesProps } from "./share.js";
 export { fullScreenSlides, MakeVideo, videoFileName, videoSize, type MakeVideoProps } from "./video.js";
 export { ImageViewer, useImageViewer, viewOnPlainClick, type ViewerImage } from "./viewer.js";
+export { ScenePlayer, type ScenePlayerProps } from "./scene.js";
 export { LookControls } from "./LookControls.js";
 export { ComposeForm, type ComposeInput } from "./ComposeForm.js";
 export { CardFormats } from "./CardFormats.js";

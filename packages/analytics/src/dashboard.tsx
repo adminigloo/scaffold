@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
 import type { ActivityReport, CrawlerReport, Metric } from "./reports.js";
 import type { PipelineHealth } from "./health.js";
+import type { MarketReadinessReport, ReadinessCheck, ReadinessStatus } from "./readiness.js";
 import { SOURCE_LABELS, type SourceBucket } from "./sources.js";
 import { CRAWLER_KIND_LABELS, type CrawlerKind } from "./crawlers.js";
 import { formatWebVital, WEB_VITAL_LABELS, WEB_VITAL_THRESHOLDS, type WebVitalSummary } from "./vitals.js";
@@ -135,6 +136,17 @@ const CSS_TEXT = `
 .aim-kinds i { display: block; height: 100%; }
 .aim-kind-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--aim-ink-muted); margin-bottom: 12px; }
 .aim-kind-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.aim-ready { list-style: none; margin: 0; padding: 0; }
+.aim-ready-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--aim-line); }
+.aim-ready-row:first-child { border-top: 0; padding-top: 2px; }
+.aim-ready-status { justify-self: start; align-self: start; margin-top: 1px; }
+.aim-ready-title { font-size: 13px; font-weight: 600; line-height: 1.45; }
+.aim-ready-step { color: var(--aim-ink-faint); font-weight: 550; font-variant-numeric: tabular-nums; margin-right: 6px; }
+.aim-ready-step a { color: inherit; }
+.aim-ready-who { margin-left: 6px; vertical-align: 1px; }
+.aim-ready-detail { font-size: 12.5px; color: var(--aim-ink-muted); line-height: 1.5; margin-top: 2px; }
+.aim-ready-next { font-size: 12.5px; line-height: 1.5; margin-top: 4px; }
+@media (max-width: 520px) { .aim-ready-row { grid-template-columns: minmax(0, 1fr); } }
 `;
 
 function injectStyles(): void {
@@ -803,6 +815,71 @@ export function HealthStrip({
         Counting since <b style={{ color: "var(--aim-ink)", fontWeight: 600 }}>{health.trackingSince ? new Date(health.trackingSince).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}</b>
       </span>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ready to market (0.7) — the checklist before any ad, outreach push or
+// marketing report: what to fix first, then what is waiting, then what's done.
+// ---------------------------------------------------------------------------
+
+const READINESS_TAGS: Record<ReadinessStatus, { label: string; tone: string }> = {
+  fail: { label: "Fix first", tone: "bad" },
+  manual: { label: "To do", tone: "warn" },
+  waiting: { label: "Waiting", tone: "" },
+  pass: { label: "Done", tone: "good" },
+};
+const READINESS_ORDER: readonly ReadinessStatus[] = ["fail", "manual", "waiting", "pass"];
+const READINESS_WHO: Record<NonNullable<ReadinessCheck["who"]>, string> = { owner: "Owner only", "business-owner": "Business owner only" };
+
+/**
+ * The readiness checklist from `analytics.getMarketReadiness`, at the top of
+ * the SEO & AEO page. `stepHref` links each step number to the playbook.
+ */
+export function MarketReadiness({
+  report,
+  title = "Ready to market",
+  stepHref,
+}: {
+  report: MarketReadinessReport;
+  title?: ReactNode;
+  stepHref?: (step: string) => string | null;
+}): ReactElement {
+  useStyles();
+  const rows = report.checks
+    .map((check, index) => ({ check, index }))
+    .sort((a, b) => READINESS_ORDER.indexOf(a.check.status) - READINESS_ORDER.indexOf(b.check.status) || a.index - b.index)
+    .map(({ check }) => check);
+  const subtitle = report.ready
+    ? "Nothing to fix before ads, outreach or a marketing report."
+    : `${report.fails} to fix before any ad, outreach push or marketing report.`;
+  return (
+    <Panel title={title} subtitle={subtitle}>
+      {rows.length === 0 ? (
+        <div className="aim-empty">No checks yet.</div>
+      ) : (
+        <ul className="aim-ready">
+          {rows.map((check, index) => {
+            const tag = READINESS_TAGS[check.status];
+            const href = stepHref?.(check.step) ?? null;
+            return (
+              <li key={`${check.step}-${index}`} className="aim-ready-row">
+                <span className={`aim-tag aim-ready-status${tag.tone ? ` aim-tag-${tag.tone}` : ""}`}>{tag.label}</span>
+                <div>
+                  <div className="aim-ready-title">
+                    <span className="aim-ready-step">{href ? <a href={href}>{check.step}</a> : check.step}</span>
+                    {check.title}
+                    {check.who ? <span className="aim-tag aim-ready-who">{READINESS_WHO[check.who]}</span> : null}
+                  </div>
+                  <div className="aim-ready-detail">{check.detail}</div>
+                  {check.next && check.status !== "pass" ? <div className="aim-ready-next">{check.next}</div> : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
   );
 }
 

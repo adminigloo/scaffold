@@ -127,6 +127,10 @@ export type {
   WebVitalsReport,
 } from "./reports.js";
 export type { PipelineHealth } from "./health.js";
+
+// Ready to market (0.7): the checklist before any ad, outreach push or marketing report.
+export { READINESS_MIN_LOADS, READINESS_SOURCE_SHARE } from "./readiness.js";
+export type { AdTagIds, MarketReadinessQuery, MarketReadinessReport, ReadinessCheck, ReadinessStatus } from "./readiness.js";
 export type { ReclassifyOptions, ReclassifyResult, ReclassifyWindow } from "./reclassify.js";
 
 // The 0.1 API: free functions that take `db` first, over a default instance. Deprecated; removed in 1.0.
