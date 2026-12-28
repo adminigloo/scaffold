@@ -1118,9 +1118,10 @@ export function createSchedulingCommsListener(options: SchedulingCommsOptions): 
         refType: SCHEDULING_COMMS_REF_TYPE,
         refId: visit.id,
         dedupeKey: `visit:${visit.id}:reminder:${visit.sequence}`,
-        // The listener has already judged the timing on its own clock.
+        // The listener has already judged the timing on its own clock, and
+        // comms measures the expiry on that same clock, not the machine's.
         skipIfPast: false,
-      }),
+      }, { now: clock() }),
     );
   }
 
@@ -1213,7 +1214,9 @@ export function createSchedulingCommsListener(options: SchedulingCommsOptions): 
     if (!row.refId) return { skip: true, reason: "the reminder names no visit" };
     const visit = await getBookingRow(db, row.tenantId, row.refId);
     if (!visit) return { skip: true, reason: "the visit no longer exists" };
-    if (visit.status !== "confirmed") return { skip: true, reason: `the visit is ${visit.status.replace(/_/g, " ")}` };
+    if (visit.status !== "confirmed") {
+      return { skip: true, reason: `the visit is ${visit.status === "cancelled" ? "canceled" : visit.status.replace(/_/g, " ")}` };
+    }
     const queuedFor = /:reminder:(\d+)$/.exec(row.dedupeKey ?? "");
     if (queuedFor && Number(queuedFor[1]) !== visit.sequence) {
       return { skip: true, reason: "the visit has moved since this reminder was queued" };

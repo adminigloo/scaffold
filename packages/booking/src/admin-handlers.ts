@@ -19,7 +19,8 @@
  * and which user — a host must be), `hostLimit` (its plan's people taking
  * calls), `feedUrl` (the host's subscribable feed, on the public mount),
  * `busySource` and `onEvent` (the real calendar, and who hears about a
- * cancel, a confirm or a move).
+ * cancel, a confirm or a move), and `onConfirmationResent` (0.5: the app's
+ * email path for "Send confirmation again").
  *
  * The wire is plain JSON (instants as ISO strings): what
  * @adminigloo/booking-widget/admin's `createBookingAdminFetchAdapter` reads.
@@ -58,6 +59,7 @@ import {
 } from "./services/admin.js";
 import type { AdminBooking, BookingContext, BookingDb, BookingEvent, HostMembers } from "./services/context.js";
 import { listOpenSlots } from "./services/public.js";
+import { resendBookingConfirmation, type BookingConfirmationResentEvent } from "./services/resend.js";
 
 export type BookingAuthorizeResult = boolean | { userId?: string | number | null } | Response;
 
@@ -90,6 +92,18 @@ export interface CreateBookingAdminHandlersOptions {
   busySource?: BusySource;
   /** confirmed / cancelled / rescheduled by the host — awaited and caught. */
   onEvent?: (event: BookingEvent) => void | Promise<void>;
+  /**
+   * "Send confirmation again" (0.5, POST v1/bookings/{id}/resend-confirmation):
+   * the app sends the invitee's confirmation again, the way it sends the
+   * invitee half of `booking.created`:
+   *
+   *   onConfirmationResent: (event) => sendBookingEmails(bookingEmailEventFor(event)),
+   *
+   * Answer `false` (or throw) when the email didn't go out: the route says so,
+   * and the prospect's earlier link keeps working. Absent → the route refuses
+   * ("isn't set up on this site"), and nothing changes.
+   */
+  onConfirmationResent?: (event: BookingConfirmationResentEvent) => unknown;
   license?: { readonly key?: string | undefined; readonly publicKey?: string | undefined; readonly mode?: LicenseMode | undefined };
   onError?: (error: unknown, context: { tenantId: string | null; route: string }) => void;
   now?: () => Date;
@@ -159,6 +173,7 @@ function route(pathname: string, method: string): Matched | null {
     if (n === 3 && post && c === "outcome") return { kind: "booking-outcome", id };
     if (n === 3 && post && c === "move") return { kind: "booking-move", id };
     if (n === 3 && get && c === "slots") return { kind: "booking-slots", id };
+    if (n === 3 && post && c === "resend-confirmation") return { kind: "booking-resend-confirmation", id };
   }
   if (a === "hosts") {
     if (n === 1 && get) return { kind: "hosts" };
@@ -310,6 +325,23 @@ export function createBookingAdminHandlers(options: CreateBookingAdminHandlersOp
         return json(
           await listOpenSlots(ctx, { typeKey: found.typeKey, ...(from ? { from } : {}), ...(to ? { to } : {}) }, { excludeBookingId: found.id }),
         );
+      }
+      case "booking-resend-confirmation": {
+        const send = options.onConfirmationResent;
+        if (!send) {
+          // Another business's id (or none) is "not found" either way.
+          if (!(await getBooking(ctx, id))) return errorResponse("not_found", 404, NOT_HERE);
+          throw new BookingError("invalid", "Sending a confirmation again isn't set up on this site.");
+        }
+        const result = await resendBookingConfirmation(ctx, { id, byUserId: userId }, send);
+        if (!result.sent) {
+          return errorResponse(
+            "not_sent",
+            502,
+            "The confirmation didn't go out: the site couldn't send the email. Their earlier link still works. Please try again in a few minutes.",
+          );
+        }
+        return json({ booking: result.booking, sentAt: result.sentAt.toISOString() });
       }
       case "bookings-cancel-email": {
         const body = await readBody(req);

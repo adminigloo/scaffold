@@ -98,6 +98,7 @@ export function createBookingAdminFetchAdapter(options: BookingAdminFetchAdapter
     confirmBooking: async (id) => (await call<{ booking: AdminBooking }>("POST", `bookings/${seg(id)}/confirm`)).booking,
     setOutcome: async ({ id, ...rest }) => (await call<{ booking: AdminBooking }>("POST", `bookings/${seg(id)}/outcome`, rest)).booking,
     rescheduleBooking: async ({ id, start }) => (await call<{ booking: AdminBooking }>("POST", `bookings/${seg(id)}/move`, { start })).booking,
+    resendConfirmation: (id) => call<{ sentAt: string }>("POST", `bookings/${seg(id)}/resend-confirmation`),
     listRescheduleSlots: async ({ id, from, to }) => call("GET", `bookings/${seg(id)}/slots?from=${seg(from)}&to=${seg(to)}`),
 
     listHosts: async () => (await call<{ hosts: AdminHost[] }>("GET", "hosts")).hosts,

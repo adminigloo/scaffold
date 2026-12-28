@@ -92,8 +92,13 @@ export class BookingStatusTransitionError extends Error {
     readonly from: string,
     readonly to: string,
   ) {
-    super(`A visit can't move from ${from} to ${to}.`);
+    super(`A visit can't move from ${shownStatus(from)} to ${shownStatus(to)}.`);
   }
+}
+
+/** A stored status as a person reads it in a message, in American spelling (the stored value stays "cancelled"). */
+function shownStatus(status: string): string {
+  return status === "cancelled" ? "canceled" : status;
 }
 
 export const SLOT_UNAVAILABLE = "That time is no longer available. Please pick another.";

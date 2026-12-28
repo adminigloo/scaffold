@@ -4,7 +4,7 @@
 -- so 0.2 code against a 0.1 database fails every booking request.
 --
 -- Three columns added, nothing rewritten, nothing dropped — every 0.1 row
--- (adminigloo.com's `adminigloo-calls` and `adminigloo-calls:<env>` tenants,
+-- (a single site's fixed tenant, e.g. `site-calls` and `site-calls:<env>`,
 -- and the `bookdemo:<hash>` sandboxes) stays exactly as it was:
 --
 --   1. booking_hosts.user_id (nullable): the person a host is, when they
@@ -17,7 +17,7 @@
 --      retried up to three times.
 --
 -- The tenant ids do not change: a site that passed `tenantId:
--- "adminigloo-calls"` (or `adminigloo-calls:staging`) to 0.1's handlers
+-- "site-calls"` (or `site-calls:staging`) to 0.1's handlers
 -- passes the same one to 0.2's.
 --
 -- A project made with create-app gets the same from `pnpm db:generate`.

@@ -19,6 +19,7 @@
  *   routes      BOOKING_ADMIN_ROUTES / BOOKING_PUBLIC_ROUTES, as data
  *   sandbox     a per-visitor sandbox around the handlers, cookie to tenant, fenced
  *   emails      the booking emails as plain data, and their variables from onEvent
+ *   emails-html the same emails designed (HTML + plain text) and the invite.ics to attach (0.5)
  *   address     is a host on the public internet? (the busy reader's SSRF fence)
  *   permissions the `booking.*` staff permission fragment
  */
@@ -37,6 +38,7 @@ export * from "./admin-handlers.js";
 export * from "./routes.js";
 export * from "./sandbox.js";
 export * from "./emails.js";
+export * from "./emails-html.js";
 export { isPublicAddress, networkKeyOf, privateHostReason } from "./address.js";
 export type {
   AdminBooking,
@@ -53,6 +55,7 @@ export type {
 } from "./services/context.js";
 export * from "./services/public.js";
 export * from "./services/admin.js";
+export * from "./services/resend.js";
 export * from "./services/maintenance.js";
 export * from "./services/reminders.js";
 export type {

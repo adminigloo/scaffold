@@ -36,7 +36,8 @@ export type BookingMedium = "video" | "phone" | "prospect_hosted";
 export type BookingStatus = "hold" | "requested" | "confirmed" | "cancelled" | "completed" | "no_show";
 export type BookingExceptionKind = "off" | "hours" | "block";
 export type BookingActor = "invitee" | "host" | "system";
-export type BookingEventKind = "held" | "booked" | "confirmed" | "cancelled" | "rescheduled" | "outcome";
+/** `confirmation_resent` (0.5): staff sent the confirmation again from the admin; detail `{ sent: false }` when it didn't go out. */
+export type BookingEventKind = "held" | "booked" | "confirmed" | "cancelled" | "rescheduled" | "outcome" | "confirmation_resent";
 
 /** A person who takes calls, in their own IANA zone. */
 export const bookingHosts = pgTable(

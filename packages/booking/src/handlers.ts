@@ -111,6 +111,13 @@ export interface CreateBookingHandlersOptions {
   uidDomain: string;
   /** The prospect-facing manage page for a token, e.g. t => `https://site/book/manage/${t}`. */
   manageUrl: (token: string) => string;
+  /**
+   * ORGANIZER of the manage page's .ics download (0.5). Pass the same values
+   * the emails get (`bookingEmailParts`' `replyTo` and `businessName`) so the
+   * download and the attached invite name one organizer. Absent → the host's
+   * email and display name, which is also what the invite falls back to.
+   */
+  calendarOrganizer?: { email?: string | null; name?: string | null } | null;
   /** Demo mode: echoed in config and bookings; suppresses onEvent and busySource. */
   sandbox?: boolean;
   /**
@@ -517,7 +524,10 @@ export function createBookingHandlers(options: CreateBookingHandlersOptions): Bo
         );
       }
       case "ics": {
-        const { ics, method } = await icsByToken(ctx, matched.token, { uidDomain: options.uidDomain });
+        const { ics, method } = await icsByToken(ctx, matched.token, {
+          uidDomain: options.uidDomain,
+          organizer: options.calendarOrganizer ?? null,
+        });
         // The file name says it too, for whoever finds it in Downloads later.
         return calendar(ics, sandbox ? "sandbox-not-a-real-booking.ics" : "call.ics", true, method);
       }

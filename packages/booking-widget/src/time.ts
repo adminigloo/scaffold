@@ -147,15 +147,34 @@ export const US_TIME_ZONES: readonly TimeZoneChoice[] = [
 ];
 
 /**
- * What a `timeZones` prop takes: a preset name, or a list. The name exists for
- * React Server Components — a server page can pass the string `"us"`, while a
- * value exported from this (client) bundle would reach it as a reference.
+ * The United States' and Canada's zones, east to west, by the names people
+ * use. Saskatchewan keeps Central Standard Time all year, so it gets its own
+ * entry, as Arizona does. Pass as `timeZones="north-america"`.
  */
-export type TimeZoneList = "us" | readonly TimeZoneChoice[];
+export const NORTH_AMERICA_TIME_ZONES: readonly TimeZoneChoice[] = [
+  { zone: "America/St_Johns", label: "Newfoundland Time" },
+  { zone: "America/Halifax", label: "Atlantic Time" },
+  { zone: "America/New_York", label: "Eastern Time" },
+  { zone: "America/Chicago", label: "Central Time" },
+  { zone: "America/Regina", label: "Saskatchewan Time" },
+  { zone: "America/Denver", label: "Mountain Time" },
+  { zone: "America/Phoenix", label: "Arizona Time" },
+  { zone: "America/Los_Angeles", label: "Pacific Time" },
+  { zone: "America/Anchorage", label: "Alaska Time" },
+  { zone: "Pacific/Honolulu", label: "Hawaii Time" },
+];
+
+/**
+ * What a `timeZones` prop takes: a preset name, or a list. The names exist for
+ * React Server Components — a server page can pass the string `"us"` or
+ * `"north-america"`, while a value exported from this (client) bundle would
+ * reach it as a reference.
+ */
+export type TimeZoneList = "us" | "north-america" | readonly TimeZoneChoice[];
 
 /** A `timeZones` prop as a list; undefined (the full IANA list) when unset or empty. */
 export function timeZoneChoices(list: TimeZoneList | undefined): readonly TimeZoneChoice[] | undefined {
-  const choices = list === "us" ? US_TIME_ZONES : list;
+  const choices = list === "us" ? US_TIME_ZONES : list === "north-america" ? NORTH_AMERICA_TIME_ZONES : list;
   return choices && choices.length > 0 ? choices : undefined;
 }
 
@@ -181,9 +200,12 @@ export function matchTimeZoneChoice(
 }
 
 /**
- * The zone a curated selector opens in: the first candidate (an explicit prop,
- * the viewer's browser, the host's) whose clock one of the choices shares,
- * else the first choice. Without choices, `resolveInitialZone` as before.
+ * The zone a curated selector opens in: an explicit prop whose clock one of
+ * the choices shares; else the viewer's own clock, as the matching choice or,
+ * when none matches (a visitor in Europe on a North America list), their own
+ * zone itself, which the selector then offers above the list; else the
+ * host's matching choice; else the first. A visitor is never shown times in
+ * someone else's zone by default. Without choices, `resolveInitialZone`.
  */
 export function resolveChoiceZone(
   candidates: ReadonlyArray<string | null | undefined>,
@@ -191,10 +213,13 @@ export function resolveChoiceZone(
 ): string {
   const [preferred, browser, host] = candidates;
   if (!choices || choices.length === 0) return resolveInitialZone(preferred ?? undefined, browser ?? "UTC", host ?? undefined);
-  for (const candidate of candidates) {
-    const match = matchTimeZoneChoice(candidate, choices);
-    if (match) return match.zone;
-  }
+  const fromPreferred = matchTimeZoneChoice(preferred, choices);
+  if (fromPreferred) return fromPreferred.zone;
+  const fromBrowser = matchTimeZoneChoice(browser, choices);
+  if (fromBrowser) return fromBrowser.zone;
+  if (browser && isValidTimeZone(browser)) return browser;
+  const fromHost = matchTimeZoneChoice(host, choices);
+  if (fromHost) return fromHost.zone;
   return choices[0]!.zone;
 }
 

@@ -168,7 +168,7 @@ calendar.
 | `sandboxNotice`, `realBookingHref`, `realBookingLabel`, `realBookingSteps` | | Sandbox copy and the real-booking CTA (above). |
 | `confirmationNote` | | The line under "You're booked": a string replaces the default, `null` drops it. |
 | `defaultTimezone` | | IANA zone to open in. Default: the visitor's browser zone. |
-| `timeZones` | | Offer only these zones, by these names, instead of every IANA zone: `timeZones="us"` (or `{US_TIME_ZONES}`; use the string from a React Server Component) gives Eastern, Central, Mountain, Arizona, Pacific, Alaska and Hawaii Time, with no cities or offsets. The widget opens in the choice whose clock matches the visitor's (`America/Boise` reads as Mountain Time), else the host's, else the first. Any `{ zone, label }[]` works. |
+| `timeZones` | | Offer only these zones, by these names, instead of every IANA zone: `timeZones="us"` (or `{US_TIME_ZONES}`; use the string from a React Server Component) gives Eastern, Central, Mountain, Arizona, Pacific, Alaska and Hawaii Time, with no cities or offsets. `timeZones="north-america"` (or `{NORTH_AMERICA_TIME_ZONES}`) adds Canada: Newfoundland, Atlantic and Saskatchewan Time. The widget opens in the choice whose clock matches the visitor's (`America/Boise` reads as Mountain Time); a visitor whose clock none matches (someone in Europe) sees their own zone, offered above the list; with no usable browser zone, the host's, else the first. Any `{ zone, label }[]` works. |
 | `defaultCallingCode` | | Country calling code (`"1"`) for a phone number typed without `+`. `801 555 0143` is sent as `+18015550143`. Default: the server's `defaultCallingCode` from its config. With neither, the `+` and country code are required. See **Phone numbers** below. |
 | `source` | | Attribution. Default: `?src=`, else the UTM tags, from the page URL. |
 | `onBooked(result)` | | Called once per booking with `{ booking, manageToken, manageUrl }`. |
@@ -268,6 +268,7 @@ ISO strings.
 | `listBlackouts`, `addBlackout`, `removeBlackout` | same names |
 | `listTypes()`, `upsertType(input)` | same names |
 | `countLiveHolds?()` | `(await countLiveHolds(ctx)).live` |
+| `resendConfirmation?(id)` | `POST v1/bookings/{id}/resend-confirmation` → `{ sentAt }` (0.5; the fetch adapter has it) |
 | `hoursAreDefault?` | `boolean`, or `(host) => boolean \| Promise<boolean>` — only your app knows its seeded hours (`sameWeekly` helps) |
 
 `listOpenSlots` does not yet leave the call being moved out of busy for the host
@@ -317,6 +318,16 @@ and pure rules (`setupChecklist`, `canRecordOutcome`, `canCancel`, `canMove`,
 `datesInRange`, `groupExceptions`, `groupBlackouts`, `sameWeekly`, the label
 helpers) are exported for an app that wants to arrange them differently.
 `bookingAdminCss()` returns its stylesheet (render `bookingWidgetCss()` first).
+
+**Send confirmation again (0.5).** Each upcoming booked call in the calls list
+has a "Send confirmation again" button beside Move call and Cancel call, when the
+adapter has `resendConfirmation`, email is on (`emailsEnabled`) and the call has
+an email. It asks in the card ("Send Ada their confirmation email again? It goes
+to ada@example.com." with Send it / Keep it, never a browser dialog), shows
+"Sending…", then the result in place: "Sent again" with the time, or the server's
+own sentence (canceled, started, three in an hour, the email didn't go out). It
+isn't shown on canceled, started or past calls. The history says "Confirmation
+sent again by you".
 
 ## How it behaves
 

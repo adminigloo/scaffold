@@ -24,6 +24,7 @@ import {
   mayHaveLaterSlots,
   partOfDay,
   resolveChoiceZone,
+  NORTH_AMERICA_TIME_ZONES,
   resolveInitialZone,
   sameInstant,
   slotWindow,
@@ -423,8 +424,12 @@ describe("curated time zones (US_TIME_ZONES)", () => {
     expect(resolveChoiceZone([undefined, "America/Indiana/Indianapolis", "America/Denver"], US_TIME_ZONES)).toBe(
       "America/New_York",
     );
-    expect(resolveChoiceZone([undefined, "Europe/London", "America/Denver"], US_TIME_ZONES)).toBe("America/Denver");
-    expect(resolveChoiceZone([undefined, "Europe/London", "Europe/Paris"], US_TIME_ZONES)).toBe("America/New_York");
+    // A visitor whose clock no choice shares sees their own zone, not the host's.
+    expect(resolveChoiceZone([undefined, "Europe/London", "America/Denver"], US_TIME_ZONES)).toBe("Europe/London");
+    expect(resolveChoiceZone([undefined, "Europe/Paris", "America/Denver"], NORTH_AMERICA_TIME_ZONES)).toBe("Europe/Paris");
+    // No usable browser zone: the host's choice, else the first.
+    expect(resolveChoiceZone([undefined, undefined, "America/Denver"], US_TIME_ZONES)).toBe("America/Denver");
+    expect(resolveChoiceZone([undefined, "Not/AZone", "Europe/Paris"], US_TIME_ZONES)).toBe("America/New_York");
     // An explicit zone wins when it matches a choice.
     expect(resolveChoiceZone(["America/Phoenix", "America/New_York", "America/Denver"], US_TIME_ZONES)).toBe(
       "America/Phoenix",
@@ -435,6 +440,7 @@ describe("curated time zones (US_TIME_ZONES)", () => {
 
   it('"us" is the preset a server component can pass; empty or unset means the full list', () => {
     expect(timeZoneChoices("us")).toBe(US_TIME_ZONES);
+    expect(timeZoneChoices("north-america")).toBe(NORTH_AMERICA_TIME_ZONES);
     const custom = [{ zone: "Europe/London", label: "UK time" }];
     expect(timeZoneChoices(custom)).toBe(custom);
     expect(timeZoneChoices([])).toBeUndefined();
@@ -445,5 +451,24 @@ describe("curated time zones (US_TIME_ZONES)", () => {
     expect(zoneName("America/Denver", SUMMER, "en-US", US_TIME_ZONES)).toBe("Mountain Time");
     expect(zoneName("America/Phoenix", SUMMER, "en-US", US_TIME_ZONES)).toBe("Arizona Time");
     expect(zoneName("America/Denver", SUMMER, "en-US")).toMatch(/Denver/);
+  });
+});
+
+describe("NORTH_AMERICA_TIME_ZONES", () => {
+  it("covers Canada's zones too, each by its own clock", () => {
+    expect(matchTimeZoneChoice("America/Toronto", NORTH_AMERICA_TIME_ZONES)?.label).toBe("Eastern Time");
+    expect(matchTimeZoneChoice("America/Winnipeg", NORTH_AMERICA_TIME_ZONES)?.label).toBe("Central Time");
+    expect(matchTimeZoneChoice("America/Edmonton", NORTH_AMERICA_TIME_ZONES)?.label).toBe("Mountain Time");
+    expect(matchTimeZoneChoice("America/Vancouver", NORTH_AMERICA_TIME_ZONES)?.label).toBe("Pacific Time");
+    expect(matchTimeZoneChoice("America/Regina", NORTH_AMERICA_TIME_ZONES)?.label).toBe("Saskatchewan Time");
+    expect(matchTimeZoneChoice("America/Halifax", NORTH_AMERICA_TIME_ZONES)?.label).toBe("Atlantic Time");
+    expect(matchTimeZoneChoice("America/St_Johns", NORTH_AMERICA_TIME_ZONES)?.label).toBe("Newfoundland Time");
+  });
+
+  it("offers ten zones, every one valid", () => {
+    expect(NORTH_AMERICA_TIME_ZONES).toHaveLength(10);
+    for (const choice of NORTH_AMERICA_TIME_ZONES) {
+      expect(() => new Intl.DateTimeFormat("en-US", { timeZone: choice.zone })).not.toThrow();
+    }
   });
 });

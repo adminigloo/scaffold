@@ -13,7 +13,17 @@
  */
 
 export { BookingAdmin, type BookingAdminProps } from "./admin/BookingAdmin.js";
-export { BookingsPanel, BookingRow, CancelPanel, MovePanel, OutcomePanel, adapterSlotSource } from "./admin/BookingsPanel.js";
+export {
+  BookingsPanel,
+  BookingRow,
+  CancelPanel,
+  HistoryEntry,
+  MovePanel,
+  OutcomePanel,
+  ResendConfirmationView,
+  adapterSlotSource,
+  type ResendState,
+} from "./admin/BookingsPanel.js";
 export { AvailabilityPanel, Holidays, TimeOff, WeeklyEditor } from "./admin/AvailabilityPanel.js";
 export { CalendarCard, FeedCard, HostCard, SettingsPanel, TeamCard, TypeCard } from "./admin/SettingsPanel.js";
 export { bookingAdminCss, injectAdminStyles } from "./admin/styles.js";
@@ -27,6 +37,7 @@ export {
   canCancel,
   canMove,
   canRecordOutcome,
+  canResendConfirmation,
   cancelButtonLabel,
   confirmButtonLabel,
   datesInRange,

@@ -21,7 +21,7 @@
  * then say "the private link in your booking confirmation" instead, so a
  * database reader cannot open the invitee's booking from a log row.
  *
- * Words written from the AdminIgloo site's own call emails, made
+ * Words written from the reference site's own call emails, made
  * product-neutral: they speak as the host, name nobody, and promise nothing
  * the package cannot see happen ("before the call", never "tomorrow" — a
  * daily cron delivers a reminder anywhere from a day to minutes ahead).
@@ -298,6 +298,86 @@ function formatShort(start: Date, zone: string, locale: string): string {
   }).format(start);
 }
 
+/**
+ * A zone's name as a reader says it (0.5): "Pacific", "Mountain", "Eastern"
+ * for the one-word generic names, else the generic name whole ("Central
+ * European Time", "India Standard Time"); the IANA id as a last resort.
+ */
+function zoneLabel(zone: string, at: Date, locale: string): string {
+  const name = (style: "longGeneric" | "long") => {
+    try {
+      return new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: style }).formatToParts(at).find((part) => part.type === "timeZoneName")?.value ?? "";
+    } catch {
+      return "";
+    }
+  };
+  const generic = name("longGeneric") || name("long");
+  if (!generic || /^GMT[+-]?/.test(generic)) return zone.replace(/_/g, " ");
+  const short = /^([\p{L}-]+) Time$/u.exec(generic);
+  return short ? (short[1] ?? generic) : generic;
+}
+
+/**
+ * The date and the time of a call as two lines a designed email shows apart
+ * (0.5): `date` "Friday, January 8, 2027" and `time` "10:00 – 10:30 AM
+ * Pacific", the zone named once and in words; `day` "Friday, January 8" and
+ * `start` "10:00 AM Pacific" for a preheader or a second zone. A call that
+ * runs past midnight says so ("11:30 PM – 12:15 AM the next day Pacific").
+ */
+export function bookingWhenParts(
+  start: Date,
+  end: Date,
+  zone: string,
+  locale = "en-US",
+): { date: string; time: string; day: string; start: string } {
+  const date = new Intl.DateTimeFormat(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: zone });
+  const day = new Intl.DateTimeFormat(locale, { weekday: "long", month: "long", day: "numeric", timeZone: zone });
+  const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: zone });
+  const dayOf = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone });
+  const zoneName = zoneLabel(zone, start, locale);
+  const sameDay = dayOf.format(start) === dayOf.format(end) || end.getTime() <= start.getTime();
+  const range = sameDay ? clock.formatRange(start, end) : `${clock.format(start)} – ${clock.format(end)} the next day`;
+  // Plain spaces around the dash (ICU writes thin ones), as the approved email sets it.
+  const spaced = (text: string) => text.replace(/\u2009/g, " ");
+  return { date: date.format(start), time: spaced(`${range} ${zoneName}`), day: day.format(start), start: spaced(`${clock.format(start)} ${zoneName}`) };
+}
+
+/** "Friday at 10:00 AM PST": when a reminder's call is, for its title (0.5). Never "tomorrow" — see the module doc. */
+function formatDayAndTime(start: Date, zone: string, locale: string): string {
+  const day = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: zone }).format(start);
+  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: zone, timeZoneName: "short" }).format(start);
+  return `${day} at ${time}`;
+}
+
+/** The meeting service a link is on, by name ("Zoom", "Google Meet"), or "" for any other (0.5). */
+export function meetingServiceName(link: string | null | undefined): string {
+  if (!link) return "";
+  try {
+    const host = new URL(link).hostname.toLowerCase();
+    const on = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+    if (on("zoom.us")) return "Zoom";
+    if (on("meet.google.com")) return "Google Meet";
+    if (on("teams.microsoft.com") || on("teams.live.com")) return "Microsoft Teams";
+    if (on("whereby.com")) return "Whereby";
+    if (on("webex.com")) return "Webex";
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+/** An http(s) link with no credentials in it, or null: the only kind a designed email makes a button of (0.5). */
+export function safeEmailLink(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 const orDash = (value: string | null | undefined) => (value && value.trim() ? value : "—");
 const firstNameOf = (name: string | null | undefined, fallback: string) => name?.trim().split(/\s+/)[0] || fallback;
 
@@ -382,6 +462,40 @@ export function bookingEmailVars(event: BookingEvent | DueReminder, options: Boo
     location: medium === "phone" ? `Call ${orDash(b.inviteePhone)}` : icsLocation(medium, host, "host"),
   });
 
+  // 0.5: what a designed email needs beside the text templates' words — the
+  // meeting link as a link (never inside a sentence), how-we-meet without a
+  // URL, the date and the time apart, and a Google link short enough for a
+  // plain-text line. The templates ignore names they don't use.
+  const meetingUrl = medium === "video" ? (safeEmailLink(host.meetingLink) ?? "") : "";
+  const service = meetingServiceName(meetingUrl);
+  const eventKind =
+    event.event === "booking.created"
+      ? b.status === "requested"
+        ? "requested"
+        : "created"
+      : event.event.replace(/^booking\./, "");
+  const duration = b.end.getTime() - b.start.getTime();
+  const inviteeWhen = bookingWhenParts(b.start, b.end, inviteeZone, locale);
+  const hostWhen = bookingWhenParts(b.start, b.end, hostZone, locale);
+  const previousStart = event.event === "booking.rescheduled" ? event.previousStart : null;
+  const previousParts = (zone: string) => {
+    if (!previousStart) return "";
+    const parts = bookingWhenParts(previousStart, new Date(previousStart.getTime() + duration), zone, locale);
+    return `${parts.date}, ${parts.time}`;
+  };
+  const inviteeHowText =
+    medium === "video" && host.meetingLink
+      ? meetingUrl
+        ? `Video call${service ? ` on ${service}` : ""}. Join with the link below.`
+        : `Video call. ${host.displayName} will send you the link before the call.`
+      : howInvitee;
+  const hostHowText =
+    medium === "video" && host.meetingLink
+      ? meetingUrl
+        ? `Video call on your meeting link${service ? ` (${service})` : ""}.`
+        : "Video call. Your saved meeting link isn't a web address, so send them one before the call."
+      : hostHowWeMeet(b, host);
+
   const previousWhen =
     event.event === "booking.rescheduled"
       ? formatWhen(event.previousStart, new Date(event.previousStart.getTime() + (b.end.getTime() - b.start.getTime())), inviteeZone, locale)
@@ -414,6 +528,26 @@ export function bookingEmailVars(event: BookingEvent | DueReminder, options: Boo
     bookUrl,
     businessName: businessName ?? "",
     signature: businessName && businessName !== host.displayName ? lines(host.displayName, businessName) : host.displayName,
+    // 0.5, for renderBookingEmailHtml:
+    eventKind,
+    whenDate: inviteeWhen.date,
+    whenTime: inviteeWhen.time,
+    previousWhenText: previousParts(inviteeZone),
+    whenDay: inviteeWhen.day,
+    whenStart: inviteeWhen.start,
+    whenWeekday: new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: inviteeZone }).format(b.start),
+    // The host's time beside the reader's, only when the two differ.
+    otherZoneTime: hostWhen.start === inviteeWhen.start ? "" : hostWhen.start,
+    reminderWhen: formatDayAndTime(b.start, inviteeZone, locale),
+    inviteeCompany: b.inviteeCompany?.trim() ?? "",
+    medium,
+    meetingService: service,
+    by,
+    meetingUrl,
+    howWeMeetText: inviteeHowText,
+    googleCalendarTextUrl: googleCalendarUrl({ title: `${event.type.name} with ${host.displayName}`, start: b.start, end: b.end }),
+    manageLinked: manageUrl ? "yes" : "",
+    replyNote: `Reply to this email to reach ${businessName ?? host.displayName}.`,
   };
 
   const headline: Record<BookingEvent["event"] | DueReminder["event"], string> = {
@@ -460,6 +594,22 @@ export function bookingEmailVars(event: BookingEvent | DueReminder, options: Boo
     shortWhen: formatShort(b.start, hostZone, locale),
     howWeMeet: hostHowWeMeet(b, host),
     adminUrl,
+    // 0.5, for renderBookingEmailHtml:
+    eventKind,
+    businessName: businessName ?? "",
+    whenDate: hostWhen.date,
+    whenTime: hostWhen.time,
+    whenDay: hostWhen.day,
+    whenStart: hostWhen.start,
+    otherZoneTime: hostWhen.start === inviteeWhen.start ? "" : inviteeWhen.start,
+    inviteeFirstName: firstNameOf(b.inviteeName, ""),
+    medium,
+    meetingService: service,
+    previousWhenText: previousParts(hostZone),
+    durationMinutes: String(Math.round(duration / 60_000)),
+    meetingUrl,
+    howWeMeetText: hostHowText,
+    replyNote: b.inviteeEmail ? `Reply to this email to reach ${b.inviteeName?.trim() || b.inviteeEmail}.` : "",
   };
 
   let inviteeKey: BookingEmailTemplateKey | null;

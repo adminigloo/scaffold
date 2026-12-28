@@ -3,7 +3,7 @@
  * `sandbox: true` against a throwaway calendar that belongs to one browser
  * session — so a marketing page can let strangers book, move and cancel for
  * real, while nothing reaches the host, nobody is emailed and no real
- * calendar is read. Lifted from the AdminIgloo site's own demo, where it
+ * calendar is read. Lifted from the reference site's own demo, where it
  * shipped first, and kept framework-free: a `Request` in, a `Response` out,
  * the session in a Set-Cookie header.
  *

@@ -230,6 +230,13 @@ export interface BookingAdminAdapter {
    * one host form. `limitMessage` is the plan's sentence once its limit is reached.
    */
   listTeam?(): Promise<TeamList>;
+  /**
+   * "Send confirmation again" (0.5): the server sends the invitee's
+   * confirmation again, from the business's address, with a fresh private
+   * link (the one in their earlier email stops working). Without it, the
+   * calls list shows no such button. Throws the server's words on a refusal.
+   */
+  resendConfirmation?(id: string): Promise<{ sentAt: Instant }>;
   /** "Cancel all from this email" (0.2): every upcoming call one address booked, called off at once, nobody emailed. */
   cancelAllFromEmail?(email: string): Promise<{ cancelled: number }>;
   /**

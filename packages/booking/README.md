@@ -406,6 +406,88 @@ manage URL, the `.ics` URL and the Google link's description then say "the priva
 link in your booking confirmation" instead, so nobody reading the database can open
 the booking from a log row.
 
+#### Designed emails and the attached invite (0.5)
+
+The text templates above stay as they are. An app that wants a designed email
+opts in with `bookingEmailParts`, which returns, for each side the event calls
+for, everything `@adminigloo/email`'s `send` takes:
+
+```ts
+import { bookingEmailParts } from "@adminigloo/booking";
+
+const parts = bookingEmailParts(event, {
+  baseUrl: "https://acme.com",
+  includeManageLink: event.event !== "booking.reminder",
+  businessName: "Acme Studio",
+  replyTo: "hello@acme.com",
+  uidDomain: "acme.com", // the handlers' uidDomain: attaches invite.ics
+  brand: {
+    name: "Acme", nameSuffix: "Studio", logoUrl: "https://acme.com/icon.png",
+    header: "#2b1a12", accent: "#ff8e3c", accentText: "#2b1a12", accentDark: "#b5562a", background: "#f4f1ec",
+    signer: { name: "Ada Lovelace", short: "Ada" }, location: "Austin, Texas", siteUrl: "https://acme.com",
+  },
+});
+for (const part of [parts.invitee, parts.host]) {
+  if (!part) continue;
+  await email.send({
+    to: part.to, subject: part.subject, text: part.text, html: part.html,
+    attachments: part.attachments, fromName: parts.fromName, replyTo: part.replyTo,
+    template: `booking:${part.key}`,
+  });
+}
+```
+
+Give the handlers the same address as `calendarOrganizer: { email: replyTo,
+name: businessName }`, so the manage page's `.ics` download names the same
+ORGANIZER as the attached invite.
+
+- **The HTML** is the frame the owner approved on 2026-12-18, for every
+  email: a header bar in `brand.header` with the logo (36 x 36, `alt=""`
+  because the name is text beside it) and the name in a serif, its suffix
+  smaller in a sans; an uppercase eyebrow in `brand.accentDark` ("You're on
+  the calendar", "Your call moved", "Canceled", "Reminder"; "New call", "Call
+  moved", "Call canceled" for the host) over a serif title ("Acme × Globex"
+  when the invitee gave a company, else "Your call with Acme"; "Your call is
+  Friday" for a reminder; the invitee's name and company for the host); a
+  short lead; a cream card with a small-caps label column (When, in the
+  reader's zone with the other side's in parentheses when it differs; Where,
+  the meeting service and its short link, or How; Who, the signer and the
+  invitee); pill buttons; "Talk soon," and the signer; a cream footer with the
+  place, the site and "Need a different time? Just reply to this email." The
+  host's card is When, Who, Company, Email, Phone, What, How (not on a
+  cancel), Notes, Came from, with Open in admin first.
+- **One way onto a calendar.** With the invite attached, the invitee's email
+  has no Add to Google Calendar or Apple or Outlook calendar button, only "The
+  calendar invite is attached. Open it to add the call to Google, Apple or
+  Outlook." The calendar buttons appear only when no invite is attached.
+- **Safe by escaping.** Tables, inline styles, 600 px at most; the one
+  `<style>` block only adds dark-mode colors and phone widths. Every visitor
+  value is HTML-escaped and no href is built from one, except a mailto: or
+  tel: with its parts encoded. A web address typed into the notes stays as
+  typed, so the host can open a prospect's site.
+- **The plain text** says the same words in the same order: eyebrow, title,
+  lead, card, each button's link on its own line under its label, the note,
+  the sign-off, the footer; no line is over 200 characters.
+- **`brand`**: `{ name, nameSuffix, logoUrl (https), logoWidth, logoHeight,
+  accent, accentText, accentDark, header, headerText, headerAccent,
+  background, signer: { name, short }, location, siteUrl (http/https),
+  footerNote }`, every color a hex (`BookingEmailBrandError` otherwise).
+  `accentDark` defaults to the accent darkened until it reads on white; the
+  signer defaults to the host's display name.
+- **The invite** (`bookingInviteIcs`) goes with the invitee's confirmation,
+  confirmed, moved and canceled emails when `uidDomain` is given: `invite.ics`,
+  `text/calendar; method=REQUEST` (or `CANCEL`). Same UID as the manage page's
+  download, the booking's SEQUENCE (every move and cancel raises it), the
+  business's reply-to as ORGANIZER and the invitee as ATTENDEE with
+  PARTSTAT=ACCEPTED and RSVP=FALSE. REQUEST rather than PUBLISH because iTIP's
+  REQUEST/CANCEL pair is what is meant to update and remove an event a client
+  already holds. **Not yet verified in real clients**: what Gmail, Apple Mail
+  and Outlook do with it is to be checked with a real send. The reasoning is in
+  the function's comment.
+- `renderBookingEmailHtml(key, vars, brand, { inviteAttached })` is the
+  renderer alone, for an app that builds its own vars or queues them:
+  `{ html, text }`.
+
 ## The wire contract
 
 This contract is shared with `@adminigloo/booking-widget`. Change both packages or
@@ -536,6 +618,41 @@ so the queued reminder stayed queued, and the invitee's manage page flipped to
 `hostCancelBooking` refuses a call that has already ended (`invalid`), so nobody is
 told "sorry, I had to cancel" about a call that already happened.
 
+**Sending the confirmation again (0.5).** `POST v1/bookings/{id}/resend-confirmation`
+on the admin handlers (permission `booking.calls.manage`, like Move and Cancel)
+sends a booked prospect's confirmation again through the app's own email path,
+from the business's address. Wire it with one line:
+
+```ts
+import { bookingEmailEventFor } from "@adminigloo/booking";
+
+createBookingAdminHandlers({
+  // ...
+  onConfirmationResent: (event) => sendBookingEmails(bookingEmailEventFor(event)),
+});
+```
+
+The listener gets a `BookingConfirmationResentEvent` (`event:
+"booking.confirmation_resent"`, the booking, its type and host, a fresh
+`manageToken`, `by: "host"` and the staff member's `byUserId`). It is not part of
+`BookingEvent`, so no existing listener hears it. `bookingEmailEventFor` turns it
+into the invitee half of `booking.created` (`hostActive: false`, so
+`bookingEmailVars` gives `templateFor.host: null`): the confirmation, or the
+request email for a call still waiting for a yes, and never the host's notice.
+Answer `false` (or throw) when the email didn't go out; the route then answers
+502 `not_sent` in words. Only a hash of the private link is stored, so the resend
+mints a fresh one and keeps it only once the email went: the link in an earlier
+email then stops working, and if the email failed the earlier link still works.
+
+It refuses a canceled call, one that has started or ended, one with no email
+(`invalid`, in words), an unknown or another business's id (`not_found`), and a
+fourth send for one booking within an hour (`rate_limited`, counted from the
+booking's history under a per-booking lock). Without `onConfirmationResent` it
+refuses ("isn't set up on this site") and changes nothing. Each send writes a
+`confirmation_resent` history row (actor `host`; `detail: { sent: false }` when
+the email didn't go out). The service is `resendBookingConfirmation(ctx, { id,
+byUserId }, send)`.
+
 ### Maintenance
 
 ```ts
@@ -560,7 +677,7 @@ In an app where many businesses take calls, each business's calls are its own:
 
 ### Upgrading from 0.1
 
-**Run `sql/upgrade-0.1-to-0.2.sql` BEFORE you deploy 0.2.** 0.2's queries read the new columns, so 0.2 code on a 0.1 database fails every booking request, the booking page's included. The file is safe to run twice. It adds `booking_hosts.user_id` (with one host per person per business), `booking_bookings.reminded_at` and `booking_bookings.reminder_attempts`, and keeps every row. **The tenant id does not change**: a single site keeps passing the same fixed `tenantId` (adminigloo.com: `adminigloo-calls`, or `adminigloo-calls:<env>` off production). The sandbox's `bookdemo:<hash>` tenants are unchanged too. A new install can run `sql/booking-0.2.0.sql`.
+**Run `sql/upgrade-0.1-to-0.2.sql` BEFORE you deploy 0.2.** 0.2's queries read the new columns, so 0.2 code on a 0.1 database fails every booking request, the booking page's included. The file is safe to run twice. It adds `booking_hosts.user_id` (with one host per person per business), `booking_bookings.reminded_at` and `booking_bookings.reminder_attempts`, and keeps every row. **The tenant id does not change**: a single site keeps passing the same fixed `tenantId` (e.g. `site-calls`, or `site-calls:<env>` off production). The sandbox's `bookdemo:<hash>` tenants are unchanged too. A new install can run `sql/booking-0.2.0.sql`.
 
 ## What was fixed from the original
 

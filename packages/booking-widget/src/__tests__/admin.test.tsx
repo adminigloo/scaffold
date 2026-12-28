@@ -3,11 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TimeOff, Holidays } from "../admin/AvailabilityPanel.js";
 import { BookingAdmin } from "../admin/BookingAdmin.js";
-import { BookingRow, CancelPanel, adapterSlotSource } from "../admin/BookingsPanel.js";
+import { BookingRow, CancelPanel, HistoryEntry, ResendConfirmationView, adapterSlotSource, type ResendState } from "../admin/BookingsPanel.js";
 import {
   canCancel,
   canMove,
   canRecordOutcome,
+  canResendConfirmation,
   cancelButtonLabel,
   cancelReasonLabel,
   confirmButtonLabel,
@@ -502,5 +503,103 @@ describe("the 2b-4c review's admin screens (0.2)", () => {
     // Negative control: an app without it shows no such button.
     const without = html(<BookingRow booking={b} adapter={adapter(true)} scope="upcoming" type={intro} locale="en-US" onChanged={() => {}} nowMs={NOW} />);
     expect(without).not.toContain("Cancel all from this email");
+  });
+});
+
+describe("Send confirmation again (0.5)", () => {
+  const sendAgain = { resendConfirmation: async () => ({ sentAt: "2026-10-06T18:05:00.000Z" }) };
+  const row = (b: AdminBooking, a: BookingAdminAdapter, scope: "upcoming" | "past" = "upcoming", initialResend?: ResendState) =>
+    html(<BookingRow booking={b} adapter={a} scope={scope} type={intro} locale="en-US" onChanged={() => {}} nowMs={NOW} initialResend={initialResend} />);
+
+  it("sits beside Move call and Cancel call on an upcoming booked call", () => {
+    const labels = buttons(row(booking(), adapter(true, sendAgain)));
+    expect(labels).toEqual(expect.arrayContaining(["Move call", "Cancel call", "Send confirmation again", "History"]));
+    expect(labels.indexOf("Send confirmation again")).toBeGreaterThan(labels.indexOf("Cancel call"));
+    // A call still waiting for the host's yes has a confirmation (the request email) to send too.
+    expect(buttons(row(booking({ status: "requested" }), adapter(true, sendAgain)))).toContain("Send confirmation again");
+  });
+
+  it("is hidden on canceled, started and past calls, without an email, with email off, and without the adapter's function", () => {
+    const hidden = [
+      row(booking({ status: "cancelled", cancelledBy: "host" }), adapter(true, sendAgain)),
+      row(booking({ start: new Date(NOW - HOUR), end: new Date(NOW + HOUR) }), adapter(true, sendAgain)),
+      row(booking({ start: new Date(NOW - 48 * HOUR), end: new Date(NOW - 47 * HOUR) }), adapter(true, sendAgain), "past"),
+      row(booking({ status: "completed" }), adapter(true, sendAgain)),
+      row(booking({ inviteeEmail: null }), adapter(true, sendAgain)),
+      row(booking(), adapter(false, sendAgain)),
+      row(booking(), adapter(true)),
+    ];
+    for (const out of hidden) expect(buttons(out)).not.toContain("Send confirmation again");
+    // The negative control: the same call, with everything in place, has it.
+    expect(buttons(row(booking(), adapter(true, sendAgain)))).toContain("Send confirmation again");
+  });
+
+  it("the rule, as a function", () => {
+    expect(canResendConfirmation(booking(), NOW, true)).toBe(true);
+    expect(canResendConfirmation(booking(), NOW, false)).toBe(false);
+    expect(canResendConfirmation(booking({ status: "cancelled" }), NOW, true)).toBe(false);
+    expect(canResendConfirmation(booking({ start: new Date(NOW) }), NOW, true)).toBe(false);
+    expect(canResendConfirmation(booking({ inviteeEmail: null }), NOW, true)).toBe(false);
+  });
+
+  it("asks in the card first: who, where it goes, Send it or Keep it", () => {
+    const idle = row(booking(), adapter(true, sendAgain));
+    expect(idle).not.toContain('data-aibk-panel="resend"');
+    const asking = row(booking(), adapter(true, sendAgain), "upcoming", { step: "confirm" });
+    expect(asking).toContain('data-aibk-panel="resend"');
+    expect(asking).toContain("Send Ada Lovelace their confirmation email again? It goes to ada@example.com.");
+    expect(asking).toContain("the link in their earlier email stops working");
+    expect(buttons(asking)).toEqual(expect.arrayContaining(["Send it", "Keep it"]));
+    expect(asking).toMatch(/aria-expanded="true"[^>]*>Send confirmation again/);
+  });
+
+  it("while sending: 'Sending…', and nothing can be clicked twice", () => {
+    const out = html(<ResendConfirmationView booking={booking()} state={{ step: "sending" }} locale="en-US" onSend={() => {}} onKeep={() => {}} />);
+    expect(buttons(out)).toEqual(["Sending…", "Keep it"]);
+    expect(out.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
+    expect(out).toContain('aria-busy="true"');
+    const card = row(booking(), adapter(true, sendAgain), "upcoming", { step: "sending" });
+    expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Send confirmation again/);
+  });
+
+  it("the result, in place: 'Sent again' with the time in the host's zone, or the server's own words", () => {
+    const sent = row(booking(), adapter(true, sendAgain), "upcoming", { step: "sent", at: "2026-10-06T18:05:00.000Z" });
+    expect(sent).toContain('data-aibk-resend="sent"');
+    expect(sent).toContain("Sent again Oct 6, 12:05 PM");
+    expect(sent).toContain('role="status"');
+    expect(sent).not.toContain('data-aibk-panel="resend"');
+    const failed = row(booking(), adapter(true, sendAgain), "upcoming", {
+      step: "failed",
+      message: "This confirmation was already sent again 3 times in the last hour. Please wait a while before sending it again.",
+    });
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain("already sent again 3 times in the last hour");
+    // The button stays, to try again.
+    expect(buttons(failed)).toContain("Send confirmation again");
+  });
+
+  it("no browser dialog: the flow never calls window.confirm", async () => {
+    const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("../admin/BookingsPanel.tsx", import.meta.url), "utf8"));
+    const resendPart = source.slice(source.indexOf("export function ResendConfirmationView"), source.indexOf("/** The no-email hint"));
+    expect(resendPart.length).toBeGreaterThan(100);
+    expect(resendPart).not.toContain("window.confirm");
+    const askPart = source.slice(source.indexOf("const askResend"), source.indexOf("const toggle"));
+    expect(askPart).not.toContain("confirm(");
+  });
+
+  it("the history names it: 'Confirmation sent again by you', and one that didn't go out says so", () => {
+    const text = (out: string) => out.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+    const at = "2026-10-06T18:05:00.000Z";
+    const sentRow = html(<HistoryEntry event={{ id: 7, kind: "confirmation_resent", actor: "host", detail: null, at }} zone="America/Denver" locale="en-US" />);
+    expect(text(sentRow)).toBe("Oct 6, 12:05 PM Confirmation sent again by you");
+    const failedRow = html(
+      <HistoryEntry event={{ id: 8, kind: "confirmation_resent", actor: "host", detail: { sent: false }, at }} zone="America/Denver" locale="en-US" />,
+    );
+    expect(text(failedRow)).toBe("Oct 6, 12:05 PM Confirmation didn't go out by you");
+    // The lines that were there before read as before.
+    const moved = html(
+      <HistoryEntry event={{ id: 9, kind: "rescheduled", actor: "host", detail: { previousStart: at }, at }} zone="America/Denver" locale="en-US" />,
+    );
+    expect(text(moved)).toBe("Oct 6, 12:05 PM Moved by you (was Oct 6, 12:05 PM)");
   });
 });

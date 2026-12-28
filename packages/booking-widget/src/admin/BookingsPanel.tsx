@@ -9,6 +9,7 @@ import {
   canCancel,
   canMove,
   canRecordOutcome,
+  canResendConfirmation,
   cancelButtonLabel,
   cancelReasonLabel,
   confirmButtonLabel,
@@ -22,8 +23,8 @@ import {
   statusTone,
   toIso,
 } from "./helpers.js";
-import type { AdminBooking, AdminBookingType, BookingAdminAdapter, BookingScope } from "./types.js";
-import { Badge, Outcome, useAction, useResource } from "./ui.js";
+import type { AdminBooking, AdminBookingEvent, AdminBookingType, BookingAdminAdapter, BookingScope, Instant } from "./types.js";
+import { Badge, errorText, Outcome, useAction, useResource } from "./ui.js";
 
 /**
  * The calls themselves. Upcoming soonest first, past most recent first;
@@ -116,6 +117,7 @@ export function BookingRow({
   locale,
   onChanged,
   nowMs,
+  initialResend,
 }: {
   booking: AdminBooking;
   adapter: BookingAdminAdapter;
@@ -125,6 +127,8 @@ export function BookingRow({
   onChanged: () => void;
   /** For tests; the clock otherwise. */
   nowMs?: number;
+  /** For tests: where "Send confirmation again" starts. */
+  initialResend?: ResendState;
 }) {
   const [panel, setPanel] = useState<Panel>(null);
   const now = nowMs ?? Date.now();
@@ -140,7 +144,27 @@ export function BookingRow({
     },
   );
   const theirTime = formatInviteeTime(b.start, b.inviteeTimezone, b.hostTimezone, locale);
-  const toggle = (next: Exclude<Panel, null>) => setPanel(panel === next ? null : next);
+  // "Send confirmation again" (0.5): asked in the card, then sent, then its result in place.
+  const [resend, setResend] = useState<ResendState>(initialResend ?? { step: "idle" });
+  const resendOk = Boolean(adapter.resendConfirmation) && scope === "upcoming" && canResendConfirmation(b, now, emails);
+  const askResend = () => {
+    setPanel(null);
+    setResend({ step: "confirm" });
+  };
+  const sendResend = async () => {
+    if (!adapter.resendConfirmation) return;
+    setResend({ step: "sending" });
+    try {
+      const answer = await adapter.resendConfirmation(b.id);
+      setResend({ step: "sent", at: answer.sentAt });
+    } catch (error) {
+      setResend({ step: "failed", message: errorText(error) });
+    }
+  };
+  const toggle = (next: Exclude<Panel, null>) => {
+    if (resend.step === "confirm") setResend({ step: "idle" });
+    setPanel(panel === next ? null : next);
+  };
   const done = () => {
     setPanel(null);
     onChanged();
@@ -233,6 +257,19 @@ export function BookingRow({
             Cancel call
           </button>
         ) : null}
+        {resendOk ? (
+          <button
+            type="button"
+            className="aibk-btn aibk-btn-secondary"
+            data-aibk-action="resend-confirmation"
+            disabled={resend.step === "sending"}
+            aria-expanded={resend.step === "confirm" || resend.step === "sending"}
+            aria-controls={`${panelId}-resend`}
+            onClick={askResend}
+          >
+            Send confirmation again
+          </button>
+        ) : null}
         {outcomeOk ? (
           <button
             type="button"
@@ -263,6 +300,17 @@ export function BookingRow({
       ) : null}
       <Outcome error={confirm.error} />
 
+      {resendOk && resend.step !== "idle" ? (
+        <div id={`${panelId}-resend`}>
+          <ResendConfirmationView
+            booking={b}
+            state={resend}
+            locale={locale}
+            onSend={() => void sendResend()}
+            onKeep={() => setResend({ step: "idle" })}
+          />
+        </div>
+      ) : null}
       {panel === "move" ? (
         <div id={`${panelId}-move`}>
           <MovePanel booking={b} adapter={adapter} type={type} locale={locale} onDone={done} />
@@ -284,6 +332,67 @@ export function BookingRow({
         </div>
       ) : null}
     </article>
+  );
+}
+
+/** Where "Send confirmation again" stands on one card. */
+export type ResendState =
+  | { step: "idle" }
+  | { step: "confirm" }
+  | { step: "sending" }
+  | { step: "sent"; at: Instant }
+  | { step: "failed"; message: string };
+
+/**
+ * "Send confirmation again", in the card (0.5): the question (who, and the
+ * address it goes to), the sending state, then the result in place: "Sent
+ * again" with the time in the host's zone, or the server's own sentence. No
+ * browser dialog: the question is part of the card, like the cancel panel.
+ */
+export function ResendConfirmationView({
+  booking,
+  state,
+  locale,
+  onSend,
+  onKeep,
+}: {
+  booking: Pick<AdminBooking, "inviteeName" | "inviteeEmail" | "hostTimezone">;
+  state: ResendState;
+  locale: string;
+  onSend: () => void;
+  onKeep: () => void;
+}) {
+  if (state.step === "idle") return null;
+  if (state.step === "sent") {
+    return (
+      <p className="aibk-row" data-aibk-resend="sent">
+        <Outcome ok={`Sent again ${formatStamp(state.at, booking.hostTimezone, locale)}`} />
+      </p>
+    );
+  }
+  if (state.step === "failed") {
+    return (
+      <p className="aibk-row" data-aibk-resend="failed">
+        <Outcome error={state.message} />
+      </p>
+    );
+  }
+  const sending = state.step === "sending";
+  return (
+    <div className="aibk-panel" data-aibk-panel="resend" role="group" aria-label="Send confirmation again">
+      <p>
+        Send {booking.inviteeName || "them"} their confirmation email again? It goes to {booking.inviteeEmail}.
+      </p>
+      <p className="aibk-hint">It has a fresh link to move or cancel the call; the link in their earlier email stops working.</p>
+      <div className="aibk-row">
+        <button type="button" className="aibk-btn aibk-btn-primary" disabled={sending} aria-busy={sending || undefined} onClick={onSend}>
+          {sending ? "Sending…" : "Send it"}
+        </button>
+        <button type="button" className="aibk-btn aibk-btn-secondary" disabled={sending} onClick={onKeep}>
+          Keep it
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -429,7 +538,24 @@ const EVENT_LABEL: Record<string, string> = {
   cancelled: "Canceled",
   rescheduled: "Moved",
   outcome: "Outcome recorded",
+  confirmation_resent: "Confirmation sent again",
 };
+
+/** One line of a call's history: when, what, and by whom ("Confirmation sent again by you"). */
+export function HistoryEntry({ event, zone, locale }: { event: AdminBookingEvent; zone: string; locale: string }) {
+  const previous = event.detail && typeof event.detail["previousStart"] === "string" ? event.detail["previousStart"] : null;
+  // A re-sent confirmation whose email didn't go out says so (0.5).
+  const label =
+    event.kind === "confirmation_resent" && event.detail?.["sent"] === false ? "Confirmation didn't go out" : (EVENT_LABEL[event.kind] ?? event.kind);
+  return (
+    <li className="aibk-row">
+      <span className="aibk-mono">{formatStamp(event.at, zone, locale)}</span>
+      <span>{label}</span>
+      <span className="aibk-hint">by {event.actor === "host" ? "you" : event.actor === "invitee" ? "them" : event.actor}</span>
+      {event.kind === "rescheduled" && previous ? <span className="aibk-hint">(was {formatStamp(previous, zone, locale)})</span> : null}
+    </li>
+  );
+}
 
 function HistoryPanel({ booking, adapter, locale }: { booking: AdminBooking; adapter: BookingAdminAdapter; locale: string }) {
   const detail = useResource(() => adapter.getBooking(booking.id), booking.id);
@@ -439,21 +565,9 @@ function HistoryPanel({ booking, adapter, locale }: { booking: AdminBooking; ada
   const zone = booking.hostTimezone;
   return (
     <ol className="aibk-panel aibk-history" data-aibk-panel="history">
-      {events.map((event) => {
-        const previous = event.detail && typeof event.detail["previousStart"] === "string" ? event.detail["previousStart"] : null;
-        return (
-          <li key={String(event.id)} className="aibk-row">
-            <span className="aibk-mono">{formatStamp(event.at, zone, locale)}</span>
-            <span>{EVENT_LABEL[event.kind] ?? event.kind}</span>
-            <span className="aibk-hint">
-              by {event.actor === "host" ? "you" : event.actor === "invitee" ? "them" : event.actor}
-            </span>
-            {event.kind === "rescheduled" && previous ? (
-              <span className="aibk-hint">(was {formatStamp(previous, zone, locale)})</span>
-            ) : null}
-          </li>
-        );
-      })}
+      {events.map((event) => (
+        <HistoryEntry key={String(event.id)} event={event} zone={zone} locale={locale} />
+      ))}
       {events.length === 0 ? <li className="aibk-hint">No history recorded.</li> : null}
     </ol>
   );

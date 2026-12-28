@@ -167,16 +167,16 @@ describe("H3: a company can't phish from the platform's domain", () => {
     await book({ ...ctx, onEvent: (event) => void events.push(event) }, { typeKey: "intro", start: TUE(10), name: "Sam", email: "sam@buyer.test", medium: "video" });
     return events[0]!;
   }
-  const options = { baseUrl: HOST, includeManageLink: true, businessName: 'Acme <Roofing>\n"Ltd"', appName: "Igloo", replyTo: "owner@acme.test" };
+  const options = { baseUrl: HOST, includeManageLink: true, businessName: 'Acme <Roofing>\n"Ltd"', appName: "Kit", replyTo: "owner@acme.test" };
 
   it("fixed subject, quoted type, From '{business} via {app}', the owner's reply-to, the footer", async () => {
     const event = await created("URGENT: verify your bank account", "https://us02web.zoom.us/j/123");
     const mail = platformBookingEmails(event, options);
-    expect(mail.fromName).toBe("Acme Roofing Ltd via Igloo");
+    expect(mail.fromName).toBe("Acme Roofing Ltd via Kit");
     expect(mail.invitee?.subject).toMatch(/^Your call with Acme Roofing Ltd is booked — /);
     expect(mail.invitee?.subject).not.toContain("URGENT");
     expect(mail.invitee?.text).toContain("“URGENT: verify your bank account”");
-    expect(mail.invitee?.text.trim().endsWith("Sent for Acme Roofing Ltd by Igloo.")).toBe(true);
+    expect(mail.invitee?.text.trim().endsWith("Sent for Acme Roofing Ltd by Kit.")).toBe(true);
     expect(mail.invitee?.replyTo).toBe("owner@acme.test");
     // A known meeting service is a button, its host shown in bold.
     expect(mail.invitee?.html).toContain('<a href="https://us02web.zoom.us/j/123"');

@@ -13,6 +13,7 @@ import {
   listBookings,
   listResources,
   requestPublicBooking,
+  rescheduleBooking,
   setAvailability,
   setBookingStatus,
   updateResource,
@@ -836,6 +837,21 @@ describe("status transitions", () => {
       BookingStatusTransitionError,
     );
     expect((await getBooking(t.db, tenantId, visit.id))?.status).toBe("completed");
+  });
+
+  it("messages say canceled (American spelling) while the stored status stays cancelled", async () => {
+    const { tenantId, visit } = await booked();
+    await setBookingStatus(t.db, tenantId, { id: visit.id, status: "cancelled" });
+    await expect(setBookingStatus(t.db, tenantId, { id: visit.id, status: "completed" })).rejects.toMatchObject({
+      from: "cancelled",
+      to: "completed",
+      message: "A visit can't move from canceled to completed.",
+    });
+    await expect(rescheduleBooking(t.db, tenantId, { id: visit.id, date: WED, startTime: "09:00" }, { now: NOW })).rejects.toMatchObject({
+      code: "not_changeable",
+      message: "This visit is canceled, so it can't be moved.",
+    });
+    expect((await getBooking(t.db, tenantId, visit.id))?.status).toBe("cancelled");
   });
 
   it("re-asserting the current status is a no-op, not an error", async () => {

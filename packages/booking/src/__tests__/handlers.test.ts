@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { generateLicenseKeypair, signLicense } from "@adminigloo/license";
 import type { BusySource } from "../busy-source.js";
+import { bookingEmailParts } from "../emails-html.js";
 import { createBookingHandlers, isCrossSiteRequest, type CreateBookingHandlersOptions, type RateLimitBucket } from "../handlers.js";
 import { bookingBookings } from "../schema.js";
 import type { BookingEvent } from "../services/context.js";
@@ -487,6 +488,47 @@ describe("sandbox", () => {
     const realIcs = await (await real.handle(get(`/v1/manage/${realBooked.manageToken}/ics`))).text();
     expect(realIcs).toContain("STATUS:CONFIRMED");
     expect(realIcs).toContain("ORGANIZER");
+  });
+});
+
+describe("the downloaded .ics and the emailed invite name one organizer (0.5)", () => {
+  const organizerOf = (ics: string) => /^ORGANIZER[;:].*$/m.exec(ics.replace(/\r\n /g, ""))?.[0];
+  const uidOf = (ics: string) => /^UID:(.*)$/m.exec(ics.replace(/\r\n /g, ""))?.[1]?.trim();
+  const attached = (part: { attachments: { content: string }[] } | null) =>
+    new TextDecoder().decode(Uint8Array.from(atob(part?.attachments[0]?.content ?? ""), (c) => c.charCodeAt(0)));
+
+  it("the business's reply-to when the handlers get it as calendarOrganizer", async () => {
+    const { tenantId } = await seedTenant();
+    const events: BookingEvent[] = [];
+    const { handle } = handlers(tenantId, {
+      onEvent: (event) => void events.push(event),
+      calendarOrganizer: { email: "hello@site.test", name: "Site Studio" },
+    });
+    const booked = (await (await handle(post("/v1/book", bookBody()))).json()) as { manageToken: string };
+    const download = await (await handle(get(`/v1/manage/${booked.manageToken}/ics`))).text();
+    const parts = bookingEmailParts(events[0]!, {
+      baseUrl: "https://site.test",
+      includeManageLink: true,
+      businessName: "Site Studio",
+      replyTo: "hello@site.test",
+      uidDomain: "site.test",
+      now: NOW,
+    });
+    const invite = attached(parts.invitee);
+    expect(organizerOf(download)).toBe("ORGANIZER;CN=Site Studio:mailto:hello@site.test");
+    expect(organizerOf(invite)).toBe(organizerOf(download));
+    expect(uidOf(invite)).toBe(uidOf(download));
+  });
+
+  it("both fall back to the host when no business address is given", async () => {
+    const { tenantId, host } = await seedTenant();
+    const events: BookingEvent[] = [];
+    const { handle } = handlers(tenantId, { onEvent: (event) => void events.push(event) });
+    const booked = (await (await handle(post("/v1/book", bookBody()))).json()) as { manageToken: string };
+    const download = await (await handle(get(`/v1/manage/${booked.manageToken}/ics`))).text();
+    const invite = attached(bookingEmailParts(events[0]!, { baseUrl: "https://site.test", includeManageLink: true, uidDomain: "site.test", now: NOW }).invitee);
+    expect(organizerOf(download)).toBe(`ORGANIZER;CN=${host.displayName}:mailto:${host.email}`);
+    expect(organizerOf(invite)).toBe(organizerOf(download));
   });
 });
 

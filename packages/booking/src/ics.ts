@@ -169,6 +169,33 @@ export function sandboxEventDescription(realBookingUrl?: string | null): string 
   return SANDBOX_EVENT_DESCRIPTION + (realBookingUrl ? `\n\nBook a real call: ${realBookingUrl}` : "");
 }
 
+/**
+ * An address after `mailto:` (0.5): whitespace, control characters and the
+ * characters that end or split a content line removed, so a malformed address
+ * can never start a property of its own.
+ */
+export function icsAddress(value: string): string {
+  return value.replace(/[\s\u0000-\u001f\u007f"<>;,]/g, "");
+}
+
+/**
+ * A link fit for URL and DESCRIPTION (0.5): an http(s) URL as the URL parser
+ * writes it back (tabs and line breaks dropped, other control characters
+ * percent-encoded), or null. A manage URL with a CR/LF in it can never start
+ * a property of its own.
+ */
+export function icsLink(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    const text = url.toString();
+    return /[\u0000-\u001f\u007f]/.test(text) ? null : text;
+  } catch {
+    return null;
+  }
+}
+
 /** LOCATION, per medium. */
 export function icsLocation(medium: Medium, host: Pick<IcsHost, "meetingLink">, audience: IcsAudience = "host"): string {
   if (medium === "phone") return "Phone call";
@@ -186,11 +213,28 @@ export interface BuildIcsInput {
   type: IcsType;
   /**
    * PUBLISH: "here is an event, add it" — what a downloaded file should be.
-   * Not REQUEST: a REQUEST names an organizer the recipient is expected to
-   * reply to, and the reply would go to a mailbox that does not process
-   * iTIP. CANCEL: remove the event with this UID (STATUS:CANCELLED).
+   * Not REQUEST for a download: a REQUEST names an organizer the recipient is
+   * expected to reply to. CANCEL: remove the event with this UID
+   * (STATUS:CANCELLED). REQUEST (0.5) is for the invite ATTACHED to a
+   * booking email only (`bookingInviteIcs`, which says why), where the
+   * organizer is the business's own reply-to address.
    */
-  method: "PUBLISH" | "CANCEL";
+  method: "PUBLISH" | "REQUEST" | "CANCEL";
+  /**
+   * ORGANIZER in place of the host (0.5): the business's address, so an
+   * invitee's calendar reply reaches a mailbox a person reads. Absent → the
+   * host's name and email.
+   */
+  organizer?: { name: string; email: string };
+  /**
+   * An emailed invite (0.5.1): on REQUEST the ATTENDEE is PARTSTAT=NEEDS-ACTION
+   * with RSVP=TRUE, the form Gmail, Google Calendar and Outlook treat as an
+   * invitation (an event card with Yes / No / Maybe, added to the calendar).
+   * 0.5.0 sent PARTSTAT=ACCEPTED;RSVP=FALSE and Gmail showed "Unable to load
+   * event" and added nothing (a real send to the owner's Gmail, 2026-12-18).
+   * On CANCEL the ATTENDEE carries no PARTSTAT and RSVP=FALSE.
+   */
+  invite?: boolean;
   /** The right-hand side of the UID, e.g. "adminigloo.com". Stable forever per install. */
   uidDomain: string;
   manageUrl?: string;
@@ -222,9 +266,9 @@ export function buildIcs(input: BuildIcsInput): string {
   const cancelled = method === "CANCEL";
   if (input.sandbox) return buildSandboxIcs(input, cancelled);
   const summary = `${type.name} with ${host.displayName}`;
+  const manageUrl = icsLink(input.manageUrl);
   const description =
-    howWeMeet({ medium: booking.medium, host, audience }) +
-    (input.manageUrl ? `\n\nReschedule or cancel: ${input.manageUrl}` : "");
+    howWeMeet({ medium: booking.medium, host, audience }) + (manageUrl ? `\n\nReschedule or cancel: ${manageUrl}` : "");
 
   const lines = [
     "BEGIN:VCALENDAR",
@@ -245,10 +289,12 @@ export function buildIcs(input: BuildIcsInput): string {
     `LOCATION:${escapeIcsText(icsLocation(booking.medium, host, audience))}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     "TRANSP:OPAQUE",
-    `ORGANIZER;CN=${icsParamValue(host.displayName)}:mailto:${host.email}`,
-    `ATTENDEE;CN=${icsParamValue(booking.inviteeName)};ROLE=REQ-PARTICIPANT:mailto:${booking.inviteeEmail}`,
+    `ORGANIZER;CN=${icsParamValue(input.organizer?.name ?? host.displayName)}:mailto:${icsAddress(input.organizer?.email ?? host.email)}`,
+    `ATTENDEE;CN=${icsParamValue(booking.inviteeName)};ROLE=REQ-PARTICIPANT` +
+      (input.invite ? (method === "REQUEST" ? ";PARTSTAT=NEEDS-ACTION;RSVP=TRUE" : ";RSVP=FALSE") : "") +
+      `:mailto:${icsAddress(booking.inviteeEmail)}`,
   ];
-  if (input.manageUrl) lines.push(`URL:${input.manageUrl}`);
+  if (manageUrl) lines.push(`URL:${manageUrl}`);
   lines.push("END:VEVENT", "END:VCALENDAR");
   return serialize(lines);
 }

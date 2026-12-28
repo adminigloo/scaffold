@@ -210,10 +210,15 @@ export function VisitPicker(props: VisitPickerProps) {
     setSubmitError(null);
     const shownAt = detailsShownAt.current ?? Date.now();
     const floor = config.minFillMs;
-    const elapsed = Date.now() - shownAt;
     // A person who is faster than the floor (autofill, a saved form) waits it
-    // out here, instead of being told their request looked like spam.
-    if (floor > 0 && elapsed < floor) await wait(floor - elapsed);
+    // out here, instead of being told their request looked like spam. Until
+    // the CLOCK says the floor has passed, not until one timer fires: a timer
+    // can fire a millisecond early by Date.now(), and the server refuses
+    // fillMs 399 against a floor of 400 (CI caught it 2026-12-04), as
+    // estimator-widget 0.10.1 found the same way.
+    if (floor > 0) {
+      for (let elapsed = Date.now() - shownAt; elapsed < floor; elapsed = Date.now() - shownAt) await wait(floor - elapsed);
+    }
     const res = await transport.request(
       buildVisitRequest({
         slotId: picked.slotId,

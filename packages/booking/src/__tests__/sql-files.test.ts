@@ -7,7 +7,7 @@ import { schemaDdl } from "./pglite.js";
 /**
  * THE SHIPPED SQL (0.2.0): sql/booking-0.2.0.sql builds exactly the tables the
  * code queries, and sql/upgrade-0.1-to-0.2.sql turns a 0.1 database into
- * 0.2's without touching a row — adminigloo.com's own tenant included —
+ * 0.2's without touching a row — a single site's fixed tenant included —
  * safely twice.
  */
 
@@ -37,7 +37,7 @@ describe("sql/booking-0.2.0.sql", () => {
 });
 
 describe("sql/upgrade-0.1-to-0.2.sql", () => {
-  it("adds the three columns and the one-host-per-person index to a 0.1 database, keeps adminigloo.com's rows, and runs twice", async () => {
+  it("adds the three columns and the one-host-per-person index to a 0.1 database, keeps a single site's rows, and runs twice", async () => {
     const v02 = read("booking-0.2.0.sql");
     const v01 = v02
       .replace(/\n {2}"user_id" text,/, "")
@@ -49,18 +49,18 @@ describe("sql/upgrade-0.1-to-0.2.sql", () => {
     expect(v01).not.toContain("reminder_attempts");
     const db = new PGlite();
     await db.exec(v01);
-    await db.exec(`insert into booking_hosts (id, tenant_id, display_name, email, timezone) values ('h1', 'adminigloo-calls', 'Dallin', 'dallin@adminigloo.com', 'America/Denver')`);
+    await db.exec(`insert into booking_hosts (id, tenant_id, display_name, email, timezone) values ('h1', 'site-calls', 'Pat', 'pat@example.com', 'America/Denver')`);
     await db.exec(
-      `insert into booking_bookings (id, tenant_id, type_id, host_id, status, start_utc, end_utc, host_timezone) values ('b1', 'adminigloo-calls:staging', 't1', 'h1', 'confirmed', now(), now(), 'America/Denver')`,
+      `insert into booking_bookings (id, tenant_id, type_id, host_id, status, start_utc, end_utc, host_timezone) values ('b1', 'site-calls:staging', 't1', 'h1', 'confirmed', now(), now(), 'America/Denver')`,
     );
     await db.exec(read("upgrade-0.1-to-0.2.sql"));
     await db.exec(read("upgrade-0.1-to-0.2.sql"));
     const fresh = new PGlite();
     await fresh.exec(v02);
     expect(await shapeOf(db)).toEqual(await shapeOf(fresh));
-    expect((await db.query(`select id, tenant_id, user_id from booking_hosts`)).rows).toEqual([{ id: "h1", tenant_id: "adminigloo-calls", user_id: null }]);
+    expect((await db.query(`select id, tenant_id, user_id from booking_hosts`)).rows).toEqual([{ id: "h1", tenant_id: "site-calls", user_id: null }]);
     expect((await db.query(`select id, tenant_id, reminded_at from booking_bookings`)).rows).toEqual([
-      { id: "b1", tenant_id: "adminigloo-calls:staging", reminded_at: null },
+      { id: "b1", tenant_id: "site-calls:staging", reminded_at: null },
     ]);
     await db.close();
     await fresh.close();

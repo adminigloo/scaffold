@@ -590,7 +590,7 @@ behaviour.
 | `timeZone` | `UTC` | an IANA zone | Every visit's wall clock is read in it. |
 | `businessName` | `""` | ≤ 120 | Signs the emails; titles the `.ics`. |
 | `contactEmail`, `contactPhone` | none | email; ≤ 40 | Shown to customers, in emails and in the "too late" message. |
-| `staffNotifyEmails` | `[]` | ≤ 5 | Who gets "New request", "Visit moved" and "Visit cancelled". |
+| `staffNotifyEmails` | `[]` | ≤ 5 | Who gets "New request", "Visit moved" and "Visit canceled". |
 | `services` | `[{ key: "visit", name: "Visit", durationMinutes: 60 }]` | 1–20 | What a customer books: key, name, 15–720 minutes (multiple of 5), description, required skill. |
 | `slotStepMinutes` | 30 | 5–240, ×5 | The grid of offered starts. |
 | `minNoticeMinutes` | 1440 | 0–43200 | Earliest start, from now. |
@@ -1022,7 +1022,7 @@ went out at the next run, the morning of the visit.
 | declined | "We can't make …" | — | withdrawn |
 | rescheduled | "New time" + link | "Visit moved", when the customer moved it | withdrawn, re-queued |
 | reassigned | "Update to your …" + link | — | kept |
-| cancelled | "Cancelled" | "Visit cancelled", when the customer cancelled | withdrawn |
+| cancelled | "Canceled" | "Visit canceled", when the customer cancelled | withdrawn |
 | expired | "We couldn't confirm … in time" | "Request expired": nobody answered it | withdrawn |
 
 - The nine templates are inserted once per business if absent (keys
@@ -1505,7 +1505,7 @@ is never emailed twice.
 | an online booking | "New booking: Pat Rivera, Tue, Nov 3, 9:00 AM MST" | as above |
 | a customer moves it | "Pat Rivera moved their visit to Thu, Nov 5, 2:00 PM MST" | "Now Thu, Nov 5, 2:00 PM MST. It was Tue, Nov 3, 9:00 AM MST. Free estimate at 1 Main St, SLC." (onto another crew: "Now …, with South. It was …, with North. …") |
 | … and it left the crew it was on | "Pat Rivera's visit is off your route: moved to Thu, Nov 5, 2:00 PM MST" (to the people who were only on the old crew) | "It's now with South. It was Tue, Nov 3, 9:00 AM MST. Free estimate at 1 Main St, SLC." |
-| a customer cancels | "Pat Rivera cancelled their visit on Tue, Nov 3, 9:00 AM MST" | "Free estimate at 1 Main St, SLC. They said: …" |
+| a customer cancels | "Pat Rivera canceled their visit on Tue, Nov 3, 9:00 AM MST" | "Free estimate at 1 Main St, SLC. They said: …" |
 | nobody answered | "Pat Rivera's visit request lapsed unanswered" | "They asked for Tue, Nov 3, 9:00 AM MST (Free estimate)." |
 
 Times are in the visit's own zone. The links are patterns (`{id}` and `{date}`

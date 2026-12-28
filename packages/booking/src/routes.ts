@@ -26,6 +26,7 @@ export type BookingAdminRouteKind =
   | "booking-outcome"
   | "booking-move"
   | "booking-slots"
+  | "booking-resend-confirmation"
   | "bookings-cancel-email"
   | "hosts"
   | "host-add"
@@ -66,6 +67,7 @@ export const BOOKING_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<BookingAdminRouteK
   "booking-outcome": "booking.calls.manage",
   "booking-move": "booking.calls.manage",
   "booking-slots": "booking.calls.manage",
+  "booking-resend-confirmation": "booking.calls.manage",
   "bookings-cancel-email": "booking.calls.manage",
   hosts: "booking.calls.view",
   "host-add": "booking.settings.manage",
@@ -130,6 +132,13 @@ export const BOOKING_ADMIN_ROUTES: readonly BookingRoute<BookingAdminRouteKind>[
     path: "v1/bookings/{booking}/slots",
     permission: P["booking-slots"],
     query: { from: "2031-03-10T00:00:00.000Z", to: "2031-03-17T00:00:00.000Z" },
+  },
+  {
+    kind: "booking-resend-confirmation",
+    method: "POST",
+    path: "v1/bookings/{booking}/resend-confirmation",
+    permission: P["booking-resend-confirmation"],
+    body: {},
   },
   {
     kind: "bookings-cancel-email",

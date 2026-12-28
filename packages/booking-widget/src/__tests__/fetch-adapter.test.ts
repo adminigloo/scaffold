@@ -75,3 +75,30 @@ describe("the adapter's 0.2 extras", () => {
     expect(calls.at(-1)?.body).toEqual({ email: "junk@spam.test" });
   });
 });
+
+describe("Send confirmation again over the admin routes (0.5)", () => {
+  it("posts to the booking's resend-confirmation route and returns when it went", async () => {
+    const { impl, calls } = fake({
+      "POST /api/admin/calls/v1/bookings/b%201/resend-confirmation": { body: { booking: { id: "b 1" }, sentAt: "2026-10-06T18:05:00.000Z" } },
+    });
+    const adapter = createBookingAdminFetchAdapter({ baseUrl: "/api/admin/calls", emailsEnabled: true, fetch: impl });
+    expect(await adapter.resendConfirmation!("b 1")).toMatchObject({ sentAt: "2026-10-06T18:05:00.000Z" });
+    expect(calls).toEqual([{ method: "POST", url: "/api/admin/calls/v1/bookings/b%201/resend-confirmation", body: {} }]);
+  });
+
+  it("a refusal throws the server's own sentence, which the card shows", async () => {
+    const { impl } = fake({
+      "POST /api/admin/calls/v1/bookings/b1/resend-confirmation": {
+        status: 429,
+        body: { error: { code: "rate_limited", message: "This confirmation was already sent again 3 times in the last hour. Please wait a while before sending it again." } },
+      },
+      "POST /api/admin/calls/v1/bookings/b2/resend-confirmation": {
+        status: 400,
+        body: { error: { code: "invalid", message: "This call was canceled, so there's no confirmation to send." } },
+      },
+    });
+    const adapter = createBookingAdminFetchAdapter({ baseUrl: "/api/admin/calls", emailsEnabled: true, fetch: impl });
+    await expect(adapter.resendConfirmation!("b1")).rejects.toMatchObject({ status: 429, code: "rate_limited", message: expect.stringContaining("3 times in the last hour") });
+    await expect(adapter.resendConfirmation!("b2")).rejects.toThrow("This call was canceled, so there's no confirmation to send.");
+  });
+});

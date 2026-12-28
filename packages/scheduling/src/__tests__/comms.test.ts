@@ -40,9 +40,11 @@ import { createTestDb, tenant, type TestDb } from "./pglite.js";
  * withdrawn when the visit moves or stops, the send-time re-check, and a
  * delivery log that never keeps a manage token.
  *
- * comms' `enqueueMessage` checks a reminder's expiry against the real clock,
- * so the system clock is pinned to the test's clock (Date only — timers stay
- * real).
+ * The system clock is pinned to the test's clock (Date only — timers stay
+ * real). comms' `enqueueMessage` used to measure a reminder's expiry on the
+ * machine's clock whatever the listener's said; the listener now hands it its
+ * own, which "on the listener's clock" below proves by moving the machine's
+ * alone.
  */
 
 const THU = new Date("2026-10-29T15:00:00Z"); // Thu 2026-10-29 09:00 MDT
@@ -234,6 +236,18 @@ describe("the reminder", () => {
     expect(JSON.stringify(row!.vars)).not.toMatch(/acme\.test\/visit\//);
   });
 
+  it("is queued on the listener's clock, not the machine's: a machine clock already past the visit still queues it", async () => {
+    const { tenantId, write, request } = await setUp();
+    const a = await request("2026-11-02", "09:00"); // Mon 09:00 MST = 16:00Z
+    // The machine's clock jumps years past the visit; the listener's (and the
+    // writer's) stays on Thursday. Before the fix comms measured the expiry on
+    // the machine's, and the reminder was quietly not queued.
+    vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
+    await setBookingStatus(t.db, tenantId, { id: a.id, status: "confirmed" }, { ...write, now: clock });
+    const reminders = (await queueRows(tenantId)).filter((r) => r.templateKey === "visit_reminder");
+    expect(reminders.map((r) => [r.status, r.sendAt.toISOString()])).toEqual([["pending", "2026-11-01T15:00:00.000Z"]]);
+  });
+
   it("isn't queued when it would land within the hour, when reminders are off, or with a lead of 0", async () => {
     const soon = await setUp();
     const a = await soon.request("2026-10-30", "10:00"); // Fri 10:00 MDT = 16:00Z; reminder at Thu 16:00Z, an hour from now
@@ -323,7 +337,7 @@ describe("the reminder", () => {
     expect(await listener.redactSent()).toBe(0);
 
     await setBookingStatus(t.db, tenantId, { id: a.id, status: "cancelled" }, { now: clock });
-    expect(await listener.beforeSend(row!)).toEqual({ skip: true, reason: "the visit is cancelled" });
+    expect(await listener.beforeSend(row!)).toEqual({ skip: true, reason: "the visit is canceled" });
   });
 });
 

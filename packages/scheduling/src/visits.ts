@@ -540,6 +540,7 @@ function notChangeable(status: string): BookingNotBookableError {
   const words: Record<string, string> = {
     in_progress: "in progress",
     no_show: "marked as a no-show",
+    cancelled: "canceled",
   };
   return new BookingNotBookableError(`This visit is ${words[status] ?? status.replace(/_/g, " ")}, so it can't be moved.`, "not_changeable");
 }

@@ -911,16 +911,23 @@ export async function rescheduleByToken(
  * not, same UID throughout, SEQUENCE from the row. A sandbox booking's file
  * is a labelled non-event instead (ics.ts SANDBOX_TITLE_PREFIX), so nothing
  * a demo visitor imports reads like a real call.
+ *
+ * ORGANIZER (0.5) is `organizer`, the same address the emailed invite names
+ * (`bookingInviteIcs`: the business's reply-to), falling back to the host's
+ * name and email, so the download and the attached invite describe one event
+ * by one organizer.
  */
 export async function icsByToken(
   ctx: BookingContext,
   token: string,
-  options: { uidDomain: string },
+  options: { uidDomain: string; organizer?: { email?: string | null; name?: string | null } | null },
 ): Promise<{ ics: string; method: "PUBLISH" | "CANCEL" }> {
   const row = await bookingByManageToken(ctx, token);
   const { host, type } = await hydrate(ctx, row);
   const method = row.status === "cancelled" ? "CANCEL" : "PUBLISH";
   const manageUrl = ctx.manageUrl?.(token);
+  const organizerEmail = options.organizer?.email?.trim() || host.email;
+  const organizerName = options.organizer?.name?.trim() || host.displayName;
   return {
     method,
     ics: buildIcs({
@@ -940,6 +947,7 @@ export async function icsByToken(
       ...(manageUrl ? { manageUrl } : {}),
       now: nowOf(ctx),
       audience: "invitee",
+      organizer: { name: organizerName, email: organizerEmail },
       ...(ctx.sandbox ? { sandbox: true, realBookingUrl: ctx.realBookingUrl ?? null } : {}),
     }),
   };

@@ -106,6 +106,7 @@ export {
   timeLabels,
   timeZoneChoices,
   US_TIME_ZONES,
+  NORTH_AMERICA_TIME_ZONES,
   zoneAbbreviation,
   zoneCity,
   zoneDisplayName,

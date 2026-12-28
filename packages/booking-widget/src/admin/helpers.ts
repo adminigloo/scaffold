@@ -169,6 +169,19 @@ export function canMove(booking: Pick<AdminBooking, "status" | "start" | "typeKe
   return isLive(booking.status) && Boolean(booking.typeKey) && toDate(booking.start).getTime() > nowMs;
 }
 
+/**
+ * "Send confirmation again" (0.5): an upcoming booked call (not started, not
+ * canceled) with an email to send to, on a site that really sends email. A
+ * button that promises an email the site can't send is never shown.
+ */
+export function canResendConfirmation(
+  booking: Pick<AdminBooking, "status" | "start" | "inviteeEmail">,
+  nowMs: number,
+  emailsEnabled: boolean,
+): boolean {
+  return emailsEnabled && isLive(booking.status) && Boolean(booking.inviteeEmail) && toDate(booking.start).getTime() > nowMs;
+}
+
 // ---------------------------------------------------------------------------
 // Words that depend on whether email is wired
 // ---------------------------------------------------------------------------

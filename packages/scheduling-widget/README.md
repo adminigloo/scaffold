@@ -237,7 +237,7 @@ cancelled, declined or expired visit, and on a link that opens nothing),
 `className`, `style`.
 
 Every state has its own words: "Waiting for Acme Windows to confirm", "Confirmed",
-"In progress", "Done", "Cancelled", "Acme Windows couldn't make this time", "Not
+"In progress", "Done", "Canceled", "Acme Windows couldn't make this time", "Not
 confirmed in time", "Didn't happen" (a visit the crew couldn't do, with **Book a
 new time**), and "This link doesn't open a visit." A request past its deadline
 reads "Not confirmed in time" at once, before the cron releases it.
