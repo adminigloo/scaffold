@@ -53,7 +53,7 @@ const FULL = list({
 describe("FilesManager", () => {
   it("shows the usage, the files in a table and as cards, attached-to as a link", async () => {
     const { transport } = fakeTransport({ files: () => ok(FULL) });
-    const m = await mount(<FilesManager transport={transport} platformName="Igloo Back Office" />);
+    const m = await mount(<FilesManager transport={transport} platformName="Kit Back Office" />);
     expect(text(m.container)).toContain("Using 120 MB of 5 GB");
     expect(m.container.querySelector('[role="meter"]')).not.toBeNull();
     expect([...m.container.querySelectorAll("tr[data-aifw-file]")].map((r) => r.getAttribute("data-aifw-file"))).toEqual(["f1", "logo", "photo"]);

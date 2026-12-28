@@ -8,7 +8,7 @@ import { STORAGE_ALMOST_FULL_KIND, STORAGE_FULL_KIND, storageAlertKinds, storage
  * checked STRUCTURALLY here: storage never imports notifications (2a D4).
  */
 
-const OPTIONS = { href: "/app/files", now: new Date("2026-10-15T23:30:00Z"), platformName: "Igloo Back Office", locale: "en-US" };
+const OPTIONS = { href: "/app/files", now: new Date("2026-10-15T23:30:00Z"), platformName: "Kit Back Office", locale: "en-US" };
 const GB = 1024 ** 3;
 
 describe("storageUsageAlert", () => {
@@ -21,7 +21,7 @@ describe("storageUsageAlert", () => {
       tenantId: "a",
       kind: STORAGE_ALMOST_FULL_KIND,
       title: "Your files are almost full: 922 MB of 1 GB used",
-      body: "Delete files you no longer need in Files, or ask Igloo Back Office for more room.",
+      body: "Delete files you no longer need in Files, or ask Kit Back Office for more room.",
       href: "/app/files",
       dedupeKey: "storage.files.almost-full:2026-10",
       subject: null,
@@ -34,7 +34,7 @@ describe("storageUsageAlert", () => {
       tenantId: "a",
       kind: STORAGE_FULL_KIND,
       title: "A file couldn't be added: your storage is full",
-      body: "Delete files you no longer need in Files, or ask Igloo Back Office for more room.",
+      body: "Delete files you no longer need in Files, or ask Kit Back Office for more room.",
       href: "/app/files",
       dedupeKey: "storage.files.full:2026-10-15",
       subject: null,
@@ -47,10 +47,10 @@ describe("storageUsageAlert", () => {
   });
 
   it("with the platform's address, the alert says where to write for more room (review BO-6)", () => {
-    const withEmail = { ...OPTIONS, supportEmail: "help@igloo.test" };
+    const withEmail = { ...OPTIONS, supportEmail: "help@kit.test" };
     for (const outcome of ["stored", "refused"] as const) {
       expect(storageUsageAlert({ tenantId: "a", usage: { usedBytes: GB, allowanceBytes: GB }, outcome }, withEmail)?.body).toBe(
-        "Delete files you no longer need in Files, or write to Igloo Back Office at help@igloo.test for more room.",
+        "Delete files you no longer need in Files, or write to Kit Back Office at help@kit.test for more room.",
       );
     }
   });

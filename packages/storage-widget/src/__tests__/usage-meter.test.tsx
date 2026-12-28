@@ -37,7 +37,7 @@ describe("UsageMeter", () => {
 
   it("full: who to ask, with the platform's name; without it, just delete", () => {
     const full = { usedBytes: GB, fileCount: 1, allowanceBytes: GB };
-    expect(usageNote(full, "Igloo Back Office")).toBe("Full: new files can't be added until you delete some, or ask Igloo Back Office for more room.");
+    expect(usageNote(full, "Kit Back Office")).toBe("Full: new files can't be added until you delete some, or ask Kit Back Office for more room.");
     expect(usageNote(full)).toBe("Full: new files can't be added until you delete some.");
   });
 

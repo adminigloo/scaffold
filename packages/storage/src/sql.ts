@@ -2,7 +2,7 @@ import { storageNames, type DefineStorageTablesOptions } from "./names.js";
 
 /**
  * The shipped SQL (D14, section 6.1), for a host that doesn't run
- * drizzle-kit: Ridgeline pastes `storageSql({ schema: "adminigloo" })` into a
+ * drizzle-kit: Ridgeline pastes `storageSql({ schema: "kit" })` into a
  * Prisma migration of its own, so every environment gets it and its drift
  * check stays clean. `sql/storage-0.2.0.sql` is `storageSql()` (a test
  * asserts the file equals it) and `sql/upgrade-0.1-to-0.2.sql` is
@@ -74,7 +74,7 @@ export function storageSql(options: DefineStorageTablesOptions = {}): string {
     // dev` compares with schema.prisma; with no model for it, the next
     // migration Prisma writes drops it. A schema of its own is invisible to it.
     header.push(
-      '-- With Prisma, give it a schema of its own (storageSql({ schema: "adminigloo" })), not only a prefix: a prefixed table sits in public, and the next `prisma migrate dev` writes a migration that drops it.',
+      '-- With Prisma, give it a schema of its own (storageSql({ schema: "kit" })), not only a prefix: a prefixed table sits in public, and the next `prisma migrate dev` writes a migration that drops it.',
     );
   }
   const body: string[] = [

@@ -179,7 +179,7 @@ alerts with `storageAlertKinds` and `storageUsageAlert` (almost full at 90 %,
 once a month; full, once a day; "customers' photos couldn't be added", once a
 day), for the people who manage files. Pass `supportEmail` with
 `platformName` and the alert says where to write: "Delete files you no
-longer need in Files, or write to Igloo Back Office at help@igloo.example for
+longer need in Files, or write to Kit Back Office at help@kit.example for
 more room." Someone who can't remove files is told to ask the owner, never to
 delete.
 
@@ -234,7 +234,7 @@ default that could point at your own `stored_files`.
 
 ```ts
 import { defineStorageTables } from "@adminigloo/storage";
-export const aigStorage = defineStorageTables({ schema: "adminigloo" });
+export const aigStorage = defineStorageTables({ schema: "kit" });
 ```
 
 **With Prisma, use a schema, never only a prefix.** A prefixed table
@@ -252,14 +252,14 @@ named `stored_files`, which is your own table's name.
 `prisma migrate`'s drift check stays clean:
 
 ```sh
-npx prisma migrate dev --create-only --name adminigloo_files
-# paste the output of storageSql({ schema: "adminigloo" }) into the new migration.sql
+npx prisma migrate dev --create-only --name kit_files
+# paste the output of storageSql({ schema: "kit" }) into the new migration.sql
 npx prisma migrate dev
 ```
 
 ```ts
 import { storageSql } from "@adminigloo/storage";
-console.log(storageSql({ schema: "adminigloo" }));
+console.log(storageSql({ schema: "kit" }));
 ```
 
 The SQL opens with a guard: run against a table of yours with the same name,
@@ -433,7 +433,7 @@ seams, against two of your companies, a member of the first who holds
 owner the passing list:
 
 ```ts
-// tests/adminigloo-files.test.ts
+// tests/kit-files.test.ts
 import { checkHostSeams } from "@adminigloo/storage/testing";
 
 // A request to the files routes, signed in with a session cookie of yours.

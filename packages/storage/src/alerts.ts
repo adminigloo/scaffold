@@ -113,8 +113,8 @@ function plural(label: string): string {
 
 /**
  * Who to ask for more room, as the end of a sentence (review BO-6): "ask
- * Igloo Back Office", or, with an address, "write to Igloo Back Office at
- * help@igloo.test", so the reader has a way to ask, not only a name.
+ * Kit Back Office", or, with an address, "write to Kit Back Office at
+ * help@kit.test", so the reader has a way to ask, not only a name.
  */
 export function askForRoom(platformName: string | null | undefined, supportEmail?: string | null): string {
   const platform = platformName?.trim() || "us";

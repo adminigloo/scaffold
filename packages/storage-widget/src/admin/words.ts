@@ -74,7 +74,7 @@ export function usageSentence(usage: UsageWire, locale?: string): string {
 }
 
 export interface UsageNoteOptions {
-  /** The address people write to for more room (review BO-6): "…or write to Igloo Back Office at help@igloo.test for more room." */
+  /** The address people write to for more room (review BO-6): "…or write to Kit Back Office at help@kit.test for more room." */
   supportEmail?: string | undefined;
   /** Can the reader remove files (`canUpload`, files.manage)? Default true. false (review BO-9, D11): told to ask the owner, never to delete. */
   canMakeRoom?: boolean | undefined;
@@ -83,8 +83,8 @@ export interface UsageNoteOptions {
 }
 
 /**
- * Who to ask for more room: "ask Igloo Back Office", or with an address
- * (review BO-6) "write to Igloo Back Office at help@igloo.test". COPIED from
+ * Who to ask for more room: "ask Kit Back Office", or with an address
+ * (review BO-6) "write to Kit Back Office at help@kit.test". COPIED from
  * @adminigloo/storage's alerts.ts (`askForRoom`), so the meter and the alert
  * email say it the same way.
  */

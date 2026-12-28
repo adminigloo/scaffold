@@ -16,7 +16,7 @@ import { storageNames, type DefineStorageTablesOptions } from "./names.js";
  * TABLE NAMES ARE THE HOST'S TO CHOOSE (D14, the analytics 0.2 pattern).
  * `defineStorageTables({ prefix, schema })` builds the table under a prefix
  * (`aig_` → `aig_stored_files`), a Postgres schema of the host's own
- * (Ridgeline keeps package tables in `adminigloo` so its `prisma migrate`
+ * (Ridgeline keeps package tables in a schema of their own so its `prisma migrate`
  * drift check stays clean), or both. The default reproduces 0.1's names
  * EXACTLY (the table and its two index names), so a 0.1 install upgrades with
  * ALTERs (sql/upgrade-0.1-to-0.2.sql). A snapshot test pins every default name.
@@ -123,7 +123,7 @@ export interface StorageTables {
 export function defineStorageTables(options: DefineStorageTablesOptions = {}): StorageTables {
   const names = storageNames(options);
   const files = names.schema
-    ? // Same columns, schema-qualified: drizzle writes "adminigloo"."stored_files".
+    ? // Same columns, schema-qualified: drizzle writes "kit"."stored_files".
       (pgSchema(names.schema).table(names.table, columns(), (t) => indexes(names)(t as unknown as IndexedColumns)) as unknown as StoredFilesTable)
     : buildPlain(names);
   return Object.freeze({ prefix: names.prefix, schema: names.schema, files });

@@ -29,14 +29,14 @@ describe("the shipped files", () => {
     expect(file("upgrade-0.1-to-0.2.sql")).toBe(storageUpgradeSql());
   });
   it("opens with its guard, before anything is created", () => {
-    const text = storageSql({ schema: "adminigloo" });
+    const text = storageSql({ schema: "kit" });
     expect(text.indexOf("raise exception")).toBeLessThan(text.indexOf("create schema"));
     expect(text.indexOf("raise exception")).toBeLessThan(text.indexOf("create table"));
     expect(storageUpgradeSql().indexOf("raise exception")).toBeLessThan(storageUpgradeSql().indexOf("alter table"));
   });
 });
 
-describe("the service suite on tables built from storageSql({ schema: 'adminigloo', prefix: 'aig_' })", () => {
+describe("the service suite on tables built from storageSql({ schema: 'kit', prefix: 'aig_' })", () => {
   let t: TestDb;
   const HOST_TABLE = `
     create table public.stored_files (id text primary key, tenant_id text, pathname text, note text);
@@ -45,7 +45,7 @@ describe("the service suite on tables built from storageSql({ schema: 'adminiglo
   let before: unknown[];
 
   beforeAll(async () => {
-    t = await createTestDb({ schema: "adminigloo", prefix: "aig_", before: HOST_TABLE });
+    t = await createTestDb({ schema: "kit", prefix: "aig_", before: HOST_TABLE });
     before = await hostRows();
   });
   afterAll(async () => {
@@ -53,7 +53,7 @@ describe("the service suite on tables built from storageSql({ schema: 'adminiglo
   });
 
   it("runs twice without complaint", async () => {
-    await t.client.exec(storageSql({ schema: "adminigloo", prefix: "aig_" }));
+    await t.client.exec(storageSql({ schema: "kit", prefix: "aig_" }));
   });
 
   it("stores, lists, opens, links, attaches, removes and purges, and the host's stored_files is untouched", async () => {
@@ -326,8 +326,8 @@ describe("run the way psql runs a file by default (review FH-1)", () => {
     const { PGlite } = await import("@electric-sql/pglite");
     const client = new PGlite();
     await client.exec(HOST);
-    expect(await psqlDefaults(client, storageSql({ schema: "adminigloo" }))).toEqual([]);
-    const made = (await client.query<{ indexname: string }>("select indexname from pg_indexes where schemaname = 'adminigloo' order by indexname")).rows.map((r) => r.indexname);
+    expect(await psqlDefaults(client, storageSql({ schema: "kit" }))).toEqual([]);
+    const made = (await client.query<{ indexname: string }>("select indexname from pg_indexes where schemaname = 'kit' order by indexname")).rows.map((r) => r.indexname);
     expect(made).toContain("stored_files_pathname_uidx");
     await client.close();
   });
@@ -336,8 +336,8 @@ describe("run the way psql runs a file by default (review FH-1)", () => {
 describe("a prefix alone and Prisma (review FH-2)", () => {
   it("storageSql with only a prefix says, in the file, that a Prisma host needs a schema", () => {
     expect(storageSql({ prefix: "aig_" })).toMatch(/-- .*Prisma.*schema/);
-    expect(storageSql({ schema: "adminigloo" })).not.toMatch(/Prisma/);
-    expect(storageSql({ schema: "adminigloo", prefix: "aig_" })).not.toMatch(/Prisma/);
+    expect(storageSql({ schema: "kit" })).not.toMatch(/Prisma/);
+    expect(storageSql({ schema: "kit", prefix: "aig_" })).not.toMatch(/Prisma/);
   });
 });
 

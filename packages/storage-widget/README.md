@@ -8,8 +8,8 @@ and a photo that doesn't send is never lost.
 
 ```
 <RecordFiles baseUrl="/api/app/{company}/files" record={{ type: "scheduling.visit", id }} />   one record's photos and files   (./admin)
-<FilesManager baseUrl="/api/app/{company}/files" platformName="Igloo Back Office" supportEmail="help@igloo.example" />   the company Files screen   (./admin)
-<UsageMeter usage={usage} platformName="Igloo Back Office" supportEmail="help@igloo.example" />                          "Using 120 MB of 5 GB"     (./admin)
+<FilesManager baseUrl="/api/app/{company}/files" platformName="Kit Back Office" supportEmail="help@kit.example" />   the company Files screen   (./admin)
+<UsageMeter usage={usage} platformName="Kit Back Office" supportEmail="help@kit.example" />                          "Using 120 MB of 5 GB"     (./admin)
 ```
 
 React (18 or 19) is the only peer. Everything styles itself (no Tailwind, no
@@ -58,7 +58,7 @@ export default async function Page({ params }: { params: Promise<{ company: stri
     <>
       <h1>Files</h1>
       {/* The page has its own heading, so the card doesn't say "Files" again. */}
-      <FilesManager baseUrl={`/api/app/${company}/files`} title={false} platformName="Igloo Back Office" supportEmail="help@igloo.example" />
+      <FilesManager baseUrl={`/api/app/${company}/files`} title={false} platformName="Kit Back Office" supportEmail="help@kit.example" />
     </>
   );
 }
@@ -122,7 +122,7 @@ still here.", never a status code.
 | --- | --- | --- |
 | `baseUrl` or `transport` | required | where the handlers are mounted, or your own transport |
 | `platformName` | none | who to ask for more room, in the full sentence |
-| `supportEmail` | none | the address to write to for more room, shown as a link: "…or write to Igloo Back Office at help@igloo.example for more room." |
+| `supportEmail` | none | the address to write to for more room, shown as a link: "…or write to Kit Back Office at help@kit.example for more room." |
 | `title` | "Files" | the card's heading; `false` on a page that has its own |
 | `logoSettings` | none | where your logo is changed ("company settings"): "Change it in company settings." Without it: "Change it where you set your logo." |
 | `emptyText` | a sentence for any trade | what the empty screen says under "No photos or files yet", in your own words: "Every photo your crew takes on a visit lands here, with the signed paperwork." Without it: "Once you're using it, every photo and file your team attaches to a job, an estimate or an invoice lands here, so nothing stays in someone's camera roll." |

@@ -12,7 +12,7 @@ import { attachments, choose, fail, fakeTransport, fileWire, jpegFile, list, mou
  * from the owner review of Tenancy 2b-1:
  *
  *   BO-4  a crash or a timeout reads "Unexpected answer from the server (500)."
- *   BO-6  "ask Igloo Back Office for more room" gave no way to ask
+ *   BO-6  "ask Kit Back Office for more room" gave no way to ask
  *   BO-9  a member who can't delete files was told to delete some
  *   BO-10 the meter said "Almost full" right under "Your storage is full"
  *   BO-11 the Files page showed its title twice
@@ -72,18 +72,18 @@ describe("a platform crash or timeout, in plain words (review BO-4)", () => {
 describe("who to ask for more room, with a way to ask (review BO-6)", () => {
   it("with the platform's address, the full meter says where to write, as a link", async () => {
     const full = { usedBytes: GB, fileCount: 1, allowanceBytes: GB };
-    expect(usageNote(full, "Igloo Back Office", { supportEmail: "help@igloo.test" })).toBe(
-      "Full: new files can't be added until you delete some, or write to Igloo Back Office at help@igloo.test for more room.",
+    expect(usageNote(full, "Kit Back Office", { supportEmail: "help@kit.test" })).toBe(
+      "Full: new files can't be added until you delete some, or write to Kit Back Office at help@kit.test for more room.",
     );
-    const m = await mount(<UsageMeter usage={full} platformName="Igloo Back Office" supportEmail="help@igloo.test" />);
-    expect(m.container.querySelector('a[href="mailto:help@igloo.test"]')?.textContent).toBe("help@igloo.test");
+    const m = await mount(<UsageMeter usage={full} platformName="Kit Back Office" supportEmail="help@kit.test" />);
+    expect(m.container.querySelector('a[href="mailto:help@kit.test"]')?.textContent).toBe("help@kit.test");
     await m.unmount();
   });
 
   it("FilesManager passes it on", async () => {
     const { transport } = fakeTransport({ files: () => ok(list({ usage: usage({ usedBytes: GB, allowanceBytes: GB }) })) });
-    const m = await mount(<FilesManager transport={transport} platformName="Igloo Back Office" supportEmail="help@igloo.test" />);
-    expect(text(m.container)).toContain("or write to Igloo Back Office at help@igloo.test for more room.");
+    const m = await mount(<FilesManager transport={transport} platformName="Kit Back Office" supportEmail="help@kit.test" />);
+    expect(text(m.container)).toContain("or write to Kit Back Office at help@kit.test for more room.");
     await m.unmount();
   });
 });
@@ -92,16 +92,16 @@ describe("someone who can't remove files is told to ask the owner (review BO-9, 
   it("full: 'Full: ask the owner to make room.'; almost full: 'Almost full. The owner can make room.'", async () => {
     const full = { usedBytes: GB, fileCount: 1, allowanceBytes: GB };
     const warn = { usedBytes: 0.95 * GB, fileCount: 1, allowanceBytes: GB };
-    expect(usageNote(full, "Igloo Back Office", { canMakeRoom: false })).toBe("Full: ask the owner to make room.");
-    expect(usageNote(warn, "Igloo Back Office", { canMakeRoom: false })).toBe("Almost full. The owner can make room.");
-    const m = await mount(<UsageMeter usage={full} platformName="Igloo Back Office" canMakeRoom={false} />);
+    expect(usageNote(full, "Kit Back Office", { canMakeRoom: false })).toBe("Full: ask the owner to make room.");
+    expect(usageNote(warn, "Kit Back Office", { canMakeRoom: false })).toBe("Almost full. The owner can make room.");
+    const m = await mount(<UsageMeter usage={full} platformName="Kit Back Office" canMakeRoom={false} />);
     expect(text(m.container)).not.toMatch(/delete/i);
     await m.unmount();
   });
 
   it("FilesManager reads it from canUpload: Mia (can see, can't add or remove) is told to ask the owner", async () => {
     const { transport } = fakeTransport({ files: () => ok(list({ canUpload: false, usage: usage({ usedBytes: GB, allowanceBytes: GB }) })) });
-    const m = await mount(<FilesManager transport={transport} platformName="Igloo Back Office" />);
+    const m = await mount(<FilesManager transport={transport} platformName="Kit Back Office" />);
     expect(text(m.container)).toContain("Full: ask the owner to make room.");
     expect(text(m.container)).not.toMatch(/until you delete some/);
     await m.unmount();
@@ -115,7 +115,7 @@ describe("after a file is refused because storage is full, the meter says full t
       files: () => ok(list({ usage: nearly })),
       upload: () => fail("storage_full", "Your storage is full: 665 bytes of 675 bytes used. Delete files you no longer need to make room.", { status: 409 }),
     });
-    const m = await mount(<FilesManager transport={transport} platformName="Igloo Back Office" />);
+    const m = await mount(<FilesManager transport={transport} platformName="Kit Back Office" />);
     const meter = () => m.container.querySelector(".aifw-meter");
     expect(meter()?.getAttribute("data-tone")).toBe("warn");
     await choose(m.container.querySelector('[data-aifw-input="files"]'), [jpegFile("price list.jpg")]);

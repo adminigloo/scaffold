@@ -61,13 +61,13 @@ describe("a share refusal is heard (review SEC-02)", () => {
         purpose: "estimator.photo",
         share: { purposeLabel: "Estimate photo", usedBytes: 1024 ** 3, limitBytes: 1024 ** 3 },
       },
-      { href: "/app/files", now: new Date("2026-10-15T23:30:00Z"), platformName: "Igloo Back Office", locale: "en-US" },
+      { href: "/app/files", now: new Date("2026-10-15T23:30:00Z"), platformName: "Kit Back Office", locale: "en-US" },
     );
     expect(draft).toEqual({
       tenantId: "a",
       kind: STORAGE_SHARE_FULL_KIND,
       title: "Estimate photos can't be added: they've used their part of your storage",
-      body: "Estimate photos may use up to 1 GB of your storage (1 GB used), so they can't crowd out your other files. Remove the ones you no longer need where they're used, or ask Igloo Back Office for more room.",
+      body: "Estimate photos may use up to 1 GB of your storage (1 GB used), so they can't crowd out your other files. Remove the ones you no longer need where they're used, or ask Kit Back Office for more room.",
       href: "/app/files",
       dedupeKey: "storage.files.share-full:estimator.photo:2026-10-15",
       subject: null,

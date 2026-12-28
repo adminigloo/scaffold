@@ -13,7 +13,7 @@ import { formatBytes, formatWhen, kindLabel, logoHint, purposeFilterLabel, WORDS
  * The company's Files screen (section 7): what is stored, and how much room
  * is left.
  *
- *   <FilesManager baseUrl={`/api/app/${company.id}/files`} platformName="Igloo Back Office" supportEmail="help@igloo.example" />
+ *   <FilesManager baseUrl={`/api/app/${company.id}/files`} platformName="Kit Back Office" supportEmail="help@kit.example" />
  *
  * A page that already has its own heading passes `title={false}` (review
  * BO-11), so "Files" isn't said twice.

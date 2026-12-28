@@ -170,7 +170,7 @@ export function createS3CompatibleStore(options: S3CompatibleStoreOptions): Blob
     store.checkPrivate = async () => {
       const key = probeKey(clock());
       try {
-        await store.put(key, new TextEncoder().encode("adminigloo private check"), { contentType: "text/plain" });
+        await store.put(key, new TextEncoder().encode("kit private check"), { contentType: "text/plain" });
       } catch {
         return { ok: false, reason: "Couldn't write to the private bucket to check it. Check its keys and its name." };
       }

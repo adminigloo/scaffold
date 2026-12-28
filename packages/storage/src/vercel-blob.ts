@@ -152,7 +152,7 @@ export function createVercelBlobStore(options: VercelBlobStoreOptions): BlobStor
     store.checkPrivate = async () => {
       const key = probeKey(new Date());
       try {
-        const blob = await sdk.put(key, Buffer.from("adminigloo private check"), {
+        const blob = await sdk.put(key, Buffer.from("kit private check"), {
           access: "private",
           token,
           contentType: "text/plain",

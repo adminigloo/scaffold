@@ -12,7 +12,7 @@ import { usageNote, usageSentence, usageTone } from "./words.js";
  * files (`canMakeRoom={false}`) is told to ask the owner instead (review
  * BO-9). With no allowance, just "Using 120 MB".
  *
- *   <UsageMeter usage={usage} platformName="Igloo Back Office" supportEmail="help@igloo.example" />
+ *   <UsageMeter usage={usage} platformName="Kit Back Office" supportEmail="help@kit.example" />
  */
 
 export interface UsageMeterProps extends ChromeProps {

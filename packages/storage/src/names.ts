@@ -48,9 +48,9 @@ export function storageNames(options: DefineStorageTablesOptions = {}) {
     prefix,
     schema,
     table,
-    /** `"adminigloo"."stored_files"` or `"stored_files"`: what DDL and to_regclass name. */
+    /** `"kit"."stored_files"` or `"stored_files"`: what DDL and to_regclass name. */
     qualified: schema ? `"${schema}"."${table}"` : `"${table}"`,
-    /** `adminigloo.stored_files` or `stored_files`: what a person reads in an error. */
+    /** `kit.stored_files` or `stored_files`: what a person reads in an error. */
     display: schema ? `${schema}.${table}` : table,
     indexes: {
       tenantCreated: fitted(`${table}_tenant_created_idx`, "sf_tenant_created_idx"),

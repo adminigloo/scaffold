@@ -68,10 +68,10 @@ describe("the default names (a 0.1 install upgrades with ALTERs)", () => {
 
 describe("prefix and schema", () => {
   it("names everything from the prefix, under the schema", () => {
-    const set = defineStorageTables({ prefix: "aig_", schema: "adminigloo" });
+    const set = defineStorageTables({ prefix: "aig_", schema: "kit" });
     const config = getTableConfig(set.files);
     expect(config.name).toBe("aig_stored_files");
-    expect(config.schema).toBe("adminigloo");
+    expect(config.schema).toBe("kit");
     expect(config.indexes.map((i) => i.config.name)).toEqual([
       "aig_stored_files_tenant_created_idx",
       "aig_stored_files_tenant_kind_idx",
@@ -101,7 +101,7 @@ describe("prefix and schema", () => {
 describe("the drizzle table and the shipped SQL agree", () => {
   let t: TestDb;
   beforeAll(async () => {
-    t = await createTestDb({ schema: "adminigloo", prefix: "aig_" });
+    t = await createTestDb({ schema: "kit", prefix: "aig_" });
   });
   afterAll(async () => {
     await t.close();
@@ -110,12 +110,12 @@ describe("the drizzle table and the shipped SQL agree", () => {
   it("column for column, null for null, index for index", async () => {
     const config = getTableConfig(t.tables.files);
     const columns = await t.client.query<{ column_name: string; is_nullable: string }>(
-      `select column_name, is_nullable from information_schema.columns where table_schema = 'adminigloo' and table_name = 'aig_stored_files' order by ordinal_position`,
+      `select column_name, is_nullable from information_schema.columns where table_schema = 'kit' and table_name = 'aig_stored_files' order by ordinal_position`,
     );
     expect(columns.rows.map((r) => r.column_name)).toEqual(config.columns.map((c) => c.name));
     expect(columns.rows.map((r) => r.is_nullable === "NO")).toEqual(config.columns.map((c) => c.notNull));
     const indexes = await t.client.query<{ indexname: string }>(
-      `select indexname from pg_indexes where schemaname = 'adminigloo' and tablename = 'aig_stored_files' and indexname <> 'aig_stored_files_pkey' order by indexname`,
+      `select indexname from pg_indexes where schemaname = 'kit' and tablename = 'aig_stored_files' and indexname <> 'aig_stored_files_pkey' order by indexname`,
     );
     expect(indexes.rows.map((r) => r.indexname)).toEqual(config.indexes.map((i) => i.config.name as string).sort());
   });

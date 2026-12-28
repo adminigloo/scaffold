@@ -36,7 +36,7 @@ function fakeR2(publicAddress: { status: number } | "unreachable" | null) {
     }
     unsigned.push(url);
     if (publicAddress === "unreachable" || publicAddress === null) throw new TypeError("fetch failed");
-    return new Response(publicAddress.status === 200 ? "adminigloo private check" : "", { status: publicAddress.status });
+    return new Response(publicAddress.status === 200 ? "kit private check" : "", { status: publicAddress.status });
   }) as unknown as typeof globalThis.fetch;
   return { fetch, objects, unsigned };
 }
