@@ -41,6 +41,8 @@ export const PER_COMPANY_COVERAGE: Readonly<Record<string, Status>> = {
   trpc: "per-company",
   auth: "per-company",
   testing: "per-company",
+  provider: "shared:the model seam (types, the Anthropic adapter, a fake for tests): no business data, nothing stored",
+  "site-assistant": "shared:the public assistant on the site itself, answering visitors from the site's own pages; a company's own assistant is @adminigloo/assistant",
   estimator: "per-company",
   "estimator-widget": "per-company",
   scheduling: "per-company",

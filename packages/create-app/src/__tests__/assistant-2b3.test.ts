@@ -68,9 +68,9 @@ describe("packages, overlays and versions", () => {
     expect(overlayNamesFor(answers({ includeAssistant: true, tenantNoun: "none", adminShell: "full" }))).not.toContain("assistant-companies");
     const versions = packageVersions();
     // The release line, not the patch (0.9.1 took ai 0.3's "feature" limit; 0.10 adds forgetTenant;
-    // 0.11 records who wrote each version, for ensureSection and the editor's "Use the default text").
-    expect(versions.assistant).toMatch(/^0\.11\.\d+$/);
-    expect(versions["assistant-widget"]).toMatch(/^0\.3\.\d+$/); // the 0.3 line (a patch may move it)
+    // 0.11 records who wrote each version, for ensureSection and the editor's "Use the default text"; 0.12 moves the model seam to @adminigloo/provider and re-exports it).
+    expect(versions.assistant).toMatch(/^0\.12\.\d+$/);
+    expect(versions["assistant-widget"]).toMatch(/^0\.4\.\d+$/); // the 0.4 line (the public panel and launcher; a patch may move it)
     expect(versions.ai).toMatch(/^0\.5\.\d+$/); // 0.4 adds forgetTenant; 0.5 adds mayCallModels ("the key pays only for the live site").
   });
 });

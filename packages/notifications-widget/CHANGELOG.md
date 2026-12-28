@@ -1,5 +1,11 @@
 # @adminigloo/notifications-widget
 
+## 0.2.1
+
+### Patch Changes
+
+- c123a12: Comments, README examples and test fixtures name no client project, person or city any more ("Acme", "a client project", "the reference site" instead). No behavior change: the kit and the adminIgloo fork now carry the same neutral text.
+
 ## 0.1.1
 
 ### Patch Changes

@@ -45,6 +45,8 @@ project's isolation test.
 | `feedback-widget` | Per company | The feedback form on a company's feedback page and its own website, and the site's own feedback button. |
 | `assistant` | Per company | Each company's AI assistant: what it knows about the business (its profile, answers to common questions, house rules, words), each person's conversations with it, the changes it offers and the month's AI it may use (Tenancy 2b-3). The site's own assistant stays the site's. |
 | `assistant-widget` | Per company | The assistant's button and chat on a company's pages, and its settings screen. |
+| `provider` | Shared | Shared by design: the model seam (types, the Anthropic adapter, a fake for tests): no business data, nothing stored. |
+| `site-assistant` | Shared | Shared by design: the public assistant on the site itself, answering visitors from the site's own pages; a company's own assistant is @adminigloo/assistant. |
 | `ai` | Per company | Each company's AI use is counted and capped by the month, with a ceiling on the whole site's day. |
 | `billing` | Per company | Each company's plan and limits — its free trial, seats, storage, online estimates and assistant messages — checked at every checkpoint (billing 0.3). |
 | `analytics` | Per company | Each company's website visits: its pages here and its own websites (each with its own address list and a public key), where visitors came from, the pages they read and the AI crawlers that read them, read at /app/website (Tenancy 2b-4a). The site's own numbers stay the site's. |

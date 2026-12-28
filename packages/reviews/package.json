@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/reviews",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Customer review proof: a moderated review list (pending/approved/rejected/hidden, test sends kept out of every real number), real-approved-non-test quotes for a home page strip and a single quote near a buy button that render nothing below a threshold — never a placeholder, never a made-up quote — and a helper that adds aggregateRating/review to a Product's JSON-LD only once a real review backs it.",
   "license": "UNLICENSED",
   "type": "module",

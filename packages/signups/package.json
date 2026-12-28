@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/signups",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Visitor email sign-ups: a themeable form, zod validation, a honeypot, a pluggable rate limit, an on-conflict-do-nothing store (one row per address, one welcome email per double submit), a suppression list a public form can never switch back on, and the admin count/list/CSV export. Not @adminigloo/audience — that package excludes staff traffic from analytics; this one collects visitor mailing-list opt-ins.",
   "license": "UNLICENSED",
   "type": "module",

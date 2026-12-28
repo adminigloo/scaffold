@@ -177,7 +177,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // back to the trial (and to free months still running), "Most popular" only
   // beside another plan on sale, and PlanGate.forget, which the emitted
   // src/server/plan-gate.ts calls. On 0.7.0 a refund closed a company mid-trial.
-  billing: "0.7.1",
+  billing: "0.7.2",
   // 0.2.0 (Tenancy 2b-3): the ledger moved into the package — the emitted
   // src/server/ai.ts and src/server/assistant.ts import recordAiUsage,
   // aiSpendSince and checkAiAllowance from ./server, which 0.1.x doesn't have.
@@ -202,7 +202,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.8.0 (create-app 0.49): the lead-magnet template (renderLeadMagnetEmail)
   // and createEmailSender's isSuppressed hook with category "bulk", which the
   // emitted src/server/signups.ts calls. Not in 0.7.x.
-  email: "0.8.0",
+  email: "0.8.1",
   // First release (create-app 0.40): each person's email choices, the daily
   // digest in their own zone through a ledger, one-click unsubscribe, the
   // staff preview and the screens (./ui).
@@ -230,7 +230,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // workspace, as every first release here is.
   // 0.2.0 (ticket FB-00003): the bell's popover stays on the screen when the
   // bell sits in the admin's left sidebar (`align`, default "auto").
-  "notifications-widget": "0.2.0",
+  "notifications-widget": "0.2.1",
   // 0.2.0 (Tenancy 2b-1): private files per company. The emitted
   // src/server/files.ts builds createStorage with two stores, purposes,
   // records, the allowance, signed links and the logo store, and the routes
@@ -260,10 +260,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // step, and the emitted editor offers "Use the default text" through
   // `resetSectionToCode` and `listSectionsForEditor({ seeds })`, none of which
   // exist in 0.10.x.
-  assistant: "0.11.0",
+  assistant: "0.12.0",
   // 0.3.0: the launcher, history, Stop, starters and the "ask before acting"
   // card, and the settings screen (./admin) the company pages mount.
-  "assistant-widget": "0.3.3",
+  "assistant-widget": "0.4.0",
   // 0.6.0 for the onEvent producer hook (optional, so the emitted route
   // needs no change); 0.5.0 was the column editor and unread marks. The emitted router imports
   // `createStatus`, `deleteStatus`, `markTicketRead` and friends; none exist
@@ -329,7 +329,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // form too (enableShortcut). Also in 0.6.0: "Whole page" beside the
   // visible screen, every picture under the upload cap, and a screenshot
   // that fails is reported to the platform (feedback 0.14's capture-failure).
-  "feedback-widget": "0.7.1",
+  "feedback-widget": "0.7.2",
   // A devDependency of every generated project rather than a dependency, and
   // it belongs here all the same. `renderPackageJson` spelled `^0.1.1` out
   // inline, which put a fourteenth version in a place no drift test looked at —
@@ -520,7 +520,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // src/qr.ts and the printedQrPaths beacon option; a bare fbclid read as
   // social, not paid (run analytics.reclassifySources once after upgrading);
   // the ad-choice cookie kept 400 days. Not in 0.7.x.
-  analytics: "0.8.0",
+  analytics: "0.8.1",
   // 0.2.0: one audience per company (createAudiences), its company handlers
   // and route table, and the drop-in "leave these people out" panel.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
@@ -546,7 +546,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // the invite.ics to attach); the text templates are unchanged.
   // 0.5.1: the emailed invite asks the guest to reply (PARTSTAT=NEEDS-ACTION;
   // RSVP=TRUE); 0.5.0's form showed "Unable to load event" in Gmail.
-  booking: "0.5.1",
+  booking: "0.5.2",
   // 0.2.0: the fetch adapter over booking 0.2's admin routes, the honeypot and
   // the "closed" sentence; pinned in step with the workspace.
   // 0.3.0: title={false} on the calls screen (create-app 0.36).
@@ -583,8 +583,8 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   wallet: "0.1.0",
   // create-app 0.49: first published with it — the email list
   // (--signups) and this site's reviews (--reviews).
-  signups: "0.1.0",
-  reviews: "0.1.0",
+  signups: "0.1.1",
+  reviews: "0.1.1",
 };
 
 export class UnknownPackageVersionError extends Error {

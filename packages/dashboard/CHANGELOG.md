@@ -1,5 +1,17 @@
 # @adminigloo/dashboard
 
+## 0.2.1
+
+### Patch Changes
+
+- c123a12: Comments, README examples and test fixtures name no client project, person or city any more ("Acme", "a client project", "the reference site" instead). No behavior change: the kit and the adminIgloo fork now carry the same neutral text.
+- Updated dependencies [bbcc744]
+- Updated dependencies [c123a12]
+  - @adminigloo/assistant@0.12.0
+  - @adminigloo/analytics@0.8.1
+  - @adminigloo/billing@0.7.2
+  - @adminigloo/booking@0.5.2
+
 ## 0.1.1
 
 ### Patch Changes

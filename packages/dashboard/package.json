@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/dashboard",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The staff dashboard: a card for every feature you have — what needs you, a few counts and a short list, each linking to its page — arranged by each person, saved for them, and offered only to those who may open the page behind it.",
   "license": "UNLICENSED",
   "type": "module",

@@ -1,5 +1,11 @@
 # create-adminigloo-app
 
+## 0.49.1
+
+### Patch Changes
+
+- A generated project installs the newest assistant (0.12, the model seam now in @adminigloo/provider), assistant-widget (0.4, the public panel and launcher) and the patch releases of analytics, billing, booking, dashboard, email, feedback-widget, notifications-widget, reviews and signups (neutral names in comments and fixtures).
+
 ## 0.45.1
 
 ### Patch Changes
