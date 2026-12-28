@@ -1,6 +1,18 @@
 export { AssistantChat, type AssistantChatProps } from "./AssistantChat.js";
 export { AssistantLauncher, type AssistantLauncherProps } from "./AssistantLauncher.js";
 export { createAssistantTransport, errorOf, type AssistantTransport, type Result } from "./client.js";
+export { sseThreadTransport } from "./sse-transport.js";
+export {
+  useAssistantThread,
+  type AssistantThread,
+  type ThreadFailure,
+  type ThreadOutcome,
+  type ThreadProgress,
+  type ThreadSend,
+  type ThreadTransport,
+  type ThreadTurn,
+  type UseAssistantThreadOptions,
+} from "./thread.js";
 export { renderMarkdown, safeLink } from "./markdown.js";
 export { ASSISTANT_WIDGET_CSS } from "./styles.js";
 export { resolveHostTheme, type ThemeChoice } from "./theme.js";

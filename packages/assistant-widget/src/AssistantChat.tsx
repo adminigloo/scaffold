@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { createAssistantTransport, errorOf, type AssistantTransport } from "./client.js";
+import { createAssistantTransport, type AssistantTransport } from "./client.js";
 import { renderMarkdown } from "./markdown.js";
+import { sseThreadTransport } from "./sse-transport.js";
 import { injectStyles } from "./styles.js";
 import { useHostTheme, useStyles } from "./theme.js";
-import {
-  ERROR_COPY,
-  type ActionWire,
-  type AssistantConfig,
-  type AssistantStatusWire,
-  type ChatMessage,
-  type ConversationSummaryWire,
-  type WidgetStreamEvent,
-} from "./types.js";
+import { useAssistantThread } from "./thread.js";
+import { ERROR_COPY, type ActionWire, type AssistantConfig, type AssistantStatusWire, type ConversationSummaryWire } from "./types.js";
 
 /**
  * The assistant's chat — a controlled component speaking the versioned SSE
- * protocol to the assistant's handler.
+ * protocol to the assistant's handler. The thread itself (messages, the
+ * streamed text, Stop, the failure) is `useAssistantThread` (./thread.ts) on
+ * the SSE transport (./sse-transport.ts); this file is the staff screen
+ * around it.
  *
  *   - Text streams live. When a step turns out to end in a tool call, its text
  *     was preamble ("Let me check…"), so it is cleared and the tool's label
@@ -178,17 +175,14 @@ export function AssistantChat({ config, transport: given, onClose, autoFocus, ti
   const headingId = titleId ?? fallbackTitleId;
 
   const [view, setView] = useState<"chat" | "history">("chat");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const threadTransport = useMemo(() => sseThreadTransport(transport), [transport]);
+  const thread = useAssistantThread(threadTransport);
+  const { messages, busy: streaming, liveText, activity } = thread;
+  const error = thread.error?.message ?? null;
   const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState(false);
-  const [liveText, setLiveText] = useState("");
-  const [activity, setActivity] = useState<string[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
-  const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<AssistantStatusWire | null>(null);
   const [history, setHistory] = useState<ConversationSummaryWire[] | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const deciding = useRef(new Set<string>());
@@ -215,8 +209,6 @@ export function AssistantChat({ config, transport: given, onClose, autoFocus, ti
   useEffect(() => {
     threadRef.current?.scrollTo?.({ top: threadRef.current.scrollHeight });
   }, [messages, liveText, activity, error]);
-  // Leaving mid-answer stops it (the server keeps and meters what was said).
-  useEffect(() => () => abortRef.current?.abort(), []);
 
   const decide = async (actionId: string, decision: "confirm" | "decline", edits?: Record<string, string>) => {
     // One answer per offer from this screen, whatever the clicking.
@@ -231,7 +223,7 @@ export function AssistantChat({ config, transport: given, onClose, autoFocus, ti
         const { [actionId]: _gone, ...rest } = d;
         return rest;
       });
-      setError(res.message);
+      thread.fail({ code: res.code, message: res.message, status: res.status });
       return;
     }
     if (res.ok) {
@@ -246,105 +238,17 @@ export function AssistantChat({ config, transport: given, onClose, autoFocus, ti
     const text = raw.trim();
     if (!text || streaming) return;
     setInput("");
-    setError(null);
-    setMessages((m) => [...m, { role: "user", text }]);
-    setStreaming(true);
-    setLiveText("");
-    setActivity(null);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    let acc = "";
-    let finished = false;
-    let currentConversation = conversationId;
-    const collected: ActionWire[] = [];
-    try {
-      const res = await transport.chat(text, conversationId, controller.signal);
-      if (!res.ok || !res.body) {
-        const { code, message } = await errorOf(res);
-        setError(message || ERROR_COPY[code] || ERROR_COPY.internal!);
-        if (code === "allowance_used_up" || code === "site_limit") void refreshStatus();
-        if (code === "not_found" && conversationId) setConversationId(null);
-        return;
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (!finished) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let at: number;
-        while ((at = buffer.indexOf("\n\n")) !== -1) {
-          const raw = buffer.slice(0, at).trim();
-          buffer = buffer.slice(at + 2);
-          if (!raw.startsWith("data:")) continue;
-          let event: WidgetStreamEvent;
-          try {
-            event = JSON.parse(raw.slice(5).trim()) as WidgetStreamEvent;
-          } catch {
-            continue;
-          }
-          if (event.v !== 1) continue;
-          if (event.type === "start") {
-            currentConversation = event.conversationId;
-            setConversationId(event.conversationId);
-          } else if (event.type === "text") {
-            acc += event.delta;
-            setLiveText(acc);
-          } else if (event.type === "step") {
-            acc = "";
-            setLiveText("");
-            setActivity(event.tools.map((t) => t.label));
-          } else if (event.type === "action") {
-            collected.push({ id: event.actionId, summary: event.summary, status: "pending", fields: event.fields ?? [] });
-          } else if (event.type === "error") {
-            setError(ERROR_COPY[event.errorClass] ?? ERROR_COPY.internal!);
-            if (acc) setMessages((m) => [...m, { role: "assistant", text: acc, status: "errored", actions: [...collected] }]);
-            finished = true;
-          } else if (event.type === "done") {
-            currentConversation = event.meta.conversationId;
-            setConversationId(event.meta.conversationId);
-            const fromFaq = event.meta.answeredFrom === "faq";
-            setMessages((m) => [
-              ...m,
-              {
-                id: event.meta.messageId,
-                role: "assistant",
-                text: acc,
-                status: event.meta.status === "truncated" ? "truncated" : "complete",
-                actions: [...collected],
-                fromFaq,
-              },
-            ]);
-            finished = true;
-            if (!fromFaq) void refreshStatus();
-          }
-        }
-      }
-    } catch {
-      if (controller.signal.aborted) {
-        // Stopped: keep what was said, marked as stopped.
-        setMessages((m) => [...m, { role: "assistant", text: acc, status: "stopped", actions: [...collected] }]);
-        if (currentConversation) setConversationId(currentConversation);
-      } else {
-        setError(ERROR_COPY.network!);
-      }
-    } finally {
-      abortRef.current = null;
-      setStreaming(false);
-      setLiveText("");
-      setActivity(null);
-    }
+    const outcome = await thread.send(text);
+    if (!outcome) return;
+    // The allowance moved: the status line and the starters follow it.
+    if (outcome.kind === "reply" && !outcome.message.fromFaq) void refreshStatus();
+    if (outcome.kind === "failed" && (outcome.failure.code === "allowance_used_up" || outcome.failure.code === "site_limit")) void refreshStatus();
   };
 
-  const stop = () => abortRef.current?.abort();
+  const stop = thread.stop;
 
   const startNew = () => {
-    abortRef.current?.abort();
-    setMessages([]);
-    setConversationId(null);
-    setError(null);
+    thread.reset();
     setDecisions({});
     deciding.current.clear();
     setView("chat");
@@ -361,11 +265,11 @@ export function AssistantChat({ config, transport: given, onClose, autoFocus, ti
   const openConversation = async (id: string) => {
     const res = await transport.conversation(id);
     if (!res.ok) {
-      setError(res.message);
+      thread.fail({ code: res.code, message: res.message, status: res.status });
       setView("chat");
       return;
     }
-    setMessages(
+    thread.load(
       res.data.messages.map((m) => ({
         id: m.id,
         role: m.role,
@@ -374,11 +278,10 @@ export function AssistantChat({ config, transport: given, onClose, autoFocus, ti
         actions: m.actions,
         fromFaq: m.fromFaq,
       })),
+      res.data.id,
     );
     setDecisions({});
     deciding.current.clear();
-    setConversationId(res.data.id);
-    setError(null);
     setView("chat");
   };
 
