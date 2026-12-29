@@ -9,6 +9,7 @@ import {
   type Answers,
 } from "./answers.js";
 import { planEmit, type EmitPlan } from "./emit.js";
+import { withEjected } from "./ejected.js";
 import { buildManifest, MANIFEST_FILENAME, MANIFEST_VERSION, type ProjectManifest } from "./manifest.js";
 import { compareVersions } from "./upgrade-notes.js";
 
@@ -198,7 +199,8 @@ export function answersFor(manifest: ProjectManifest): Answers {
 export function projectIsBehind(manifest: ProjectManifest, generatorVersion: string): boolean {
   const order = compareVersions(manifest.generator.version, generatorVersion);
   if (order !== null && order < 0) return true;
-  const current = buildManifest(answersFor(manifest), generatorVersion);
+  // An ejected package (create-app 0.50) isn't in either list.
+  const current = buildManifest(answersFor(manifest), generatorVersion, manifest.ejected);
   return JSON.stringify(manifest.packages) !== JSON.stringify(current.packages);
 }
 
@@ -319,18 +321,20 @@ export async function planAdd(
 
   const newAnswers: Answers = { ...oldAnswers, [key]: true };
 
-  const oldPlan = await planEmit(templateDir, projectDir, oldAnswers);
-  const newPlan = await planEmit(templateDir, projectDir, newAnswers);
+  // Both read through the eject record (create-app 0.50, ejected.ts): an ejected package stays out of
+  // package.json, adminigloo.json keeps the record, and what is written imports the copy.
+  const oldFiles = withEjected((await planEmit(templateDir, projectDir, oldAnswers)).files, manifest.ejected ?? {});
+  const newFiles = withEjected((await planEmit(templateDir, projectDir, newAnswers)).files, manifest.ejected ?? {});
 
   const creates = new Map<string, string>();
   const rewrites = new Map<string, string>();
   const conflicts = new Map<string, string>();
   let packageJson: string | null = null;
 
-  for (const [relPath, next] of newPlan.files) {
+  for (const [relPath, next] of newFiles) {
     if (NEVER_WRITE.has(relPath)) continue;
 
-    const before = oldPlan.files.get(relPath);
+    const before = oldFiles.get(relPath);
 
     // A file the feature ADDS — the base plan never had it.
     if (before === undefined) {

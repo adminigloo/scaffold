@@ -1961,7 +1961,8 @@ export function renderEnvLocal(
       "# What visitors' cookies and the assistant's replies are signed with on THIS",
       "# laptop: a random value made when the project was generated, and a dev",
       "# signing secret, not a key. A deployment needs its own (openssl rand -base64 48)",
-      "# in its environment; without one /api/assistant answers 503 on every host.",
+      "# in its environment; without one /api/assistant answers 503 on every host. One",
+      "# shorter than 32 characters fails src/env.ts, so the build and the server stop.",
       `SITE_ASSISTANT_SECRET=${secrets.siteAssistant ?? randomBytes(36).toString("base64url")}`,
       "# The switch: exactly \"on\" turns it on. Leave it off until src/assistant/",
       "# describes your own business (it ships with a made-up one). It also needs a",
@@ -2178,6 +2179,7 @@ const OPTIONAL_ENV_NOTES: Readonly<Record<string, readonly string[]>> = {
   SITE_ASSISTANT_SECRET: [
     "What visitors' cookies and the assistant's replies are signed with (32+",
     "characters, openssl rand -base64 48). No fallback: unset, the assistant stays off.",
+    "Shorter than 32 characters fails the env check: the build and the server won't start.",
   ],
   SITE_ASSISTANT_MODEL: [
     "The model the public assistant answers with. Unset is Claude Sonnet 5; another",
@@ -2895,7 +2897,10 @@ export function renderEnvModule(answers: Answers): string {
   // create-app 0.50: the public site assistant (src/server/site-assistant.ts).
   // All three optional, and the assistant stays OFF without the first two:
   // the switch is exactly "on" and nothing else, and the signing secret has
-  // no fallback on any host (a laptop gets a random one in .env.local).
+  // no fallback on any host (a laptop gets a random one in .env.local). A
+  // secret that IS set must be 32+ characters: a shorter one fails this
+  // check, so the build and every server start fail naming it, never a site
+  // running with the assistant quietly dark.
   if (answers.includeSiteAssistant) {
     serverSpreads.push(
       "SITE_ASSISTANT_PUBLIC: z.string().max(20).optional()",
@@ -2908,7 +2913,7 @@ export function renderEnvModule(answers: Answers): string {
       "SITE_ASSISTANT_MODEL: process.env.SITE_ASSISTANT_MODEL",
     );
     features.push(
-      `{ name: "Public site assistant", vars: ["SITE_ASSISTANT_PUBLIC", "SITE_ASSISTANT_SECRET", "ANTHROPIC_API_KEY"], disables: "The visitor's chat on the public pages: /api/assistant answers 503 and the launcher is hidden until SITE_ASSISTANT_PUBLIC is exactly on, SITE_ASSISTANT_SECRET (32+ characters, openssl rand -base64 48) signs visitors' cookies, and the deployment has a model key. It answers about a made-up demo business until src/assistant/ is yours (docs/assistant-testing.md)." }`,
+      `{ name: "Public site assistant", vars: ["SITE_ASSISTANT_PUBLIC", "SITE_ASSISTANT_SECRET", "ANTHROPIC_API_KEY"], disables: "The visitor's chat on the public pages: /api/assistant answers 503 and the launcher is hidden until SITE_ASSISTANT_PUBLIC is exactly on, SITE_ASSISTANT_SECRET (32+ characters, openssl rand -base64 48; a shorter one stops the build and the server) signs visitors' cookies, and the deployment has a model key. It answers about a made-up demo business until src/assistant/ is yours (docs/assistant-testing.md)." }`,
       `{ name: "Public site assistant model", vars: ["SITE_ASSISTANT_MODEL"], disables: "Nothing. Unset is Claude Sonnet 5. Another model needs its price in MODEL_RATES (src/server/ai.ts), or the public assistant stays off." }`,
     );
   }

@@ -23,6 +23,14 @@
  * there is nowhere in this manifest to record a forked module: a fork is real
  * and worth recording, no tool can infer it, and it therefore belongs in
  * `SCAFFOLD.md`, which is prose and says plainly which part a human owns.
+ *
+ * ONE FIELD ISN'T DERIVED FROM `answers`, and a tool writes it: `ejected`
+ * (create-app 0.50), the packages `create-app eject` copied into
+ * src/vendor/adminigloo/. A tool did the copying, so a tool records it, and the
+ * manifest can still be rebuilt and compared: `buildManifest(answers,
+ * version, ejected)` reproduces it. `upgrade` and `add` read it, and leave an
+ * ejected package out of what they write (ejected.ts). A project with nothing
+ * ejected has no such field, so its manifest is what it always was.
  */
 
 import {
@@ -47,6 +55,19 @@ export const MANIFEST_FILENAME = "adminigloo.json";
  */
 export const MANIFEST_VERSION = 1;
 
+/**
+ * A package `create-app eject` copied into the project (create-app 0.50),
+ * recorded under `ejected` by that command, never by hand.
+ */
+export interface EjectedPackage {
+  /** The version that was copied: the one the project's node_modules held. */
+  readonly version: string;
+  /** Where the copy is, from the project's root, with forward slashes (`src/vendor/adminigloo/site-assistant`). */
+  readonly into: string;
+  /** The day it was copied (UTC, YYYY-MM-DD). */
+  readonly on: string;
+}
+
 export interface ProjectManifest {
   /**
    * Addressed to whoever opens the file. JSON has no comments and this file
@@ -65,8 +86,14 @@ export interface ProjectManifest {
    * summarised into the fields below.
    */
   readonly answers: Answers;
-  /** Scoped package name -> the range this project depends on. */
+  /** Scoped package name -> the range this project depends on. An ejected package isn't one. */
   readonly packages: Readonly<Record<string, string>>;
+  /**
+   * The packages whose source `create-app eject` copied into the project, by
+   * name: the one field not derived from `answers` (see the top of this
+   * file). Absent until something is ejected.
+   */
+  readonly ejected?: Readonly<Record<string, EjectedPackage>>;
   /** Overlay directories copied in, in the order they were applied. */
   readonly overlays: readonly string[];
   /** Stable keys naming what the project can be expected to do. */
@@ -94,16 +121,24 @@ const PREAMBLE: readonly string[] = [
   "person owns.",
 ];
 
+/** Said in the preamble only when something is ejected, so no other project's manifest changes. */
+const EJECTED_PREAMBLE: readonly string[] = [
+  "One field is not derived from `answers`: `ejected`, which `create-app eject`",
+  "writes. Each package named there was copied into src/vendor/adminigloo/ and is",
+  "no longer installed; `upgrade` and `add` leave it out of what they write.",
+];
+
 export function buildManifest(
   answers: Answers,
   generatorVersion: string,
+  ejected: Readonly<Record<string, EjectedPackage>> = {},
 ): ProjectManifest {
   const packages: Record<string, string> = {};
   for (const name of packagesFor(answers)) {
     packages[name] = versionRangeFor(name);
   }
 
-  return {
+  return manifestWithEjected({
     "//": PREAMBLE,
     manifestVersion: MANIFEST_VERSION,
     generator: { name: "@adminigloo/create-app", version: generatorVersion },
@@ -115,7 +150,35 @@ export function buildManifest(
       required: requiredEnvFor(answers),
       optional: optionalEnvFor(answers),
     },
-  };
+  }, ejected);
+}
+
+/**
+ * The manifest with packages recorded as ejected (create-app 0.50): each one
+ * out of `packages`, the record (`ejected`, by name) right after it, and the
+ * preamble saying what that field is. Merged with any record already there;
+ * the other fields, and their order, as they were. With nothing ejected, the
+ * manifest itself.
+ */
+export function manifestWithEjected(manifest: ProjectManifest, ejected: Readonly<Record<string, EjectedPackage>>): ProjectManifest {
+  const all: Record<string, EjectedPackage> = { ...(manifest.ejected ?? {}), ...ejected };
+  const names = Object.keys(all).sort();
+  if (names.length === 0) return manifest;
+  const record = Object.fromEntries(names.map((name) => [name, all[name]!]));
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(manifest)) {
+    if (key === "ejected") continue;
+    if (key === "//" && Array.isArray(value)) {
+      out[key] = value.includes(EJECTED_PREAMBLE[0]) ? value : [...(value as string[]), ...EJECTED_PREAMBLE];
+    } else if (key === "packages" && value !== null && typeof value === "object") {
+      out[key] = Object.fromEntries(Object.entries(value as Record<string, string>).filter(([name]) => !(name in all)));
+      out["ejected"] = record;
+    } else {
+      out[key] = value;
+    }
+  }
+  if (!("ejected" in out)) out["ejected"] = record;
+  return out as unknown as ProjectManifest;
 }
 
 export function renderManifest(manifest: ProjectManifest): string {

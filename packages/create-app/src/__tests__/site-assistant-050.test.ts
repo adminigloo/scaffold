@@ -122,6 +122,18 @@ describe("--site-assistant: what is written", () => {
     expect(glue).toContain('if (!isDbConfigured(db)) return { ok: false, reason: "unavailable" };');
   });
 
+  it("names the booking card's call and length from the one place the demo's facts state them", async () => {
+    const plan = await onPlan();
+    const glue = file(plan, "src/server/site-assistant.ts")!;
+    expect(glue).toContain("typeName: FIRST_CALL.name, durationMinutes: FIRST_CALL.minutes");
+    expect(glue).not.toMatch(/typeName: "|durationMinutes: \d/);
+    const facts = file(plan, "src/assistant/facts.ts")!;
+    expect(facts).toContain('export const FIRST_CALL = { name: "First call", minutes: 20 } as const;');
+    // The /book page and the facts block are written from it, never a number of their own.
+    expect(facts).toContain("takes ${FIRST_CALL.minutes} minutes");
+    expect(facts).not.toMatch(/takes \d+ minutes/);
+  });
+
   it("writes a random dev secret into .env.local, a fresh one each time, and leaves the switch unset", async () => {
     const env = file(await onPlan(), ".env.local")!;
     const secret = /^SITE_ASSISTANT_SECRET=(\S+)$/m.exec(env)?.[1];

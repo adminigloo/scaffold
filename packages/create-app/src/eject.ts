@@ -10,17 +10,27 @@
  *   2. copies that source into src/vendor/adminigloo/site-assistant/, with each
  *      relative import's `.js` taken off (the project's bundler resolves the
  *      `.ts` itself);
- *   3. rewrites every import of the package in the project's own files —
- *      `@scope/site-assistant` and each subpath it exports (`/server`,
- *      `/check`, `/test`, …) — to the vendored copy (`@/vendor/adminigloo/site-assistant/…`);
- *   4. takes the package out of package.json (and out of pnpm.overrides),
- *      and adds any package the source imports that the project didn't
- *      depend on directly (@scope/ai and @scope/provider);
- *   5. writes src/vendor/adminigloo/VENDORED.md: the version, the date, what is
+ *   3. rewrites every quoted specifier of the package in the project's own
+ *      code, AT ANY DEPTH, to the vendored copy: `@scope/site-assistant` and
+ *      each subpath it exports (`/server`, `/check`, `/test`, ...) become
+ *      `@/vendor/adminigloo/site-assistant/...`, and one it doesn't export
+ *      (`/dist/x.js`, `/nope`) is refused, with every such import named;
+ *   4. points the generated docs at the copy (README.md's and SCAFFOLD.md's
+ *      package line, docs/assistant-testing.md's imports) and records the
+ *      eject in adminigloo.json (`ejected`), which `upgrade` and `add` read so
+ *      they never put the package back (ejected.ts);
+ *   5. takes the package out of package.json (every dependency list, and
+ *      pnpm.overrides), and adds any package the source imports that the
+ *      project didn't depend on directly (@scope/ai and @scope/provider);
+ *   6. writes src/vendor/adminigloo/VENDORED.md: the version, the date, what is
  *      lost, what it still imports from the private registry, and that its
  *      license is the owner's decision, not yet chosen;
- *   6. then (in the CLI) runs `next build`, so a copy that doesn't build is
- *      found here and not on the next deploy.
+ *   7. scans the project once more, as it will be written (everything but
+ *      src/vendor/: code, styles, JSON and YAML alike), and refuses if
+ *      anything still names the package as an import;
+ *   8. then (in the CLI) runs `next build` WITH THE PACKAGE OUT OF
+ *      node_modules (`buildWithoutPackage`), so an import that still needs it
+ *      fails here and not on the next deploy.
  *
  * "OWNING THE CODE" MEANS THE ASSISTANT'S SOURCE, NOT A REGISTRY-FREE APP:
  * the copy still imports @scope/ai (the ledger) and @scope/provider (the model
@@ -28,9 +38,10 @@
  */
 
 import { existsSync, realpathSync } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
-import { MANIFEST_FILENAME } from "./manifest.js";
+import { lstat, readFile, readdir, rename, rm, stat, unlink } from "node:fs/promises";
+import { basename, dirname, join, relative, sep } from "node:path";
+import { CODE_FILE, DOC_FILE, docThroughEjected, specifierPattern, withoutPackages } from "./ejected.js";
+import { MANIFEST_FILENAME, manifestWithEjected, renderManifest, type EjectedPackage, type ProjectManifest } from "./manifest.js";
 
 /** What can be ejected, spelled as the CLI takes it. */
 export const EJECTABLE = ["site-assistant"] as const;
@@ -52,8 +63,12 @@ export interface EjectPlan {
   readonly version: string;
   /** Files to write (new), relative to the project: the vendored source and VENDORED.md. */
   readonly creates: ReadonlyMap<string, string>;
-  /** The project's own files whose imports change, relative to the project. */
+  /** The project's own code whose imports change, relative to the project. */
   readonly rewrites: ReadonlyMap<string, string>;
+  /** The docs that name the package, pointed at the copy, and adminigloo.json with the eject recorded. */
+  readonly docs: ReadonlyMap<string, string>;
+  /** What adminigloo.json records for it (`ejected`). */
+  readonly record: EjectedPackage;
   /** package.json as it will be written. */
   readonly packageJson: string;
   /** Dependencies added because the copied source imports them and the project didn't list them. */
@@ -66,20 +81,32 @@ export interface EjectPlan {
 
 /** Folders never read for imports to rewrite. */
 const SKIP_DIRS = new Set(["node_modules", ".next", ".git", ".vercel", "dist", "coverage", ".turbo"]);
-const CODE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
-async function codeFilesUnder(root: string, dir: string, skip: ReadonlySet<string>): Promise<string[]> {
+/**
+ * What the last scan reads for an import left behind: code and MDX, styles
+ * (`@import "pkg/x.css"`), JSON (tsconfig's `paths` and `types`, package.json
+ * as it will be written) and YAML (pnpm-workspace.yaml's overrides). Not the
+ * docs, which name the package in prose, nor the records that must: the
+ * manifest and the lockfiles (the next install rewrites those).
+ */
+const SCANNED = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|mdx|css|scss|sass|less|json|jsonc|ya?ml|html|vue|svelte|astro)$/;
+const NOT_SCANNED = new Set([MANIFEST_FILENAME, "package-lock.json", "pnpm-lock.yaml", "npm-shrinkwrap.json"]);
+
+/** Every file under `dir` whose name `test` matches, relative to `root`, never under a SKIP_DIRS folder or a path in `skip`. */
+async function filesUnder(root: string, dir: string, skip: ReadonlySet<string>, test: RegExp): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const full = join(dir, entry.name);
     const rel = relative(root, full);
     if (skip.has(rel)) continue;
-    if (entry.isDirectory()) out.push(...(await codeFilesUnder(root, full, skip)));
-    else if (CODE.test(entry.name)) out.push(rel);
+    if (entry.isDirectory()) out.push(...(await filesUnder(root, full, skip, test)));
+    else if (entry.isFile() && test.test(entry.name)) out.push(rel);
   }
   return out;
 }
+
+const posix = (rel: string) => rel.split(sep).join("/");
 
 /** Every file a published `src/` holds that is the package's code: its tests (never published anyway) left out. */
 async function sourceFiles(srcDir: string, base = srcDir): Promise<string[]> {
@@ -101,14 +128,21 @@ export function withoutJsExtensions(source: string): string {
   return source.replace(/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.{1,2}\/[^"']+?)\.js\2/g, "$1$2$3$2");
 }
 
-/** The package's scope: the project's own (adminigloo.json), else read off its dependencies. */
-async function scopeOf(projectDir: string, dependencies: Readonly<Record<string, string>>, target: Ejectable): Promise<string> {
+/** The project's adminigloo.json, or null when it has none. One that isn't JSON is refused: eject records itself there. */
+async function readManifest(projectDir: string): Promise<ProjectManifest | null> {
+  const path = join(projectDir, MANIFEST_FILENAME);
+  if (!existsSync(path)) return null;
   try {
-    const manifest = JSON.parse(await readFile(join(projectDir, MANIFEST_FILENAME), "utf8")) as { answers?: { scope?: unknown } };
-    if (typeof manifest.answers?.scope === "string") return manifest.answers.scope;
-  } catch {
-    // No manifest: read it off the dependency below.
+    return JSON.parse(await readFile(path, "utf8")) as ProjectManifest;
+  } catch (error) {
+    throw new EjectError(`${MANIFEST_FILENAME} isn't readable JSON (${error instanceof Error ? error.message : String(error)}), and eject records itself there. Nothing was changed.`);
   }
+}
+
+/** The package's scope: the project's own (adminigloo.json), else read off its dependencies. */
+function scopeOf(manifest: ProjectManifest | null, dependencies: Readonly<Record<string, string>>, target: Ejectable): string {
+  const scope = (manifest?.answers as { scope?: unknown } | undefined)?.scope;
+  if (typeof scope === "string") return scope;
   const found = Object.keys(dependencies).find((name) => name.endsWith(`/${target}`));
   if (found) return found.slice(0, found.indexOf("/"));
   return "@adminigloo";
@@ -166,13 +200,13 @@ export function renderVendoredRecord(input: {
 
 ## ${packageName} ${version}
 
-Copied on ${date} by \`create-adminigloo-app eject site-assistant\`, from the version this project had installed (${packageName}@${version}, from the private registry). The copy is \`src/vendor/adminigloo/site-assistant/\` (${input.files.length} files); the package is no longer a dependency.
+Copied on ${date} by \`create-adminigloo-app eject site-assistant\`, from the version this project had installed (${packageName}@${version}, from the private registry). The copy is \`src/vendor/adminigloo/site-assistant/\` (${input.files.length} files); the package is no longer a dependency, and \`adminigloo.json\` records the eject (\`ejected\`).
 
 **What changed in this project:** every import of the package now points at the copy:
 
 ${[...input.specifiers].map(([from, to]) => `- \`${from}\` → \`${to}\``).join("\n")}
 
-The copy's own relative imports lost their \`.js\` extension; nothing else in it was changed.
+The copy's own relative imports lost their \`.js\` extension; nothing else in it was changed. The generated docs (README.md, SCAFFOLD.md, docs/assistant-testing.md) point at the copy too.
 
 ### It still imports from the private registry
 
@@ -180,10 +214,13 @@ Owning this code means owning the assistant's source, not an app free of the reg
 
 ### What is lost
 
-- **Updates.** Fixes and changes in later releases of ${packageName} (the honesty check, the route, the signed cookie) no longer arrive with \`pnpm update\`. Each one is yours to read and copy across by hand.
-- **\`create-app upgrade\` doesn't know about the copy.** It reads adminigloo.json, which still lists the site assistant, so it adds ${packageName} back to package.json. After an upgrade, take it out again (or run this eject again, which REPLACES the copy and anything you changed in it).
+- **Updates.** Fixes and changes in later releases of ${packageName} (the honesty check, the route, the signed cookie) no longer arrive with \`pnpm update\`, and \`create-app upgrade\` doesn't bring them either. Each one is yours to read and copy across by hand.
 - **The package's own test suite.** Its tests were never published; this project's own tests of the assistant (src/assistant/__tests__, src/server/__tests__/site-assistant.test.ts) still run, against the copy.
 - **Support for the copy as published.** Once you edit it, a problem in it is a problem in your code.
+
+### Upgrades leave it out
+
+\`create-app upgrade\` and \`create-app add\` read \`ejected\` in adminigloo.json: they don't put ${packageName} back in package.json, they say so when they run, and the files they write for the assistant import this copy. What they can't do is update the copy: a later release's files may use a module this copy (${version}) doesn't have, and upgrade names any such import. Bring that module across by hand from the newer release's source, then \`pnpm exec tsc --noEmit\` and \`pnpm test\`.
 
 ### License
 
@@ -203,18 +240,18 @@ export async function planEject(projectDir: string, target: string, options: { r
   const pkg = JSON.parse(packageText) as {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
-    pnpm?: { overrides?: Record<string, string> };
     [key: string]: unknown;
   };
   const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
-  const scope = await scopeOf(projectDir, deps, what);
+  const manifest = await readManifest(projectDir);
+  const scope = scopeOf(manifest, deps, what);
   const packageName = `${scope}/${what}`;
   const vendorRoot = join(VENDOR_DIR, what);
 
+  if (manifest?.ejected?.[packageName] !== undefined || (!(packageName in deps) && existsSync(join(projectDir, vendorRoot)))) {
+    throw new EjectError(`${packageName} is already ejected: the copy is ${posix(vendorRoot)} (src/vendor/adminigloo/VENDORED.md says which version). Nothing was changed.`);
+  }
   if (!(packageName in deps)) {
-    if (existsSync(join(projectDir, vendorRoot))) {
-      throw new EjectError(`${packageName} is already ejected: the copy is ${vendorRoot.split(sep).join("/")} (src/vendor/adminigloo/VENDORED.md says which version). Nothing was changed.`);
-    }
     throw new EjectError(`${packageName} isn't a dependency of this project, so there is nothing to eject. It comes with --site-assistant (\`create-app add site-assistant\`).`);
   }
 
@@ -246,32 +283,48 @@ export async function planEject(projectDir: string, target: string, options: { r
     specifiers.set(from, module === "index" ? `@/vendor/adminigloo/${what}` : `@/vendor/adminigloo/${what}/${module}`);
   }
 
-  // The project's own files that import the package: every quoted specifier, in imports, mocks and requires alike.
-  const quoted = new RegExp(String.raw`(["'])(${packageName.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?:\/[A-Za-z0-9_-]+)?)\1`, "g");
+  // The project's own code: EVERY quoted specifier of the package, at any depth, in imports, mocks and requires
+  // alike. One the package exports goes to the copy; one it doesn't (a deep `/dist/x.js`, a subpath that never
+  // existed) has nothing in the copy to go to, so the eject is refused with each one named.
+  const skipVendor = new Set([VENDOR_DIR]);
+  const pattern = specifierPattern(packageName);
   const rewrites = new Map<string, string>();
-  for (const rel of await codeFilesUnder(projectDir, projectDir, new Set([VENDOR_DIR]))) {
+  const unknown: string[] = [];
+  for (const rel of await filesUnder(projectDir, projectDir, skipVendor, CODE_FILE)) {
     const text = await readFile(join(projectDir, rel), "utf8");
     if (!text.includes(packageName)) continue;
-    const unknown: string[] = [];
-    const next = text.replace(quoted, (match, quote: string, specifier: string) => {
+    const next = text.replace(pattern, (match, quote: string, specifier: string) => {
       const to = specifiers.get(specifier);
       if (to === undefined) {
-        unknown.push(specifier);
+        unknown.push(`${posix(rel)} imports "${specifier}"`);
         return match;
       }
       return `${quote}${to}${quote}`;
     });
-    if (unknown.length > 0) {
-      throw new EjectError(`${rel.split(sep).join("/")} imports "${unknown[0]}", which ${packageName}@${installed.version} doesn't export. Fix that import first. Nothing was changed.`);
-    }
     if (next !== text) rewrites.set(rel, next);
   }
+  if (unknown.length > 0) {
+    throw new EjectError(
+      `${unknown.length === 1 ? "An import names" : `${unknown.length} imports name`} a path ${packageName}@${installed.version} doesn't export, so the copy has nothing to point ${unknown.length === 1 ? "it" : "them"} at:\n` +
+        unknown.map((line) => `  ${line}`).join("\n") +
+        `\nIt exports ${[...specifiers.keys()].join(", ")}. Fix ${unknown.length === 1 ? "that import" : "those imports"} first. Nothing was changed.`,
+    );
+  }
 
-  // package.json: the package out, and what the copy imports in, if it wasn't already.
-  const out = JSON.parse(packageText) as typeof pkg;
-  if (out.dependencies) delete out.dependencies[packageName];
-  if (out.devDependencies) delete out.devDependencies[packageName];
-  if (out.pnpm?.overrides) delete out.pnpm.overrides[packageName];
+  // The generated docs, pointed at the copy, and the record in adminigloo.json (`ejected`), which upgrade and add read.
+  const record: EjectedPackage = { version: installed.version, into: posix(vendorRoot), on: today(options.now ?? new Date()) };
+  const ejected = { [packageName]: record };
+  const docs = new Map<string, string>();
+  for (const rel of await filesUnder(projectDir, projectDir, skipVendor, DOC_FILE)) {
+    const text = await readFile(join(projectDir, rel), "utf8");
+    if (!text.includes(packageName)) continue;
+    const next = docThroughEjected(text, ejected);
+    if (next !== text) docs.set(rel, next);
+  }
+  if (manifest !== null) docs.set(MANIFEST_FILENAME, renderManifest(manifestWithEjected(manifest, ejected)));
+
+  // package.json: the package out of every list (and pnpm.overrides), and what the copy imports in, if it wasn't already.
+  const out = JSON.parse(withoutPackages(packageText, [packageName])) as typeof pkg;
   const addedDependencies: string[] = [];
   const stillImports = Object.keys(installed.dependencies ?? {}).sort();
   for (const name of stillImports) {
@@ -280,20 +333,34 @@ export async function planEject(projectDir: string, target: string, options: { r
     addedDependencies.push(name);
   }
   if (out.dependencies) out.dependencies = Object.fromEntries(Object.entries(out.dependencies).sort(([a], [b]) => a.localeCompare(b)));
+  const packageJson = `${JSON.stringify(out, null, 2)}\n`;
 
   // The record of the copy, beside any other vendored package's.
   const recordPath = join(VENDOR_DIR, "VENDORED.md");
-  const record = renderVendoredRecord({
+  const vendored = renderVendoredRecord({
     packageName,
     version: installed.version,
-    date: today(options.now ?? new Date()),
+    date: record.on,
     scope,
     files,
     specifiers,
     stillImports,
   });
   const existing = existsSync(join(projectDir, recordPath)) ? await readFile(join(projectDir, recordPath), "utf8") : null;
-  creates.set(recordPath, existing === null ? record : `${existing.trimEnd()}\n\n${record.replace(/^# Vendored packages\n\n/, "")}`);
+  creates.set(recordPath, existing === null ? vendored : `${existing.trimEnd()}\n\n${vendored.replace(/^# Vendored packages\n\n/, "")}`);
+
+  // THE LAST LOOK, at the project as it will be written: anything outside the copy still naming the package as an
+  // import (a stylesheet's @import, tsconfig's paths or types, a YAML override, a file the rewrite above can't read)
+  // would fail the build, or put the package back on the next install. Refused, each one named.
+  const left = await importsLeft(projectDir, packageName, new Map([...rewrites, ["package.json", packageJson]]));
+  if (left.length > 0) {
+    throw new EjectError(
+      `After every import was pointed at the copy, ${left.length === 1 ? "this still names" : "these still name"} ${packageName}:\n` +
+        left.map((line) => `  ${line}`).join("\n") +
+        `\nWith the package gone, ${left.length === 1 ? "it" : "each"} would fail the build or put the package back. Point ${left.length === 1 ? "it" : "each one"} at src/vendor/adminigloo/${what} ` +
+        `(@/vendor/adminigloo/${what}/...) or take it out, then run eject again. Nothing was changed.`,
+    );
+  }
 
   return {
     projectDir,
@@ -302,17 +369,46 @@ export async function planEject(projectDir: string, target: string, options: { r
     version: installed.version,
     creates,
     rewrites,
-    packageJson: `${JSON.stringify(out, null, 2)}\n`,
+    docs,
+    record,
+    packageJson,
     addedDependencies,
     specifiers,
     stillImports,
   };
 }
 
-/** Write the plan. The copy and the record first, then the imports, then package.json last. */
+/**
+ * Every place outside src/vendor/ that still names the package as a quoted
+ * specifier, in the project as the plan will leave it (`planned` holds the
+ * files the plan rewrites): `path:line  the line`. Empty is what an eject
+ * needs.
+ */
+export async function importsLeft(projectDir: string, packageName: string, planned: ReadonlyMap<string, string> = new Map()): Promise<string[]> {
+  const escaped = packageName.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const named = new RegExp(String.raw`["'\x60]${escaped}(?=[/"'\x60@])`);
+  const out: string[] = [];
+  const files = (await filesUnder(projectDir, projectDir, new Set([VENDOR_DIR]), SCANNED)).sort((a, b) => posix(a).localeCompare(posix(b)));
+  for (const rel of files) {
+    if (NOT_SCANNED.has(posix(rel))) continue;
+    let text = planned.get(rel);
+    if (text === undefined) {
+      const full = join(projectDir, rel);
+      if ((await stat(full)).size > 4 * 1024 * 1024) continue;
+      text = await readFile(full, "utf8");
+    }
+    if (!text.includes(packageName)) continue;
+    text.split(/\r?\n/).forEach((line, index) => {
+      if (named.test(line)) out.push(`${posix(rel)}:${index + 1}  ${line.trim().slice(0, 120)}`);
+    });
+  }
+  return out;
+}
+
+/** Write the plan. The copy and the record first, then the imports and the docs, then package.json last. */
 export async function applyEject(plan: EjectPlan): Promise<void> {
   const { mkdir, writeFile } = await import("node:fs/promises");
-  for (const [rel, text] of [...plan.creates, ...plan.rewrites]) {
+  for (const [rel, text] of [...plan.creates, ...plan.rewrites, ...plan.docs]) {
     const path = join(plan.projectDir, rel);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, text);
@@ -320,21 +416,96 @@ export async function applyEject(plan: EjectPlan): Promise<void> {
   await writeFile(join(plan.projectDir, "package.json"), plan.packageJson);
 }
 
+/** What `buildWithoutPackage` did. */
+export interface EjectBuild {
+  /** Whether the build ran at all (it doesn't when the package can't be moved aside for it). */
+  readonly ran: boolean;
+  readonly ok: boolean;
+  /** Why it didn't run, or what was left behind. */
+  readonly note?: string;
+}
+
+async function present(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A link (pnpm's, a junction on Windows) is unlinked, never followed: the store it points at is other projects' too. */
+async function removeLinkOrFolder(path: string): Promise<void> {
+  if ((await lstat(path)).isSymbolicLink()) await unlink(path);
+  else await rm(path, { recursive: true, force: true });
+}
+
+/**
+ * PROVE THE COPY BUILDS WITHOUT THE PACKAGE (step 8). Until `pnpm install`
+ * runs, the package is still in node_modules, and a build would pass with an
+ * import of it left anywhere. So it's moved aside (renamed within its scope
+ * folder: pnpm's link, not the store it points at) for the build:
+ *
+ *   - the build passes: the package stays out (the link is removed, the
+ *     store untouched), as package.json now says;
+ *   - the build fails, or throws: it's put back where it was, so the project
+ *     is the eject's files and nothing else changed.
+ *
+ * Not there at all: the build runs as it is. Can't be moved: the build isn't
+ * run, and `note` says why, since a build with the package present proves
+ * nothing.
+ */
+export async function buildWithoutPackage(projectDir: string, packageName: string, build: () => boolean | Promise<boolean>): Promise<EjectBuild> {
+  const installed = join(projectDir, "node_modules", ...packageName.split("/"));
+  const aside = join(dirname(installed), `.${basename(installed)}.ejecting`);
+  const shown = `node_modules/${packageName}`;
+  if (await present(aside)) await removeLinkOrFolder(aside);
+  const moved = await present(installed);
+  if (moved) {
+    try {
+      await rename(installed, aside);
+    } catch (error) {
+      return { ran: false, ok: false, note: `${shown} couldn't be moved aside for the build (${error instanceof Error ? error.message : String(error)}).` };
+    }
+  }
+  let ok = false;
+  try {
+    ok = await build();
+  } finally {
+    if (moved && !ok) await rename(aside, installed);
+  }
+  if (moved && ok) {
+    try {
+      await removeLinkOrFolder(aside);
+    } catch (error) {
+      return { ran: true, ok, note: `${posix(relative(projectDir, aside))} couldn't be removed (${error instanceof Error ? error.message : String(error)}); delete it.` };
+    }
+  }
+  return { ran: true, ok };
+}
+
 /** What the person does next, and nothing they don't. */
-export function ejectNextSteps(plan: EjectPlan, build: { readonly ran: boolean; readonly ok: boolean } | null): string {
+export function ejectNextSteps(plan: EjectPlan, build: EjectBuild | null): string {
+  const docs = [...plan.docs.keys()].map(posix).sort();
   const lines = [
     "",
     `Ejected ${plan.packageName} ${plan.version} into src/vendor/adminigloo/${plan.target}/ (${[...plan.creates.keys()].length - 1} files).`,
     `  ${plan.rewrites.size} file${plan.rewrites.size === 1 ? "" : "s"} of yours now import the copy; ${plan.packageName} is out of package.json.`,
+    ...(docs.length > 0 ? [`  Pointed at the copy: ${docs.join(", ")}${docs.includes(MANIFEST_FILENAME) ? " (which records the eject, so upgrade and add leave the package out)" : ""}.`] : []),
     ...(plan.addedDependencies.length > 0 ? [`  Added to package.json, because the copy imports them: ${plan.addedDependencies.join(", ")}.`] : []),
     "  src/vendor/adminigloo/VENDORED.md says what was copied, what is lost, and that the copy still imports",
     `  ${plan.stillImports.join(" and ") || "nothing"} from the private registry. Its license is the owner's decision, not yet chosen.`,
     "",
     ...(build === null
-      ? ["next build was not run (--no-build). Run it before you commit: pnpm exec next build"]
-      : build.ok
-        ? ["next build passed with the copy."]
-        : ["next build FAILED with the copy: read the error above before you commit. Every change is in git's diff."]),
+      ? ["next build was not run (--no-build). Before you commit: pnpm install (it takes the package out of node_modules), then pnpm exec next build."]
+      : !build.ran
+        ? [`next build was not run: ${build.note ?? "the package couldn't be moved aside"} Before you commit: pnpm install (it takes the package out of node_modules), then pnpm exec next build.`]
+        : build.ok
+          ? [`next build passed with the copy, and with ${plan.packageName} out of node_modules.`, ...(build.note ? [`  ${build.note}`] : [])]
+          : [
+              `next build FAILED with the copy and ${plan.packageName} out of node_modules: read the error above before you commit.`,
+              `  The package was put back in node_modules; every change eject made is in git's diff.`,
+            ]),
     "",
     "Then: pnpm install (the lockfile drops the package), pnpm test, and commit.",
     "",

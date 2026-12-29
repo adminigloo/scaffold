@@ -29,6 +29,16 @@ import type { SitePage, SiteProfile } from "__SCOPE__/site-assistant";
 export const PHONE = "(555) 010-0142";
 export const EMAIL = "hello@fernbank.example";
 
+/**
+ * THE FIRST CALL, said once: what the booking page offers and how long it
+ * takes. The /book page's words and the facts block below are written from
+ * it, and so is the card under a "let's book" answer
+ * (src/server/site-assistant.ts, siteAssistantCallTimes): the card can't
+ * name a call, or a length, the pages don't. Change it here and all three
+ * follow.
+ */
+export const FIRST_CALL = { name: "First call", minutes: 20 } as const;
+
 /** The demo business's pages, in the site's order. Every `body` is the page's own words. */
 export const PAGES: readonly SitePage[] = [
   {
@@ -65,9 +75,9 @@ export const PAGES: readonly SitePage[] = [
   {
     path: "/book",
     title: "Book a first call",
-    summary: "Pick a first-call time and confirm it; the call is free and takes 20 minutes.",
+    summary: `Pick a first-call time and confirm it; the call is free and takes ${FIRST_CALL.minutes} minutes.`,
     body: [
-      "Pick a first-call time that suits you and confirm it here. The call is free and takes 20 minutes.",
+      `Pick a first-call time that suits you and confirm it here. The call is free and takes ${FIRST_CALL.minutes} minutes.`,
       `Rather call or write? ${PHONE}, or ${EMAIL}.`,
     ].join("\n\n"),
   },
@@ -108,7 +118,7 @@ export function withoutContacts(text: string): string {
  */
 export const FACTS = [
   "## About the studio",
-  "Fernbank Garden Design is a small garden design studio in Quillford. The first call is free and takes 20 minutes, booked at /book.",
+  `Fernbank Garden Design is a small garden design studio in Quillford. The first call is free and takes ${FIRST_CALL.minutes} minutes, booked at /book.`,
   "No page gives a price, a timeline or how long a plan takes to draw; the studio says those on a first call.",
   "",
   "## What the studio doesn't do (yet)",

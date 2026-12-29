@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { argv, cwd, exit, stderr, stdout } from "node:process";
-import { EJECTABLE, applyEject, ejectNextSteps, planEject } from "./eject.js";
+import { EJECTABLE, applyEject, buildWithoutPackage, ejectNextSteps, planEject, type EjectBuild } from "./eject.js";
 import { collectAnswers, HELP, nextSteps, parseArgs, targetDirFor } from "./cli.js";
 import { createPrompter } from "./prompt.js";
 import { assertTargetUsable, planEmit, writePlan } from "./emit.js";
@@ -151,8 +151,12 @@ export {
 export type { UpgradeLosses, DroppedTables } from "./upgrade-losses.js";
 export type { UpgradePlan, PreviousGenerator, PackFn, AnswerOverrides } from "./upgrade.js";
 export { upgradeNotesFor, switchNotesFor, compareVersions } from "./upgrade-notes.js";
-export { EJECTABLE, EjectError, VENDOR_DIR, applyEject, ejectNextSteps, planEject, renderVendoredRecord, withoutJsExtensions } from "./eject.js";
-export type { EjectPlan, Ejectable } from "./eject.js";
+export { EJECTABLE, EjectError, VENDOR_DIR, applyEject, buildWithoutPackage, ejectNextSteps, importsLeft, planEject, renderVendoredRecord, withoutJsExtensions } from "./eject.js";
+export type { EjectBuild, EjectPlan, Ejectable } from "./eject.js";
+export { pointAtCopy, throughEjected, withEjected, withoutPackages } from "./ejected.js";
+export type { EjectedRecord } from "./ejected.js";
+export { manifestWithEjected } from "./manifest.js";
+export type { EjectedPackage } from "./manifest.js";
 
 const ADD_HELP = `
 create-adminigloo-app add <feature> — turn a feature on in an existing project.
@@ -230,6 +234,11 @@ to this version.
     - writes <file>.new beside each file you DID change, and lists them, with
       any retired file you had changed: those, and nothing else, are yours to
       merge by hand.
+
+  A package adminigloo.json records as ejected (create-app eject) is left out:
+  never put back in package.json, its copy in src/vendor/adminigloo/ left as it
+  is, and the files it writes import the copy. It says so when it runs, and
+  names any module a newer file imports that the copy doesn't have.
 
   .env.local is never touched; new variables are listed. Then pnpm install,
   pnpm db:generate — read the migration it writes before pnpm db:migrate —
@@ -350,9 +359,14 @@ create-adminigloo-app eject site-assistant — own the public site assistant's c
 
   Copies the INSTALLED @adminigloo/site-assistant's source into
   src/vendor/adminigloo/site-assistant/, points every import of it in the
-  project at the copy, takes the package out of package.json, writes
-  src/vendor/adminigloo/VENDORED.md (the version, the date, what is lost), and
-  runs \`next build\` to prove the copy builds.
+  project at the copy (an import of a path the package doesn't export is
+  refused, named), points the generated docs at the copy, records the eject
+  in adminigloo.json (so upgrade and add leave the package out), takes the
+  package out of package.json, writes src/vendor/adminigloo/VENDORED.md (the
+  version, the date, what is lost), refuses if anything outside the copy
+  still names the package, and runs \`next build\` with the package moved out
+  of node_modules, to prove the copy builds without it (it's put back if the
+  build fails).
 
   The copy still imports @adminigloo/ai and @adminigloo/provider from the private
   registry: owning the code means the assistant's source, not a registry-free
@@ -394,12 +408,11 @@ async function ejectMain(rawArgs: readonly string[]): Promise<number> {
     const projectDir = resolve(cwd(), dir ?? ".");
     const plan = await planEject(projectDir, target);
     await applyEject(plan);
-    let built: { ran: boolean; ok: boolean } | null = null;
+    let built: EjectBuild | null = null;
     if (build) {
-      stdout.write("\nnext build, with the copy:\n");
+      stdout.write(`\nnext build, with the copy and with ${plan.packageName} moved out of node_modules:\n`);
       // One command string: pnpm is a .cmd on Windows, which only a shell runs, and a shell given an argument list warns.
-      const result = spawnSync("pnpm exec next build", { cwd: projectDir, stdio: "inherit", shell: true });
-      built = { ran: true, ok: result.status === 0 };
+      built = await buildWithoutPackage(projectDir, plan.packageName, () => spawnSync("pnpm exec next build", { cwd: projectDir, stdio: "inherit", shell: true }).status === 0);
     }
     stdout.write(ejectNextSteps(plan, built));
     return built === null || built.ok ? 0 : 1;

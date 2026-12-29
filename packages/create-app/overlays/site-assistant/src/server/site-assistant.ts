@@ -13,6 +13,7 @@ import {
 } from "__SCOPE__/site-assistant/server";
 import { deriveKey, MIN_SECRET_LENGTH } from "__SCOPE__/site-assistant/visitor";
 import type { CallTimesCardWire } from "__SCOPE__/site-assistant/wire";
+import { FIRST_CALL } from "@/assistant/facts";
 import { PROFILE } from "@/assistant/profile";
 import { db } from "@/db";
 import { env } from "@/env";
@@ -33,6 +34,12 @@ import { failClosedLimiter } from "@/server/rate-limit";
  * the running app only); off without SITE_ASSISTANT_SECRET, on every host,
  * with no fallback key; off when MODEL_RATES has no price for the model.
  * Off, the route answers 503 and the launcher isn't drawn.
+ *
+ * A MALFORMED SECRET IS NOT "OFF", IT IS AN ERROR: src/env.ts refuses a
+ * SITE_ASSISTANT_SECRET shorter than 32 characters, so `next build` and every
+ * server start fail with "Invalid environment variables" naming it, rather
+ * than the site running with the assistant quietly dark. Only a MISSING (or
+ * empty) one gives the 503.
  *
  * NOTHING A VISITOR TYPES IS STORED: the ledger row (ai_usage, under this
  * site's own "*") has the cost and no words, and the log lines carry codes
@@ -75,9 +82,15 @@ export function siteAssistantSwitchedOn(value: string | undefined = env.SITE_ASS
 /**
  * THE SIGNING KEY for visitors' cookies and the replies they send back:
  * derived from SITE_ASSISTANT_SECRET, never the secret itself. None without
- * it, on every host: no fallback key, because a fallback in the source is a
- * public key on every copy of this project. `pnpm dev` works because
- * create-app wrote a random one into .env.local.
+ * it, on every host (the route answers 503): no fallback key, because a
+ * fallback in the source is a public key on every copy of this project.
+ * `pnpm dev` works because create-app wrote a random one into .env.local.
+ *
+ * The length check here is the second guard, not the first: a secret under
+ * 32 characters never reaches it in a running app, because src/env.ts fails
+ * the build and the server's start on it. It still matters where the env
+ * check is skipped (the tests, SKIP_ENV_VALIDATION): a short secret there is
+ * no key, never a weak one.
  */
 export function siteAssistantKey(secret: string | undefined = env.SITE_ASSISTANT_SECRET): Buffer | null {
   if (!secret || secret.length < MIN_SECRET_LENGTH) return null;
@@ -93,11 +106,49 @@ export function siteAssistantAvailable(): boolean {
 }
 
 /**
+ * An IPv6 address's eight 16-bit groups: `::` expanded to the zeros it
+ * stands for, a dotted IPv4 tail (`::ffff:198.51.100.7`) read as the last two
+ * groups, a zone (`%eth0`) and brackets dropped. Null when it isn't one.
+ */
+function ipv6Groups(address: string): number[] | null {
+  let text = address.trim().toLowerCase();
+  if (text.startsWith("[") && text.endsWith("]")) text = text.slice(1, -1);
+  const zone = text.indexOf("%");
+  if (zone !== -1) text = text.slice(0, zone);
+  let tail: number[] = [];
+  const dotted = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  if (dotted) {
+    const octets = dotted.slice(2, 6).map(Number);
+    if (octets.some((octet) => octet > 255)) return null;
+    tail = [octets[0]! * 256 + octets[1]!, octets[2]! * 256 + octets[3]!];
+    text = dotted[1]!.endsWith("::") ? dotted[1]! : dotted[1]!.slice(0, -1);
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const groupsOf = (part: string) => (part === "" ? [] : part.split(":"));
+  const head = groupsOf(halves[0]!);
+  const rest = halves.length === 2 ? groupsOf(halves[1]!) : [];
+  if ([...head, ...rest].some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+  const given = head.length + rest.length + tail.length;
+  if (halves.length === 1 ? given !== 8 : given > 7) return null;
+  const hex = (group: string) => Number.parseInt(group, 16);
+  return [...head.map(hex), ...Array<number>(halves.length === 2 ? 8 - given : 0).fill(0), ...rest.map(hex), ...tail];
+}
+
+/**
  * THE CALLER'S NETWORK, as the nearest proxy saw it: the last
  * x-forwarded-for entry, which is right on Vercel (its edge appends the
  * address it saw). Behind another proxy, change this to whatever that proxy
- * guarantees. An IPv6 address counts by its /64, so one home router's
- * addresses share one count. No proxy header at all: one shared "unknown".
+ * guarantees. No proxy header at all: one shared "unknown".
+ *
+ *   - an IPv4 address counts by itself (a port, if a proxy adds one, dropped);
+ *   - an IPv6 address counts by its /64, so one home router's addresses share
+ *     one count: its first four groups, written out in full, so
+ *     2001:db8::1:2:3:4 and 2001:db8:0:0:1:2:3:4 are one network
+ *     (2001:db8:0:0::/64);
+ *   - an IPv4 address written as IPv6 (::ffff:198.51.100.7, or
+ *     ::ffff:c633:6407) is that IPv4 address, counted by the IPv4 rule;
+ *   - anything else is counted by itself, as written.
  */
 export function networkKey(req: Request): string {
   const last = (req.headers.get("x-forwarded-for") ?? "")
@@ -106,8 +157,17 @@ export function networkKey(req: Request): string {
     .filter(Boolean)
     .at(-1);
   if (!last) return "unknown";
-  if (!last.includes(":")) return last;
-  return `${last.toLowerCase().split(":").slice(0, 4).join(":")}::/64`;
+  const ipv4 = /^(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?$/.exec(last);
+  if (ipv4) return ipv4[1]!;
+  const groups = ipv6Groups(/^\[(.+)\](?::\d+)?$/.exec(last)?.[1] ?? last);
+  if (!groups) return last.toLowerCase();
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return [groups[6]! >> 8, groups[6]! & 255, groups[7]! >> 8, groups[7]! & 255].join(".");
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(":")}::/64`;
 }
 
 /**
@@ -163,9 +223,14 @@ export async function settleSiteAssistant(reservationId: string, outcome: SiteAs
  * page, where they pick one: the assistant never names a time. Wire your
  * booking code's real open times here (with --booking, @__SCOPE_NAME__/booking's
  * listOpenSlots), and the card lists them.
+ *
+ * The call it names, and its length, are the ones the pages state
+ * (src/assistant/facts.ts, FIRST_CALL), read from there rather than typed
+ * again here. With booking code wired, read them from the call type the
+ * booking page offers.
  */
 export async function siteAssistantCallTimes(): Promise<CallTimesCardWire> {
-  return { kind: "call_times", typeName: "Drop-off", durationMinutes: 15, times: [], bookHref: PROFILE.words.bookingPath };
+  return { kind: "call_times", typeName: FIRST_CALL.name, durationMinutes: FIRST_CALL.minutes, times: [], bookHref: PROFILE.words.bookingPath };
 }
 
 /** What a test swaps: the model, the limiter, the ledger, the switch, the key, the clock of deployment. */

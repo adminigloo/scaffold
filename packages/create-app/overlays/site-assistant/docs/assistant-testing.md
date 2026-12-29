@@ -48,7 +48,7 @@ On the deployment's environment, never in `.env.local`:
 | Variable | What |
 | --- | --- |
 | `ANTHROPIC_API_KEY` | The model key. Deployment only. |
-| `SITE_ASSISTANT_SECRET` | What visitors' cookies and replies are signed with: 32+ characters (`openssl rand -base64 48`). Without it the route answers 503, on every host. Changing it ends every chat in progress. |
+| `SITE_ASSISTANT_SECRET` | What visitors' cookies and replies are signed with: 32+ characters (`openssl rand -base64 48`). Missing (or empty), the route answers 503, on every host. Shorter than 32 characters is an error, not "off": `src/env.ts` refuses it, so `next build` and every server start fail, naming it. Changing it ends every chat in progress. |
 | `SITE_ASSISTANT_PUBLIC` | `on`, exactly. Anything else is off. |
 | `UPSTASH_REDIS_REST_URL` / `_TOKEN` | Shared rate limits. Without them every instance counts alone (the route logs a warning on a deployment): set them before the launcher is drawn. |
 | `SITE_ASSISTANT_MODEL` | Optional: Claude Sonnet 5 unless set. Another model needs its price in `MODEL_RATES` (src/server/ai.ts), or the assistant stays off. |

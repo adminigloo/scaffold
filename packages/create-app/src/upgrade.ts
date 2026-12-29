@@ -1,4 +1,5 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
@@ -32,7 +33,8 @@ import {
 } from "./add.js";
 import { PERSONAL_ACCOUNT_RETIRED } from "./consumer-emit.js";
 import { planEmit } from "./emit.js";
-import { MANIFEST_FILENAME } from "./manifest.js";
+import { copyModulesImported, withEjected } from "./ejected.js";
+import { MANIFEST_FILENAME, type EjectedPackage } from "./manifest.js";
 import { planRecordSwitchNote, switchNotesFor, upgradeNotesFor } from "./upgrade-notes.js";
 import {
   NO_LOSSES,
@@ -436,6 +438,14 @@ export interface UpgradePlan {
    * `--allow-data-loss` let it go ahead; without it, planning refuses.
    */
   readonly losses: UpgradeLosses;
+  /**
+   * The packages adminigloo.json records as ejected (create-app 0.50), left
+   * out: never put back in package.json, and what this upgrade writes
+   * imports their copies (ejected.ts). Said in the next steps.
+   */
+  readonly ejected: readonly (readonly [name: string, entry: EjectedPackage])[];
+  /** A module of a copy the new files import that the copy doesn't have, with the files that import it. */
+  readonly missingFromCopy: readonly (readonly [specifier: string, files: readonly string[]])[];
 }
 
 /** Generated records, always rewritten; and the one file never written. */
@@ -506,6 +516,8 @@ export async function planUpgrade(
     newOptionalEnv: [] as string[],
     notes: [] as string[],
     losses: NO_LOSSES,
+    ejected: Object.entries(manifest.ejected ?? {}),
+    missingFromCopy: [] as (readonly [string, readonly string[]])[],
   };
   const behind = projectIsBehind(manifest, toVersion);
   if (!behind && switched.length === 0) return { ...empty, upToDate: true };
@@ -520,7 +532,20 @@ export async function planUpgrade(
   } else {
     oldFiles = (await planEmit(templateDir, projectDir, stored)).files;
   }
-  const newFiles = (await planEmit(templateDir, projectDir, answers)).files;
+  let newFiles = (await planEmit(templateDir, projectDir, answers)).files;
+  // AN EJECTED PACKAGE STAYS OUT (create-app 0.50). Both outputs are read through adminigloo.json's record
+  // (ejected.ts), the same way eject read the project: the package out of package.json, the record kept,
+  // and each import of it pointed at the copy. A file eject rewrote and nobody touched since is then exactly
+  // the old output, so it is brought up to date like any other, and nothing written puts the package back.
+  const ejectedRecord = manifest.ejected ?? {};
+  oldFiles = withEjected(oldFiles, ejectedRecord);
+  newFiles = withEjected(newFiles, ejectedRecord);
+  // What the new files import from a copy that the copy doesn't have: a later release's module, named in the steps.
+  const missingFromCopy: (readonly [string, readonly string[]])[] = [];
+  for (const [specifier, use] of copyModulesImported(newFiles, ejectedRecord)) {
+    const at = join(projectDir, ...use.entry.into.split("/"), ...use.module.split("/"));
+    if (![".ts", ".tsx", `${sep}index.ts`, `${sep}index.tsx`].some((ending) => existsSync(`${at}${ending}`))) missingFromCopy.push([specifier, use.files.sort()]);
+  }
 
   // WHAT IT LOSES (review), before a single file is planned: tables the next
   // `pnpm db:generate` would DROP, accounts that change kind, plan checks that
@@ -605,6 +630,7 @@ export async function planUpgrade(
     newRequiredEnv: required.filter((v) => deferred.includes(v)),
     newFeatureEnv: required.filter((v) => !deferred.includes(v)),
     newOptionalEnv: optionalEnvFor(answers).filter((v) => !oldOptional.has(v)),
+    missingFromCopy,
     // The version's notes and the switch's, each said once (a note both give —
     // one person per account — is the same sentence).
     notes: [
@@ -660,6 +686,20 @@ export function upgradeNextSteps(plan: UpgradePlan): string {
       : `Upgraded ${plan.projectDir} from create-app ${plan.fromVersion} to ${plan.toVersion}`,
     "",
   ];
+  // EJECTED, AND LEFT OUT (create-app 0.50): said every time, so nobody wonders where the package went.
+  for (const [name, entry] of plan.ejected) {
+    lines.push(
+      ...wrap(
+        `Left out: ${name}, ejected (adminigloo.json records it). Its copy, ${entry.into}/ (${entry.version}), wasn't updated, ` +
+          "and nothing here puts the package back in package.json; the files this upgrade writes import the copy.",
+        "  ",
+      ),
+    );
+  }
+  for (const [specifier, files] of plan.missingFromCopy) {
+    lines.push(...indented(`The copy has no ${specifier}, which ${files.join(", ")} now import${files.length === 1 ? "s" : ""}: bring that module across by hand from the package's newer source.`, "  "));
+  }
+  if (plan.ejected.length > 0) lines.push("");
   if (plan.switched.length > 0) {
     lines.push("Answers switched (adminigloo.json records them):");
     for (const [key, from, to] of plan.switched) lines.push(`  ${key}: ${from} -> ${to}`);

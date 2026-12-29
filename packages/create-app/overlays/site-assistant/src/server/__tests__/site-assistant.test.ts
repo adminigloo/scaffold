@@ -8,7 +8,9 @@ import {
   type SiteAssistantSettlement,
 } from "__SCOPE__/site-assistant/server";
 import { deriveKey } from "__SCOPE__/site-assistant/visitor";
+import { FACTS, FIRST_CALL, PAGES } from "@/assistant/facts";
 import { SITE_ASSISTANT_COPY, SITE_ASSISTANT_PROVIDER, siteAssistantOff } from "@/assistant/launcher";
+import { PROFILE } from "@/assistant/profile";
 import { db } from "@/db";
 import { POST } from "../../../app/api/assistant/route";
 import {
@@ -16,6 +18,7 @@ import {
   networkKey,
   reserveSiteAssistant,
   siteAssistantAvailable,
+  siteAssistantCallTimes,
   siteAssistantConfig,
   siteAssistantKey,
   siteAssistantSwitchedOn,
@@ -89,7 +92,7 @@ describe("the public site assistant ships dark", () => {
     for (const value of [undefined, "", "true", "1", "yes", "ON", " on"]) expect(siteAssistantSwitchedOn(value), String(value)).toBe(false);
   });
 
-  it("has no key without SITE_ASSISTANT_SECRET, or with one shorter than 32 characters: no fallback on any host", () => {
+  it("has no key without SITE_ASSISTANT_SECRET, or with one shorter than 32 characters (src/env.ts refuses that one before a running app gets here): no fallback on any host", () => {
     expect(siteAssistantKey(undefined)).toBeNull();
     expect(siteAssistantKey("too short")).toBeNull();
     expect(siteAssistantKey("x".repeat(32))).not.toBeNull();
@@ -135,7 +138,7 @@ describe("the public site assistant, switched on (fake provider)", () => {
     const res = await route.POST(ask([{ role: "user", content: "How much is a planting plan?" }]));
     const body = (await res.json()) as { reply: { text: string } };
     expect(body.reply.text).not.toContain("$450");
-    expect(body.reply.text).toContain("I can't give prices here.");
+    expect(body.reply.text).toContain(PROFILE.lines.texts.price);
   });
 
   it("refuses an earlier answer it didn't sign", async () => {
@@ -185,5 +188,37 @@ describe("what the visitor is told, and where the launcher shows", () => {
     expect(at("203.0.113.9, 198.51.100.7")).toBe("198.51.100.7");
     expect(at("2001:db8:abcd:12:1:2:3:4")).toBe("2001:db8:abcd:12::/64");
     expect(at(null)).toBe("unknown");
+  });
+
+  it("expands a compressed IPv6 address before taking its /64, and counts an IPv4-mapped one as IPv4", () => {
+    const at = (value: string) => networkKey(new Request("http://localhost/", { headers: { "x-forwarded-for": value } }));
+    // The same /64 written two ways is one network, never "2001:db8::1::/64".
+    expect(at("2001:db8::1:2:3:4")).toBe("2001:db8:0:0::/64");
+    expect(at("2001:db8:0:0:1:2:3:4")).toBe("2001:db8:0:0::/64");
+    expect(at("2001:0DB8:0000:0000:0001:0002:0003:0004")).toBe("2001:db8:0:0::/64");
+    expect(at("2001:db8:abcd:12::")).toBe("2001:db8:abcd:12::/64");
+    expect(at("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+    // An IPv4 address written as IPv6 is that IPv4 address, by the IPv4 rule.
+    expect(at("::ffff:198.51.100.7")).toBe("198.51.100.7");
+    expect(at("::ffff:c633:6407")).toBe("198.51.100.7");
+    expect(at("198.51.100.7:4711")).toBe("198.51.100.7");
+    // Not an address: counted by itself, as written.
+    expect(at("2001:db8::1::2")).toBe("2001:db8::1::2");
+  });
+});
+
+describe("the booking card", () => {
+  it("names the call the pages offer, at the length they state: both read from facts.ts", async () => {
+    const card = await siteAssistantCallTimes();
+    expect(card).toMatchObject({ kind: "call_times", typeName: FIRST_CALL.name, durationMinutes: FIRST_CALL.minutes, times: [] });
+    const book = PAGES.find((page) => page.path === card.bookHref);
+    expect(book, card.bookHref).toBeDefined();
+    expect(book!.title.toLowerCase()).toContain(card.typeName.toLowerCase());
+    expect(book!.body).toContain(`takes ${card.durationMinutes} minutes`);
+    expect(FACTS).toContain(`takes ${card.durationMinutes} minutes`);
+    // And no page states another length for it.
+    for (const page of PAGES) {
+      for (const [, minutes] of `${page.summary}\n${page.body}`.matchAll(/(\d+) minutes?/g)) expect(Number(minutes), page.path).toBe(card.durationMinutes);
+    }
   });
 });
