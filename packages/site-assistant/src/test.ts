@@ -5,11 +5,15 @@ import { MAX_OUTPUT_TOKENS } from "./knowledge.js";
 
 /**
  * @adminigloo/site-assistant/test — what an app's own tests of its assistant
- * need: the replay recipe, the idempotence and fixed-line checks, and the
- * worst-case cost guard. Every helper is pure and returns what it found;
- * the test asserts (`expect(failures).toEqual([])`), so this entry imports
- * no test runner.
+ * need: the replay recipe, the idempotence and fixed-line checks, the
+ * worst-case cost guard, and the voice kit (voice-kit.ts: forty cases a
+ * Claude Code subagent answers as the site's model, graded by code; prompt
+ * lint, not quality evidence). Every helper is pure and returns what it
+ * found; the test asserts (`expect(failures).toEqual([])`), so this entry
+ * imports no test runner.
  */
+
+export * from "./voice-kit.js";
 
 /** One recorded turn: the question, the answer the visitor was shown, the model's own words before the check, and whether it hit its ceiling. */
 export interface ReplayTurn {

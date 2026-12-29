@@ -45,8 +45,8 @@ const PRIVATE_NAMES = process.env.SITE_ASSISTANT_PRIVATE_NAMES;
 const NAMES = PRIVATE_NAMES ? new RegExp(PRIVATE_NAMES, "i") : null;
 
 describe("the source", () => {
-  it("is the twelve modules the entries name, plus the page type and the cost arithmetic they share", () => {
-    expect(sourceFiles()).toEqual(["capabilities.ts", "check.ts", "cost.ts", "index.ts", "knowledge.ts", "language.ts", "profile.ts", "server.ts", "site-page.ts", "test.ts", "visitor.ts", "wire.ts"]);
+  it("is the modules the entries name, plus the page type and the cost arithmetic they share, and the voice kit ./test carries", () => {
+    expect(sourceFiles()).toEqual(["capabilities.ts", "check.ts", "cost.ts", "index.ts", "knowledge.ts", "language.ts", "profile.ts", "server.ts", "site-page.ts", "test.ts", "visitor.ts", "voice-kit.ts", "wire.ts"]);
   });
 
   it.each(sourceFiles())("%s reads no environment and names no vendor SDK", (file) => {

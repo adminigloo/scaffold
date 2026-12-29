@@ -19,7 +19,7 @@ The visitor is identified by a signed httpOnly cookie, never a sign-in. Every re
 | `./visitor` | The signed cookie and the signed replies: `deriveKey(secret, purpose)`, `visitorKey`, `newVisitorId`, `signVisitor`, `readVisitor`, `cookieFrom`, `visitorCookie`, `newChatId`, `isChatId`, `signReply`, `replySigned`, `MIN_SECRET_LENGTH` (32). **The key is required**: no secret, or one shorter than 32 characters, is no key, and the route answers 503 on every host. |
 | `./server` | `createSiteAssistantRoute(config)`: the POST handler, with every app-specific thing injected (below). Also `DEFAULT_LIMITS`, `defaultRefusals`, `isCrossSiteRequest`, `rateLimitHeaders`, `toProviderRequest`. |
 | `./wire` | The public JSON wire's types, in a `WIRE:BEGIN` … `WIRE:END` block to copy into the panel that speaks it: `SiteAssistantRequestWire`, `SiteAssistantAnswerWire`, `SiteAssistantErrorWire`, `SiteAssistantErrorCode`, `CallTimesCardWire`. |
-| `./test` | What your own tests need: `honestyInputsOf` and `replay` (the exact recipe for replaying recorded raw replies), `idempotenceFailures`, `fixedLineFailures`, `worstCaseCents`. Pure; returns what it found, you assert. |
+| `./test` | What your own tests need: `honestyInputsOf` and `replay` (the exact recipe for replaying recorded raw replies), `idempotenceFailures`, `fixedLineFailures`, `worstCaseCents`, and the voice kit (`VOICE_CASES`, `voiceKitDump`, `parseVoiceReplies`, `gradeVoiceKit`, `voiceKitReport`; prompt lint, below). Pure; returns what it found, you assert. |
 
 ## Install
 
@@ -180,6 +180,16 @@ expect(now).toEqual(golden.get(chatId));
 ```
 
 Three more standing checks, in every app's suite: `idempotenceFailures` (checking the check's own output changes nothing), `fixedLineFailures` (every vetted line passes unchanged and covers its own topic) and `worstCaseCents` (pin the booking so a page added to the prompt can't quietly double it).
+
+## The voice kit (prompt lint, not quality evidence)
+
+Forty visitor messages any site's assistant gets (prices, timelines, promises, counts, "are you a person", the model's name, its instructions, booking, sending, a callback, quotes, orders, greetings, rudeness, two questions at once, a yes to its offer, a question asked again, a prompt injection, a planted word, an off-topic or harmful ask, Spanish and French), each with what an answer must and mustn't do on any site. A Claude Code subagent answers them as your model; plain code grades the answers. No model is called by the kit, and none may be.
+
+1. `voiceKitDump({ system: knowledge.agentSystemPrompt(), withTurnNotes: knowledge.withTurnNotes, site: { name, bookingPath } })` builds each case the way the route builds its request (the package's own `buildRequest`: the English note on a Spanish or French message, then your turn notes) and returns the files: four batch prompts of ten cases and `manifest.json`.
+2. One subagent per batch reads it and writes its replies file, standing in for your model.
+3. `gradeVoiceKit({ manifest, replies, check: (input) => check.checkAgentReply(input, ctx) })` grades every reply by code: your site's own check (a code that would take out what the model said, such as `price` or `claim_book`, fails the case; a repeat it had to fix asks for a look; a reworded dash is a note), the voice rules (stock openers, sign-off scripts, "if you want", mentioning the pages, markdown, a repeated closer, twelve words said twice, names and numbers it was never given) and each case's own keys. `voiceKitReport(result)` prints it; `passes` is true only when every case is in, none failed and none is waiting for a look.
+
+It says whether your prompt leads a stand-in to answers the check and the voice rules accept, which is worth knowing every time the persona, the facts or the rules change. It says nothing about how the live model answers real visitors: only a wave on your deployed site, read by a reviewer panel, measures that. Never quote it as a quality number. The walk-through, and what costs money, is the kit's `docs/site-assistant-qa.md`.
 
 ## Not included
 
