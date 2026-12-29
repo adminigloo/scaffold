@@ -45,7 +45,7 @@ describe("brand suffix: once", () => {
     expect(brandTitle(site, "Acme Hunts — puzzle events | Acme Hunts")).toBe("Acme Hunts — puzzle events");
     expect(brandTitle(site, "Acme Hunts vs GooseChase")).toBe("Acme Hunts vs GooseChase");
     const acmetrek = defineSite({ url: "https://acmetrek.example.com", name: "Acmetrek", indexable: true, description: "d" });
-    expect(brandTitle(acmetrek, "All Trail Decks | Acmetrek")).toBe("All Trail Decks | Acmetrek");
+    expect(brandTitle(acmetrek, "All Field Guides | Acmetrek")).toBe("All Field Guides | Acmetrek");
     expect(brandTitle(acmetrek, "Acmetrek — The Trail Atlas Series | Acmetrek")).toBe("Acmetrek — The Trail Atlas Series");
   });
 

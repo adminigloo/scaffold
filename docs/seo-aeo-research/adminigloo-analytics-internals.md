@@ -1,4 +1,4 @@
-ANALYTICS 0.2 DESIGN: EXCLUSIONS, ADAPTERS, AI SOURCE (read-only review of `C:\Users\dalli\scaffold\packages\analytics` and the testbed `C:\Users\dalli\adminIgloo`)
+ANALYTICS 0.2 DESIGN: EXCLUSIONS, ADAPTERS, AI SOURCE (read-only review of this repo's `packages/analytics` and the testbed site)
 
 **Headline.** No report in `@adminigloo/analytics` 0.1.0 has an internal or staff filter. The testbed's only staff lever drops staff visits in the browser. That leaves no audit trail, no "include internal" view and no way to clean up visits already counted. In 0.1 every report reads the raw rows directly; there are no rollup tables. So cleaning up polluted numbers comes down to setting a tag on `analytics_sessions` and refreshing one cache. The real limit is the cookieless model: a rule about a person can only reach back about 48 hours unless the app opts into storing a pseudonymous actor key.
 

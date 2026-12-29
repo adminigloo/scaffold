@@ -121,8 +121,8 @@ test.
   - `--tenant-noun none` keeps a single-business mode that works.
 - UI a buyer needs ships as package components with a transport, so fixes flow
   by npm. Emitted pages are thin wrappers.
-- Work only in `C:\Users\dalli\scaffold-t2a` (branch `feat/tenancy-2a`). Don't
-  touch `C:\Users\dalli\scaffold`, any other `scaffold-*` worktree, or any
+- Work only in `C:\path\to\scaffold-t2a` (branch `feat/tenancy-2a`). Don't
+  touch `C:\path\to\scaffold`, any other `scaffold-*` worktree, or any
   `adminIgloo` folder.
 
 ### The workspace is ready (done by the architect)

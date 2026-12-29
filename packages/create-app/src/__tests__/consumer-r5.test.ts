@@ -7,7 +7,7 @@ import { TEMPLATE_DIR } from "./configurations.js";
 
 /**
  * CONSUMER ROUND 5, PART 1 (create-app 0.40), from the review of the
- * founder's Almanac (fix-in-the-kit items 9 and 11):
+ * founder's consumer app (fix-in-the-kit items 9 and 11):
  *
  *   1. each person's own emails — preferences, a daily digest from the
  *      sections the project registers, one-click unsubscribe, the staff
@@ -20,9 +20,9 @@ import { TEMPLATE_DIR } from "./configurations.js";
  */
 const sep = (path: string) => join(...path.split("/"));
 
-const ALMANAC: Answers = {
+const CONSUMER: Answers = {
   ...DEFAULT_ANSWERS,
-  projectName: "almanac",
+  projectName: "consumer-app",
   tenantNoun: "none",
   audience: "consumers",
   businessModel: "subscription",
@@ -35,8 +35,8 @@ const ALMANAC: Answers = {
   includeAnalytics: true,
   includeSeo: true,
 };
-const BUSINESS: Answers = { ...ALMANAC, audience: "business" };
-const COMPANIES: Answers = { ...ALMANAC, tenantNoun: "Company", audience: "business" };
+const BUSINESS: Answers = { ...CONSUMER, audience: "business" };
+const COMPANIES: Answers = { ...CONSUMER, tenantNoun: "Company", audience: "business" };
 const BARE: Answers = { ...DEFAULT_ANSWERS, projectName: "bare", tenantNoun: "none", adminShell: "none" };
 
 async function plan(answers: Answers): Promise<EmitPlan> {
@@ -64,12 +64,12 @@ const DIGEST_FILES = [
 
 describe("each person's own emails: where they are", () => {
   it("only in a project whose customers are people and that sends email", () => {
-    expect(personEmails(ALMANAC)).toBe(true);
-    expect(personEmails({ ...ALMANAC, includeEmail: false })).toBe(false);
+    expect(personEmails(CONSUMER)).toBe(true);
+    expect(personEmails({ ...CONSUMER, includeEmail: false })).toBe(false);
     expect(personEmails(BUSINESS)).toBe(false);
     expect(personEmails(COMPANIES)).toBe(false);
-    expect(packagesFor(ALMANAC)).toContain("@adminigloo/digest");
-    for (const other of [BUSINESS, COMPANIES, { ...ALMANAC, includeEmail: false }]) expect(packagesFor(other)).not.toContain("@adminigloo/digest");
+    expect(packagesFor(CONSUMER)).toContain("@adminigloo/digest");
+    for (const other of [BUSINESS, COMPANIES, { ...CONSUMER, includeEmail: false }]) expect(packagesFor(other)).not.toContain("@adminigloo/digest");
   });
 
   it("pins the release lines that carry them (the line, never the patch)", () => {
@@ -80,9 +80,9 @@ describe("each person's own emails: where they are", () => {
   });
 
   it("writes the files, the tables, the cron, the secret and the staff key", async () => {
-    const p = await plan(ALMANAC);
+    const p = await plan(CONSUMER);
     for (const path of DIGEST_FILES) expect(p.files.has(sep(path)), path).toBe(true);
-    expect(schemaOwners(ALMANAC)).toContain("digest");
+    expect(schemaOwners(CONSUMER)).toContain("digest");
     expect(file(p, "src/db/schema.ts")).toContain('export * from "@adminigloo/digest/schema";');
     const crons = JSON.parse(file(p, "vercel.json")).crons as { path: string; schedule: string }[];
     expect(crons).toContainEqual({ path: "/api/cron/digest", schedule: "0 15 * * *" });
@@ -96,7 +96,7 @@ describe("each person's own emails: where they are", () => {
   });
 
   it("writes none of it anywhere else", async () => {
-    for (const answers of [BUSINESS, COMPANIES, { ...ALMANAC, includeEmail: false }]) {
+    for (const answers of [BUSINESS, COMPANIES, { ...CONSUMER, includeEmail: false }]) {
       const p = await plan(answers);
       for (const path of DIGEST_FILES) expect(p.files.has(sep(path)), `${answers.tenantNoun}/${answers.audience}: ${path}`).toBe(false);
       expect(code(file(p, "src/components/SignUpEmailSlot.tsx"))).toContain("return null;");
@@ -108,7 +108,7 @@ describe("each person's own emails: where they are", () => {
 
 describe("each person's own emails: what they do", () => {
   it("the glue sends through the site's mailer with the one-click headers and an idempotency key", async () => {
-    const p = await plan(ALMANAC);
+    const p = await plan(CONSUMER);
     const glue = code(file(p, "src/server/digest.ts"));
     expect(glue).toContain("headers: message.headers");
     expect(glue).toContain("idempotencyKey: message.idempotencyKey");
@@ -126,7 +126,7 @@ describe("each person's own emails: what they do", () => {
   });
 
   it("the links are never signed with a key written in the project: with neither secret, one made when the server starts", async () => {
-    const p = await plan(ALMANAC);
+    const p = await plan(CONSUMER);
     const glue = code(file(p, "src/server/digest.ts"));
     const linkSecret = glue.slice(glue.indexOf("function linkSecret()"), glue.indexOf("\n}", glue.indexOf("function linkSecret()")));
     expect(linkSecret).toContain("if (env.EMAIL_LINK_SECRET) return env.EMAIL_LINK_SECRET;");
@@ -137,7 +137,7 @@ describe("each person's own emails: what they do", () => {
   });
 
   it("the cron ends by 50 seconds, refuses without CRON_SECRET, and says when people are still waiting", async () => {
-    const p = await plan(ALMANAC);
+    const p = await plan(CONSUMER);
     const cron = code(file(p, "app/api/cron/digest/route.ts"));
     expect(cron).toContain("export const maxDuration = 60;");
     expect(cron).toContain('return NextResponse.json({ error: "unauthorized" }, { status: 401 });');
@@ -146,7 +146,7 @@ describe("each person's own emails: what they do", () => {
   });
 
   it("the unsubscribe page asks first, works signed out, and is never indexed", async () => {
-    const p = await plan(ALMANAC);
+    const p = await plan(CONSUMER);
     const page = file(p, "app/(site)/unsubscribe/page.tsx");
     expect(page).toContain('robots: { index: false, follow: false }');
     expect(page).toContain('<input type="hidden" name="List-Unsubscribe" value="One-Click" />');
@@ -156,7 +156,7 @@ describe("each person's own emails: what they do", () => {
   });
 
   it("the preferences page is a tab of the account area, and the sign-up opt-in is unticked", async () => {
-    const p = await plan(ALMANAC);
+    const p = await plan(CONSUMER);
     expect(file(p, "src/components/account/AccountTabs.tsx")).toContain('{ href: "/account/email", label: "Email" },');
     expect(file(p, "app/(site)/account/email/page.tsx")).toContain("<EmailPreferences initial={initial} />");
     expect(file(p, "src/components/SignUpEmailSlot.tsx")).toContain("<SignUpEmailChoice digests={signUpDigests()} />");
@@ -168,7 +168,7 @@ describe("each person's own emails: what they do", () => {
   });
 
   it("a project that sells nothing: the account area is the email page", async () => {
-    const p = await plan({ ...ALMANAC, businessModel: "none", includeMarketing: false });
+    const p = await plan({ ...CONSUMER, businessModel: "none", includeMarketing: false });
     expect(code(file(p, "app/(site)/account/page.tsx"))).toContain('redirect("/account/email");');
     expect(file(p, "src/components/account/AccountTabs.tsx")).toContain('{ href: "/account/email", label: "Email" },');
     expect(code(file(p, "src/components/account/AccountTabs.tsx"))).not.toContain('"/account/billing"');
@@ -177,14 +177,14 @@ describe("each person's own emails: what they do", () => {
   });
 
   it("with plans, a real sample section: what needs the person on their own account", async () => {
-    const registry = code(file(await plan(ALMANAC), "src/digests.ts"));
+    const registry = code(file(await plan(CONSUMER), "src/digests.ts"));
     expect(registry).toContain("sections: [yourAccount],");
     expect(registry).toContain("personalBannerSentence([...(await linePlansOf(personalWorkspaceId(person.userId))).values()])");
     expect(registry).toContain('export const SITE_TIME_ZONE = "America/New_York";');
   });
 
   it("the proof covers the review's list", async () => {
-    const proof = file(await plan(ALMANAC), "src/server/__tests__/digest.test.ts");
+    const proof = file(await plan(CONSUMER), "src/server/__tests__/digest.test.ts");
     for (const name of [
       "two people in different zones",
       "running the cron again sends nobody anything",
@@ -201,21 +201,21 @@ describe("each person's own emails: what they do", () => {
   });
 
   it("an upgrade from 0.39 says what to run and where the sections go", () => {
-    const notes = upgradeNotesFor(ALMANAC, "0.39.0").join("\n");
+    const notes = upgradeNotesFor(CONSUMER, "0.39.0").join("\n");
     expect(notes).toContain("digest_preferences, digest_subscriptions, digest_sends");
     expect(notes).toContain("src/digests.ts");
     expect(notes).toContain("proxy.ts.new");
     // Past 0.40 nothing about its digests is said again (later releases have notes of their own).
-    expect(upgradeNotesFor(ALMANAC, "0.40.0").join("\n")).not.toContain("digest_sends");
+    expect(upgradeNotesFor(CONSUMER, "0.40.0").join("\n")).not.toContain("digest_sends");
     // A project already on the newest release (0.49.0 since the marketing defaults) is told nothing.
-    expect(upgradeNotesFor(ALMANAC, "0.49.0")).toEqual([]);
+    expect(upgradeNotesFor(CONSUMER, "0.49.0")).toEqual([]);
     // One on 0.48.2 is told what 0.49 brings, and nothing older.
-    expect(upgradeNotesFor(ALMANAC, "0.48.2").join(" ")).toContain("force-dynamic");
-    expect(upgradeNotesFor(ALMANAC, "0.48.2").join(" ")).not.toContain("subscribeFromTrialCard");
+    expect(upgradeNotesFor(CONSUMER, "0.48.2").join(" ")).toContain("force-dynamic");
+    expect(upgradeNotesFor(CONSUMER, "0.48.2").join(" ")).not.toContain("subscribeFromTrialCard");
     // One on 0.48.1 is told what 0.48.2 changes in files it may have edited; one on 0.48.0, 0.48.1's too.
-    expect(upgradeNotesFor(ALMANAC, "0.48.1").join(" ")).toContain("subscribeFromTrialCard");
-    expect(upgradeNotesFor(ALMANAC, "0.48.1").join(" ")).not.toContain("forgetPlanStanding");
-    expect(upgradeNotesFor(ALMANAC, "0.48.0").join(" ")).toContain("forgetPlanStanding");
+    expect(upgradeNotesFor(CONSUMER, "0.48.1").join(" ")).toContain("subscribeFromTrialCard");
+    expect(upgradeNotesFor(CONSUMER, "0.48.1").join(" ")).not.toContain("forgetPlanStanding");
+    expect(upgradeNotesFor(CONSUMER, "0.48.0").join(" ")).toContain("forgetPlanStanding");
     expect(upgradeNotesFor(BUSINESS, "0.39.0").join("\n")).not.toContain("digest_sends");
   });
 });
@@ -241,7 +241,7 @@ describe("SEO by default, in every project", () => {
   ];
 
   it.each([
-    ["the founder's consumer project", ALMANAC],
+    ["the founder's consumer project", CONSUMER],
     ["one business", BUSINESS],
     ["companies", COMPANIES],
     ["a bare project with nothing installed", BARE],
@@ -270,20 +270,20 @@ describe("SEO by default, in every project", () => {
   });
 
   it("logs every AI crawler's read in the proxy only with --analytics, loading the log after the answer", async () => {
-    const counted = code(file(await plan(ALMANAC), "proxy.ts"));
+    const counted = code(file(await plan(CONSUMER), "proxy.ts"));
     expect(counted).toContain('import { classifyCrawler } from "@adminigloo/analytics/crawlers";');
     expect(counted).toContain('const { recordSiteCrawlerHit } = await import("@/server/website");');
     expect(counted).toContain("after(async () => {");
-    expect(code(file(await plan(ALMANAC), "app/llms.txt/route.ts"))).not.toContain("recordSiteCrawlerHit");
+    expect(code(file(await plan(CONSUMER), "app/llms.txt/route.ts"))).not.toContain("recordSiteCrawlerHit");
     // Each company's pages are logged for that company by its gate, not here.
     expect(code(file(await plan(COMPANIES), "proxy.ts"))).toContain('path.startsWith("/t/")');
-    const silent = code(file(await plan({ ...ALMANAC, includeAnalytics: false }), "proxy.ts"));
+    const silent = code(file(await plan({ ...CONSUMER, includeAnalytics: false }), "proxy.ts"));
     expect(silent).not.toContain("classifyCrawler");
     expect(silent).not.toContain("after(");
   });
 
   it("test:pages starts the built site the way that works", async () => {
-    for (const answers of [ALMANAC, BARE]) {
+    for (const answers of [CONSUMER, BARE]) {
       const pages = code(file(await plan(answers), "tests/pages/public-pages.test.ts"));
       // Vitest's NODE_ENV=test makes Next skip .env.local: no Clerk key, every page a 500.
       expect(pages).toContain('env: { ...process.env, NODE_ENV: "production", PORT: String(port) }');
@@ -298,22 +298,22 @@ describe("SEO by default, in every project", () => {
   });
 
   it("none of this project's own test traffic reaches the crawler log", async () => {
-    for (const answers of [ALMANAC, BARE]) {
+    for (const answers of [CONSUMER, BARE]) {
       const p = await plan(answers);
       expect(code(file(p, "tests/pages/public-pages.test.ts"))).toContain('"x-test-traffic": "test:pages"');
       expect(p.files.has(sep("src/__tests__/proxy.test.ts"))).toBe(true);
     }
-    const proxy = code(file(await plan(ALMANAC), "proxy.ts"));
+    const proxy = code(file(await plan(CONSUMER), "proxy.ts"));
     expect(proxy).toContain('const TEST_TRAFFIC_HEADER = "x-test-traffic";');
     // Skipped before anything is left to run after the answer.
     expect(proxy).toContain("if (isOwnTraffic(req, ip)) return;");
     expect(proxy.indexOf("if (isOwnTraffic(req, ip)) return;")).toBeLessThan(proxy.indexOf("after(async () => {"));
-    expect(file(await plan(ALMANAC), "src/__tests__/proxy.test.ts")).toContain("never logs this project's own traffic: %s");
+    expect(file(await plan(CONSUMER), "src/__tests__/proxy.test.ts")).toContain("never logs this project's own traffic: %s");
     expect(file(await plan(BARE), "src/__tests__/proxy.test.ts")).not.toContain("the crawler log");
   });
 
   it("names the routes the review asked for in the list the proxy sends X-Robots-Tag from", async () => {
-    const paths = file(await plan(ALMANAC), "src/seo-paths.ts");
+    const paths = file(await plan(CONSUMER), "src/seo-paths.ts");
     for (const path of ['"/api/"', '"/setup"', '"/admin"', '"/account"', '"/welcome"', '"/unsubscribe"']) expect(paths, path).toContain(path);
     expect(paths).toContain('noindex: ["/sign-in", "/sign-up"]');
     const bare = file(await plan(BARE), "src/seo-paths.ts");
@@ -323,7 +323,7 @@ describe("SEO by default, in every project", () => {
   });
 
   it("--seo: llms.txt and llms-full.txt are the package's, from the site record, with the plans; robots.txt is one group", async () => {
-    const p = await plan(ALMANAC);
+    const p = await plan(CONSUMER);
     expect(file(p, "app/llms.txt/route.ts")).toContain("return llmsResponse(llmsTxt(site, await llmsRegistry()));");
     expect(file(p, "app/llms-full.txt/route.ts")).toContain("return llmsResponse(llmsFullTxt(site, await llmsRegistry()));");
     const llms = code(file(p, "src/llms.ts"));

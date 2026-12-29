@@ -125,7 +125,7 @@ describe("the writer", () => {
   });
 
   it("refuses a link, a hashtag or nothing at all from the AI", async () => {
-    const written = await writePost(source, { complete: fake(json({ x: "17 of 24. See almanac.com", bluesky: "17 of 24. #blessed", discord: "" })) });
+    const written = await writePost(source, { complete: fake(json({ x: "17 of 24. See example.com", bluesky: "17 of 24. #blessed", discord: "" })) });
     expect(of(written, "x").note).toBe("Code's words: the AI wrote a link");
     expect(of(written, "bluesky").note).toBe("Code's words: the AI wrote a hashtag");
     expect(of(written, "discord").note).toBe("Code's words: the AI wrote nothing for it");
@@ -168,7 +168,7 @@ describe("the writer", () => {
  */
 describe("the writer, in aside mode", () => {
   // Over SHORT_ASIDE_MAX (70), so it's the full aside only; SHORT is the short one.
-  const ASIDE = "The raccoon has been reading my almanacs again, slowly, and he moves his lips as he goes.";
+  const ASIDE = "The raccoon has been reading my journals again, slowly, and he moves his lips as he goes.";
   const SHORT = "My nest is mostly receipts.";
   const HOOK_AI = "I have seen yesterday. 17 of 24.";
   type Candidate = { readonly text: string; readonly probability: number } | string;
@@ -242,7 +242,7 @@ describe("the writer, in aside mode", () => {
         answer({
           asides: [
             { text: "My tea has gone cold in a manner entirely consistent with tea, which I have noted in the ledger.", probability: 0.5 },
-            { text: "I have filed Seventeen almanacs.", probability: 0.01 },
+            { text: "I have filed Seventeen journals.", probability: 0.01 },
             { text: "The bucket under the leak has its own ledger, kept in my own hand, and nobody else may write in it.", probability: 0.2 },
             { text: `A ${"very ".repeat(30)}long aside.`, probability: 0.03 },
             { text: "The nest lost a twig. I reported it missing.", probability: 0.4 },
@@ -290,12 +290,12 @@ describe("the writer, in aside mode", () => {
     expect(of(written, "discord").text).toContain(SHORT);
     expect(of(written, "discord").text).not.toContain("grocery store");
     // A month is not a name from the facts: "Oct" is, "October" isn't.
-    const fine = await write(fake(answer({ asides: [{ text: "My October almanacs are damp now. The raccoon swims.", probability: 0.1 }] })));
+    const fine = await write(fake(answer({ asides: [{ text: "My October journals are damp now. The raccoon swims.", probability: 0.1 }] })));
     expect(of(fine, "discord").text).toContain("The raccoon swims.");
   });
 
   it("gives a full platform the short aside when it's the only one that passed", async () => {
-    const written = await write(fake(answer({ asides: [{ text: "Seventeen almanacs fell on me, and I have logged every one of them in the pile by height.", probability: 0.1 }, { text: SHORT, probability: 0.2 }] })));
+    const written = await write(fake(answer({ asides: [{ text: "Seventeen journals fell on me, and I have logged every one of them in the pile by height.", probability: 0.1 }, { text: SHORT, probability: 0.2 }] })));
     expect(of(written, "discord").text).toBe(`17 of 24 favorites came in.\n\n${SHORT}\n\nEvery city: ${LINK}`);
   });
 
@@ -324,7 +324,7 @@ describe("the writer, in aside mode", () => {
   });
 
   it("uses the source's fixed asides when none of the AI's passes, and says so", async () => {
-    const refused = answer({ asides: [{ text: "Seventeen almanacs.", probability: 0.1 }, { text: "Two raccoons.", probability: 0.2 }] });
+    const refused = answer({ asides: [{ text: "Seventeen journals.", probability: 0.1 }, { text: "Two raccoons.", probability: 0.2 }] });
     const written = await write(fake(refused), { ...source, fallbackAsides: FIXED });
     const why = "none of the AI's 2 asides passed (it had a number (17); it had a number (2))";
     expect(of(written, "discord")).toMatchObject({ text: `17 of 24 favorites came in.\n\n${FIXED.full}\n\nEvery city: ${LINK}`, hook: HOOK_AI, writtenBy: "ai-aside", note: `Fixed aside: ${why}` });
@@ -434,10 +434,10 @@ describe("the writer, in aside mode", () => {
  */
 describe("the writer, with a post's banter", () => {
   const BANTER = "Granny Gale: Al hasn't left that nest since the Eisenhower administration, dearie.\nAl: Correct.";
-  const ASIDE = "The raccoon has been reading my almanacs again, slowly, and he moves his lips as he goes.";
+  const ASIDE = "The raccoon has been reading my journals again, slowly, and he moves his lips as he goes.";
   const SHORT = "My nest is mostly receipts.";
   const answer = JSON.stringify({ hook: "I have seen yesterday. 17 of 24.", asides: [{ text: ASIDE, probability: 0.1 }, { text: SHORT, probability: 0.2 }] });
-  const refusedAnswer = JSON.stringify({ hook: "I have seen yesterday. 17 of 24.", asides: [{ text: "Seventeen almanacs.", probability: 0.1 }, { text: "Two raccoons.", probability: 0.2 }] });
+  const refusedAnswer = JSON.stringify({ hook: "I have seen yesterday. 17 of 24.", asides: [{ text: "Seventeen journals.", probability: 0.1 }, { text: "Two raccoons.", probability: 0.2 }] });
   const banterSource: PostSource = { ...source, banter: BANTER };
 
   it("puts it after the aside and before the link, in the template too", async () => {
@@ -511,8 +511,8 @@ describe("the writer, with a fixed aside in parts", () => {
   const FULL_SAID = "Al, out loud: I do not care for soup.\nAl, inside: Another bowl. Do not let her see.";
   const SHORT_SAID = "Al, out loud: Nothing impresses me.\nAl, inside: I saw a rainbow and wrote down wow.";
   const HOOK_AI = "I have seen yesterday. 17 of 24.";
-  const refusedAnswer = JSON.stringify({ hook: HOOK_AI, asides: [{ text: "Seventeen almanacs.", probability: 0.1 }] });
-  /** The hook alone from the AI, as Almanac asks: the fixed aside by design, with no note. */
+  const refusedAnswer = JSON.stringify({ hook: HOOK_AI, asides: [{ text: "Seventeen journals.", probability: 0.1 }] });
+  /** The hook alone from the AI, as an earlier app asks: the fixed aside by design, with no note. */
   const hookOnly = () => ({ complete: fake(JSON.stringify({ hook: HOOK_AI })), mode: "aside", candidates: 0 }) as const;
   const paired: PostSource = { ...source, speaker: "Al", banter: BANTER, fallbackAsides: { full: FULL, short: SHORT } };
 

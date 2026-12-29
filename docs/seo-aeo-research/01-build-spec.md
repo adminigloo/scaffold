@@ -15,7 +15,7 @@ Everything here was read-only. I re-checked every code citation I rely on; anyth
    - `audience` holds three things: the rule model (pure TypeScript), a small "marks" store, and display-only components.
    - **Excluding someone is a read-time anti-join against marks; it never rewrites analytics rows.** Adding a person or a rule cleans their history right away. Removing it restores the numbers. Every report shows "Excluded: N (staff X, test Y, automation Z)".
    - Analytics 0.2 and the digest use it, and so does any other package that counts people.
-3. **The event app needs no change to its existing tables.** Marks on the `rg_visitor` id (a 2-year cookie), on users, on orgs and on orders cover staff browsing, staff orgs and test orders. That avoids adding `orders.is_test` or `organizations.is_internal`.
+3. **The event app needs no change to its existing tables.** Marks on the `ev_visitor` id (a 2-year cookie), on users, on orgs and on orders cover staff browsing, staff orgs and test orders. That avoids adding `orders.is_test` or `organizations.is_internal`.
    - The only migration is three new `aig_audience_*` tables. It is additive and lands after the 2026-10-09 trial.
 4. **What to build first (section 5).** `@adminigloo/audience` 0.1, then the AdminIgloo site wired end to end, then the event app staging. It is size M, and the client sees "staff and named people excluded, history cleaned, N excluded shown".
 
@@ -239,7 +239,7 @@ Sizes: S is about 1 to 2 days, M about 3 to 5 days, L more than a week.
 
 **Source.** Every package is the founder's own code: AdminIgloo, the card shop, and the event app work he built and installs for the client. aeo 0.2 is built from the event app's `lib/aeo`.
 
-## 5. First slice to build now (in `C:\Users\dalli\scaffold`)
+## 5. First slice to build now (in this repo)
 
 1. **`packages/audience`**
    - Pure core: rules, `classifyActor`, precedence, email normalization, defaults, CIDR (reuse `analytics/src/verify.ts`).
@@ -248,7 +248,7 @@ Sizes: S is about 1 to 2 days, M about 3 to 5 days, L more than a week.
    - `./ui`: the toggle, `ExcludedNote` and `AudienceRulesPanel`.
    - `./testing`: `assertCountedReads`.
    - Tests: unit, PGlite, and a scaffold e2e spec for the components.
-2. **Wire the AdminIgloo site** (`C:\Users\dalli\adminIgloo`)
+2. **Wire the AdminIgloo site**
    - Change `SiteAnalytics.tsx` from `disabled={staff}` to marking the visit. In cookieless mode, map this to the analytics 0.2 `internal` tag. For this slice, use the audience `session`/`visitor` marks keyed by visitor_key.
    - Add the audience panel to `/admin/analytics`.
    - Add the additive migration. You run `db:migrate` yourself.

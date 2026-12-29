@@ -176,7 +176,7 @@ chosen (`cardFormats(tenantId, { look })`, `GET v1/admin/card-formats?look=`,
 - **The samples show your looks.** `sampleCardSets(undefined, { looks })`
   adds a set per look, with a video for each of its sizes.
 
-## New in 0.2 (from Almanac's month of posting by hand)
+## New in 0.2 (from an earlier app's month of posting by hand)
 
 - **One card per post**, a tab per platform, and "Approve all" on each post
   (a card per platform read as the same post over and over). `<PostQueue>`

@@ -14,7 +14,7 @@ import { checkDate, escapeRegExp, oneLine, type DateInput } from "./util.js";
  *   2. The brand is in the title ONCE. The title is emitted as
  *      `{ absolute: "Pricing | Brand" }`, so a layout's `%s | Brand` template
  *      can never add it again, and a title that already names the brand gets
- *      no suffix ("All Trail Decks | Brand | Brand" was live on one app).
+ *      no suffix ("All Field Guides | Brand | Brand" was live on one app).
  *   3. Open Graph and Twitter are always complete: Next replaces a layout's
  *      `openGraph` wholesale when a page sets its own, so the page's block
  *      re-states the site name, locale and URL and always carries a share image
@@ -40,7 +40,7 @@ export interface PageInput {
    * The page has a share image of its own from Next's file convention (an
    * `opengraph-image.tsx` in its route segment), so no image list is written
    * at all (0.3): any explicit list — the site default, or an empty one —
-   * would hide it. Almanac's per-city cards rendered at 200 and were never
+   * would hide it. An earlier app's per-city cards rendered at 200 and were never
    * named in a single og:image tag until this. Not with `image`.
    */
   ownImage?: boolean;

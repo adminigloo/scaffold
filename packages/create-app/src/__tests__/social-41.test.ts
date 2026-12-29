@@ -6,6 +6,7 @@
  * own suite (the isolation proof on PGlite) runs the routes.
  */
 
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ADDABLE_FEATURES } from "../add.js";
@@ -16,6 +17,21 @@ import { FEATURE_ENTITIES, featureSuiteNames } from "../feature-proofs-emit.js";
 import { forgetSteps } from "../forget-company-emit.js";
 import { PACKAGE_TABLES } from "../upgrade-losses.js";
 import { TEMPLATE_DIR } from "./configurations.js";
+
+/**
+ * The app these posts were first built for, as the SHA-256 of its lowercase
+ * name (7 letters), so this file doesn't spell the name it keeps out.
+ */
+const SOURCE_APP = { length: 7, sha256: "409e0a333bd76871853626d35492d87e5226d3a0e4788bca07261ad3436b5b93" } as const;
+
+/** Whether `text` holds the name anywhere, in any case: what a case-insensitive regex of the name would match. */
+function holdsName(text: string, name: { readonly length: number; readonly sha256: string }): boolean {
+  const lower = text.toLowerCase();
+  for (let i = 0; i + name.length <= lower.length; i += 1) {
+    if (createHash("sha256").update(lower.slice(i, i + name.length)).digest("hex") === name.sha256) return true;
+  }
+  return false;
+}
 
 function answers(overrides: Partial<Answers> = {}): Answers {
   return { ...DEFAULT_ANSWERS, projectName: "igloo-posts", includeSocial: true, ...overrides };
@@ -55,7 +71,7 @@ describe("companies mode", () => {
     // Code writes every fact; the AI only the hook and the sign-off, every word checked.
     expect(glue).toContain('mode: "aside"');
     expect(glue).toContain("honesty: SOCIAL_HONESTY");
-    // Almanac's lessons, on by default: tagged links, the AI-smell check on sign-offs, posts that go stale.
+    // An earlier app's lessons, on by default: tagged links, the AI-smell check on sign-offs, posts that go stale.
     expect(glue).toContain("tagLinks: true");
     expect(glue).toContain("smell(text, { names: false })");
     expect(glue).toContain("life: SOCIAL_LIFE");
@@ -175,7 +191,8 @@ describe("the cards, the AI and the secret", () => {
       file(p, "app", "admin", "posts", "page.tsx"),
       file(p, "app", "(site)", "app", "posts", "page.tsx"),
     ].join("\n");
-    expect(text).not.toMatch(/kalshi|polymarket|weather|temperature|\bbets?\b|betting|odds|almanac/i);
+    expect(text).not.toMatch(/kalshi|polymarket|weather|temperature|\bbets?\b|betting|odds/i);
+    expect(holdsName(text, SOURCE_APP)).toBe(false);
   });
 });
 

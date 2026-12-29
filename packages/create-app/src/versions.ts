@@ -563,7 +563,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // First release (create-app 0.41): social posts per company — the queue, the
   // handler and its route table, the screens (./ui), the cards (./cards,
   // ./fonts) and the metered Claude call (./anthropic).
-  // 0.2.x: what Almanac learned (hashtags, link cards, stale posts, smell); any AI (./openai).
+  // 0.2.x: what an earlier app learned (hashtags, link cards, stale posts, smell); any AI (./openai).
   // 0.3.0: TikTok share and video (./video), `npx adminigloo-social init`, the AI SDK (./ai-sdk).
   // 0.4.0: the cards take the brand's whole logo (`brand.logo`) as their header.
   // 0.5.0: looks, cards that move in video (every platform with pictures), the picture viewer.

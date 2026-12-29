@@ -158,8 +158,8 @@ test.
   - `--tenant-noun none` keeps a single-business mode that works.
 - UI a buyer needs ships as package components with a transport, so fixes
   flow by npm. Emitted pages are thin wrappers.
-- Work only in `C:\Users\dalli\scaffold-t2b` (branch `feat/tenancy-2b`, from
-  `feat/tenancy-2a` fd21975). Don't touch `C:\Users\dalli\scaffold`, any other
+- Work only in `C:\path\to\scaffold-t2b` (branch `feat/tenancy-2b`, from
+  `feat/tenancy-2a` fd21975). Don't touch `C:\path\to\scaffold`, any other
   `scaffold-*` worktree, or any `adminIgloo` folder.
 
 ### The workspace (state when this contract was written)
@@ -238,7 +238,7 @@ test.
 
 ### What this chunk answers
 
-From `C:\Users\dalli\adminigloo-audit-2026-10\audit-verified.json` and
+From `C:\path\to\adminigloo-audit-2026-10\audit-verified.json` and
 `minihorse-and-gate-spec.json` (S2 "Shared rails"):
 
 | Finding / promise | Where |

@@ -33,7 +33,7 @@ const REPO = join(__dirname, "..", "..", "..", "..");
 
 const BASE: Answers = {
   ...DEFAULT_ANSWERS,
-  projectName: "almanac",
+  projectName: "consumer-app",
   tenantNoun: "none",
   businessModel: "subscription",
   adminShell: "full",

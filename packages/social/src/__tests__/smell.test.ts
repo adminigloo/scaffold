@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APPROVED_NAMES, CAPPED, inventedNames, LIVE_ONLY, REJECT, REJECT_WHY, smell, smells, type RejectName } from "../smell.js";
 
-/** Almanac's cast, as an app adds its own names (the package's own list is only I, the days and the months). */
+/** An app's cast, as it adds its own names (the package's own list is only I, the days and the months). */
 const CAST = [...APPROVED_NAMES, "Doldrum", "Mortimer", "Mercury", "Granny", "Gale", "Doug", "Earl"];
 
 /**

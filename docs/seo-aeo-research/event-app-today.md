@@ -94,7 +94,7 @@ The `@adminigloo/aeo` 0.1.1 package is less capable than what the event app alre
   - `lib/tracking/beacon.ts` excludes automation and localhost.
   - `BeaconClient.tsx` (skip list) and `WebVitalsReporter.tsx` are mounted in `app/layout.tsx`.
   - `app/api/beacon/route.ts` writes **directly to the DB**. The planned Upstash queue and drain cron were not built (superseded, per INDEX). There is **no rate limiting** on the beacon.
-  - `rg_visitor` cookie lasts 2 years. Traffic classifier: `classify.ts` (qr > email > paid > social > organic > referral > direct > unknown).
+  - `ev_visitor` cookie lasts 2 years. Traffic classifier: `classify.ts` (qr > email > paid > social > organic > referral > direct > unknown).
 - **Dashboard** `/admin/analytics` (`app/admin/analytics/page.tsx`): sections at lines 307–728 cover KPIs with prior-period deltas, traffic sources, annotations, funnel, session timing, referrers (AI badge), landing pages, AI crawlers, Core Web Vitals, Search Console, site health, UTM campaigns and engagement. "Copy AI-ready report" uses `lib/analytics/ai-report.ts`.
 - **Funnel:** `lib/tracking/events.ts` (builder_entered → sketch_claimed → event_published → checkout_completed), written server-side by `server-events.ts`.
 - **Core Web Vitals:** `web-vitals@6`; LCP/INP/CLS p75 via `PERCENTILE_CONT`, stored as `session_events` with name `web_vital`.
@@ -209,4 +209,4 @@ The card shop has a blog with admin content management (`src/app/(shop)/blog`, `
 
 **F. Reporting that the card shop has and the event app lacks:** investor reports (`investorReport.ts`), content attribution rollup (`contentAttributionRollup.ts`), ad-spend tracking (`admin/analytics/ad-spend`) — all inferred from file and directory names. Also missing: index coverage via the URL Inspection API (deferred) and A/B experiments (22.i, held).
 
-Scratch files with the live captures (robots, sitemap, llms, homepage HTML, head parser) are in `C:\Users\dalli\AppData\Local\Temp\claude\C--Users-dalli-adminIgloo\9cc2b6ac-70a9-4b80-8e17-075e131b0b61\scratchpad\`.
+Scratch files with the live captures (robots, sitemap, llms, homepage HTML, head parser) were in that research session's Claude Code scratchpad (session 9cc2b6ac), not in this repo.

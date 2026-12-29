@@ -9,10 +9,10 @@ import type {
 
 function product(overrides: Partial<ProductDraft> = {}): ProductDraft {
   return {
-    slug: "alpine-trail-deck",
+    slug: "alpine-field-guide",
     kind: "one_time",
     status: "active",
-    name: "Alpine Trail Deck",
+    name: "Alpine Field Guide",
     ...overrides,
   };
 }
@@ -360,7 +360,7 @@ describe("slug", () => {
   it("accepts a plain hyphenated slug", () => {
     expect(
       validateProduct({
-        product: product({ slug: "alpine-trail-deck-2" }),
+        product: product({ slug: "alpine-field-guide-2" }),
         variants: [variant()],
       }),
     ).toEqual([]);

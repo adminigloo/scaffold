@@ -14,7 +14,7 @@ import type {
 function product(overrides: Partial<SyncProduct> = {}): SyncProduct {
   return {
     id: "prod_local_1",
-    name: "Alpine Trail Deck",
+    name: "Alpine Field Guide",
     description: "A deck of cards.",
     status: "active",
     ...overrides,
@@ -36,7 +36,7 @@ function cachedProduct(
 ): CachedStripeProduct {
   return {
     id: "prod_stripe_1",
-    name: "Alpine Trail Deck",
+    name: "Alpine Field Guide",
     description: "A deck of cards.",
     active: true,
     ...overrides,
@@ -148,7 +148,7 @@ describe("the name changed", () => {
   it("updates the product and leaves the price completely alone", () => {
     const plan = planStripeSync({
       ...inSync(),
-      product: product({ name: "Alpine Trail Deck v2" }),
+      product: product({ name: "Alpine Field Guide v2" }),
     });
     expect(actions(plan.steps)).toEqual(["update-product"]);
   });
@@ -156,18 +156,18 @@ describe("the name changed", () => {
   it("sends only the field that changed", () => {
     const plan = planStripeSync({
       ...inSync(),
-      product: product({ name: "Alpine Trail Deck v2" }),
+      product: product({ name: "Alpine Field Guide v2" }),
     });
     const step = plan.steps[0];
     if (step?.action !== "update-product") throw new Error("wrong step");
-    expect(step.params).toEqual({ name: "Alpine Trail Deck v2" });
+    expect(step.params).toEqual({ name: "Alpine Field Guide v2" });
     expect(step.productId).toBe("prod_stripe_1");
   });
 
   it("says out loud that no charge changes", () => {
     const plan = planStripeSync({
       ...inSync(),
-      product: product({ name: "Alpine Trail Deck v2" }),
+      product: product({ name: "Alpine Field Guide v2" }),
     });
     expect(plan.steps[0]?.reason).toContain("name");
     expect(plan.steps[0]?.reason).toContain("no customer");

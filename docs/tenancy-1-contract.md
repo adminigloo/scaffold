@@ -120,8 +120,8 @@ same scenario as a browser test.
   - `--tenant-noun none` keeps a single-business mode that still works.
 - UI a buyer needs ships as package components with a transport, so fixes flow
   by npm. Emitted pages are thin wrappers.
-- Work only in `C:\Users\dalli\scaffold-tenancy` (branch `feat/tenancy-0.4`).
-  Don't touch `C:\Users\dalli\scaffold`, `scaffold-sched04`, `scaffold-est03` or
+- Work only in `C:\path\to\scaffold-tenancy` (branch `feat/tenancy-0.4`).
+  Don't touch `C:\path\to\scaffold`, `scaffold-sched04`, `scaffold-est03` or
   any `adminIgloo` folder.
 
 ### The workspace is ready (done by the architect)
@@ -208,7 +208,7 @@ same scenario as a browser test.
 
 ### The audit findings this chunk answers
 
-From `C:\Users\dalli\adminigloo-audit-2026-10\audit-verified.json`:
+From `C:\path\to\adminigloo-audit-2026-10\audit-verified.json`:
 
 | Finding | Where it's answered |
 | --- | --- |

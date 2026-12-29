@@ -27,7 +27,7 @@ Every repo was read only; nothing was changed.
 **How sessions are stored**
 - `db/schema/analytics.ts:12-46`: there is no `user_id` and no `is_internal` column.
 - `organizationId` (`:16`) is never written by any tracking code.
-- Sessions are keyed on the `rg_visitor` cookie (`lib/tracking/analytics-session.ts:20-21`, 2 years).
+- Sessions are keyed on the `ev_visitor` cookie (`lib/tracking/analytics-session.ts:20-21`, 2 years).
 
 **Funnel events written by the server**
 - `lib/tracking/server-events.ts:62-85` writes them for anyone who has the cookie:

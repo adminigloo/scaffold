@@ -1452,7 +1452,7 @@ export interface DatasetInput extends RichResultOption {
 }
 
 /**
- * A table of measurements a page publishes (Almanac's station highs, a day's
+ * A table of measurements a page publishes (one earlier app's station highs, a day's
  * results across 24 cities): a schema.org Dataset, with its files as
  * DataDownloads. Use it where it is honest — the page IS the data, and a
  * file of the same rows can be downloaded — never on a page that merely

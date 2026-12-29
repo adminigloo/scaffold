@@ -208,7 +208,7 @@ The logic is pure TypeScript run over explicit-column queries: `_registrationRep
   - The beacon skips only automated browsers and localhost (`lib/tracking/beacon.ts:43-47`) and private paths like `/admin`, `/dashboard`, `/events`, `/play` and `/e/` (`lib/tracking/BeaconClient.tsx:13-30`).
   - So the client, staff and the consultant browsing marketing pages count. Server-side funnel events from staff test organizations count too (`checkout_completed` at `lib/billing/checkout.ts:517,705`; `sketch_claimed` and `event_published` likewise).
   - There is no include-internal toggle, no exclusion list, no cleanup, and no test flag on users, organizations or orders (grep of `db/schema` found none).
-- **No conversion attribution.** UTMs are kept per 30-minute session only, with nothing stitched to accounts or orders. A first-touch-per-visitor could be computed from the 2-year `rg_visitor` cookie (INFERRED), but it isn't built.
+- **No conversion attribution.** UTMs are kept per 30-minute session only, with nothing stitched to accounts or orders. A first-touch-per-visitor could be computed from the 2-year `ev_visitor` cookie (INFERRED), but it isn't built.
 - **No database-backed account → organization → published → paid funnel.** The funnel counts `session_events` within one session (`lib/analytics/queries.ts:733-770`), so it splits whenever a session expires.
 - **Already in the event app:**
   - an analytics-only role (`platformRole: "analytics"`, `db/schema/auth.ts:41-48`; `requireStaff({allow:["analytics"]})` at `app/admin/analytics/page.tsx:101`)

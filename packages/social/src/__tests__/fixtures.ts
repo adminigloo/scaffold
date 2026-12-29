@@ -40,7 +40,7 @@ export function row(over: Partial<QueuedPost> & { readonly platform: Platform })
   };
 }
 
-/** The app's rule, as Almanac's: a day for results and boards, a week for stories. */
+/** The app's rule, as an earlier app's: a day for results and boards, a week for stories. */
 export const life: PostLife = ({ kind, day }) => {
   const days = kind === "story" ? 7 : 1;
   const until = new Date(Date.parse(`${day}T04:00:00Z`) + days * 86_400_000);

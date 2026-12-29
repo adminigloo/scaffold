@@ -161,8 +161,8 @@ describe("a post going stale, in the table", () => {
     expect(await store.edit(id, { text: "Too late.", hook: "", firstComment: null })).toBe(false);
     expect(await store.skip(id)).toBe(false);
     // It went out after all (a posting session past midnight): the record says so.
-    expect(await store.markPosted(id, "https://x.com/almanac/status/7")).toBe(true);
-    expect(await store.get(id)).toMatchObject({ status: "posted", postedUrl: "https://x.com/almanac/status/7" });
+    expect(await store.markPosted(id, "https://x.com/example/status/7")).toBe(true);
+    expect(await store.get(id)).toMatchObject({ status: "posted", postedUrl: "https://x.com/example/status/7" });
   });
 
   it("lists by post and by row", async () => {

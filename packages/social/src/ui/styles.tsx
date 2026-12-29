@@ -16,7 +16,7 @@
  * Every screen renders <SocialStyles /> itself (once is enough; twice is
  * harmless), so an app imports nothing to get it.
  *
- * MOBILE FIRST (social 0.2, from Almanac: the founder works the queue on a
+ * MOBILE FIRST (social 0.2, from an earlier app: the founder works the queue on a
  * phone): one column, every button and tab at least 44 px tall, inputs at
  * 16 px so iOS doesn't zoom on focus, and only the tabs and the image strips
  * scroll sideways, inside their card; the page itself never does.
