@@ -317,6 +317,19 @@ describe("<PrivacyChoicesLink>", () => {
     expect(footer.querySelector("dialog")).toBeNull();
   });
 
+  it("with no ad tags set, never says ad tags are on, and words the choice for later", async () => {
+    await mount(<ads.AdTags meta={null} google={null} country="US" />);
+    const footer = await mount(<ads.PrivacyChoicesLink privacyHref="/privacy" countsVisits />);
+    await click(footer.querySelector("button"));
+    const dialog = footer.querySelector("dialog");
+    const text = dialog?.textContent ?? "";
+    expect(text).toContain("This site has no ad tags right now.");
+    expect(text).not.toContain("Ad tags are on for you.");
+    expect(text).toContain("If it adds them, they'll be on for you unless you turn them off here.");
+    await click([...(dialog?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "Keep ad tags off"));
+    expect(document.cookie).toContain("kit_ads=denied");
+  });
+
   it("says nothing about counting visits unless the site says it counts them (countsVisits)", async () => {
     await mount(<ads.AdTags meta="1234567890" country="US" />);
     const quiet = await mount(<ads.PrivacyChoicesLink />);

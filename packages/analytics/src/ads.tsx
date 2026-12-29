@@ -693,15 +693,22 @@ function AdChoiceDialog({ onClose, privacyHref, countsVisits }: { onClose: () =>
       <p>
         {platforms.length > 0
           ? `${countsVisits ? "Ad tags are different. With them on" : "With ad tags on"}, ${joined(platforms.map((platform) => AD_PLATFORM_LABELS[platform]))} learn which ads led to a visit or a purchase, and may use that to show you ads elsewhere.`
-          : "This site has no ad tags right now. Your choice is kept for when it does."}
+          : "This site has no ad tags right now."}
       </p>
+      {/* With no ad tags, "Ad tags are on for you" read as a contradiction of
+          the line above (a site owner asked what was on), so the state is
+          worded for when the site adds them; the choice is kept either way. */}
       <p className="kads-state" role="status">
-        {signal ? "Your browser sends Global Privacy Control, so ad tags stay off." : on ? "Ad tags are on for you." : "Ad tags are off for you."}
+        {signal
+          ? "Your browser sends Global Privacy Control, so ad tags stay off."
+          : platforms.length > 0
+            ? on ? "Ad tags are on for you." : "Ad tags are off for you."
+            : on ? "If it adds them, they'll be on for you unless you turn them off here." : "If it adds them, they'll stay off for you."}
       </p>
       <div className="kads-actions">
         {signal ? null : on ? (
           <button type="button" className="kads-btn kads-btn-primary" onClick={() => choose("denied")}>
-            Turn ad tags off
+            {platforms.length > 0 ? "Turn ad tags off" : "Keep ad tags off"}
           </button>
         ) : (
           <button type="button" className="kads-btn kads-btn-primary" onClick={() => choose("granted")}>
