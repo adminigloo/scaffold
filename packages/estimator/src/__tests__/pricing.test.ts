@@ -63,7 +63,7 @@ describe("measurementFitsMode", () => {
 });
 
 describe("calculateEstimatePrice — parity with the original engine (knobs at zero)", () => {
-  it("prices a full shower door exactly like the ported SG Glass example", () => {
+  it("prices a full shower door exactly like the ported glass-shop example", () => {
     // base $150, $25/sqft, labor $75, one $35 option, glass $8/sqft, hardware $50 flat,
     // on an 18 sqft panel (72×36 in) → subtotal $904, range $813.60–$1039.60.
     const result = calculateEstimatePrice({

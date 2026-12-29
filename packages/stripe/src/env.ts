@@ -8,7 +8,7 @@ import { z } from "zod";
  * stripe 0.7.1: restricted keys are accepted. Stripe recommends them for a live
  * account, because a restricted key can be cut down so that a leaked one can't
  * move money out. 0.7.0 took `sk_` only, and a real restricted key stopped
- * Hinderstap's production build (2026-11-12, its commit c988bd6); Almanac hit
+ * a fan site's production build (2026-11-12); another app hit
  * the same wall in October. Both patched their own env.ts around this package.
  *
  * The mode check is unchanged: `detectKeyMode` reads the `_live_` / `_test_`

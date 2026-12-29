@@ -1,7 +1,7 @@
 /**
  * @adminigloo/characters — the pure, model-free engine behind an AI character bound to a
- * world, ported from building Hinderstap's keepers (Wheel of Time's Tipsy Gelding,
- * Dungeon Crawler Carl's Desperado Club). See docs/character-playbook.md for the writing
+ * world, ported from building a fan site's keepers (a Wheel of Time inn and a
+ * Dungeon Crawler Carl club). See docs/character-playbook.md for the writing
  * rules, the content pipeline and the no-API testing method this package's tests use.
  *
  * NOTHING HERE CALLS A MODEL, and nothing here needs one to be exercised or tested: every

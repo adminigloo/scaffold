@@ -25,7 +25,7 @@ describe("stripeServer fragment", () => {
   });
 
   it("accepts a restricted key (rk_), live or test", () => {
-    // 0.7.0 rejected these, and a real restricted live key stopped Hinderstap's
+    // 0.7.0 rejected these, and a real restricted live key stopped a fan site's
     // production build. Stripe recommends them for live accounts.
     expect(server.STRIPE_SECRET_KEY.safeParse("rk_test_51Abc123Def456").success).toBe(
       true,

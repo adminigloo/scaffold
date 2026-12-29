@@ -1,5 +1,5 @@
 /**
- * create-app 0.48.1: what a client's staging browser test (2026-12-24) found
+ * create-app 0.48.1: what a back office's staging browser test (2026-12-24) found
  * on the billing 0.48.0 shipped, checked where the generator writes it. The
  * behaviour is proved inside every generated project that takes money
  * (overlays/stripe/.../plan-checkout.test.ts and company-billing.test.ts),

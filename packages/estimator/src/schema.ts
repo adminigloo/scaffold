@@ -13,7 +13,7 @@ import { createdAt, idColumn, updatedAt } from "./columns.js";
 
 /**
  * The estimator's data model — a priceable catalog and the estimates built
- * from it, generalized from the SG Glass & Metal estimator to serve any trade
+ * from it, generalized from a glass shop's estimator to serve any trade
  * (ramps, glass, fencing, decks).
  *
  * Money is `bigint` minor units (cents) throughout — the house money rule —

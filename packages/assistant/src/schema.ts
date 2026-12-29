@@ -17,7 +17,7 @@ import type { ContentBlock } from "./provider.js";
  *
  * The whole point of these tables is that a non-engineer changes how the
  * assistant behaves — with a version history, a draft to test against, and a
- * one-click revert — without a deploy. Ask Lou proved the shape; this is the
+ * one-click revert — without a deploy. An earlier app proved the shape; this is the
  * Postgres port, with the flaws the reviews found designed out from the
  * start: content history lives in ONE place (the versions table; the change
  * log points at it rather than duplicating it), keys are immutable because
@@ -76,7 +76,7 @@ export const assistantSections = pgTable(
      */
     requiredPhrases: jsonb("required_phrases").$type<string[]>().notNull().default([]),
     /**
-     * ENFORCED at publish, not just metered in the UI. Ask Lou's maxTokens was
+     * ENFORCED at publish, not just metered in the UI. An earlier app's maxTokens was
      * a number only the editor believed in; here the server refuses a save
      * that blows it, measured by the one shared estimator.
      */
@@ -334,7 +334,7 @@ export const assistantPageDocs = pgTable(
     isActive: boolean("is_active").notNull().default(true),
     /*
      * 0.9.0: NO EMBEDDING COLUMN HERE. Knowledge is found by keyword (Postgres
-     * full-text search, Ask Lou's own approach), which needs no database
+     * full-text search, the approach an earlier app ran on), which needs no database
      * extension. A project that wants vector search as well installs the
      * optional table in `@adminigloo/assistant/vector` (pgvector) beside this.
      */

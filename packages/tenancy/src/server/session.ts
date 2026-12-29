@@ -30,7 +30,7 @@ async function liveMemberships(ctx: Ctx, db: TenancyDb, userId: string): Promise
     joinedAt: dateOrNull(row["joined_at"]) ?? new Date(0),
     roleKey: strOrNull(row["role_key"]),
   }));
-  // DETERMINISTIC ORDER, never the database's emission order (Riddler Go's
+  // DETERMINISTIC ORDER, never the database's emission order (an earlier app's
   // ordering bug: two requests could land the same person in different
   // companies). Usable before suspended; in personal mode the workspace you
   // OWN before one you were invited into (by owner, not by id: `ws_<you>` may

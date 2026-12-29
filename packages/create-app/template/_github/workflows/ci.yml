@@ -4,8 +4,8 @@ name: CI
 #
 # It used to run on every push to main and staging as well, where deploy.yml's
 # `verify` job already runs the same typecheck and tests before it migrates
-# anything, so every push paid for both. On Hinderstap that doubling used about
-# 40% of a month's Actions minutes (its commit 04d2ca1, 2026-11-14). A pull
+# anything, so every push paid for both. On one earlier app that doubling used about
+# 40% of a month's Actions minutes (2026-11-14). A pull
 # request is where this check earns its minutes: it is the gate branch
 # protection requires before a merge (DEPLOYMENT.md), and the merge's own push
 # is then checked once, by the deploy.
@@ -49,7 +49,7 @@ jobs:
       # from it while they load (the staff sign-up link, since create-app
       # 0.42), and with no app URL `next build` dies with "TypeError: Invalid
       # URL" while collecting page data. This build is a check and is never
-      # deployed, so a placeholder is right here (found by Hinderstap's first CI run).
+      # deployed, so a placeholder is right here (found by an earlier app's first CI run).
       - run: pnpm build
         env:
           SKIP_ENV_VALIDATION: "1"

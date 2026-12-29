@@ -4,7 +4,7 @@ import { enforceCompliance, normalizePhone, SMS_OPT_OUT_TEXT, smsComplianceSchem
 // Ported from the source's sms-compliance.test.ts. The business name is a
 // parameter here instead of a hardcoded brand, so the source's PREFIX constant
 // becomes `${SENDER}:`.
-const SENDER = "SG Glass & Metal";
+const SENDER = "Acme Tile & Trim";
 const PREFIX = `${SENDER}:`;
 const OPT_OUT = "Reply STOP to opt out.";
 

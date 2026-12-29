@@ -1,5 +1,5 @@
 /**
- * WHAT A CHARACTER IS. Hinderstap's keepers taught the same lesson twice, in two different
+ * WHAT A CHARACTER IS. A fan site's keepers taught the same lesson twice, in two different
  * worlds: a character bound to a world is a persona, a pile of verified facts gated by how
  * far the visitor has read, and a handful of stories held back until they're earned. All of
  * it is data, and none of it needs a model call to pick, gate or rotate. A model is only
@@ -13,7 +13,7 @@
 
 /** The character's face or tone on a line: a mood tag, a portrait key, an emote — whatever
  *  your UI draws from a tag at the front of a reply. Left as a plain string so a world
- *  can define its own closed set (Hinderstap's bars used a six-mood union each). */
+ *  can define its own closed set (the fan site's bars used a six-mood union each). */
 export type Mood = string;
 
 /** A canned line: what she says, whole, without a model, and the face she wears saying it. */
@@ -25,7 +25,7 @@ export interface Line {
 /**
  * WHO SHE IS, IN TWO HALVES. A character bound to a world where night (or any other
  * recurring state) changes who she is keeps one full set of sections for each half, never
- * one prompt with a mood flag: Hinderstap's Hessa is a different person after dark, not a
+ * one prompt with a mood flag: the fan site's inn keeper is a different person after dark, not a
  * grumpier one. A character whose world has no such split repeats the day section as the
  * night one.
  *
@@ -197,7 +197,7 @@ export interface HistoryLine {
   readonly hook?: string | null;
   /**
    * For a `role: "character"` line: true when this line marks a purchase (an order served,
-   * a favor spent) rather than an answer. Hinderstap derived this by comparing a stored
+   * a favor spent) rather than an answer. The fan site derived this by comparing a stored
    * line's text against a bar's own canned "serving" lines; a plain flag the host sets when
    * it stores the line is simpler to port into a new world and just as exact.
    */

@@ -11,7 +11,7 @@ const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * POSSESSIVE-TOLERANT KEYS. A card or hook key as a whole phrase, any case, possessive or
- * not. Found building Hinderstap (keeper test kit, 2026-11-11): a card keyed on "Mongo"
+ * not. Found building a fan site's keepers (test kit, 2026-11-11): a card keyed on "Mongo"
  * didn't match "Mongo's a father" because the apostrophe sat where the word boundary was
  * expected, so the card never came up for the one line that was about to make it true.
  */
@@ -121,7 +121,7 @@ export function mentionedCardIds(cards: readonly LoreCard[], text: string): Read
 export interface LintCardsOptions {
   /**
    * A leading tag a card's `text` should carry, and the book number inside it should
-   * match `card.book` exactly — Hinderstap's cards all open `[B5] ...`. Defaults to that
+   * match `card.book` exactly — the fan site's cards all open `[B5] ...`. Defaults to that
    * pattern; pass `null` to skip the check entirely for a world that doesn't tag its text.
    */
   readonly tag?: RegExp | null;
@@ -136,7 +136,7 @@ const DEFAULT_TAG = /^\[B(\d+)\]/;
  * with no keys at all (it can never be matched), an uppercase key (`keyPattern` lowercases
  * what a visitor says, so an uppercase key never matches anything), and — unless `tag` is
  * `null` — a card whose text tag disagrees with its own `book` field, the exact way
- * Hinderstap caught a batch of cards that said one thing twice and didn't agree with
+ * the fan site caught a batch of cards that said one thing twice and didn't agree with
  * itself (`docs/character-playbook.md`, the content pipeline).
  */
 export function lintCards(cards: readonly LoreCard[], options: LintCardsOptions = {}): string[] {

@@ -4,8 +4,8 @@ import { createOpenAIComplete, openAIFetchClient } from "../openai.js";
 
 /**
  * THE OTHER WAYS IN (social 0.3): the Vercel AI SDK (any provider it has a
- * model for: Trail Deck and Ask Lou already use it), and OpenAI over plain
- * fetch with no SDK (Riddler Go's way), a reasoning model's room included.
+ * model for: two earlier apps already use it), and OpenAI over plain
+ * fetch with no SDK (a third app's way), a reasoning model's room included.
  */
 const RATE = { inputMicrosPerMTok: 1_000_000, outputMicrosPerMTok: 5_000_000 };
 const request = { system: "You write for a bakery.", prompt: "Facts: open Saturdays.", maxTokens: 350, schema: { type: "object" } };
@@ -67,11 +67,11 @@ describe("OpenAI over plain fetch", () => {
       seen.push({ url, init });
       return new Response(JSON.stringify({ choices: [{ message: { content: '{"hook":"Hi."}' }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { status: 200 });
     }) as unknown as typeof fetch;
-    const client = openAIFetchClient({ apiKey: "sk-test-secret", baseURL: "https://gateway.example/v1/", fetchFn: ok, headers: { "x-project": "riddler" } });
+    const client = openAIFetchClient({ apiKey: "sk-test-secret", baseURL: "https://gateway.example/v1/", fetchFn: ok, headers: { "x-project": "demo" } });
     const complete = createOpenAIComplete({ client, model: "gpt-mini-test", rate: RATE, tenantId: "company-a", reasoningTokens: 500, extraBody: { reasoning_effort: "minimal" } });
     expect(await complete(request)).toBe('{"hook":"Hi."}');
     expect(seen[0]!.url).toBe("https://gateway.example/v1/chat/completions");
-    expect(seen[0]!.init.headers).toMatchObject({ authorization: "Bearer sk-test-secret", "x-project": "riddler" });
+    expect(seen[0]!.init.headers).toMatchObject({ authorization: "Bearer sk-test-secret", "x-project": "demo" });
     expect(JSON.parse(String(seen[0]!.init.body))).toMatchObject({ model: "gpt-mini-test", max_completion_tokens: 850, reasoning_effort: "minimal" });
 
     const denied = (async () => new Response(JSON.stringify({ error: { message: "Incorrect API key provided" } }), { status: 401 })) as unknown as typeof fetch;

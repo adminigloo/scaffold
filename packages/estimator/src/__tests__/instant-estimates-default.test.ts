@@ -13,7 +13,7 @@ import { createTestDb, tenant, type TestDb } from "./pglite.js";
 
 /**
  * 0.9: INSTANT ESTIMATES ARE OFF UNTIL THE OWNER SWITCHES THEM ON (igloo
- * upstream #3). Before 0.9 the column defaulted to true, so a
+ * upstream #3, from a back office). Before 0.9 the column defaulted to true, so a
  * new business's public estimate page opened the moment its settings were
  * first saved. Now a new row is off, whoever writes it, and a row that already
  * exists keeps what it holds: only the column DEFAULT changed.

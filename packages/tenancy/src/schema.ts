@@ -14,7 +14,7 @@ import { createdAt, deletedAt, idColumn, updatedAt } from "@adminigloo/db";
  * `org` is a real organisation; `personal` is the single-user workspace created
  * on first sign-in.
  *
- * Personal workspaces exist so there is exactly one query path. riddler-go
+ * Personal workspaces exist so there is exactly one query path. An earlier app
  * branches on "does this user belong to a company yet" in every read, and the
  * B2C path is the one that keeps growing bugs because it is exercised least.
  * Here a solo user owns a tenant like everybody else and the branch disappears.
@@ -139,7 +139,7 @@ export const tenants = pgTable(
  * *** THERE IS DELIBERATELY NO ROLE COLUMN HERE. ***
  *
  * Roles live in `principal_role` in @adminigloo/permissions, in one place, for
- * one reason: askLou splits the same fact across `accountCompanies.roleId` and
+ * one reason: another app splits the same fact across `accountCompanies.roleId` and
  * `accountCompanies.companyRoleId`, both holding magic numbers 1-4 that
  * contradict its own seeded role table — and the source file documents the
  * conflict in a comment rather than resolving it. Two columns that disagree

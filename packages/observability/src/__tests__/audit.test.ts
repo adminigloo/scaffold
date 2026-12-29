@@ -34,7 +34,7 @@ const registry = defineAuditedActions({
 type ActionKey = AuditActionKeyOf<typeof registry>;
 
 /**
- * The action askLou names with a string literal at the call site.
+ * The action an earlier app names with a string literal at the call site.
  *
  * Laundered through `string` so the cast compiles, which is exactly what a
  * real call site does when someone reaches for `as` to silence the type

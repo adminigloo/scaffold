@@ -13,7 +13,7 @@ import { createdAt, idColumn, updatedAt } from "@adminigloo/db";
 import type { SchedulingService } from "./services.js";
 
 /**
- * The scheduler's data model — generalized from the SG Glass scheduler so it
+ * The scheduler's data model — generalized from a glass shop's scheduler so it
  * fits any mobile-service business (a "resource" is a person or crew, not an
  * "installer"). Coordinates are `doublePrecision` (they are geo, not money);
  * times of day are "HH:MM" text as the pure math expects; `tenantId`/`resourceId`

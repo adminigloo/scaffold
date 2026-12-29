@@ -81,7 +81,7 @@
 - Identity mirror. Clerk owns credentials and sessions; this owns the local user row.
   
   - `users.id` is OURS (UUID v7), with the provider id in `external_id` behind a
-    unique index. riddler-go uses the Clerk id as the primary key, which is why it
+    unique index. An earlier app uses the Clerk id as the primary key, which is why it
     cannot change identity provider without rewriting every foreign key.
   - `Principal` — the single contract downstream packages consume. Carries
     `impersonatedBy` so staff-acting-as-user is auditable by construction.

@@ -30,7 +30,7 @@
 
 - cb5f33d: A generated project installs `@adminigloo/estimator-widget` 0.7.1, whose fill-time wait is met by the clock rather than one timer, so a customer who finishes faster than the server's floor is no longer refused as spam by a millisecond.
   
-  This release is 0.44.7 rather than 0.44.6 because 0.44.3 to 0.44.6 on the registry were published on 2026-12-03 and 12-04 from the unmerged `feat/observability-from-riddler-go` branch, so main's 0.44.5 and 0.44.6 were skipped at publish and never reached the registry.
+  This release is 0.44.7 rather than 0.44.6 because 0.44.3 to 0.44.6 on the registry were published on 2026-12-03 and 12-04 from an unmerged observability branch, so main's 0.44.5 and 0.44.6 were skipped at publish and never reached the registry.
 
 ## 0.44.6
 
@@ -66,11 +66,11 @@
 
 ### Patch Changes
 
-- 17d6551: Fixes from the 2026-11-16 audit of Almanac and Hinderstap:
+- 17d6551: Fixes from the 2026-11-16 audit of two earlier apps:
   
-  - stripe 0.7.1: `STRIPE_SECRET_KEY` takes a restricted key (`rk_…`) as well as a secret one (`sk_…`). Stripe recommends restricted keys for live accounts, and 0.7.0's `sk_`-only check stopped Hinderstap's production build. The mode check is unchanged: an `rk_live_…` key still can't run outside production.
+  - stripe 0.7.1: `STRIPE_SECRET_KEY` takes a restricted key (`rk_…`) as well as a secret one (`sk_…`). Stripe recommends restricted keys for live accounts, and 0.7.0's `sk_`-only check stopped a fan site's production build. The mode check is unchanged: an `rk_live_…` key still can't run outside production.
   - create-app 0.44.1: checkout won't take a payment it can't record. With `STRIPE_SECRET_KEY` set and no `STRIPE_WEBHOOK_SECRET`, `checkoutMode()` is `unavailable` and says why, and `checkout.createIntent`, `billing.subscribeToPlan`, `changePlan` and `addLine` refuse the same way. Before, the card was charged and the webhook refused every delivery, so the order or plan was never written.
-  - create-app 0.44.1: `.github/workflows/ci.yml` runs on pull requests and by hand only. A push to `staging` or `main` is checked once, by `deploy.yml`'s `verify` job, instead of twice (about 40% of a month's Actions minutes on Hinderstap).
+  - create-app 0.44.1: `.github/workflows/ci.yml` runs on pull requests and by hand only. A push to `staging` or `main` is checked once, by `deploy.yml`'s `verify` job, instead of twice (about 40% of a month's Actions minutes on a fan site).
 
 ## 0.44.0
 
@@ -82,7 +82,7 @@
   - New: `CLAUDE.md` tells every Claude agent working in the project to test and grade with Claude Code itself, never the project's own key; to keep the key out of a laptop's `.env.local`; to never set the override; and to ask the owner, with a cost, before any model call.
   - `.env.example` now notes that `ANTHROPIC_API_KEY` belongs only in the deployment environment.
 - 7b42cc0: New projects install assistant 0.11. The site's own assistant editor (/admin/assistant) marks a guardrail whose text an owner edited ("edited — not the default") and offers "Use the default text", which puts the package's text back as the package's (a new `assistant.resetSection` staff procedure over `resetSectionToCode`; the text comes from `DEFAULT_SECTIONS`, never the request), so a later release's improved default reaches it again. The editor words a publish whose base is past the head (`base_ahead`) correctly instead of saying the section no longer exists. The upgrade note covers the one new column (`pnpm db:generate`) and marking versions a project's own code signed.
-- 2387ed3: Keep one address in search, verify the site and announce new pages with IndexNow, and give a fan site its disclaimer (found building Hinderstap).
+- 2387ed3: Keep one address in search, verify the site and announce new pages with IndexNow, and give a fan site its disclaimer (found building one).
   
   - With `--seo`, a production page read on any other host (www., the `*.vercel.app` aliases) gets a 308 to `NEXT_PUBLIC_APP_URL`'s host, and `INDEXABLE` also needs a real public app URL, so a site never has two indexable copies.
   - With `--seo`, `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` write the engines' verification meta tags. `INDEXNOW_KEY` is served at `/indexnow-key.txt`, and `pnpm seo:indexnow --origin https://your-domain` announces every page the live sitemap lists.
@@ -107,7 +107,7 @@
 
 ### Patch Changes
 
-- 4840249: Fixes from building Hinderstap (a consumer one-time shop with AI, SEO and the assistant):
+- 4840249: Fixes from building a fan site (a consumer one-time shop with AI, SEO and the assistant):
   
   - AI costs: `src/server/ai.ts`'s `ModelSpend` carries cache-write tokens and fees, `spendFromUsage` copies everything the provider bills (cache reads and writes, web searches at $10 per 1,000), and the chat route uses it. With ai 0.4.2 the row's reported snapshot (`claude-haiku-4-5-20251001`) is priced from the alias's row instead of written with a null cost.
   - `--audience consumers`: the generated `permissions.integration.test.ts` seeds the member's own personal account, which every membership gate admits. Its company fixture failed five tests in every consumers project.
@@ -1172,7 +1172,7 @@
   Also bumps the `@adminigloo/feedback` (0.8.0) and `@adminigloo/assistant` (0.8.0)
   pins to the license-aware releases. Both are no-ops for a generated project until
   license enforcement is turned on.
-- f6f6f5f: Wire the gs-glass port-sweep releases into generated projects:
+- f6f6f5f: Wire the port-sweep releases (swept against an earlier app) into generated projects:
   
   - Pins move to estimator 0.2.0, invoicing 0.2.0 and comms 0.2.0 (the emitted
     routers and pages call their new tenant-scoped and public-safe APIs).

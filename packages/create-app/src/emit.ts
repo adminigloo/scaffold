@@ -1468,7 +1468,7 @@ export function renderPackageJson(answers: Answers): string {
  * with comms queues reminders that only a scheduled drain sends; the static
  * template shipped `"crons": []`, an overlay may not rewrite a base file, and so
  * every generated comms project queued reminders that nothing ever sent (the
- * 2026-09-23 sweep against gs-glass, which registered its drain). Daily, because
+ * 2026-09-23 sweep against an earlier app, which registered its drain). Daily, because
  * that is the one schedule Vercel's Hobby plan accepts — DEPLOYMENT.md says how
  * to tighten it on Pro. Byte-identical to the old template file when there is
  * nothing to schedule.
@@ -2784,7 +2784,7 @@ export function renderEnvModule(answers: Answers): string {
     );
   }
 
-  // Search basics, part 2 (create-app 0.43, from Hinderstap): the search
+  // Search basics, part 2 (create-app 0.43, from a fan site): the search
   // engines' ownership tokens, written as meta tags by src/seo.ts, and the
   // IndexNow key, served at /indexnow-key.txt and sent by pnpm seo:indexnow.
   // All optional and none secret: each is published on the site by design.
@@ -7552,7 +7552,7 @@ import { SITE_LINKS } from "@/nav";
  * how People and Roles & permissions came to point at nothing.
  *
  * \`granted\` is the server's answer, passed down; the client never re-derives it
- * from role templates. That is deliberate: askLou's client hook preferred
+ * from role templates. That is deliberate: an earlier app's client hook preferred
  * custom role permissions while ~20 of its routers ignored them, so the UI and
  * the server disagreed by construction. One resolver, one answer, and the
  * browser is only ever told the result.
@@ -8854,7 +8854,7 @@ export const SITE_DESCRIPTION =
 
 /**
  * A line this site has to carry when it is built around somebody else's work
- * (create-app 0.43, from Hinderstap): "An unofficial fan site; not affiliated
+ * (create-app 0.43, from a fan site): "An unofficial fan site; not affiliated
  * with the author or publisher." The footer shows it on every page. Leave it
  * undefined when the site is about your own work.
  */

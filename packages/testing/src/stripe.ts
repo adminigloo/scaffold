@@ -163,11 +163,11 @@ export class IdempotencyViolationError extends Error {
 /**
  * Deliver the same event twice and insist on one side effect.
  *
- * This is the test both source repos were missing. riddler-go tracks seen
+ * This is the test both source repos were missing. One tracks seen
  * events in a process-local `Set`, which is empty on every cold serverless
  * instance — two deliveries landing on two instances both do the work, and the
  * route answers 200 each time so nothing retries and nothing complains.
- * trailcards has no ledger at all and lets `checkout.session.completed` and
+ * The other has no ledger at all and lets `checkout.session.completed` and
  * `payment_intent.succeeded` both create the order, cross-checking each other.
  * Neither bug is visible in a single-delivery test, and both are caught by the
  * five lines below.

@@ -65,7 +65,7 @@ describe("the barrel never re-exports a table", () => {
 
 describe("orders", () => {
   it("makes order creation idempotent at the DATABASE, not by convention", () => {
-    // trailcards creates orders from BOTH checkout.session.completed AND
+    // An earlier store creates orders from BOTH checkout.session.completed AND
     // payment_intent.succeeded, each handler first querying whether the other
     // ran. That guard is a read followed by a write with no lock between them,
     // and Stripe delivers those two events milliseconds apart: both read "no

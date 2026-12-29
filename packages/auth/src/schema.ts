@@ -7,7 +7,7 @@ import { createdAt, deletedAt, idColumn, updatedAt } from "@adminigloo/db";
  * Clerk owns credentials and sessions. This table owns everything else, and
  * every foreign key in every other package points here.
  *
- * THE PRIMARY KEY IS OURS, NOT THE PROVIDER'S. riddler-go uses the Clerk id as
+ * THE PRIMARY KEY IS OURS, NOT THE PROVIDER'S. An earlier app uses the Clerk id as
  * the PK directly, which is simpler and is the reason it cannot change identity
  * providers without rewriting every foreign key in the database. Here the
  * provider id lives in `external_id` behind a unique index, so swapping Clerk

@@ -184,7 +184,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.3.0 (Tenancy 2b-4b): a call's fees beyond tokens (`feesMicros`: web
   // searches), which src/server/ai-mentions.ts settles every AI mention check with.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  // 0.4.2 (Hinderstap): prices the dated snapshot the provider reports, not only
+  // 0.4.2 (from a fan site): prices the dated snapshot the provider reports, not only
   // the alias a route asked for, so a generated project's ai_usage has costs.
   // 0.5.0 (create-app 0.44, "the key pays only for the live site"): mayCallModels,
   // which the emitted src/server/ai.ts imports to gate the client it builds. Not
@@ -317,7 +317,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // CompanyFeedbackForm passes all three, and FeedbackLauncher is new.
   // 0.4.1: screenshots keep the image a <picture> shows.
   // 0.5.0: "Capturing your screen… Esc to cancel", a 12s cap, a <select>
-  // shows its chosen option, and "Discard this feedback?" (ported from a sibling app's fix).
+  // shows its chosen option, and "Discard this feedback?" (ported from an earlier app).
   // 0.5.1: screenshots work on real pages again (0.5.0's sandbox race).
   // 0.6.0: the Text tool works in Chromium, a ticked checkbox/radio shows as
   // left (applyCheckedFix), the page is photographed before the form opens
@@ -344,7 +344,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // test reads. The emitted routers/handlers import from each unconditionally
   // for the config that selects it, so a caret over anything older can resolve
   // wrong; these move IN STEP with the workspace.
-  // 0.2.0 (the gs-glass port sweep): the emitted public submit calls
+  // 0.2.0 (the port sweep against an earlier app): the emitted public submit calls
   // createPublicEstimate/publicSubmitSchema (a browser can no longer set its own
   // price), and the routers pass tenantId to getEstimate/getProductDetail/
   // updateProduct/deactivateProduct/setEstimateStatus — none exist in 0.1.x.
@@ -529,7 +529,7 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // /t/{web address}/quote/…) and a LocalBusiness without an address.
   // 0.3.0 (create-app 0.40): `dataset()`, `pageMetadata({ ownImage })` and
   // robots.txt as one group (`combine: true`), which the generated robots.ts asks for.
-  // 0.4.0 (create-app 0.43, from Hinderstap): `defineSite({ disclaimer,
+  // 0.4.0 (create-app 0.43, from a fan site): `defineSite({ disclaimer,
   // verification })`, which the generated src/seo.ts passes, and `creativeWork()`.
   // 0.5.0: ./testing (name/address/phone and title/description checks for a
   // project's own suite) and googleReviewUrl().

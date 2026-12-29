@@ -19,7 +19,7 @@ describe("decideClaim — the full truth table", () => {
 
   it("our insert won: processes even if a stale read reported processed_at", () => {
     // Contradictory input, and the insert is authoritative. This is the case
-    // riddler-go's process-local Set gets wrong in the other direction: it
+    // an earlier app's process-local Set gets wrong in the other direction: it
     // answers "already seen" on a cold instance's FIRST delivery and drops the
     // event for good, because the route still returns 200.
     expect(

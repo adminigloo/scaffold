@@ -50,7 +50,7 @@ A card video moves the parts of a signed card. A **scene** is the app's own
 drawing: a little stage it draws itself (a canvas, its characters as live SVG,
 an effects layer over them) that loops. The app says how to draw any moment;
 the package shows it live, copies a still and makes the MP4. It was built from
-a LinkedIn post (Nov 2026): two keepers, a rooster that crosses from
+a fan site's LinkedIn post (Nov 2026): two keepers, a rooster that crosses from
 one world into the other, lightning, and a foot from the sky.
 
 ```tsx

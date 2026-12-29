@@ -8,7 +8,7 @@ import { getPageDoc, type Embedder } from "./engine.js";
  * pages (0.9.0).
  *
  * The assistant finds knowledge by KEYWORD out of the box: Postgres full-text
- * search, which needs no database extension and is the approach Ask Lou itself
+ * search, which needs no database extension and is the approach an earlier app
  * runs on. A project that also wants "means the same thing in other words"
  * matching installs THIS table — which needs the pgvector extension
  * (`create extension vector`) — adds it to its drizzle schema, passes an

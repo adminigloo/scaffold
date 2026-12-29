@@ -451,7 +451,7 @@ export function renderProxy(answers: Answers): string {
   const canonicalHost = canonical
     ? `
 /**
- * ONE ADDRESS IN SEARCH (create-app 0.43, from Hinderstap). On production, a
+ * ONE ADDRESS IN SEARCH (create-app 0.43, from a fan site). On production, a
  * page read on any other host this deployment answers to (www., the project's
  * *.vercel.app aliases) is sent to the canonical address, NEXT_PUBLIC_APP_URL's,
  * with a 308 that keeps the path and query. Otherwise www.example.com serves a

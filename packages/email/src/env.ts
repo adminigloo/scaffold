@@ -22,12 +22,12 @@ export function emailServer() {
      * improves deliverability by setting a display name — the form every
      * provider recommends — the app stops booting, and the message is "Invalid
      * email", which points at a value that is in fact correct. That is a real
-     * outage riddler-go shipped, triggered by its own fallback string.
+     * outage an earlier app shipped, triggered by its own fallback string.
      */
     EMAIL_FROM: z.string().refine((value) => parseSenderAddress(value) !== null, {
       message:
         'must be an email address, either bare ("hello@example.com") or with a ' +
-        'display name ("Riddler Go <hello@example.com>"). Quote a display name ' +
+        'display name ("Maple Co <hello@example.com>"). Quote a display name ' +
         "containing a comma or a colon, since an unquoted one makes the header " +
         "parse as two addresses.",
     }),

@@ -412,7 +412,7 @@
 - Tenants, members and invitations.
   
   - `tenant_members` carries NO role column. Roles live in `principal_role` in
-    `@adminigloo/permissions`, one place — askLou splits role across
+    `@adminigloo/permissions`, one place — an earlier app splits role across
     `accountCompanies.roleId` and `companyRoleId` with 1-4 magic numbers that
     contradict its own seeded `role` table, and documents the conflict rather
     than resolving it.

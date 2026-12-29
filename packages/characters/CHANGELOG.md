@@ -4,11 +4,11 @@
 
 ### Minor Changes
 
-- 6049eda: New package: the pure, model-free engine behind an AI character bound to a world, ported from building Hinderstap's keepers (the Wheel of Time's Tipsy Gelding, Dungeon Crawler Carl's Desperado Club) so the next world — a Name of the Wind or Dragonlance tavern, say — starts at the same polish.
+- 6049eda: New package: the pure, model-free engine behind an AI character bound to a world, ported from building a fan site's keepers (a Wheel of Time inn and a Dungeon Crawler Carl club) so the next world — a Name of the Wind or Dragonlance tavern, say — starts at the same polish.
   
   - `cardsFor` / `keyPattern` / `opensAt` / `mentionedCardIds` / `lintCards`: lore cards matched by possessive-tolerant keyword, gated by book, tie-broken toward the latest book a visitor has reached, validated before they're even wired into a test.
   - `hookFor` / `storyLeftHanging` / `storyAskedFor` / `storyHanging`: two-part story hooks — a cliffhanger on free talk, the true payoff after a purchase, never from a book past the visitor's own.
-  - `endingFor` (`PAID_ENDING`): free talk's rotating tease, swapped for a thread offered freely the moment a visitor's tier goes above free — fixes the exact bug Hinderstap shipped, where a paying visitor was still told "not tonight."
+  - `endingFor` (`PAID_ENDING`): free talk's rotating tease, swapped for a thread offered freely the moment a visitor's tier goes above free — fixes the exact bug the fan site shipped, where a paying visitor was still told "not tonight."
   - `isChallenge` / `challengedRecord` / `challengedNote`: a visitor arguing with the day's talk gets handed a real rumor-deck record to stand on, hedge over or concede from, never a model inventing a source on the spot.
   - `relationshipFor` / `arrivalNote` / `formatReading`: greetings that know whether this is a first visit, a regular, or someone back after a long absence.
   - `characterOfDay`: one lore card per visitor per day, deterministic, gated, steered away from what they've already mentioned.

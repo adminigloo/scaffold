@@ -145,7 +145,7 @@ const DEFAULT_SWEEP_THRESHOLD = 1024;
  * An in-process store, for tests and for a single-process dev server.
  *
  * NOT SUITABLE FOR A DEPLOYED FLEET, and the reason is the same one that sinks
- * riddler-go's process-local idempotency `Set`: a counter in a Map is not
+ * an earlier app's process-local idempotency `Set`: a counter in a Map is not
  * shared memory. Across N serverless instances the effective limit is N times
  * what was configured, and every cold start silently resets it to zero — so
  * the limiter is weakest at exactly the moment traffic scales the fleet out,

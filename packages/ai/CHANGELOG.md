@@ -20,7 +20,7 @@
   
   - New `rateFor(rates, model)`: the exact id first, then the alias a trailing eight-digit date belongs to. A snapshot with a row of its own still wins, and own properties only (an id like "constructor" can't find a price on Object's prototype).
   - `aiCallCostMicros`, and so `recordAiUsage` and `settleAiReservation`, look rates up through it. Rows still record the exact id reported.
-  - Found building Hinderstap (a reply that cost about 0.6¢ was recorded at its 1.0¢ worst case).
+  - Found building a fan site (a reply that cost about 0.6¢ was recorded at its 1.0¢ worst case).
 
 ## 0.4.1
 

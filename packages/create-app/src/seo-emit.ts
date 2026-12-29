@@ -75,7 +75,7 @@ export const SITE_DESCRIPTION =
 
 /**
  * A line this site has to carry wherever it describes itself, when it is built
- * around somebody else's work (create-app 0.43, from Hinderstap): "An
+ * around somebody else's work (create-app 0.43, from a fan site): "An
  * unofficial fan site; not affiliated with the author or publisher." llms.txt
  * and llms-full.txt print it under the summary, the footer shows it, and the
  * terms say it. Leave it undefined when the site is about your own work.
@@ -318,7 +318,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 }
 
 // ---------------------------------------------------------------------------
-// IndexNow (create-app 0.43, from Hinderstap)
+// IndexNow (create-app 0.43, from a fan site)
 // ---------------------------------------------------------------------------
 
 /** app/indexnow-key.txt/route.ts: the key file, at an address that never changes. */
@@ -354,7 +354,7 @@ export function renderIndexNowScript(answers: Answers): string {
   const scope = answers.scope;
   return `/**
  * Tell Bing, Yandex, Seznam, Naver and the other IndexNow engines about every
- * page the LIVE site's sitemap lists (create-app 0.43, from Hinderstap). Google
+ * page the LIVE site's sitemap lists (create-app 0.43, from a fan site). Google
  * doesn't take part; it reads the sitemap.
  *
  *   pnpm seo:indexnow --origin https://example.com --dry-run   what would be sent
@@ -473,7 +473,7 @@ export function renderAnswerEngineGuide(): string {
 The SEO package writes the plumbing: titles, canonicals, JSON-LD, robots,
 sitemap, llms.txt. It deliberately writes no prose. What wins a search result or
 an AI answer is the text on the page, and these are the habits that worked on
-Hinderstap's guide pages (its keepers' pages ranked on the books' own names):
+a fan site's guide pages (its keepers' pages ranked on the books' own names):
 
 1. **Lead with the answer.** The first paragraph answers the question the page
    is named for ("What is X?") in two or three plain sentences. Answer engines

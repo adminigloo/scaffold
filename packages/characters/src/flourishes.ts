@@ -1,9 +1,9 @@
 import type { Flourishes } from "./types.js";
 
 /**
- * THE PAID-ENDING BUG (found in Hinderstap's own scripted conversations, pnpm
+ * THE PAID-ENDING BUG (found in a fan site's own scripted conversations, pnpm
  * keepers:talk, 2026-11-11, before this was factored out as its own rule). Free talk's
- * rotation ends on a held-back tease — the best way to sell the next drink. Hinderstap's
+ * rotation ends on a held-back tease — the best way to sell the next drink. The fan site's
  * first cut of the rotation reached for `Flourishes.endings` on every reply, paid or not,
  * so a visitor who had just bought a room was still told "not tonight" and "when you've
  * earned it": the tease that sells a first drink reads as a broken promise to someone who

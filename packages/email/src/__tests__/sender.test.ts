@@ -33,26 +33,26 @@ describe("parseSenderAddress — the bare form", () => {
 });
 
 describe("parseSenderAddress — the display-name form", () => {
-  it("parses the form that took riddler-go down at boot", () => {
-    expect(parseSenderAddress("Riddler Go <hello@riddlergo.com>")).toEqual({
-      name: "Riddler Go",
-      email: "hello@riddlergo.com",
+  it("parses the form that took an earlier app down at boot", () => {
+    expect(parseSenderAddress("Maple Co <hello@maple.test>")).toEqual({
+      name: "Maple Co",
+      email: "hello@maple.test",
     });
   });
 
   it("is exactly the string z.email() rejects", () => {
     // Pinning the claim rather than asserting it in a comment. This is the
     // whole reason the parser exists: the value is correct, deliverability
-    // guidance recommends it, and the validator riddler-go reached for calls
+    // guidance recommends it, and the validator an earlier app reached for calls
     // it "Invalid email" — at boot, so the server never starts.
-    const value = "Riddler Go <hello@riddlergo.com>";
+    const value = "Maple Co <hello@maple.test>";
     expect(z.email().safeParse(value).success).toBe(false);
     expect(parseSenderAddress(value)).not.toBeNull();
   });
 
   it("tolerates ragged spacing around the brackets", () => {
-    expect(parseSenderAddress("Riddler Go   <  hello@x.com  >")).toEqual({
-      name: "Riddler Go",
+    expect(parseSenderAddress("Maple Co   <  hello@x.com  >")).toEqual({
+      name: "Maple Co",
       email: "hello@x.com",
     });
   });
@@ -77,26 +77,26 @@ describe("parseSenderAddress — the display-name form", () => {
 
 describe("parseSenderAddress — quoted display names", () => {
   it("unquotes a name containing a comma", () => {
-    expect(parseSenderAddress('"Riddler, Go" <hello@x.com>')).toEqual({
-      name: "Riddler, Go",
+    expect(parseSenderAddress('"Maple, Co" <hello@x.com>')).toEqual({
+      name: "Maple, Co",
       email: "hello@x.com",
     });
   });
 
   it("REJECTS the same comma unquoted", () => {
     // An unquoted comma in a display name makes the header parse as two
-    // addresses: `From: Riddler, Go <hello@x.com>` is "Riddler" plus
-    // "Go <hello@x.com>" to a strict MTA. Accepting it here produces mail that
+    // addresses: `From: Maple, Co <hello@x.com>` is "Maple" plus
+    // "Co <hello@x.com>" to a strict MTA. Accepting it here produces mail that
     // is delivered by some providers, silently dropped by others, and
     // impossible to diagnose from our side.
-    expect(parseSenderAddress("Riddler, Go <hello@x.com>")).toBeNull();
-    expect(parseSenderAddress("Riddler; Go <hello@x.com>")).toBeNull();
-    expect(parseSenderAddress("Sales: Riddler <hello@x.com>")).toBeNull();
+    expect(parseSenderAddress("Maple, Co <hello@x.com>")).toBeNull();
+    expect(parseSenderAddress("Maple; Co <hello@x.com>")).toBeNull();
+    expect(parseSenderAddress("Sales: Maple <hello@x.com>")).toBeNull();
   });
 
   it("unescapes an embedded quote", () => {
-    expect(parseSenderAddress('"Riddler \\"Go\\"" <hello@x.com>')?.name).toBe(
-      'Riddler "Go"',
+    expect(parseSenderAddress('"Maple \\"Co\\"" <hello@x.com>')?.name).toBe(
+      'Maple "Co"',
     );
   });
 
@@ -112,12 +112,12 @@ describe("parseSenderAddress — quoted display names", () => {
   });
 
   it("rejects a quoted name that never closes", () => {
-    expect(parseSenderAddress('"Riddler Go <hello@x.com>')).toBeNull();
+    expect(parseSenderAddress('"Maple Co <hello@x.com>')).toBeNull();
   });
 
   it("rejects a dangling escape, which is an unterminated quote in disguise", () => {
-    // `"Riddler\" <a@b.com>` looks closed but the quote it ends on is escaped.
-    expect(parseSenderAddress('"Riddler\\" <hello@x.com>')).toBeNull();
+    // `"Maple\" <a@b.com>` looks closed but the quote it ends on is escaped.
+    expect(parseSenderAddress('"Maple\\" <hello@x.com>')).toBeNull();
   });
 
   it("treats an empty quoted name as no name at all", () => {
@@ -148,13 +148,13 @@ describe("parseSenderAddress — rubbish", () => {
     "hello.@x.com",
     "hel..lo@x.com",
     "hello@192.168.0.1",
-    "Riddler Go <hello@x.com",
-    "Riddler Go hello@x.com>",
-    "Riddler Go <>",
-    "Riddler Go <not-an-address>",
+    "Maple Co <hello@x.com",
+    "Maple Co hello@x.com>",
+    "Maple Co <>",
+    "Maple Co <not-an-address>",
     "<>",
     "a@x.com, b@x.com",
-    "Riddler Go <a@x.com> trailing",
+    "Maple Co <a@x.com> trailing",
   ];
 
   for (const value of rubbish) {
@@ -179,13 +179,13 @@ describe("parseSenderAddress — rubbish", () => {
 describe("parseSenderAddress — header injection", () => {
   // A display name is copied verbatim into a `From:` header. A CR or LF ends
   // that header and begins whatever the attacker wrote next, so a name of
-  // `Riddler\r\nBcc: them@evil.com` is a way to add recipients to somebody
+  // `Maple\r\nBcc: them@evil.com` is a way to add recipients to somebody
   // else's mail. Providers vary in whether they reject it; we do not.
   const injections = [
-    "Riddler\r\nBcc: them@evil.com <hello@x.com>",
-    "Riddler\nBcc: them@evil.com <hello@x.com>",
-    '"Riddler\r\nBcc: them@evil.com" <hello@x.com>',
-    `Riddler${String.fromCharCode(0)}Go <hello@x.com>`,
+    "Maple\r\nBcc: them@evil.com <hello@x.com>",
+    "Maple\nBcc: them@evil.com <hello@x.com>",
+    '"Maple\r\nBcc: them@evil.com" <hello@x.com>',
+    `Maple${String.fromCharCode(0)}Co <hello@x.com>`,
   ];
 
   for (const value of injections) {
@@ -203,14 +203,14 @@ describe("formatSenderAddress", () => {
   });
 
   it("emits the display-name form", () => {
-    expect(formatSenderAddress({ name: "Riddler Go", email: "hello@x.com" })).toBe(
-      "Riddler Go <hello@x.com>",
+    expect(formatSenderAddress({ name: "Maple Co", email: "hello@x.com" })).toBe(
+      "Maple Co <hello@x.com>",
     );
   });
 
   it("quotes a name that would otherwise re-parse the header", () => {
-    expect(formatSenderAddress({ name: "Riddler, Go", email: "hello@x.com" })).toBe(
-      '"Riddler, Go" <hello@x.com>',
+    expect(formatSenderAddress({ name: "Maple, Co", email: "hello@x.com" })).toBe(
+      '"Maple, Co" <hello@x.com>',
     );
   });
 
@@ -235,7 +235,7 @@ describe("formatSenderAddress", () => {
   it("refuses a name carrying a newline instead of emitting it", () => {
     // The one place this could become header injection from our own side.
     expect(() =>
-      formatSenderAddress({ name: "Riddler\r\nBcc: them@evil.com", email: "a@x.com" }),
+      formatSenderAddress({ name: "Maple\r\nBcc: them@evil.com", email: "a@x.com" }),
     ).toThrow(InvalidSenderAddressError);
   });
 
@@ -244,14 +244,27 @@ describe("formatSenderAddress", () => {
       /EMAIL_FROM/,
     );
   });
+
+  it("gives examples in the error that the parser itself accepts", () => {
+    // The advice has to be followable: each quoted example parses. Pins the
+    // wording too (a made-up business, no real one).
+    const message = new InvalidSenderAddressError("nope", "EMAIL_FROM").message;
+    expect(message).toContain('("hello@example.com")');
+    expect(message).toContain('("Maple Co <hello@example.com>")');
+    expect(parseSenderAddress("hello@example.com")).toEqual({ name: null, email: "hello@example.com" });
+    expect(parseSenderAddress("Maple Co <hello@example.com>")).toEqual({
+      name: "Maple Co",
+      email: "hello@example.com",
+    });
+  });
 });
 
 describe("parse and format round-trip", () => {
   const values = [
     "hello@x.com",
-    "Riddler Go <hello@x.com>",
-    '"Riddler, Go" <hello@x.com>',
-    '"Riddler \\"Go\\"" <hello@x.com>',
+    "Maple Co <hello@x.com>",
+    '"Maple, Co" <hello@x.com>',
+    '"Maple \\"Co\\"" <hello@x.com>',
     "Acme Inc. <hi@acme.com>",
     "no.reply+billing@mail.x.co.uk",
   ];

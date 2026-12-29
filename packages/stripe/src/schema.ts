@@ -5,7 +5,7 @@ import { createdAt, idColumn, updatedAt } from "@adminigloo/db";
 /**
  * Every webhook Stripe has delivered to us, keyed on Stripe's own event id.
  *
- * THE LEDGER IS THE IDEMPOTENCY MECHANISM, not a debugging aid. riddler-go
+ * THE LEDGER IS THE IDEMPOTENCY MECHANISM, not a debugging aid. An earlier app
  * tracks "did I just insert this event" in a process-local `Set`, which cannot
  * survive a cold serverless instance and — worse — returns the wrong answer on
  * the FIRST delivery of every event, because the Set is empty on a fresh
@@ -13,7 +13,7 @@ import { createdAt, idColumn, updatedAt } from "@adminigloo/db";
  * successful, never retries, and the event is gone. A row in Postgres is the
  * only shared memory a serverless fleet actually has.
  *
- * trailcards has no ledger at all and infers duplicates from business keys,
+ * Another app has no ledger at all and infers duplicates from business keys,
  * with BOTH `checkout.session.completed` and `payment_intent.succeeded`
  * creating orders and cross-checking each other. Two writers for one invariant;
  * the interleaving that produces two orders is rare enough to reach production

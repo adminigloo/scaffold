@@ -51,12 +51,12 @@ async function versions(tenantId: string, key: string) {
 describe("a section's first text is its version 1", () => {
   it("createSection records it, signed by whoever wrote it", async () => {
     const a = tenant();
-    await createSection(db, a, { key: "greeting", label: "Greeting", content: "Hello." }, "dallin");
+    await createSection(db, a, { key: "greeting", label: "Greeting", content: "Hello." }, "jordan");
     await createSection(db, a, { key: "farewell", label: "Farewell", content: "Goodbye." }, fromCode("seed"));
-    expect(await versions(a, "greeting")).toEqual([[1, "person", "dallin"]]);
+    expect(await versions(a, "greeting")).toEqual([[1, "person", "jordan"]]);
     expect(await versions(a, "farewell")).toEqual([[1, "code", "seed"]]);
     const log = await listChangeLog(db, a);
-    expect(log.find((line) => line.entityKey === "greeting")).toMatchObject({ action: "created", versionNumber: 1, performedBy: "dallin" });
+    expect(log.find((line) => line.entityKey === "greeting")).toMatchObject({ action: "created", versionNumber: 1, performedBy: "jordan" });
   });
 
   it("seedDefaultSections records every default's v1 as the code's", async () => {

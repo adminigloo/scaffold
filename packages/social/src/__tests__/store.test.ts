@@ -177,7 +177,7 @@ describe("a post going stale, in the table", () => {
   });
 });
 
-describe("strict approval (Ask Lou's rule, social 0.2)", () => {
+describe("strict approval (an earlier app's rule, social 0.2)", () => {
   it("marks posted only what a person approved, and an edit sends an approved post back to draft", async () => {
     const strict = postStore(test.db, { tenantId: tenant(), approval: "strict" });
     await strict.upsertDraft(draft());

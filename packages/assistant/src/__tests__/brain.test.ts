@@ -89,10 +89,10 @@ describe("sections: publish, rollback, deactivate — inside one company", () =>
       SectionBudgetError,
     );
     await expect(createSection(db, a, { key: "Bad Key", label: "K", content: "hi" })).rejects.toThrow();
-    const row = await createSection(db, a, { key: "greeting", label: "Greeting", content: "Hello." }, "dallin");
+    const row = await createSection(db, a, { key: "greeting", label: "Greeting", content: "Hello." }, "jordan");
     expect(row.sortOrder).toBe(60);
     const log = await listChangeLog(db, a);
-    expect(log[0]).toMatchObject({ entityType: "section", entityKey: "greeting", action: "created", performedBy: "dallin" });
+    expect(log[0]).toMatchObject({ entityType: "section", entityKey: "greeting", action: "created", performedBy: "jordan" });
   });
 
   it("publishes as the next version, refuses a stale base, a base past the head, a lost phrase and an overlong edit", async () => {
@@ -110,7 +110,7 @@ describe("sections: publish, rollback, deactivate — inside one company", () =>
     expect(
       await publishSection(db, a, { sectionId: core.id, baseVersion: 1, content: `You are the assistant. ${"x".repeat(5000)}` }),
     ).toEqual({ published: false, reason: "budget", maxTokens: 500 });
-    expect(await publishSection(db, a, { sectionId: core.id, baseVersion: 1, content: "You are the assistant, v2." }, "dallin")).toEqual({
+    expect(await publishSection(db, a, { sectionId: core.id, baseVersion: 1, content: "You are the assistant, v2." }, "jordan")).toEqual({
       published: true,
       versionNumber: 2,
     });
@@ -127,7 +127,7 @@ describe("sections: publish, rollback, deactivate — inside one company", () =>
     });
     expect((await listSections(db, a)).find((s) => s.id === core.id)?.content).toBe("You are the assistant, v2.");
     expect((await listSectionVersions(db, a, core.id)).map((v) => [v.versionNumber, v.createdByKind, v.createdBy])).toEqual([
-      [2, "person", "dallin"],
+      [2, "person", "jordan"],
       [1, "code", "seed"],
     ]);
   });
@@ -148,7 +148,7 @@ describe("sections: publish, rollback, deactivate — inside one company", () =>
     const core = (await listSections(db, a)).find((s) => s.key === "core_personality")!;
     await publishSection(db, a, { sectionId: core.id, baseVersion: 1, content: "You are the assistant, one." });
     await publishSection(db, a, { sectionId: core.id, baseVersion: 2, content: "You are the assistant, two." });
-    expect(await rollbackSection(db, a, { sectionId: core.id, toVersion: 1 }, "dallin")).toEqual({ published: true, versionNumber: 4 });
+    expect(await rollbackSection(db, a, { sectionId: core.id, toVersion: 1 }, "jordan")).toEqual({ published: true, versionNumber: 4 });
     expect((await listSectionVersions(db, a, core.id)).map((v) => v.versionNumber)).toEqual([4, 3, 2, 1]);
     expect((await listSections(db, a)).find((s) => s.id === core.id)?.content).toBe(
       DEFAULT_SECTIONS.find((s) => s.key === "core_personality")?.content,

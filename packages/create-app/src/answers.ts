@@ -49,7 +49,7 @@ export type TenantNoun = (typeof TENANT_NOUNS)[number];
  * WHERE THE SERVER FUNCTIONS RUN, from where the database is (igloo upstream
  * #10). Vercel runs a project's functions in iad1 (Washington, D.C.) unless
  * `vercel.json` says otherwise; a Neon project made in aws-us-west-2 (Oregon)
- * then pays a cross-country round trip on every query. One client measured
+ * then pays a cross-country round trip on every query. One back office measured
  * about 1.6 s per imported row, twenty queries each, before it pinned pdx1.
  *
  * Neon's region id → the Vercel function region next to it. Only Neon's AWS
