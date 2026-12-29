@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { argv, cwd, exit, stderr, stdout } from "node:process";
+import { EJECTABLE, applyEject, ejectNextSteps, planEject } from "./eject.js";
 import { collectAnswers, HELP, nextSteps, parseArgs, targetDirFor } from "./cli.js";
 import { createPrompter } from "./prompt.js";
 import { assertTargetUsable, planEmit, writePlan } from "./emit.js";
@@ -149,6 +151,8 @@ export {
 export type { UpgradeLosses, DroppedTables } from "./upgrade-losses.js";
 export type { UpgradePlan, PreviousGenerator, PackFn, AnswerOverrides } from "./upgrade.js";
 export { upgradeNotesFor, switchNotesFor, compareVersions } from "./upgrade-notes.js";
+export { EJECTABLE, EjectError, VENDOR_DIR, applyEject, ejectNextSteps, planEject, renderVendoredRecord, withoutJsExtensions } from "./eject.js";
+export type { EjectPlan, Ejectable } from "./eject.js";
 
 const ADD_HELP = `
 create-adminigloo-app add <feature> — turn a feature on in an existing project.
@@ -339,6 +343,72 @@ ${error instanceof Error ? error.message : String(error)}
   }
 }
 
+const EJECT_HELP = `
+create-adminigloo-app eject site-assistant — own the public site assistant's code.
+
+  pnpm dlx @adminigloo/create-app eject site-assistant [--dir <path>] [--no-build]
+
+  Copies the INSTALLED @adminigloo/site-assistant's source into
+  src/vendor/adminigloo/site-assistant/, points every import of it in the
+  project at the copy, takes the package out of package.json, writes
+  src/vendor/adminigloo/VENDORED.md (the version, the date, what is lost), and
+  runs \`next build\` to prove the copy builds.
+
+  The copy still imports @adminigloo/ai and @adminigloo/provider from the private
+  registry: owning the code means the assistant's source, not a registry-free
+  app. Its license is the owner's decision and isn't chosen yet; VENDORED.md
+  says so.
+
+  --dir <path>  The project. Defaults to the current directory.
+  --no-build    Skip \`next build\` (run it yourself before you commit).
+  --help, -h    Show this.
+`.trimStart();
+
+/** `eject` reads one target, --dir and --no-build. */
+async function ejectMain(rawArgs: readonly string[]): Promise<number> {
+  let target: string | undefined;
+  let dir: string | undefined;
+  let build = true;
+  for (let i = 0; i < rawArgs.length; i += 1) {
+    const arg = rawArgs[i];
+    if (arg === undefined) continue;
+    if (arg === "--help" || arg === "-h") {
+      stdout.write(EJECT_HELP);
+      return 0;
+    }
+    if (arg === "--no-build") build = false;
+    else if (arg === "--dir" || arg.startsWith("--dir=")) {
+      dir = arg === "--dir" ? rawArgs[i + 1] : arg.slice("--dir=".length);
+      if (arg === "--dir") i += 1;
+    } else if (!arg.startsWith("-")) target ??= arg;
+    else {
+      stderr.write(`\neject doesn't take "${arg}". See eject --help.\n`);
+      return 1;
+    }
+  }
+  if (target === undefined) {
+    stderr.write(`\nName what to eject: ${EJECTABLE.join(" | ")}. See eject --help.\n`);
+    return 1;
+  }
+  try {
+    const projectDir = resolve(cwd(), dir ?? ".");
+    const plan = await planEject(projectDir, target);
+    await applyEject(plan);
+    let built: { ran: boolean; ok: boolean } | null = null;
+    if (build) {
+      stdout.write("\nnext build, with the copy:\n");
+      // One command string: pnpm is a .cmd on Windows, which only a shell runs, and a shell given an argument list warns.
+      const result = spawnSync("pnpm exec next build", { cwd: projectDir, stdio: "inherit", shell: true });
+      built = { ran: true, ok: result.status === 0 };
+    }
+    stdout.write(ejectNextSteps(plan, built));
+    return built === null || built.ok ? 0 : 1;
+  } catch (error) {
+    stderr.write(`\n${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+}
+
 /** `template/` sits beside `dist/` in the published tarball. */
 function templateDir(): string {
   return join(dirname(fileURLToPath(import.meta.url)), "..", "template");
@@ -353,6 +423,9 @@ export async function main(rawArgs: readonly string[] = argv.slice(2)): Promise<
   }
   if (rawArgs[0] === "upgrade") {
     return upgradeMain(rawArgs.slice(1));
+  }
+  if (rawArgs[0] === "eject") {
+    return ejectMain(rawArgs.slice(1));
   }
 
   const flags = parseArgs(rawArgs);
