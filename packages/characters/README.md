@@ -3,9 +3,9 @@
 The pure, model-free engine behind an AI character bound to a world: lore cards gated by
 book, two-part story hooks that pay off after a purchase, rotating flourishes with a
 separate paid ending, a rumor deck she can argue about, and a ledger that remembers a
-regular past her own forgetting. Ported from building Hinderstap's keepers (the Wheel of
-Time's Tipsy Gelding, Dungeon Crawler Carl's Desperado Club) so the next world — a Name of
-the Wind or Dragonlance tavern, say — starts at the same polish.
+regular past her own forgetting. Ported from building a fan site's keepers (a Wheel of Time
+inn and a Dungeon Crawler Carl club) so the next world — a Name of the Wind or Dragonlance
+tavern, say — starts at the same polish.
 
 **Nothing here calls a model, and nothing here needs one to run or test.** Every function
 is a deterministic pick over plain data (`Date.now()` aside, and even that's always an
@@ -35,10 +35,10 @@ however your own app's data shapes call for.
 
 - **Possessive keys** (`cards.ts`, `keyPattern`). A card keyed on a name didn't match that
   name's own possessive ("Mongo's a father") because the apostrophe sat where the word
-  boundary was expected — found by Hinderstap's Claude Code test kit, never by a model
+  boundary was expected — found by the fan site's Claude Code test kit, never by a model
   complaining.
 - **The paid-ending bug** (`flourishes.ts`, `endingFor`). Free talk's rotation ends on a
-  held-back tease, which is exactly wrong once someone has already paid: Hinderstap told a
+  held-back tease, which is exactly wrong once someone has already paid: the fan site told a
   visitor who'd just bought a room "not tonight" and "when you've earned it". `endingFor`
   is kept as its own function precisely so a new world's rotation can't reintroduce the
   bug by copy-pasting the free-talk branch.
@@ -62,7 +62,7 @@ however your own app's data shapes call for.
 
 - **Any AI/model call, ever.** This package is tested entirely without one.
 - **Rumor corrections** ("setting the record straight" once enough visitors argue a
-  record toward the truth) — a real Hinderstap mechanic, closely related to
+  record toward the truth) — a real mechanic on the fan site, closely related to
   `challenge.ts`, but outside this package's requested scope. Straightforward to add
   following `challenge.ts`'s own pattern, if a world wants it.
 - **Prompt assembly, caching, or any text post-processing** (face-tag parsing,

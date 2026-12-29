@@ -6,19 +6,19 @@ import { checkDate, escapeRegExp, oneLine, type DateInput } from "./util.js";
 /**
  * Page metadata as a plain object that Next's `Metadata` type accepts (a type
  * test pins that), with no runtime dependency on Next. The rules it exists to
- * enforce, each one a defect found in trailcards, Riddler Go or this site:
+ * enforce, each one a defect found in two earlier apps or this site:
  *
  *   1. The canonical is ALWAYS the page itself. `path` is required; there is no
- *      fallback to the homepage (trailcards' /subscribe told Google it was a
+ *      fallback to the homepage (one app's /subscribe told Google it was a
  *      copy of the homepage).
  *   2. The brand is in the title ONCE. The title is emitted as
  *      `{ absolute: "Pricing | Brand" }`, so a layout's `%s | Brand` template
  *      can never add it again, and a title that already names the brand gets
- *      no suffix ("All Trail Decks | Traildek | Traildek" was live).
+ *      no suffix ("All Field Guides | Brand | Brand" was live on one app).
  *   3. Open Graph and Twitter are always complete: Next replaces a layout's
  *      `openGraph` wholesale when a page sets its own, so the page's block
  *      re-states the site name, locale and URL and always carries a share image
- *      (the page's, else the site default). /pricing on Riddler Go lost its
+ *      (the page's, else the site default). /pricing on another app lost its
  *      image exactly this way.
  *   4. noindex is one switch, and the path list and the deployment decide it
  *      too: a private or noindex path, or an off-production deployment, is
@@ -40,7 +40,7 @@ export interface PageInput {
    * The page has a share image of its own from Next's file convention (an
    * `opengraph-image.tsx` in its route segment), so no image list is written
    * at all (0.3): any explicit list — the site default, or an empty one —
-   * would hide it. Almanac's per-city cards rendered at 200 and were never
+   * would hide it. An earlier app's per-city cards rendered at 200 and were never
    * named in a single og:image tag until this. Not with `image`.
    */
   ownImage?: boolean;
@@ -144,7 +144,7 @@ export interface PageMetadataWithOwnImage extends Omit<PageMetadata, "openGraph"
  * A title that already names the brand (as a whole word, any case) gets no
  * suffix, and a brand suffix on a title that names the brand earlier is
  * removed: "X | Brand | Brand" → "X | Brand", "Brand — Tagline | Brand" →
- * "Brand — Tagline" (both shapes were live on trailcards). A hyphen joins
+ * "Brand — Tagline" (both shapes were live on an earlier app). A hyphen joins
  * words, so "Go-Kart Racing" does not name the brand "Go".
  *
  * `pageMetadata` enforces no length budget: a title of any length reaches
@@ -309,8 +309,8 @@ export interface SiteMetadata {
  * not-found and error pages. Deliberately NO canonical and NO `openGraph.url`:
  * a layout's values are inherited by every page that does not set its own,
  * so a canonical here would mark every such page as a copy of the homepage
- * (and an og:url here would point every share at the homepage, as trailcards'
- * did on eight pages).
+ * (and an og:url here would point every share at the homepage, as an earlier
+ * app's did on eight pages).
  */
 export function siteMetadata(site: Site, options: { homeTitle?: string } = {}): SiteMetadata {
   const home = oneLine(options.homeTitle ?? site.name);

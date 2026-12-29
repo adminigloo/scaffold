@@ -8,7 +8,7 @@ import { StorageError, type BlobObject, type BlobStore } from "./types.js";
  *
  * TWO STORES (D10, open question 1, resolved by review BO-19). A Vercel Blob
  * store is public or private as a WHOLE: the photos and files go to a
- * private store (its own token), the logo to the public one. Ask Lou's
+ * private store (its own token), the logo to the public one. An earlier app's
  * `privateBlob.ts` runs exactly this pair.
  *
  * A "PRIVATE" STORE THAT ISN'T (review G9). A token is just a string; pasting

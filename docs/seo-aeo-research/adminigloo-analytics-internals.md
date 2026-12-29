@@ -1,4 +1,4 @@
-ANALYTICS 0.2 DESIGN: EXCLUSIONS, ADAPTERS, AI SOURCE (read-only review of `C:\Users\dalli\scaffold\packages\analytics` and the testbed `C:\Users\dalli\adminIgloo`)
+ANALYTICS 0.2 DESIGN: EXCLUSIONS, ADAPTERS, AI SOURCE (read-only review of this repo's `packages/analytics` and the testbed site)
 
 **Headline.** No report in `@adminigloo/analytics` 0.1.0 has an internal or staff filter. The testbed's only staff lever drops staff visits in the browser. That leaves no audit trail, no "include internal" view and no way to clean up visits already counted. In 0.1 every report reads the raw rows directly; there are no rollup tables. So cleaning up polluted numbers comes down to setting a tag on `analytics_sessions` and refreshing one cache. The real limit is the cookieless model: a rule about a person can only reach back about 48 hours unless the app opts into storing a pseudonymous actor key.
 
@@ -55,7 +55,7 @@ In `reports.ts`:
 | Request | User-Agent (used for the crawler check, the HMAC and device parsing; never stored), IP through the `clientIp()` hook (HMAC only), country through `resolveCountry`, Origin/Referer (same-site check, 208-213), Sec-GPC/DNT | |
 | App cookies | The beacon is same-origin. `sendBeacon` sends cookies, and the `fetch` fallback uses `credentials:"same-origin"` (client.tsx:110). So the Clerk session reaches the handler, but the handler never reads it: there is no identify hook. | |
 | Anonymous id | None by design. The visitor key is HMAC(daily salt, IP ‖ UA ‖ tenant). It can be linked only to today's or yesterday's sessions until that salt is deleted, roughly 48 hours. | |
-| Host | `req.url` and Origin are known, so preview and local traffic can be identified. The testbed separates them by tenant; trailcards 828485e instead refuses to record anything outside production. | |
+| Host | `req.url` and Origin are known, so preview and local traffic can be identified. The testbed separates them by tenant; the card shop 828485e instead refuses to record anything outside production. | |
 
 **Where to tag:** in `handle()` after parsing (ingest.ts:254), work out the visit's audience tag once, then pass it into:
 - the session insert at 394-415;
@@ -99,7 +99,7 @@ No crawler-table column is needed. Bot exclusion is applied at query time (`notI
 
 New option `AnalyticsHandlerOptions.audience`:
 - `identify(req)` returns `{userId, email, roles}` or null. It is called on page-view beacons only and cached per document id for 30 minutes.
-- `isInternal(actor)` returns a reason string or false. This is the code-level rule, the same shape as Road Rally's `isInternalOwner`: any non-customer account type, or a company email domain.
+- `isInternal(actor)` returns a reason string or false. This is the code-level rule, the same shape as the legacy event app's `isInternalOwner`: any non-customer account type, or a company email domain.
 - `internalNetworks`: CIDR ranges, checked in memory with `parseCidr`/`ipInRange` from verify.ts and never stored.
 - `identity: "none" | "pseudonymous"` (default `"none"`), `actorSecret`, and `listInternalUserIds()` for the daily job.
 
@@ -120,7 +120,7 @@ Active rules are cached per instance with a 60-second TTL.
 - `crawlerWindow` (61-63) gains the excluded-bot list. That covers `getCrawlers`, `getRecentAiReads`, `getAiCoverage` and the crawler half of the trend.
 - `getPublicSnapshot` always excludes internal visits, whatever the caller passes.
 - `getPipelineHealth` stays unfiltered: it checks liveness.
-- `getOverview` also returns `excluded: {visits, byReason}`, like Road Rally 1dfab22c's `totals.excluded`, so the dashboard can say "312 internal visits left out".
+- `getOverview` also returns `excluded: {visits, byReason}`, like the legacy event app 1dfab22c's `totals.excluded`, so the dashboard can say "312 internal visits left out".
 
 ### Recompute and maintenance
 
@@ -129,7 +129,7 @@ Active rules are cached per instance with a 60-second TTL.
 - `removeExclusionRule(id)`: clears rows `where internal_reason='rule:<id>'`, then re-applies the remaining active rules to those rows. Tags set at ingest or by hand are never touched.
 - `runAnalyticsMaintenance` adds three steps:
   1. Re-apply the active rules to sessions started since the last run (idempotent safety net).
-  2. With `listInternalUserIds` and the pseudonymous mode: flag sessions whose `actor_key` matches the app's current list of internal users. This is the same "who is internal now" logic Road Rally uses.
+  2. With `listInternalUserIds` and the pseudonymous mode: flag sessions whose `actor_key` matches the app's current list of internal users. This is the same "who is internal now" logic the legacy event app uses.
   3. Reclassify sources when the classifier version changes.
 - There are no rollups to rebuild in 0.1. The only cache is the testbed's 20-second public snapshot; bust it after any apply or remove (the `refreshPublic` path).
 - If a later release adds daily rollups, re-roll the affected days that `apply` and `remove` return.
@@ -143,11 +143,11 @@ Active rules are cached per instance with a 60-second TTL.
 | network (CIDR) | New visits only: the IP is never stored |
 | device link | New visits only, plus about 48 hours |
 
-**For Riddler Go, recommend `identity:"pseudonymous"`.** Hosts and the client's staff sign in, and its existing analytics already keeps a 2-year cookie, so this is no step down in privacy. The README must spell out what is stored in each mode.
+**For the event app, recommend `identity:"pseudonymous"`.** Hosts and the client's staff sign in, and its existing analytics already keeps a 2-year cookie, so this is no step down in privacy. The README must spell out what is stored in each mode.
 
 ### Guard test
 
-Port Riddler Go 3411fe4's "source guard": a test that fails if any `.from(t.sessions | t.pageViews | t.events)` in reports.ts lacks `counted(`.
+Port the event app 3411fe4's "source guard": a test that fails if any `.from(t.sessions | t.pageViews | t.events)` in reports.ts lacks `counted(`.
 
 ## 5. Table prefixes and adapters, without breaking the testbed
 
@@ -158,12 +158,12 @@ Port Riddler Go 3411fe4's "source guard": a test that fails if any `.from(t.sess
   - The two caches move inside each instance.
   - Internal functions take `t: AnalyticsTables`.
   - The 0.1 free functions stay as deprecated wrappers over the default tables, to be removed at 1.0.
-- **Riddler Go:** `prefix: "aig_analytics_"`.
+- **The event app:** `prefix: "aig_analytics_"`.
   - Of its 65 tables, only `analytics_sessions` and `analytics_annotations` clash, and it has no `aig_` tables (verified).
   - Its 4 `analytics_sessions_*` index names would also collide without the prefix.
   - The prefix means an additive migration only, and its legacy tables keep running alongside for a comparison period.
-- **Column mapping comes free with Drizzle.** The queries use table objects by their JS keys, so an app can pass its own `pgTable` with the same keys and different SQL names, for example `visitorKey: text("visitor_id")`. Type `AnalyticsTables` structurally to allow this. It is not recommended for Riddler Go's legacy table, which lacks about 15 required columns.
-- **Don't build a method-by-method store interface for analytics.** It would mean reimplementing 20+ report queries in each app. Keep that design for aeo, Search Console and the audit, where Riddler Go's existing history matters.
+- **Column mapping comes free with Drizzle.** The queries use table objects by their JS keys, so an app can pass its own `pgTable` with the same keys and different SQL names, for example `visitorKey: text("visitor_id")`. Type `AnalyticsTables` structurally to allow this. It is not recommended for the event app's legacy table, which lacks about 15 required columns.
+- **Don't build a method-by-method store interface for analytics.** It would mean reimplementing 20+ report queries in each app. Keep that design for aeo, Search Console and the audit, where the event app's existing history matters.
 
 ## 6. AI traffic source
 
@@ -186,14 +186,14 @@ Neither has any audience concept: there are no people in an AEO check or an SEO 
 1. **schema.ts:** `defineAnalyticsTables({prefix})` with the default instance exported under today's names. New session columns: `internal_source`, `internal_reason`, `actor_key`, `actor_role`, `actor_domain`, `classifier_version`, plus the partial index. New tables `exclusion_rules` and `exclusion_runs`.
 2. **`createAnalytics()` bound API:** caches moved into the instance; deprecated 0.1 wrappers kept.
 3. **Ingest:** the `audience` option; `x:1` device flag; `markVisitorInternal`; actor columns in pseudonymous mode; `coalesce` upgrade of the session on staff sign-in; `recordConversion` accepts headers or an actor.
-4. **New `./exclusions` entry (pure):** the rule matcher and the CIDR helper, so Riddler Go's own report queries can reuse the same rule.
+4. **New `./exclusions` entry (pure):** the rule matcher and the CIDR helper, so the event app's own report queries can reuse the same rule.
 5. **Exclusion API:** list, add, preview, apply, remove, recompute.
 6. **Maintenance:** re-apply rules, the internal-user roster check, source reclassification.
 7. **Reports:** `includeInternal`; `counted()` in `sessionWindow` plus the joins in the 4 page/event reports; the crawler bot exclusion; the public snapshot always excludes; `excluded` counts in `getOverview`.
 8. **Client:** `internal` prop, `markDeviceInternal()`, `?analytics=internal`.
 9. **Dashboard (plain-data components):** `IncludeInternalToggle`, an `ExcludedNote` on the KPI cards, and an `ExclusionRulesPanel` (rules list, add form with preview count, run history).
 10. **AI source:** `aiEngineOf`, the new hosts, `getAiAssistantTraffic`, `reclassifySources`.
-11. **Configurable `limits`:** at 30 new sessions per network per hour (ingest.ts:41), a Riddler Go live event on venue Wi-Fi would be undercounted (INFERRED: only if the beacon is mounted on player pages).
+11. **Configurable `limits`:** at 30 new sessions per network per hour (ingest.ts:41), a live event of the event app's on venue Wi-Fi would be undercounted (INFERRED: only if the beacon is mounted on player pages).
 12. **License gate:** `options.license` plus `verifyLicense({feature:"analytics"})`, as in `booking/src/handlers.ts:460-463`.
 13. **README.md:** install; wiring the handler, beacon, crawler log and cron; what is stored and never stored in each identity mode; a guide to exclusions and how far each rule kind reaches back; prefixes; the reports API; privacy-page text.
 14. **CHANGELOG.md** covering 0.1.0 and 0.2.0, with `files: ["dist","README.md","CHANGELOG.md"]` (feedback/package.json:32-35 is the model).
@@ -212,6 +212,6 @@ Neither has any audience concept: there are no people in an AEO check or an SEO 
 6. The cron's call at `route.ts:42` keeps its signature.
 
 **Patterns borrowed:**
-- Road Rally 1dfab22c: one shared internal rule, an "Include internal" toggle, and excluded counts by reason.
-- trailcards 828485e: a flag set at write time plus one reportable-row predicate used by every report.
-- Riddler Go 3411fe4: a shared counted-rows module plus a source-guard test.
+- The legacy event app 1dfab22c: one shared internal rule, an "Include internal" toggle, and excluded counts by reason.
+- The card shop 828485e: a flag set at write time plus one reportable-row predicate used by every report.
+- The event app 3411fe4: a shared counted-rows module plus a source-guard test.

@@ -39,7 +39,7 @@ function event(type: string, data: Record<string, unknown> = {}) {
     data: {
       email_id: "6c1a2f0e-0000-4000-8000-000000000001",
       to: ["customer@example.com"],
-      from: "Riddler Go <hello@riddlergo.com>",
+      from: "Maple Co <hello@maple.test>",
       subject: "Your receipt",
       ...data,
     },

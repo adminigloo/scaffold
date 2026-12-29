@@ -3,7 +3,7 @@ import type { RumorRecord } from "./types.js";
 /**
  * THE DAY'S RUMOR PICK: the village's — or the club's rail's, or the Waystone's taproom's
  * — daily talk, deterministic by day and by world, from a hand-checked deck. Replaces
- * what a three-model-call-a-day web-search job used to do in Hinderstap, and can't make
+ * what a three-model-call-a-day web-search job used to do on a fan site, and can't make
  * that job's mistake (a last-book spoiler slipping through a spoiler check that was
  * itself only as careful as that day's model call): every record's own `book` is checked
  * against the books its `cards` actually come from by a test, not guessed at by a model.

@@ -124,8 +124,8 @@ section 11.3 is this scenario, step by step:
   `resolveTenant(req)` seam. OUT, and listed in the README's "Not included"
   (section 12): payments or deposits on accept, e-signature, SMS, currency
   conversion, a script-tag widget for non-React sites, PDF files.
-- Work only in `C:\Users\dalli\scaffold-est03` (branch `feat/estimator-0.3`).
-  Don't touch `C:\Users\dalli\scaffold`, `C:\Users\dalli\scaffold-sched04` or
+- Work only in `C:\path\to\scaffold-est03` (branch `feat/estimator-0.3`).
+  Don't touch `C:\path\to\scaffold`, `C:\path\to\scaffold-sched04` or
   any `adminIgloo` folder (the testbed is READ-ONLY prior art).
 
 ### The workspace is ready
@@ -169,14 +169,14 @@ section 11.3 is this scenario, step by step:
     other half (section 10 only).
   - Testbed (read-only): `adminIgloo/app/admin/estimator/page.tsx`,
     `app/admin/estimates/page.tsx`, `src/components/estimate/EstimateTool.tsx`,
-    `src/server/estimator-takeoff.ts`; gs-glass `estimates.ts`
+    `src/server/estimator-takeoff.ts`; glass-shop `estimates.ts`
     (`respondToEstimate`, follow-up schedule/cancel).
   - The audit findings this release answers: ES-01 (settings; tenancy stays
     create-app's later chunk), ES-02, ES-03, ES-05, ES-06, ES-07, ES-08, ES-10,
     ES-11, ES-12, ES-13, ES-14, ES-15, ES-16 (links only), ES-17, ES-18, ES-19,
     ES-20 (settings rate; per-line taxability stays out), ES-21 (print CSS),
     ES-22 (per-recipe limits only), ES-23, ES-V1, ES-V2 (admin preview),
-    ES-V3, ES-V4, in `C:\Users\dalli\adminigloo-audit-2026-10\audit-verified.json`
+    ES-V3, ES-V4, in `C:\path\to\adminigloo-audit-2026-10\audit-verified.json`
     (cluster `estimator`).
 
 ---

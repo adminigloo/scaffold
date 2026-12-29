@@ -35,7 +35,7 @@
 
 ### Minor Changes
 
-- First release: keep staff, testers, automation and a named list of people out of an app's numbers, and clean the numbers already polluted. It was built for Rachel's requirement on Riddler Go and Riddler Road Rally.
+- First release: keep staff, testers, automation and a named list of people out of an app's numbers, and clean the numbers already polluted. It was built for a client's requirement on two consumer apps (one on Drizzle and Postgres, one on MySQL).
 
   **The model**
   - Eleven rule kinds: `user`, `email` (Gmail dot and `+tag` folding), `email_domain`, `email_pattern` (substring or glob), `org`, `event`, `order`, `visitor`, `network` (IPv4/IPv6 CIDR), `host` (a production allow-list) and `user_agent`. The app's own rule in code, `isInternal(user)`, sits beside them.
@@ -59,7 +59,7 @@
   - The visitor fragment requires `time` and `session` (null on purpose), so a rule's "only from" date and session marks cannot be dropped by omission, and "Excluded: N" always matches the report. Columns must be qualified with the app's alias (a bare `id` would resolve to the marks table). Identifiers take each dialect's own quoting.
   - `includeInternal` is a per-request switch, never stored.
   - `excludedBreakdown(window)` returns `{ total, byReason }`, and the parts sum to the total.
-  - `indexMarks` / `excludedReasonOf` answer the same question in memory, for sessions built in JavaScript (Road Rally).
+  - `indexMarks` / `excludedReasonOf` answer the same question in memory, for sessions built in JavaScript (the MySQL app).
 
   **Cleaning history**
   - `preview` is a dry run over the last 30 days, 90 days and all time; it never writes.

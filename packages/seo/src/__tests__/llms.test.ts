@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { llmsFullTxt, llmsResponse, llmsTxt, SeoError, type LlmsRegistry } from "../index.js";
 import { site, staging } from "./fixtures.js";
 
-/** Riddler Go's content, as the app's own registries would supply it. */
+/** A puzzle-events app's content, as the app's own registries would supply it. */
 const registry: LlmsRegistry = {
-  summary: "Riddler Go is a web platform for hosting interactive puzzle events. Guests join with a QR code; no accounts, no downloads.",
+  summary: "Acme Hunts is a web platform for hosting interactive puzzle events. Guests join with a QR code; no accounts, no downloads.",
   about: "Hosts author events with puzzles and hints.\n\nParticipants race a live leaderboard.",
   sections: [
     {
@@ -49,7 +49,7 @@ const registry: LlmsRegistry = {
       { question: "Can I reuse an event?", answer: "Yes, duplicate it from the dashboard." },
     ],
   },
-  contact: { email: "hello@riddlergo.com", path: "/contact" },
+  contact: { email: "hello@acmehunts.example.com", path: "/contact" },
 };
 
 describe("llms.txt: the index", () => {
@@ -60,15 +60,15 @@ describe("llms.txt: the index", () => {
     expect(doc.trimmed).toBe(false);
   });
 
-  it("links llms-full.txt and the sitemap (trailcards' llms.txt never linked its full file)", () => {
-    expect(doc.text).toContain("- [Full text](https://riddlergo.com/llms-full.txt)\n- [Sitemap](https://riddlergo.com/sitemap.xml)\n");
+  it("links llms-full.txt and the sitemap (an earlier app's llms.txt never linked its full file)", () => {
+    expect(doc.text).toContain("- [Full text](https://acmehunts.example.com/llms-full.txt)\n- [Sitemap](https://acmehunts.example.com/sitemap.xml)\n");
   });
 
-  it("carries pricing and how-it-works (Riddler Go's llms.txt had neither), each as a link line", () => {
+  it("carries pricing and how-it-works (an earlier app's llms.txt had neither), each as a link line", () => {
     expect(doc.text).toContain(
-      "## Pricing\n\n- [Free](https://riddlergo.com/pricing): Free. One event at a time.\n- [Pro](https://riddlergo.com/pricing): $29/month. Unlimited events.\n- [Event pass](https://riddlergo.com/pricing): $49.50 one-time\n",
+      "## Pricing\n\n- [Free](https://acmehunts.example.com/pricing): Free. One event at a time.\n- [Pro](https://acmehunts.example.com/pricing): $29/month. Unlimited events.\n- [Event pass](https://acmehunts.example.com/pricing): $49.50 one-time\n",
     );
-    expect(doc.text).toContain("## How it works\n\n- [How it works](https://riddlergo.com/how-it-works): 1. Build; 2. Share; 3. Watch\n");
+    expect(doc.text).toContain("## How it works\n\n- [How it works](https://acmehunts.example.com/how-it-works): 1. Build; 2. Share; 3. Watch\n");
   });
 
   it("writes every line under a ## heading as `- [name](url): notes`, the only shape llmstxt.org's parser reads", () => {
@@ -76,22 +76,22 @@ describe("llms.txt: the index", () => {
     const lines = body.split("\n").filter((line) => line !== "" && !line.startsWith("## "));
     expect(lines.length).toBeGreaterThan(10);
     for (const line of lines) expect([line, /^- \[(?:[^\]\\]|\\.)+\]\((?:https?|mailto):[^)\s]+\)(?:: .+)?$/.test(line)]).toEqual([line, true]);
-    expect(doc.text).toContain("## Contact\n\n- [Email](mailto:hello@riddlergo.com)\n- [Contact](https://riddlergo.com/contact)\n");
+    expect(doc.text).toContain("## Contact\n\n- [Email](mailto:hello@acmehunts.example.com)\n- [Contact](https://acmehunts.example.com/contact)\n");
   });
 
   it("links the FAQ once, not once per question to the same URL", () => {
-    expect(doc.text).toContain("## FAQ\n\n- [FAQ](https://riddlergo.com/#faq): 2 questions\n");
+    expect(doc.text).toContain("## FAQ\n\n- [FAQ](https://acmehunts.example.com/#faq): 2 questions\n");
     const anchored = llmsTxt(site, { ...registry, faqs: { path: "/#faq", items: [{ question: "Do guests need an account?", answer: "No.", path: "/#faq-accounts" }, ...registry.faqs!.items.slice(1)] } });
-    expect(anchored.text).toContain("## FAQ\n\n- [Do guests need an account?](https://riddlergo.com/#faq-accounts)\n- [FAQ](https://riddlergo.com/#faq): 1 question\n");
+    expect(anchored.text).toContain("## FAQ\n\n- [Do guests need an account?](https://acmehunts.example.com/#faq-accounts)\n- [FAQ](https://acmehunts.example.com/#faq): 1 question\n");
   });
 
   it("keeps markdown links intact: brackets escaped, spaces and parentheses encoded", () => {
-    expect(doc.text).toContain("- [Bridal shower \\[hunt\\]](https://riddlergo.com/templates/bridal-shower): A themed hunt for guests.");
-    expect(doc.text).toContain("(https://riddlergo.com/templates/team%20building)");
+    expect(doc.text).toContain("- [Bridal shower \\[hunt\\]](https://acmehunts.example.com/templates/bridal-shower): A themed hunt for guests.");
+    expect(doc.text).toContain("(https://acmehunts.example.com/templates/team%20building)");
   });
 
   it("puts optional sections under ## Optional, last", () => {
-    expect(doc.text.trimEnd().endsWith("## Optional\n\n- [Changelog](https://riddlergo.com/changelog): What shipped, by version.")).toBe(true);
+    expect(doc.text.trimEnd().endsWith("## Optional\n\n- [Changelog](https://acmehunts.example.com/changelog): What shipped, by version.")).toBe(true);
   });
 });
 
@@ -144,7 +144,7 @@ describe("budgets", () => {
     const doc = llmsTxt(site, big, { maxBytes: Math.floor(full.bytes / 2) });
     expect(doc.cut).toBe(false);
     expect(doc.text).not.toContain("[Changelog]");
-    expect(doc.text).toMatch(/- \[…and \d+ more\]\(https:\/\/riddlergo\.com\/sitemap\.xml\)\n/);
+    expect(doc.text).toMatch(/- \[…and \d+ more\]\(https:\/\/acmehunts\.example\.com\/sitemap\.xml\)\n/);
     expect(doc.text).toContain("[Trail 0 ");
     expect(doc.text).not.toContain("[Trail 399 ");
     // The short curated lists are whole: the 400-trail list gave way first.
@@ -183,7 +183,7 @@ describe("budgets", () => {
     const doc = llmsTxt(site, big, { maxBytes: 300 });
     expect(doc.cut).toBe(true);
     expect(doc.text.endsWith("\n[truncated]\n")).toBe(true);
-    expect(doc.text.startsWith("# Riddler Go\n")).toBe(true);
+    expect(doc.text.startsWith("# Acme Hunts\n")).toBe(true);
   });
 });
 
@@ -209,7 +209,7 @@ describe("validation and serving", () => {
   it("never lists a page under a private or noindex path (the sitemap and IndexNow keep the same rule)", () => {
     const leaky: LlmsRegistry = {
       summary: "S.",
-      sections: [{ title: "Pages", items: [{ title: "Admin", path: "/admin/x", summary: "s" }, { title: "Elsewhere", path: "https://github.com/riddlergo", summary: "s" }] }],
+      sections: [{ title: "Pages", items: [{ title: "Admin", path: "/admin/x", summary: "s" }, { title: "Elsewhere", path: "https://github.com/acmehunts", summary: "s" }] }],
       faqs: { items: [{ question: "Q?", answer: "A.", path: "/sign-in#faq" }] },
       contact: { links: [{ title: "Invite", path: "/invite/abc" }] },
     };
@@ -222,9 +222,9 @@ describe("validation and serving", () => {
     }
     {
       expect((caught as SeoError).issues).toEqual([
-        "sections[0].items[0].path https://riddlergo.com/admin/x is under a private path in the site's path list, so it cannot be listed",
-        "faqs.items[0].path https://riddlergo.com/sign-in#faq is under a noindex path in the site's path list, so it cannot be listed",
-        "contact.links[0].path https://riddlergo.com/invite/abc is under a private path in the site's path list, so it cannot be listed",
+        "sections[0].items[0].path https://acmehunts.example.com/admin/x is under a private path in the site's path list, so it cannot be listed",
+        "faqs.items[0].path https://acmehunts.example.com/sign-in#faq is under a noindex path in the site's path list, so it cannot be listed",
+        "contact.links[0].path https://acmehunts.example.com/invite/abc is under a private path in the site's path list, so it cannot be listed",
       ]);
     }
   });
@@ -235,7 +235,7 @@ describe("validation and serving", () => {
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(response.headers.get("cache-control")).toBe("public, max-age=300");
     expect(response.headers.get("x-robots-tag")).toBe("noindex");
-    expect(await response.text()).toContain("# Riddler Go");
+    expect(await response.text()).toContain("# Acme Hunts");
     expect(llmsResponse("x", { noindex: false }).headers.get("x-robots-tag")).toBeNull();
   });
 
@@ -246,15 +246,15 @@ describe("validation and serving", () => {
     const response = llmsResponse(doc);
     expect(response.status).toBe(404);
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    expect(await response.text()).not.toContain("staging.riddlergo.com");
+    expect(await response.text()).not.toContain("staging.acmehunts.example.com");
     expect(() => llmsTxt(staging, { summary: "" })).toThrow(/summary is required/);
   });
 });
 
 describe("content with no page of its own, and a site with no full file", () => {
-  /** Riddler Go's llms-full.txt sections that are lists, not pages. */
-  const riddlerGo: LlmsRegistry = {
-    summary: "Riddler Go is a web platform for hosting interactive puzzle events.",
+  /** A puzzle-events app's llms-full.txt sections that are lists, not pages. */
+  const acmeHunts: LlmsRegistry = {
+    summary: "Acme Hunts is a web platform for hosting interactive puzzle events.",
     sections: [
       { title: "Product", items: [{ title: "Home", path: "/", summary: "Overview." }] },
       {
@@ -266,23 +266,23 @@ describe("content with no page of its own, and a site with no full file", () => 
       },
       { title: "Event modes", text: "- **Competitive**: a running clock.\n- **Completion**: no rank." },
     ],
-    contact: { email: "hello@riddlergo.com", links: [{ title: "Book a call", path: "/book" }] },
+    contact: { email: "hello@acmehunts.example.com", links: [{ title: "Book a call", path: "/book" }] },
   };
 
   it("links pathless items and text-only sections to the full file, and writes their text there", () => {
-    const index = llmsTxt(site, riddlerGo).text;
-    expect(index).toContain("## Puzzle types\n\n- [Simple answer](https://riddlergo.com/llms-full.txt): Type the answer.\n");
-    expect(index).toContain("## Event modes\n\n- [Event modes](https://riddlergo.com/llms-full.txt)\n");
-    expect(index).toContain("## Contact\n\n- [Email](mailto:hello@riddlergo.com)\n- [Book a call](https://riddlergo.com/book)\n");
-    const full = llmsFullTxt(site, riddlerGo).text;
+    const index = llmsTxt(site, acmeHunts).text;
+    expect(index).toContain("## Puzzle types\n\n- [Simple answer](https://acmehunts.example.com/llms-full.txt): Type the answer.\n");
+    expect(index).toContain("## Event modes\n\n- [Event modes](https://acmehunts.example.com/llms-full.txt)\n");
+    expect(index).toContain("## Contact\n\n- [Email](mailto:hello@acmehunts.example.com)\n- [Book a call](https://acmehunts.example.com/book)\n");
+    const full = llmsFullTxt(site, acmeHunts).text;
     expect(full).toContain("## Puzzle types\n\n### Simple answer\n\nType the answer.\n");
     expect(full).toContain("## Event modes\n\n- **Competitive**: a running clock.\n- **Completion**: no rank.\n");
   });
 
   it("with fullPath: false, links nothing to a file the site does not serve", () => {
-    const index = llmsTxt(site, { ...riddlerGo, faqs: { items: [{ question: "Free?", answer: "Yes." }] } }, { fullPath: false }).text;
+    const index = llmsTxt(site, { ...acmeHunts, faqs: { items: [{ question: "Free?", answer: "Yes." }] } }, { fullPath: false }).text;
     expect(index).not.toContain("llms-full.txt");
-    expect(index).toContain("- [Sitemap](https://riddlergo.com/sitemap.xml)\n");
+    expect(index).toContain("- [Sitemap](https://acmehunts.example.com/sitemap.xml)\n");
     expect(index).toContain("- Simple answer: Type the answer.\n");
     expect(index).not.toContain("## Event modes");
     expect(index).toContain("## FAQ\n\n- Free?\n");

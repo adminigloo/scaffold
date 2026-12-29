@@ -3,7 +3,7 @@ import { normalizeEmail } from "./normalize.js";
 import type { AudienceRule, AudienceRun } from "./types.js";
 
 /**
- * Masking for the analytics role (Road Rally's analyst-privacy pattern): an
+ * Masking for the analytics role (an earlier app's analyst-privacy pattern): an
  * analyst sees "j***@gmail.com · 3f9a" — enough to tell two people apart in
  * one screen, not enough to read an address. The tag is an HMAC under a salt
  * made fresh for each response, so the same person carries a different tag
@@ -74,7 +74,7 @@ export function maskNetwork(value: string, masker?: Pick<Masker, "tag">): string
 
 /**
  * Rules as an analyst may see them: email values masked and tagged; user and
- * device ids, and email patterns ("rachel.smith"), shortened and tagged; a
+ * device ids, and email patterns ("robin.hale"), shortened and tagged; a
  * single-address network shortened; any address in a label, note or author
  * masked.
  */

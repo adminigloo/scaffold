@@ -161,8 +161,8 @@ describe("a post going stale, in the table", () => {
     expect(await store.edit(id, { text: "Too late.", hook: "", firstComment: null })).toBe(false);
     expect(await store.skip(id)).toBe(false);
     // It went out after all (a posting session past midnight): the record says so.
-    expect(await store.markPosted(id, "https://x.com/almanac/status/7")).toBe(true);
-    expect(await store.get(id)).toMatchObject({ status: "posted", postedUrl: "https://x.com/almanac/status/7" });
+    expect(await store.markPosted(id, "https://x.com/example/status/7")).toBe(true);
+    expect(await store.get(id)).toMatchObject({ status: "posted", postedUrl: "https://x.com/example/status/7" });
   });
 
   it("lists by post and by row", async () => {
@@ -177,7 +177,7 @@ describe("a post going stale, in the table", () => {
   });
 });
 
-describe("strict approval (Ask Lou's rule, social 0.2)", () => {
+describe("strict approval (an earlier app's rule, social 0.2)", () => {
   it("marks posted only what a person approved, and an edit sends an approved post back to draft", async () => {
     const strict = postStore(test.db, { tenantId: tenant(), approval: "strict" });
     await strict.upsertDraft(draft());

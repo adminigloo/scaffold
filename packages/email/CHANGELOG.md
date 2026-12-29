@@ -173,7 +173,7 @@
   throwing when it is not configured.
   
   - `parseSenderAddress` accepts both `hello@x.com` and `Name <hello@x.com>`.
-    riddler-go validated this with `z.string().email()`, which rejected the
+    An earlier app validated this with `z.string().email()`, which rejected the
     display-name form — including the exact string its own code used as a
     fallback — so setting the correct value took the server down at boot with an
     error that said only "Invalid email".

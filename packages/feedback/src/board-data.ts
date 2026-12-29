@@ -557,7 +557,7 @@ export interface BoardTicket {
 /**
  * How many tickets carry each value of a field, with every OTHER filter
  * applied (0.11.0) — "how many would I get if I ticked this", which is the
- * number a person choosing a filter wants. (Ask Lou's counts ignored the
+ * number a person choosing a filter wants. (An earlier app's counts ignored the
  * filters, so they were board-wide totals that never matched what ticking
  * gave.) `FILTER_NONE` counts the empty value: unassigned, no category.
  */
@@ -680,7 +680,7 @@ export const boardFilterSchema = z.object({
 /**
  * A search's text as a LIKE pattern that means exactly what was typed: `%`,
  * `_` and `\` are escaped, so "100%" finds "100%" and "a_b" doesn't match
- * "axb" (Ask Lou passed them through as wildcards).
+ * "axb" (an earlier app passed them through as wildcards).
  */
 export function likePattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -808,8 +808,8 @@ function assigneeKeyOf(assigneeId: string | null, assignee: string | null): stri
  * shows ("Showing X of Y", per-option counts).
  *
  * Filtering happens HERE, in the database, never on the page: a capped read
- * filtered in the browser can't find ticket 301 (Riddler Go's list bug, and
- * the reason Ask Lou moved its filters server-side). `viewerId` is who is
+ * filtered in the browser can't find ticket 301 (one consumer app's list bug, and
+ * the reason an earlier app moved its filters server-side). `viewerId` is who is
  * asking, for "Mine".
  */
 export async function listBoardData(

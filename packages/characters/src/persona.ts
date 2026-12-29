@@ -23,7 +23,7 @@ export function checklistFor(sections: Pick<PersonaSections, "checklist" | "nigh
 /**
  * Her primer, with the dated part added only once a visitor is gated far enough to read
  * it. Without a `primerAt`, or below its book, this is just `primer`. Past it, the
- * timeless primer and the dated news are joined by a blank line, the same as Hinderstap's
+ * timeless primer and the dated news are joined by a blank line, the same as a fan site's
  * cached system prompt joined them.
  */
 export function primerFor(sections: Pick<PersonaSections, "primer" | "primerAt">, through: number): string {

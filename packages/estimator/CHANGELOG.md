@@ -400,7 +400,7 @@
 
 ### Minor Changes
 
-- abf588e: Money and tenancy fixes from a sweep of the estimator against its SG Glass source.
+- abf588e: Money and tenancy fixes from a sweep of the estimator against its glass-shop source.
   **Breaking within 0.x** — see "Upgrading" below.
   
   **Security / money**

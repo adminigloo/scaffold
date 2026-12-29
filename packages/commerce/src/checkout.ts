@@ -61,7 +61,7 @@ export type CheckoutDiscountRef =
  * A discount as a Stripe coupon or promotion code. NEVER as a negative line
  * item.
  *
- * trailcards fakes a discount by writing down the `unit_amount` of the products
+ * An earlier store fakes a discount by writing down the `unit_amount` of the products
  * themselves, because Stripe rejects a negative `unit_amount` outright and that
  * is the only way left to make the numbers add up in line items. Four things
  * break at once:

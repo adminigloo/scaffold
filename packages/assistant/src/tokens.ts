@@ -1,8 +1,8 @@
 /**
  * The ONE token estimator. The editor's budget meter, publish enforcement,
  * assembly's shedding ledger, and (later) chunk sizing all call this — so the
- * number the admin sees when editing is the number the server enforces. Ask
- * Lou's scar was two counters that disagreed; here there is one.
+ * number the admin sees when editing is the number the server enforces. An
+ * earlier app's scar was two counters that disagreed; here there is one.
  *
  * APPROXIMATE ON PURPOSE, and documented as such. A local BPE tokenizer is a
  * megabyte of tables that still isn't the provider's, and the provider's own

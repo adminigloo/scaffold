@@ -171,7 +171,7 @@ describe("<AdTags>", () => {
   it("re-checks Global Privacy Control right when the deferred load fires, not only when it was scheduled", async () => {
     // Nothing here ever re-renders <AdTags> (GPC isn't React state), so the
     // only thing that can stop the tags is the check INSIDE the deferred
-    // (idle/timeout) callback itself — the same gap a client site's ad pixels
+    // (idle/timeout) callback itself — the same gap a consumer app's ad pixels
     // had to fix: the config/consent answer can finish arriving
     // after the visitor has already opted out. Captured instead of timed, so
     // this test controls exactly when "the page has gone quiet" arrives —

@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- 9e7c7a4: Describe the books, films and games a fan or review site is about with `creativeWork()`, carry a site-wide disclaimer, and verify the site with search engines (found building Hinderstap).
+- 9e7c7a4: Describe the books, films and games a fan or review site is about with `creativeWork()`, carry a site-wide disclaimer, and verify the site with search engines (found building a fan site).
   
   - `creativeWork(site, { type, name, authors, datePublished, isPartOf, position, … })` for `Book`, `BookSeries`, `Movie`, `TVSeries`, `VideoGame` and the rest of `CREATIVE_WORK_TYPES`, with `creativeWorkId()` so every page can `ref()` the same work. A year (`"1990"`) or a month (`"2023-07"`) is accepted when the sources give no day.
   - `defineSite({ disclaimer })`: one line ("An unofficial fan site; not affiliated with …") printed under the summary in llms.txt and llms-full.txt.
@@ -30,12 +30,12 @@
 
 ### Minor Changes
 
-- First release: search and answer-engine plumbing for an app's own site, with no database. It is lifted from trailcards (13 JSON-LD builders, the robots and sitemap files, the llms routes, the per-deck share image), Riddler Go (`components/seo/schemas.ts` and its test, `JsonLd.tsx`, the one path list behind robots and noindex, the llms content) and the AdminIgloo site (the production-only indexing rule). It keeps the best of each and fixes the defects found in all three.
+- First release: search and answer-engine plumbing for an app's own site, with no database. It is lifted from two earlier apps — one (13 JSON-LD builders, the robots and sitemap files, the llms routes, the per-deck share image), the other (`components/seo/schemas.ts` and its test, `JsonLd.tsx`, the one path list behind robots and noindex, the llms content) and the AdminIgloo site (the production-only indexing rule). It keeps the best of each and fixes the defects found in all three.
 
   **The site and its one path list**
   - `defineSite({ url, name, indexable, description, image, twitter, paths, trailingSlash })`. `indexable` is required: one decision behind the robots meta tag, the `X-Robots-Tag` header, robots.txt, the sitemap, llms.txt and IndexNow. A missing `url` throws with the CI fallback in its message.
   - `isIndexable({ env, host, productionHosts })` is production only and fails closed. It refuses a missing env or host, localhost, IP addresses and platform preview hosts. With `productionHosts`, only those hosts qualify, so a www duplicate refuses crawlers until it redirects.
-  - `definePaths({ public, private, noindex })`. Matching is by whole segment and trailing slashes are ignored, so Riddler Go's `NOINDEX_PREFIXES` ("/x/" and "/x" pairs) goes in as written. It refuses `/_next/`, `/` as private, a path in two lists, and a public page inside a private or noindex area.
+  - `definePaths({ public, private, noindex })`. Matching is by whole segment and trailing slashes are ignored, so a `NOINDEX_PREFIXES` list of "/x/" and "/x" pairs goes in as written. It refuses `/_next/`, `/` as private, a path in two lists, and a public page inside a private or noindex area.
   - The path list decides everywhere: robots.txt, the header and meta tag, the sitemap, llms.txt and IndexNow never list, announce or block a path differently.
   - `robotsHeader(site, pathname, { extra })` gives the proxy's `X-Robots-Tag` value; `extra` adds `noarchive`, `nosnippet`, `noimageindex` or `notranslate`.
 
@@ -70,7 +70,7 @@
 
   **robots.txt**
   - `robotsPolicy(site, options)` returns Next's `MetadataRoute.Robots` shape; `robotsTxt()` writes the text.
-  - Each private path is written as `Disallow: /e$`, `/e/` and `/e?`: the path, everything under it and its query strings, never a page that only starts with the same letters (Riddler Go's org-slug event pages). robots.txt agrees with the noindex header on every path, and a test holds it to that. noindex paths stay crawlable, and `/_next/` is never blocked.
+  - Each private path is written as `Disallow: /e$`, `/e/` and `/e?`: the path, everything under it and its query strings, never a page that only starts with the same letters (an app's org-slug event pages). robots.txt agrees with the noindex header on every path, and a test holds it to that. noindex paths stay crawlable, and `/_next/` is never blocked.
   - The AI-bot list is `@adminigloo/analytics`' crawler list, compiled in (`KNOWN_CRAWLERS` plus `ROBOTS_CONTROL_TOKENS`). It carries the current names (OAI-SearchBot, Claude-SearchBot, Claude-User, Perplexity-User, Amzn-SearchBot, Meta-WebIndexer…) and never the retired Claude-Web. An app running analytics passes its own list as `crawlers`. `ROBOTS_BOTS_SOURCE` says which analytics version and list a build carries, and `botListFingerprint` compares lists. A change to analytics' list fails this package's tests until a release of this package is queued.
   - AI bots are allowed or refused by what they do: `training`, `search` or `userFetch`. Classic search, link previews and SEO tools are set by class, and any bot by name or token. An override that robots.txt cannot express (a bot with no token, a token with spaces) is refused.
   - Each allowed AI bot gets its own group repeating the private rules (`combine: true` for the compact form).

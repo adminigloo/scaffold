@@ -91,8 +91,8 @@ export interface BrowserErrorListProps {
  * with its time, a plain label for what kind it was, the message, a failed
  * request's id, and the stack (with the source line on top) folded away.
  * The ticket panel shows it under "Browser errors"; a host with its own
- * ticket page can render it too. Ported from Ask Lou's BrowserErrorList
- * (dallin-humphrey, cb11e5b6) onto the board's own tokens.
+ * ticket page can render it too. Ported from an earlier app's BrowserErrorList
+ * onto the board's own tokens.
  */
 export function BrowserErrorList({ errors, formatTime = defaultFormatErrorTime }: BrowserErrorListProps): ReactElement {
   if (errors.length === 0) return <p className="aib-errs-none">None recorded</p>;

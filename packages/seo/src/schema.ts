@@ -591,7 +591,7 @@ function aggregateRating(issues: Issues, input: AggregateRatingInput | undefined
 
 /**
  * An AggregateRating from raw ratings, or undefined below `min` of them
- * (trailcards' credibility rule: no average shown until there are 3).
+ * (an earlier app's credibility rule: no average shown until there are 3).
  */
 export function aggregateRatingFrom(
   ratings: readonly number[],
@@ -645,7 +645,7 @@ export interface OrganizationInput {
    * for a site built around somebody else's work), appended as its own
    * sentence when not already in `description` — the same line llms.txt and
    * llms-full.txt carry under the summary, so an answer engine and a
-   * knowledge-graph reader get the same disambiguation (a hiking site's
+   * knowledge-graph reader get the same disambiguation (an earlier app's
    * Organization node and its llms files both carry "Not to be confused
    * with golf trail cards…").
    */
@@ -756,7 +756,7 @@ export interface SpeakableSpecification {
  * The parts of a page a voice assistant may read aloud. Exactly one of
  * `cssSelector` or `xpath`. Point it at the page's own lead (its h1 and first
  * paragraph), and keep those selectors stable: a selector that matches
- * nothing (trailcards' `main p:first-of-type` under a nested <main>) is
+ * nothing (an earlier app's `main p:first-of-type` under a nested <main>) is
  * silently useless. Google reads it for news publishers only (beta); answer
  * engines may read it anywhere.
  */
@@ -950,7 +950,7 @@ const YEARLY_WORD = /\b(year(ly)?|annual(ly)?)\b/i;
 /**
  * A subscription plan's name with how often it bills, so the monthly and
  * yearly rows of one plan don't read as two prices of the same product (a
- * bare "Pro" sold both ways was exactly that until a client site's Rich
+ * bare "Pro" sold both ways was exactly that until one consumer app's Rich
  * Results report flagged the pair). A name that already says so is left
  * alone; a one-time plan's name (no `cadence`) is unchanged.
  */
@@ -1000,7 +1000,7 @@ export interface PricingPlanProductInput extends RichResultOption {
 
 /**
  * One pricing plan as a Product with a real Offer — software/subscription
- * plans, generalized from a client site's `components/seo/schemas.ts`
+ * plans, generalized from an earlier app's `components/seo/schemas.ts`
  * `pricingProductSchema` (`image` is the Organization's logo, `sku` is the
  * plan's slug, the monthly and yearly rows of one plan get distinct names,
  * no `gtin`, a rating only when real reviews are passed) — built on
@@ -1452,7 +1452,7 @@ export interface DatasetInput extends RichResultOption {
 }
 
 /**
- * A table of measurements a page publishes (Almanac's station highs, a day's
+ * A table of measurements a page publishes (one earlier app's station highs, a day's
  * results across 24 cities): a schema.org Dataset, with its files as
  * DataDownloads. Use it where it is honest — the page IS the data, and a
  * file of the same rows can be downloaded — never on a page that merely
@@ -1755,7 +1755,7 @@ export interface TouristAttractionInput extends Omit<PlaceInput, "type"> {
 }
 
 /**
- * ONE node per attraction page, ratings and photos included: trailcards
+ * ONE node per attraction page, ratings and photos included: an earlier app
  * emitted two TouristAttraction nodes for each trail with nothing linking
  * them. A landform goes in `additionalType` ("Mountain", "Waterfall"), never
  * the invented "LandformFeature".

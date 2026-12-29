@@ -16,7 +16,7 @@ Everything a search engine and an answer engine read from your site, built from 
 
 The path list is the one source for robots.txt, the noindex header and meta tag, the sitemap, llms.txt and IndexNow. A path the list calls private or noindex is never listed, never announced and never blocked by accident somewhere else.
 
-No tables, so nothing can clash with an app's own (Riddler Go already has `aeo_queries`, `analytics_sessions` and the rest).
+No tables, so nothing can clash with an app's own (one consumer app already has `aeo_queries`, `analytics_sessions` and the rest).
 
 | Entry | What it is | Runs |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ Environment: `INDEXNOW_KEY` (8 to 128 letters, digits or dashes, e.g. `openssl r
 
 ### 1. The site, once
 
-Riddler Go's real lists, from its own `lib/seo/marketing-paths.ts`:
+A puzzle-events app's lists (here called Acme Hunts), from its own `lib/seo/marketing-paths.ts`:
 
 ```ts
 // src/seo/site.ts
@@ -97,22 +97,22 @@ export const paths = definePaths({
 export const site = defineSite({
   // A build without the variable (CI) still loads; isIndexable() refuses it.
   url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
-  name: "Riddler Go",
+  name: "Acme Hunts",
   description: "Host puzzle events for any occasion. Guests join with a QR code and race the leaderboard on their phones.",
   // A FIXED address (section 7): Next 16 serves a root opengraph-image.tsx under a hashed name.
-  image: { url: "/og.png", width: 1200, height: 630, alt: "Riddler Go" },
-  twitter: { site: "@riddlergo" },
+  image: { url: "/og.png", width: 1200, height: 630, alt: "Acme Hunts" },
+  twitter: { site: "@acmehunts" },
   paths,
   // PRODUCTION ONLY. Never NODE_ENV: it is "production" in every build, previews included.
   indexable: isIndexable({
     env: process.env.VERCEL_ENV,
     host: process.env.NEXT_PUBLIC_APP_URL,
-    productionHosts: ["riddlergo.com"],
+    productionHosts: ["acmehunts.example.com"],
   }),
 });
 ```
 
-- **`indexable` is required**, so the decision is always made on purpose. It is the one value behind the robots meta tag, the `X-Robots-Tag` header, robots.txt, the sitemap, llms.txt and IndexNow, so they can never disagree. With `productionHosts`, `www.riddlergo.com` serving a duplicate of the real site refuses crawlers until the www redirect is in place.
+- **`indexable` is required**, so the decision is always made on purpose. It is the one value behind the robots meta tag, the `X-Robots-Tag` header, robots.txt, the sitemap, llms.txt and IndexNow, so they can never disagree. With `productionHosts`, `www.acmehunts.example.com` serving a duplicate of the real site refuses crawlers until the www redirect is in place.
 - **`url` is required.** A missing one throws at load with the fallback above in the message; the reference site builds in CI without `NEXT_PUBLIC_APP_URL`.
 - **Matching is by whole segment.** `/e` covers `/e`, `/e/ABC123` and `/e?code=x`, never `/elm-street-church/spring-hunt`. robots.txt says exactly the same (section 3).
 - **`disclaimer`** (0.4), for a site built around somebody else's work: `disclaimer: "An unofficial fan site; not affiliated with the author or publisher."` One line, printed under the summary in llms.txt and llms-full.txt so an answer engine quoting the site quotes it too, and appended to `organization()`'s `description` (0.5, unless your own description already includes it) so a knowledge-graph reader gets the same line. Show it in your footer and terms as well (create-app's do).
@@ -126,12 +126,12 @@ import { siteMetadata, graph, organization, webSite } from "@adminigloo/seo";
 import { JsonLd } from "@adminigloo/seo/react";
 import { site } from "@/seo/site";
 
-export const metadata = siteMetadata(site, { homeTitle: "Riddler Go: puzzle events for any occasion" });
+export const metadata = siteMetadata(site, { homeTitle: "Acme Hunts: puzzle events for any occasion" });
 
 // inside <body>:
 <JsonLd
   data={graph(
-    organization(site, { logo: "/marketing/logos/riddler-go-mark.png", sameAs: [instagramUrl, facebookUrl] }),
+    organization(site, { logo: "/marketing/logos/acme-hunts-mark.png", sameAs: [instagramUrl, facebookUrl] }),
     webSite(site),
   )}
 />
@@ -146,7 +146,7 @@ export const metadata = pageMetadata(site, {
   title: "Pricing",
   description: "Plans for every event, from a free first hunt to unlimited events.",
 });
-// title → { absolute: "Pricing | Riddler Go" }; canonical → https://riddlergo.com/pricing;
+// title → { absolute: "Pricing | Acme Hunts" }; canonical → https://acmehunts.example.com/pricing;
 // openGraph and twitter complete, with the site's share image.
 
 <JsonLd
@@ -179,7 +179,7 @@ import { pricingPlanProduct } from "@adminigloo/seo";
     path: "/pricing",
     name: plan.name,
     sku: plan.key,
-    image: "/marketing/logo.png",
+    image: "/marketing/logos/acme-hunts-mark.png",
     price: plan[cadence], // null → returns null, not an invalid bare Product
     currency: "USD",
     cadence,
@@ -190,7 +190,7 @@ import { pricingPlanProduct } from "@adminigloo/seo";
 The rules `pageMetadata` enforces:
 
 - **The canonical is the page itself.** `path` is required and there is no homepage fallback. Campaign parameters (`utm_*`, `gclid`, `fbclid`…) and the fragment are dropped, the trailing slash follows `site.trailingSlash`, and a URL on another host is refused.
-- **The brand is in the title once.** The title is written as `{ absolute: "Pricing | Riddler Go" }`, so the layout's `%s | Riddler Go` template cannot add it again. A title that already names the brand (as a whole word, any case; a hyphenated word like "Go-Kart" does not name "Go") gets no suffix, and `"X | Brand | Brand"` and `"Brand — Tagline | Brand"` are collapsed. Pass `brand: false` for a title that should stand alone.
+- **The brand is in the title once.** The title is written as `{ absolute: "Pricing | Acme Hunts" }`, so the layout's `%s | Acme Hunts` template cannot add it again. A title that already names the brand (as a whole word, any case; a hyphenated word like "Go-Kart" does not name "Go") gets no suffix, and `"X | Brand | Brand"` and `"Brand — Tagline | Brand"` are collapsed. Pass `brand: false` for a title that should stand alone.
 - **Open Graph and Twitter are always complete.** Next replaces a layout's `openGraph` wholesale when a page sets one, so every page's block re-states the site name, locale and URL and carries an image: the page's own, else the site default.
 - **noindex is decided in one place.** `noindex: true` on the page, a `noindex` or `private` path in the list, or `indexable: false` on the site. Off production the page also asks Bing to keep no cached copy (`nocache`; Google ignores it).
 - **The layout sets no canonical and no `og:url`.** A layout's values are inherited by every page that does not set its own, so either one would point those pages at the homepage.
@@ -202,10 +202,10 @@ The rules `pageMetadata` enforces:
 ```ts
 import { titleBudget, fitTitle } from "@adminigloo/seo";
 
-// 60 minus the " | {brand}" suffix — the same number brandTitle assumes.
+// 60 - " | Acme Hunts".length — the same number brandTitle assumes.
 const budget = titleBudget(site);
 
-// Longest/most descriptive first, shortest/safest last (a hiking site's
+// Longest/most descriptive first, shortest/safest last (an earlier app's
 // trailPageTitle: drop " Hike", then the state instead of the section, then
 // drop " Trail", then the bare name).
 const title = fitTitle(
@@ -239,7 +239,7 @@ if (tag) response.headers.set("X-Robots-Tag", tag);
 What `robotsPolicy` writes:
 
 - **Off production:** `User-agent: *` / `Disallow: /` and nothing else, not even a sitemap line naming the staging origin. The trade-off: a crawler that may not fetch a page never sees its noindex, so a staging host that is already in an index cannot drop out while it is disallowed. For that host, serve `robotsTxt({ rules: { userAgent: "*", allow: "/" } })` until it has dropped out; every page there already carries `noindex, nofollow`.
-- **A `*` group:** `Allow: /`, then each private path as three rules, `Disallow: /e$`, `Disallow: /e/` and `Disallow: /e?`. That blocks `/e`, everything under it and its query strings, and never a page that merely starts with the same letters (`/elm-street-church/spring-hunt`, `/admin-guide`). A bare `Disallow: /e`, which Riddler Go writes today, blocks every org whose slug starts with "e". `$` is RFC 9309, read by Google and Bing.
+- **A `*` group:** `Allow: /`, then each private path as three rules, `Disallow: /e$`, `Disallow: /e/` and `Disallow: /e?`. That blocks `/e`, everything under it and its query strings, and never a page that merely starts with the same letters (`/elm-street-church/spring-hunt`, `/admin-guide`). A bare `Disallow: /e`, which one consumer app wrote, blocks every org whose slug starts with "e". `$` is RFC 9309, read by Google and Bing.
   - `/_next/` is never disallowed; `definePaths` refuses it. Blocking it hides every optimised image, and the CSS and JS Google renders pages with.
   - noindex paths are not disallowed, so a crawler can fetch them and see the noindex.
 - **One group per AI bot token:** allowed or refused by what the bot does.
@@ -327,7 +327,7 @@ export function llmsRegistry(): LlmsRegistry {
     howItWorks: { path: "/how-it-works", steps: HOW_IT_WORKS_STEPS },
     pricing: { path: "/pricing", currency: "USD", plans: PLANS.map((p) => ({ name: p.name, price: p.monthly, interval: "month", description: p.blurb, features: p.features })) },
     faqs: { path: "/#faq", items: FAQ },
-    contact: { email: "hello@riddlergo.com", links: [{ title: "Book a call", path: "/book" }] },
+    contact: { email: "hello@acmehunts.example.com", links: [{ title: "Book a call", path: "/book" }] },
   };
 }
 
@@ -380,7 +380,7 @@ export async function sendAllToIndexNow(dryRun = false) {
 }
 ```
 
-`submitSitemapUrls(site, { key, sitemapUrl, dryRun })` is the piece underneath: it reads the site's own live sitemap (`extractSitemapLocs` parses the `<loc>` URLs, entities decoded, duplicates dropped — pure, on its own too), checks the key file answers with the key itself before sending anything for real (a client site's `scripts/indexnow-submit.mjs`: a key file not deployed yet gets every engine refusing with 403, which this turns into one clear "deploy the key file, then run this again" instead), and then calls `submitUrls` with what it found. Both the sitemap and the key file must be on the site's own host — host-locked, like `submitUrls` itself. `indexNowSubmitAllHandler` wraps it so a server action or route handler always gets back a plain `{ ok, message, submitted, dryRun }`, never a thrown `SeoError` to catch itself.
+`submitSitemapUrls(site, { key, sitemapUrl, dryRun })` is the piece underneath: it reads the site's own live sitemap (`extractSitemapLocs` parses the `<loc>` URLs, entities decoded, duplicates dropped — pure, on its own too), checks the key file answers with the key itself before sending anything for real (an earlier app's `scripts/indexnow-submit.mjs`: a key file not deployed yet gets every engine refusing with 403, which this turns into one clear "deploy the key file, then run this again" instead), and then calls `submitUrls` with what it found. Both the sitemap and the key file must be on the site's own host — host-locked, like `submitUrls` itself. `indexNowSubmitAllHandler` wraps it so a server action or route handler always gets back a plain `{ ok, message, submitted, dryRun }`, never a thrown `SeoError` to catch itself.
 
 ### 7. The share image
 
@@ -395,7 +395,7 @@ serves a root `opengraph-image.tsx` under a hashed name
 import { shareImageResponse } from "@adminigloo/seo/og";
 export const dynamic = "force-static";
 export function GET() {
-  return shareImageResponse({ brand: "Riddler Go", title: "Puzzle events for any occasion", footer: "riddlergo.com" });
+  return shareImageResponse({ brand: "Acme Hunts", title: "Puzzle events for any occasion", footer: "acmehunts.example.com" });
 }
 ```
 
@@ -408,14 +408,14 @@ hides it:
 import { shareImageResponse, SHARE_IMAGE_SIZE } from "@adminigloo/seo/og";
 export const size = SHARE_IMAGE_SIZE;
 export const contentType = "image/png";
-export const alt = "Riddler Go: puzzle events for any occasion";
+export const alt = "Acme Hunts: puzzle events for any occasion";
 export default async function Image() {
   const display = await fetch(new URL("./fonts/display-700.otf", import.meta.url)).then((r) => r.arrayBuffer());
   return shareImageResponse(
     {
-      brand: "Riddler Go",
+      brand: "Acme Hunts",
       title: "Puzzle events for any occasion",
-      footer: "riddlergo.com",
+      footer: "acmehunts.example.com",
       theme: { background: "#101418", backgroundImage: "linear-gradient(135deg, #101418 0%, #1d2a33 100%)", accent: "#ffb703" },
     },
     { fonts: [{ name: "Display", data: display, weight: 700 }] },
@@ -497,26 +497,26 @@ Every builder takes `(site, input)`, checks its input and throws one `SeoError` 
 - **Ratings:** reviews and `aggregateRating` (value within best/worst, count at least 1) are accepted by `product`, `softwareApplication` and `touristAttraction`. A review on a product or app needs a rating and an author's name. `aggregateRatingFrom(ratings, { min: 3 })` averages raw ratings and returns nothing below a credibility threshold. Pass a real `aggregateRating` to `pricingPlanProduct` only when there are reviews to average — never invented to fill the field.
 - **`pricingPlanName(name, cadence)`** is `pricingPlanProduct`'s naming rule on its own: `"Pro"` with `"monthly"` → `"Pro (monthly)"`; a name that already says `"month"`/`"year"`/`"annual"` (any case) is left alone; no `cadence` (a one-time purchase) leaves the name untouched.
 - **Dates:** every date is checked as section 4 says: a real calendar day, and a time zone on a date-time.
-- **Ids for references:** `organizationId`, `webSiteId`, `webPageId`, `breadcrumbId`, `personId` and `creativeWorkId` give you a node's id without building it, so `ref(personId(site, "dallin"))` links an article to an author defined elsewhere, and `ref(creativeWorkId(site, "the-wheel-of-time"))` links each book to its series.
+- **Ids for references:** `organizationId`, `webSiteId`, `webPageId`, `breadcrumbId`, `personId` and `creativeWorkId` give you a node's id without building it, so `ref(personId(site, "jordan"))` links an article to an author defined elsewhere, and `ref(creativeWorkId(site, "the-wheel-of-time"))` links each book to its series.
 - **`graph(...nodes)`** writes one `@graph`. It skips `null`/`false`, flattens arrays, drops an exact duplicate, and throws when two different nodes claim one `@id` (two plans on one pricing page need their own `id`) or when two page nodes describe one URL (a `webPage()` beside a `faqPage()` is two pages: use `webPage({ faq })`).
 - **`unresolvedRefs(...blocks)`** lists the `@id` references no rendered node defines. Pass the layout's block and the page's: `expect(unresolvedRefs(layoutGraph, pageGraph)).toEqual([])` in a test of each page template catches an article whose author `person()` node nobody renders.
 - **`tryNode(() => …, onError)`** builds from data that may be bad without failing the page: it returns null and reports (`console.error` unless you pass your logger, or `() => {}` where a dropped node is expected), and `graph()` skips the null. Incomplete data has a better answer: an undated event is `event(site, { …, richResult: false })`, a node without the date.
 - **`serializeJsonLd(data)`** escapes `<`, `>`, `&`, U+2028 and U+2029 (`<` becomes `<`). `JSON.parse` returns exactly the input, and a `</script>` inside a review or a caption stays inside the element. `<JsonLd/>`, `jsonLdScript(data)` (the element as HTML) and `jsonLdScriptProps(data)` all use it.
 
-## Replacing Riddler Go's own SEO code
+## Replacing a hand-rolled SEO setup
 
-Riddler Go keeps its pages and data. These pieces move onto the package; no migration, no new table, one new variable (`INDEXNOW_KEY`) only if IndexNow is wanted.
+An app that wrote its own (the one below is a puzzle-events app, Acme Hunts here) keeps its pages and data. These pieces move onto the package; no migration, no new table, one new variable (`INDEXNOW_KEY`) only if IndexNow is wanted.
 
-| Riddler Go today | With the package |
+| That app today | With the package |
 | --- | --- |
-| `components/seo/schemas.ts`: `organizationSchema()`, `softwareApplicationSchema()`, `breadcrumbListSchema()`, `faqPageSchema()`, `eventSchema()`, `howToSchema()`, each with `@context` and no `@id`, the brand and URLs hard-coded | `organization(site, { logo: "/marketing/logos/riddler-go-mark.png", contactPoints: [{ contactType: "customer support", email: "hello@riddlergo.com" }] })`; `softwareApplication(site, { name: "Riddler Go", applicationCategory: "GameApplication", operatingSystem: "Any (web browser)", offers: { price: 0, currency: "USD", availability: "InStock" }, richResult: false })` (no ratings yet, so not a rich result); `breadcrumbList(site, { path, items })`; `faqPage(site, { path: "/", items: FAQ })`; `event(site, { path, name, description, startDate, endDate, attendance: "online", location: { type: "virtual" }, organizer: { name: orgName, url: orgUrl, type: "Organization" }, isAccessibleForFree: true, richResult: Boolean(startDate) })`; `howTo(site, { path, name, description, steps })`. Then one `graph(...)` per page |
+| `components/seo/schemas.ts`: `organizationSchema()`, `softwareApplicationSchema()`, `breadcrumbListSchema()`, `faqPageSchema()`, `eventSchema()`, `howToSchema()`, each with `@context` and no `@id`, the brand and URLs hard-coded | `organization(site, { logo: "/marketing/logos/acme-hunts-mark.png", contactPoints: [{ contactType: "customer support", email: "hello@acmehunts.example.com" }] })`; `softwareApplication(site, { name: "Acme Hunts", applicationCategory: "GameApplication", operatingSystem: "Any (web browser)", offers: { price: 0, currency: "USD", availability: "InStock" }, richResult: false })` (no ratings yet, so not a rich result); `breadcrumbList(site, { path, items })`; `faqPage(site, { path: "/", items: FAQ })`; `event(site, { path, name, description, startDate, endDate, attendance: "online", location: { type: "virtual" }, organizer: { name: orgName, url: orgUrl, type: "Organization" }, isAccessibleForFree: true, richResult: Boolean(startDate) })`; `howTo(site, { path, name, description, steps })`. Then one `graph(...)` per page |
 | `components/seo/schemas.test.ts` | Its position and ISO-date assertions carry over. Two change: "omits date fields when not provided" becomes `event(site, { …, startDate: null, richResult: false })`, which has no date fields, and "handles an empty items array" becomes "build no breadcrumb": `breadcrumbList` with no items throws, so render it only when there are items. The snapshots here pin the rest |
 | `components/seo/JsonLd.tsx` (`JSON.stringify` into `dangerouslySetInnerHTML`, unescaped) | `import { JsonLd } from "@adminigloo/seo/react"`, same `data` prop, escaped |
-| `app/robots.ts` with `MARKETING_PATHS`, `NOINDEX_PREFIXES` and `AI_CRAWLER_USER_AGENTS` (8 bots, `Claude-Web` among them, `OAI-SearchBot`, `Claude-SearchBot`, `Claude-User`, `Perplexity-User` missing), `isProductionOrigin` | `definePaths` with those same constants (section 1); `defineSite({ …, indexable: isIndexable({ env: process.env.VERCEL_ENV, host: env.NEXT_PUBLIC_APP_URL, productionHosts: ["riddlergo.com"] }) })`; `app/robots.ts` becomes `return robotsPolicy(site, { crawlers })` (section 3), which also stops blocking the event pages of every org whose slug starts with a private prefix; `proxy.ts`'s `shouldNoIndex` becomes `robotsHeader(site, pathname, { extra: ["noarchive", "nosnippet"] })`, the header it sends today (sign-in and sign-up, now noindex rather than private, drop `nofollow`); `app/sitemap.ts` uses `pathEntries(site)` plus the template, use-case and event rows with their `updatedAt` and `onInvalid`, never `now`. `marketing-paths.test.ts`'s collision test is built into `definePaths`. robots.txt loses its `Host:` line, which Google and Bing ignore |
-| `lib/seo/llms-content.ts` (`llmsShort()` / `llmsFull()`, hand-written Markdown missing pricing, how-it-works, templates, use-cases and the FAQ) | An `llmsRegistry()` built from the same sources the pages render: the puzzle-type registry (items without a path), the event modes and who-it's-for lists (text sections), the plan list, the how-it-works steps, the FAQ file, `listBrowsableTemplates()` and the use-cases. The two routes return `llmsResponse(llmsTxt(site, registry))` and `llmsResponse(llmsFullTxt(site, registry))`; the D19 200 KB cap is the full file's default budget, enforced rather than logged. Keep `captureAiCrawlerHit` in the routes |
+| `app/robots.ts` with `MARKETING_PATHS`, `NOINDEX_PREFIXES` and `AI_CRAWLER_USER_AGENTS` (8 bots, `Claude-Web` among them, `OAI-SearchBot`, `Claude-SearchBot`, `Claude-User`, `Perplexity-User` missing), `isProductionOrigin` | `definePaths` with those same constants (section 1); `defineSite({ …, indexable: isIndexable({ env: process.env.VERCEL_ENV, host: env.NEXT_PUBLIC_APP_URL, productionHosts: ["acmehunts.example.com"] }) })`; `app/robots.ts` becomes `return robotsPolicy(site, { crawlers })` (section 3), which also stops blocking the event pages of every org whose slug starts with a private prefix; `proxy.ts`'s `shouldNoIndex` becomes `robotsHeader(site, pathname, { extra: ["noarchive", "nosnippet"] })`, the header it sends today (sign-in and sign-up, now noindex rather than private, drop `nofollow`); `app/sitemap.ts` uses `pathEntries(site)` plus the template, use-case and event rows with their `updatedAt` and `onInvalid`, never `now`. `marketing-paths.test.ts`'s collision test is built into `definePaths`. robots.txt loses its `Host:` line, which Google and Bing ignore |
+| `lib/seo/llms-content.ts` (`llmsShort()` / `llmsFull()`, hand-written Markdown missing pricing, how-it-works, templates, use-cases and the FAQ) | An `llmsRegistry()` built from the same sources the pages render: the puzzle-type registry (items without a path), the event modes and who-it's-for lists (text sections), the plan list, the how-it-works steps, the FAQ file, `listBrowsableTemplates()` and the use-cases. The two routes return `llmsResponse(llmsTxt(site, registry))` and `llmsResponse(llmsFullTxt(site, registry))`; its 200 KB cap is the full file's default budget, enforced rather than logged. Keep `captureAiCrawlerHit` in the routes |
 | `app/opengraph-image.tsx` (a `linear-gradient` card) | `shareImageResponse` with `theme.backgroundImage` for the gradient |
 
-The title fixes (the doubled "— Riddler Go" on pricing, templates and use-case pages) come from `pageMetadata` with the plain title. The missing share image on `/pricing` and `/how-it-works` comes from the site default.
+The title fixes (the doubled "— Acme Hunts" on pricing, templates and use-case pages) come from `pageMetadata` with the plain title. The missing share image on `/pricing` and `/how-it-works` comes from the site default.
 
 ## Replacing the reference site's own SEO code
 
@@ -590,7 +590,7 @@ it.each([
 
 `titleFits` and `descriptionFits` are the two halves on their own, each returning `{ ok, issues, ... }` instead of throwing, for a test that wants to assert on the detail rather than just pass or fail. `titleFits` reads a Next `Metadata["title"]` in any of its shapes (a plain string, or the resolved `{ absolute, default }`); `descriptionFits` defaults to 50–155 characters, the range a search result shows without cutting it, and both take their own `min`/`max`/`brand` overrides.
 
-**A whole batch of titles, at once** (0.5) — generalized from a hiking site's `page-titles.test.ts` (one `it.each` for the length and brand, a second test for uniqueness) and a client app's `seed-posts.test.ts`:
+**A whole batch of titles, at once** (0.5) — generalized from two earlier apps' `page-titles.test.ts` (one `it.each` for the length and brand, a second test for uniqueness) and `seed-posts.test.ts`:
 
 ```ts
 import { expectTitlesFit, assertTitlesFit } from "@adminigloo/seo/testing";
@@ -605,7 +605,7 @@ it("every public page's title fits and is unique", () => {
 
 Pass already-rendered titles (brand included) with no `suffix`. `expectTitlesFit` returns every offending title (`{ key, title, issues }[]`, empty when none) instead of throwing; `unique: false` skips the uniqueness check when a batch is allowed to repeat on purpose.
 
-**A page, or an `llmsTxt`/`llmsFullTxt` file, never states a claim it shouldn't** (0.5) — generalized from a hiking site's `llms-claims.test.ts`:
+**A page, or an `llmsTxt`/`llmsFullTxt` file, never states a claim it shouldn't** (0.5) — generalized from an earlier app's `llms-claims.test.ts`:
 
 ```ts
 import { expectNoBannedClaims, assertNoBannedClaims } from "@adminigloo/seo/testing";

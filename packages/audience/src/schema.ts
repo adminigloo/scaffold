@@ -37,12 +37,12 @@ const idColumn = () => text("id").primaryKey().$defaultFn(newAudienceId);
 
 /**
  * The four tables, under a prefix the app chooses (default `aig_audience_`,
- * which collides with nothing in Riddler Go, Road Rally or the AdminIgloo
+ * which collides with nothing in the apps it was built for or the AdminIgloo
  * template). Every table, index and constraint name is built from the prefix,
  * so two sets can live in one database and a migration generated from the
  * default reproduces these names exactly.
  *
- *   rules — what an admin said ("everyone @riddlergo.com"). Never deleted:
+ *   rules — what an admin said ("everyone @acmehunts.example"). Never deleted:
  *           removing sets disabled_at.
  *   marks — what does not count: a subject (a visitor, a user, an org, an
  *           event, an order, a session) and why. Reports leave out rows whose

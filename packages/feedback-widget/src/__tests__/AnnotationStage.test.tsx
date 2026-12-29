@@ -7,8 +7,8 @@ import type { ScreenshotData } from "../types.js";
 
 /**
  * The annotation stage reports the reporter's marks to the form, so closing
- * mid-annotation asks "Discard this feedback?" (ported from Ask Lou,
- * cb11e5b6): each mark is reported once drawn (Ask Lou's canvas was one
+ * mid-annotation asks "Discard this feedback?" (ported from an earlier
+ * app): each mark is reported once drawn (that app's canvas was one
  * behind, so the first mark went unreported), and a shape still being dragged
  * out or a typed-in text label counts too.
  *

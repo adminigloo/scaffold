@@ -50,7 +50,7 @@ A card video moves the parts of a signed card. A **scene** is the app's own
 drawing: a little stage it draws itself (a canvas, its characters as live SVG,
 an effects layer over them) that loops. The app says how to draw any moment;
 the package shows it live, copies a still and makes the MP4. It was built from
-a LinkedIn post (Nov 2026): two keepers, a rooster that crosses from
+a fan site's LinkedIn post (Nov 2026): two keepers, a rooster that crosses from
 one world into the other, lightning, and a foot from the sky.
 
 ```tsx
@@ -176,7 +176,7 @@ chosen (`cardFormats(tenantId, { look })`, `GET v1/admin/card-formats?look=`,
 - **The samples show your looks.** `sampleCardSets(undefined, { looks })`
   adds a set per look, with a video for each of its sizes.
 
-## New in 0.2 (from Almanac's month of posting by hand)
+## New in 0.2 (from an earlier app's month of posting by hand)
 
 - **One card per post**, a tab per platform, and "Approve all" on each post
   (a card per platform read as the same post over and over). `<PostQueue>`

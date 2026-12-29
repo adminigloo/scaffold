@@ -215,7 +215,7 @@ export interface FeedbackBoardProps {
   onCreateInColumn?: (statusKey: string) => void;
   /**
    * The company's epics (0.12.0): a card whose `epicId` is one of them shows
-   * the epic's badge. Ask Lou's board never showed a card's epic.
+   * the epic's badge. The earlier app's board never showed a card's epic.
    */
   epics?: ReadonlyArray<BoardEpicView>;
   /** See `BoardTheme`. Default `auto`. */
@@ -324,7 +324,7 @@ export interface TicketPanelProps {
   /**
    * The company's epics (0.12.0): with `onUpdate`, the ticket's Epic is picked
    * from those still being worked on (`onUpdate({ epicId })`). The ticket's
-   * own epic is always shown, finished or not (Ask Lou's picker showed "No
+   * own epic is always shown, finished or not (the earlier app's picker showed "No
    * epic" for a ticket in a completed one).
    */
   epics?: ReadonlyArray<BoardEpicView> | null;

@@ -6,7 +6,7 @@ export interface AudienceRule {
   tenantId: string;
   kind: RuleKind;
   value: string;
-  /** Free words for the admin list ("Rachel's consultant"). Never used for matching. */
+  /** Free words for the admin list ("Robin's consultant"). Never used for matching. */
   reasonLabel: string | null;
   note: string | null;
   createdBy: string | null;
@@ -81,7 +81,7 @@ export type NewAudienceRun = Omit<AudienceRun, "id">;
  * plan) ride along to the app's own `isInternal` callback untouched.
  */
 export interface AudienceUser {
-  /** A string id, or a number (Road Rally's ids are integers): it is compared and stored as its digits. */
+  /** A string id, or a number (a MySQL app's ids are integers): it is compared and stored as its digits. */
   id: string | number;
   email?: string | null;
   /**

@@ -1,15 +1,15 @@
-**Ask Lou: epics, staff ticket creation and column admin, with package designs for each**
+**The finance app: epics, staff ticket creation and column admin, with package designs for each**
 
-Ask Lou root is `C:\Users\dalli\askLou\SquireSolutions`. Paths below are relative to it unless they name scaffold, Riddler Go or the testbed. Everything was read in code (the in-repo docs are stale). Anything not confirmed in code is marked INFERRED.
+The finance app root is `finance-app`. Paths below are relative to it unless they name scaffold, the event app or the testbed. Everything was read in code (the in-repo docs are stale). Anything not confirmed in code is marked INFERRED.
 
 ## Headline
-- **Epics:** Ask Lou has a full epic system: a list page, a detail page, a picker in the drawer and on the full ticket page, an epic filter on the board, and assign/remove. But a board card never shows its epic. `EpicBadge` is never rendered anywhere, even though `listTickets` already returns `epicName`/`epicColor` (`src/server/api/routers/adminSupport.ts:400-403`). The Kanban card has no epic code at all.
+- **Epics:** The finance app has a full epic system: a list page, a detail page, a picker in the drawer and on the full ticket page, an epic filter on the board, and assign/remove. But a board card never shows its epic. `EpicBadge` is never rendered anywhere, even though `listTickets` already returns `epicName`/`epicColor` (`src/server/api/routers/adminSupport.ts:400-403`). The Kanban card has no epic code at all.
 - **Staff ticket creation:** there is no create action on the board itself. "New Ticket" is a link to a separate full page (`src/app/admin/support/board/page.tsx:947-953`, `src/app/admin/support/page.tsx:418-424`). The only in-context create is the per-group "Add ticket" modal on the epic detail page.
 - **Columns:** they are edited only under Settings → Statuses, never on the board. The board's only link there is inside a migration-warning banner (`board/page.tsx:100-105`). Reorder is not possible from the UI: the drag handle is decoration and nothing calls `reorderStatuses`. Delete-with-tickets is guarded against a column that is never written. Renaming the slug strands every ticket in that column.
-- **AdminIgloo is already ahead on column admin.** In `@adminigloo/feedback` the key can't be changed (`scaffold/packages/feedback/src/index.ts:955-973`). Delete counts the tickets actually in the column, by key (`index.ts:1040-1062`). New tickets land in the first non-terminal column (`index.ts:556-568`). What's missing is the UI, and an adapter so a foreign ticket table like Riddler Go's can use it.
+- **AdminIgloo is already ahead on column admin.** In `@adminigloo/feedback` the key can't be changed (`scaffold/packages/feedback/src/index.ts:955-973`). Delete counts the tickets actually in the column, by key (`index.ts:1040-1062`). New tickets land in the first non-terminal column (`index.ts:556-568`). What's missing is the UI, and an adapter so a foreign ticket table like the event app's can use it.
 - **No AdminIgloo package has epics or staff ticket creation.** The insert path and `nextTicketNumber` sit inside the `createFeedbackHandlers` closure (`index.ts:457-553`), so there is no exported `createTicket`.
 
-## 1. Ask Lou epics
+## 1. The finance app epics
 
 ### Data model
 - **Table `epic`** (`src/server/db/schema.ts:7138-7173`):
@@ -83,9 +83,9 @@ The "health" sort is a stand-in (updatedAt) on the server and re-sorted in the b
    - It doesn't check the target epic's status, so you can assign to a completed or archived epic (`epic.ts:767-780`).
    - It only adds: unchecking a pre-checked ticket in the modal does not remove it (`AssignTicketsModal.tsx:766-769`).
    - A ticket already in another epic is moved silently; the modal only labels "in epic" for the current epic (`:707-711`).
-9. **"Recent epics" is built from the admin audit log** (`epic.ts:334-384`), which is Ask-Lou-specific.
+9. **"Recent epics" is built from the admin audit log** (`epic.ts:334-384`), which is finance-app-specific.
 
-## 2. Staff ticket creation in Ask Lou
+## 2. Staff ticket creation in the finance app
 
 ### Entry points
 - **"New Ticket" button** on the list and the board. It's a Link to the full page `/admin/support/new` (`page.tsx:418-424`, `board/page.tsx:947-953`). It isn't hidden by permission in the UI; only the server checks.
@@ -120,7 +120,7 @@ The "health" sort is a stand-in (updatedAt) on the server and re-sorted in the b
 - **Hardcoded categories.** The server only accepts bug / feature_request / billing / general / data_issue (`adminSupport.ts:59`, `:1052`). The configured category list is bug, ui_fix, feature_request, performance, data_issue, question, billing, other (`src/server/db/seeds/feedbackDefaults.ts:186-250`). So staff can't file ui_fix, performance, question or other. And "general", the default, has no category row, so the drawer shows the raw key (`TicketDrawer.tsx:417`).
 - **"+ Add ticket" ignores its column.** `presetStatus` is declared in the modal's props but never destructured (`AddChildTicketModal.tsx:22` vs `:26-32`). The server has no status field anyway. "+ Add ticket" on the Done group creates a ticket that shows up under Open.
 
-## 3. Column (status) admin in Ask Lou
+## 3. Column (status) admin in the finance app
 
 ### Where it lives
 Columns are edited at Settings → "Statuses" tab (`src/app/admin/settings/page.tsx:14-17`, `:67`), which renders `src/app/admin/settings/feedback-statuses/page.tsx`. Mutations require `admin.settings.edit`; reads require `admin.support.view` (`src/server/api/routers/feedbackConfig.ts:26`, `:102`, `:185`, `:281`, `:331`).
@@ -135,7 +135,7 @@ Tickets point at a status by the varchar `status` = name. A `statusId` column al
 
 ### What can be changed
 
-| Change | Status in Ask Lou |
+| Change | Status in the finance app |
 | --- | --- |
 | Add | Works. Slug is generated from the typed name (`page.tsx:123-135`); placed at max sort + 10 (`feedbackConfig.ts:125-132`). |
 | Relabel / recolour / description | Works. |
@@ -157,7 +157,7 @@ Tickets point at a status by the varchar `status` = name. A `statusId` column al
 - **Nothing protects statuses the code depends on.** The workflow references kickback, testing, ready_to_deploy, completed, closed and in_progress by name (`src/lib/supportWorkflow.ts:15-32`), and any of them can be deactivated.
 - **A duplicate slug** hits the unique index (`schema.ts:6310`). INFERRED: the user sees a raw database error.
 
-The workflow gates (Testing → only Completed or Kickback; Closed can't be reopened) are Ask-Lou-specific (`supportWorkflow.ts:42-130`, `components/useStatusTransitionGuard.tsx:111-165`).
+The workflow gates (Testing → only Completed or Kickback; Closed can't be reopened) are finance-app-specific (`supportWorkflow.ts:42-130`, `components/useStatusTransitionGuard.tsx:111-165`).
 
 ## 4. Package designs
 
@@ -175,16 +175,16 @@ The overlay and testbed pages can't be shipped as-is: they import the app's own 
 **Server / schema:**
 - Keep the existing `createStatus` / `updateStatus` / `deleteStatus` / `reorderStatuses`.
 - Add:
-  - Run the reorder in one transaction (both Ask Lou `feedbackConfig.ts:342-350` and AdminIgloo `index.ts:1069-1074` do one update per column without one).
+  - Run the reorder in one transaction (both the finance app `feedbackConfig.ts:342-350` and AdminIgloo `index.ts:1069-1074` do one update per column without one).
   - `deleteStatus(db, id, { moveTo })`: move the column's tickets, then delete.
   - An `isLocked` flag for keys the host's code writes. Locked columns can be relabelled but not deleted.
   - Optionally a `phase` field (todo / doing / waiting / done) so epic progress never needs names.
 
-**Foreign-app adapter (Riddler Go):**
-- The package's `deleteStatus` occupancy check reads the package's own `feedbackTickets` table (`index.ts:1052-1055`). Riddler needs to inject something like `tickets: { countByStatus(key), reassignStatus(from, to) }`. That means a factory such as `createStatusAdmin({ db, tickets })`, with the default bound to `feedbackTickets`.
-- Riddler must:
+**Foreign-app adapter (the event app):**
+- The package's `deleteStatus` occupancy check reads the package's own `feedbackTickets` table (`index.ts:1052-1055`). The event app needs to inject something like `tickets: { countByStatus(key), reassignStatus(from, to) }`. That means a factory such as `createStatusAdmin({ db, tickets })`, with the default bound to `feedbackTickets`.
+- The event app must:
   - Create the status table and seed its 4 keys (open, in_progress, resolved, closed; resolved and closed terminal).
-  - Replace its hardcoded statuses: `statusEnum` (`riddler-go-kanban/domain/feedback/types.ts:19`), the `$type` union (`db/schema/feedback.ts:27`) and `BOARD_STATUSES` (`app/admin/tickets/board/board-view.ts:29-34`).
+  - Replace its hardcoded statuses: `statusEnum` (`event-app-kanban/domain/feedback/types.ts:19`), the `$type` union (`db/schema/feedback.ts:27`) and `BOARD_STATUSES` (`app/admin/tickets/board/board-view.ts:29-34`).
   - Make "is it done" read `isTerminal` instead of names (`lib/feedback/admin.ts:222`, `app/admin/tickets/board/page.tsx:30`).
   - Lock "resolved", because the sitemap audit writes it (`lib/audit/sitemap-audit.ts:415`).
 - The status column is plain text with no CHECK constraint (`db/migrations/0000_dashing_jean_grey.sql` has none), so no column migration is needed.
@@ -198,7 +198,7 @@ Also `@adminigloo/feedback`.
 - A controlled `NewTicketDialog`. Props: `statuses`, `categories`, optional `assignees` / `epics`, `defaultStatus`, and `onCreate(input) => Promise<{ ticketNumber }>`. Throwing keeps the dialog open with the draft, the same contract as the panel.
 - Opened two ways on the board, both through `onCreate`:
   - A header "New ticket" button.
-  - A per-column "+" that pre-selects that column. This is the thing Ask Lou meant to do and never wired.
+  - A per-column "+" that pre-selects that column. This is the thing the finance app meant to do and never wired.
 - Title-only quick-add on Enter. After creating, show the number with a copy button and "create another".
 
 **Server:**
@@ -207,12 +207,12 @@ Also `@adminigloo/feedback`.
 - Emits `ticket.created`.
 - Schema: add `source` (widget | staff | api) and `createdBy` text.
 
-**Foreign adapter (Riddler Go):**
+**Foreign adapter (the event app):**
 - Its `onCreate` server action inserts into its own `feedback_tickets` and reuses `allocateNextTicketNumber` (`lib/feedback/submit.ts:52`).
 - It must fill required columns a staff ticket doesn't naturally have: `submittedByKind` (host | participant | anonymous; it needs a "staff" value or a convention) and `pagePathname` (`db/schema/feedback.ts`, roughly lines 44 and 55).
-- Gate it with Riddler's own admin check.
+- Gate it with the event app's own admin check.
 
-**Leave out:** company, auto-sprint, the assignment-rules engine, the error-log link, Ask Lou's audit log. Offer an `onAudit` hook instead.
+**Leave out:** company, auto-sprint, the assignment-rules engine, the error-log link, the finance app's audit log. Offer an `onAudit` hook instead.
 
 ### C. Epics
 A new `./epics` entry plus board props; package boundary is decided in section 5.
@@ -228,23 +228,23 @@ A new `./epics` entry plus board props; package boundary is decided in section 5
 **Server + schema:**
 - `feedback_epics` table: id, name, description, status, color (any CSS colour), owner (text, like `assignee`), targetDate, completedAt, archivedAt, createdAt, updatedAt, createdBy.
 - Nullable `epicId` on `feedbackTickets`.
-- Functions: `listEpics` (with progress), `getEpic`, create, update, `setEpicStatus` (Ask Lou's transitions and stamps), `setEpicMembership({ add, remove })` (refuses archived epics), `deleteEpic` (returns occupied with counts that include archived tickets; offers "detach all").
+- Functions: `listEpics` (with progress), `getEpic`, create, update, `setEpicStatus` (the finance app's transitions and stamps), `setEpicMembership({ add, remove })` (refuses archived epics), `deleteEpic` (returns occupied with counts that include archived tickets; offers "detach all").
 - One pure `epicProgress(tickets, statuses)` used by the list, the detail page and health, so they can't disagree. Done = `isTerminal`; not started = the landing column; everything else = in progress.
 - Auto-bump to in_progress when a ticket leaves the landing column, called from move, create and membership changes.
 - Health uses `lastActivityAt`. The package tickets table has no `updatedAt` (`scaffold/packages/feedback/src/schema.ts:126-206`); use the latest of statusChangedAt, the last message, and createdAt.
 
-**Foreign adapter (Riddler Go):**
+**Foreign adapter (the event app):**
 - It adopts the `feedback_epics` table and adds an `epic_id` text column to its own `feedback_tickets`.
 - It provides `{ ticketsForEpics(ids) → { epicId, status, archived, lastActivityAt }[], setTicketsEpic(ids, epicId | null) }`.
-- Riddler has `updatedAt` (`db/schema/feedback.ts`, about line 53) but no `archivedAt` or `statusChangedAt`. Its columns already carry `isTerminal`.
+- The event app has `updatedAt` (`db/schema/feedback.ts`, about line 53) but no `archivedAt` or `statusChangedAt`. Its columns already carry `isTerminal`.
 
 **Leave out:**
 - Owner as an admin-user foreign key.
 - "Recent epics" built from the audit log.
 - The company / page / submitter filters in `getAssignableTickets`, which use MySQL-specific queries (`epic.ts:475-511`).
 - Sprints.
-- The status emoji map in `CopyEpicSummaryButton`, which is tied to Ask Lou's status names. A generic summary built from the progress buckets is fine.
+- The status emoji map in `CopyEpicSummaryButton`, which is tied to the finance app's status names. A generic summary built from the progress buckets is fine.
 
 ## 5. Package map: options and decisions for you
 - **Epics:** one option is to ship them as the `./epics` entry inside `@adminigloo/feedback` (same install, same key), turned on by props. The other is a separate `@adminigloo/feedback-epics` that depends on feedback. A separate package avoids nothing, because the board itself has to render the epic badge and filter. INFERRED: the "Kanban board is only partial" problem you raised mostly goes away if the board package ships every Kanban affordance (filters, create, columns, epics) and the README states clearly which props or entry points turn each one on.
-- **Permissions:** Ask Lou shows buttons to everyone and relies on the server to refuse. The package UI should take `can: { createTicket, manageColumns, manageEpics }` so it can hide those controls.
+- **Permissions:** The finance app shows buttons to everyone and relies on the server to refuse. The package UI should take `can: { createTicket, manageColumns, manageEpics }` so it can hide those controls.

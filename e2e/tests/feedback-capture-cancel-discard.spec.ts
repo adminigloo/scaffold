@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 /**
- * The fixes ported from Ask Lou (cb11e5b6), in a real browser:
+ * The fixes ported from an earlier app, in a real browser:
  *
  *   1. A <select> in the screenshot shows the option the person CHOSE, not the
  *      first one (the copy carries the value as an attribute a select ignores).

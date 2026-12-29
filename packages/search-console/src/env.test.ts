@@ -5,7 +5,7 @@ import { GSC_ENV_VARS, GSC_PRIVATE_KEY, GSC_PROPERTY, GSC_SERVICE_ACCOUNT_EMAIL,
 
 describe("env.ts — import-free, safe for a client component", () => {
   it("has zero import statements in its own source", () => {
-    // The whole point of this file (see its module comment): a client
+    // The whole point of this file (see its module comment): an earlier
     // app crashed an admin page by importing these names from a module
     // that also imported the database client. Parse this file's own
     // source so that failure mode can never come back unnoticed.

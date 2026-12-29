@@ -1,5 +1,5 @@
 /**
- * Brand colour and contrast (contract 5.2). The maths is Riddler Go's
+ * Brand colour and contrast (contract 5.2). The maths is an earlier app's
  * `domain/branding/schema.ts`, re-implemented: WCAG 2.x channel
  * linearisation, the 0.2126/0.7152/0.0722 luminance weights, and
  * (L1 + 0.05) / (L2 + 0.05).

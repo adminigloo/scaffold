@@ -56,7 +56,7 @@ export class UnknownAuditActionError extends Error {
  * Modelled on `definePermissions`, and for the same reason: the value is not
  * the record, it is that there is exactly ONE record.
  *
- * askLou logs some of its actions as inline string literals at the call site —
+ * An earlier app logs some of its actions as inline string literals at the call site —
  * `insert(auditLog).values({ action: "invoice.exported" })` — so an audit
  * sweep that greps the registry misses them entirely. Nothing is broken and
  * nothing is empty; the report is just quietly short, and the actions missing

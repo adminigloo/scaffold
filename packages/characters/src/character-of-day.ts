@@ -14,7 +14,7 @@ import { opensAt } from "./cards.js";
  * hash mixes its low bits poorly, and picking from a short pool (3 cards, say) is exactly
  * `% from.length` on those low bits — a bare hash gave every "traveler-N" the same card
  * for every N mod 3, since 31^k happened to land on a multiple of 3 for this string's
- * length (found building Hinderstap by this file's own tests).
+ * length (found building a fan site's keepers, by this file's own tests).
  */
 function hash(s: string): number {
   let h = 0x811c9dc5; // FNV-1a's 32-bit offset basis

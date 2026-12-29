@@ -82,8 +82,8 @@ export function emailDomain(email: string): string {
 }
 
 /**
- * A domain as typed in a rule: "@RiddlerGo.com", "*.test", "riddlergo.com."
- * all become the bare suffix ("riddlergo.com", "test"). Matching is the
+ * A domain as typed in a rule: "@AcmeHunts.example", "*.test", "acmehunts.example."
+ * all become the bare suffix ("acmehunts.example", "test"). Matching is the
  * domain itself or any subdomain of it.
  */
 export function normalizeDomain(value: string): string | null {
@@ -223,7 +223,7 @@ export function normalizeRuleValue(kind: RuleKind, raw: string): string {
     }
     case "email_domain": {
       const domain = normalizeDomain(value);
-      if (!domain) throw new RuleValueError(`"${value}" is not a domain (try riddlergo.com).`);
+      if (!domain) throw new RuleValueError(`"${value}" is not a domain (try example.com).`);
       return domain;
     }
     case "email_pattern": {

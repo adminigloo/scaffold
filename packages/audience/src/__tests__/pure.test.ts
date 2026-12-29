@@ -65,9 +65,9 @@ describe("normalisation", () => {
   });
 
   it("domains and hosts", () => {
-    expect(normalizeDomain("@RiddlerGo.com")).toBe("riddlergo.com");
+    expect(normalizeDomain("@AcmeHunts.example")).toBe("acmehunts.example");
     expect(normalizeDomain("*.test")).toBe("test");
-    expect(normalizeDomain("riddlergo.com.")).toBe("riddlergo.com");
+    expect(normalizeDomain("acmehunts.example.")).toBe("acmehunts.example");
     expect(normalizeDomain("not a domain")).toBeNull();
     expect(normalizeHost("WWW.Example.com:443")).toBe("www.example.com");
     expect(normalizeHost("https://app.example.com/path?q=1")).toBe("app.example.com");
@@ -102,11 +102,19 @@ describe("normalisation", () => {
     expect(() => normalizeRuleValue("nope" as never, "x")).toThrow(RuleValueError);
   });
 
+  it("refuses a value that is not a domain with the form's sentence, its example a reserved domain", () => {
+    for (const value of ["has space.com", "not a domain", "@", "a..b"]) {
+      expect(() => normalizeRuleValue("email_domain", value), value).toThrow(RuleValueError);
+      expect(() => normalizeRuleValue("email_domain", value), value).toThrow(`"${value}" is not a domain (try example.com).`);
+    }
+    expect(normalizeRuleValue("email_domain", "example.com")).toBe("example.com");
+  });
+
   it("a whole rule input: labels trimmed, dates read", () => {
-    expect(normalizeRuleInput({ kind: "email", value: "A@B.co", reasonLabel: "  Rachel  ", note: "", appliesFrom: "2026-07-01" })).toEqual({
+    expect(normalizeRuleInput({ kind: "email", value: "A@B.co", reasonLabel: "  Robin  ", note: "", appliesFrom: "2026-07-01" })).toEqual({
       kind: "email",
       value: "a@b.co",
-      reasonLabel: "Rachel",
+      reasonLabel: "Robin",
       note: null,
       appliesFrom: new Date("2026-07-01T00:00:00Z"),
     });
@@ -179,20 +187,20 @@ describe("masking for the analytics role", () => {
       id: "r",
       tenantId: "t",
       kind: "email",
-      value: "rachel@gmail.com",
-      reasonLabel: "rachel@gmail.com's laptop",
-      note: "asked by dallin@riddlergo.com",
-      createdBy: "dallin@riddlergo.com",
+      value: "robin@gmail.com",
+      reasonLabel: "robin@gmail.com's laptop",
+      note: "asked by jordan@acmehunts.example",
+      createdBy: "jordan@acmehunts.example",
       createdAt: new Date(),
       disabledAt: null,
       disabledBy: null,
       appliesFrom: null,
     };
     const masked = maskRule(base, createMasker("s"));
-    expect(JSON.stringify(masked)).not.toContain("rachel@");
-    expect(JSON.stringify(masked)).not.toContain("dallin@");
+    expect(JSON.stringify(masked)).not.toContain("robin@");
+    expect(JSON.stringify(masked)).not.toContain("jordan@");
     expect(masked.value).toMatch(/^r\*\*\*@gmail\.com · /);
-    expect(maskRule({ ...base, kind: "email_domain", value: "riddlergo.com" }, createMasker("s")).value).toBe("riddlergo.com");
+    expect(maskRule({ ...base, kind: "email_domain", value: "acmehunts.example" }, createMasker("s")).value).toBe("acmehunts.example");
     expect(maskRule({ ...base, kind: "user", value: "user_2abcdef" }, createMasker("s")).value).toMatch(/^use••• · [0-9a-f]{4}$/);
   });
 });
@@ -210,8 +218,8 @@ describe("keys", () => {
 
   it("device tokens verify, expire, and refuse tampering or another tenant", () => {
     const now = new Date("2026-10-08T12:00:00Z");
-    const { token, linkId } = signDeviceToken(SECRET, { tenantId: "t1", by: "dallin@x.io", expiresAt: new Date(now.getTime() + 60_000), maxDevices: 3 });
-    expect(verifyDeviceToken(SECRET, "t1", token, now)).toMatchObject({ ok: true, by: "dallin@x.io", maxDevices: 3, linkId });
+    const { token, linkId } = signDeviceToken(SECRET, { tenantId: "t1", by: "jordan@x.io", expiresAt: new Date(now.getTime() + 60_000), maxDevices: 3 });
+    expect(verifyDeviceToken(SECRET, "t1", token, now)).toMatchObject({ ok: true, by: "jordan@x.io", maxDevices: 3, linkId });
     expect(verifyDeviceToken(SECRET, "t2", token, now)).toEqual({ ok: false, reason: "bad_signature" });
     expect(verifyDeviceToken(SECRET, "t1", token, new Date(now.getTime() + 120_000))).toEqual({ ok: false, reason: "expired" });
     const parts = token.split(".");
@@ -221,14 +229,14 @@ describe("keys", () => {
   });
 
   it("a device link does not carry its maker's email in readable form (a URL ends up in history, Referer headers and logs)", () => {
-    const { token } = signDeviceToken(SECRET, { tenantId: "t1", by: "jane.staff@riddlergo.com", expiresAt: new Date(Date.now() + 60_000), maxDevices: 5 });
+    const { token } = signDeviceToken(SECRET, { tenantId: "t1", by: "jane.staff@acmehunts.example", expiresAt: new Date(Date.now() + 60_000), maxDevices: 5 });
     const decoded = token
       .split(".")
       .map((part) => Buffer.from(part, "base64url").toString("latin1"))
       .join(" ");
-    expect(token).not.toContain(Buffer.from("jane.staff@riddlergo.com").toString("base64url"));
+    expect(token).not.toContain(Buffer.from("jane.staff@acmehunts.example").toString("base64url"));
     expect(decoded).not.toContain("jane.staff");
-    expect(decoded).not.toContain("riddlergo");
+    expect(decoded).not.toContain("acmehunts");
   });
 
   it("refuses a placeholder secret (fewer than 10 different characters), not only a short one", () => {
@@ -373,7 +381,7 @@ describe("email normalisation edge cases", () => {
     expect(normalizeEmail(`${"a".repeat(250)}@x.io`)).toBeNull();
     expect(normalizeEmail("max@bücher.de")).toBe("max@xn--bcher-kva.de");
     expect(normalizeDomain("Bücher.DE")).toBe("xn--bcher-kva.de");
-    expect(asciiDomain("riddlergo.com")).toBe("riddlergo.com");
+    expect(asciiDomain("acmehunts.example")).toBe("acmehunts.example");
   });
 
   it("ids: digits for numbers, refused when empty, too long or carrying control characters", () => {
@@ -442,13 +450,13 @@ describe("masking for the analytics role, beyond full addresses", () => {
   });
 
   it("an email pattern naming a person is shortened, not shown", () => {
-    const masked = maskRule({ ...base, kind: "email_pattern", value: "rachel.smith" }, createMasker("s"));
-    expect(masked.value).not.toContain("rachel.smith");
-    expect(masked.value).toMatch(/^rac••• · [0-9a-f]{4}$/);
+    const masked = maskRule({ ...base, kind: "email_pattern", value: "robin.hale" }, createMasker("s"));
+    expect(masked.value).not.toContain("robin.hale");
+    expect(masked.value).toMatch(/^rob••• · [0-9a-f]{4}$/);
   });
 });
 
-describe("the read side without SQL (Road Rally builds sessions in JavaScript)", () => {
+describe("the read side without SQL (a MySQL app builds sessions in JavaScript)", () => {
   const at = (iso: string) => new Date(iso);
   const mark = (
     subjectKind: "visitor" | "session" | "user",

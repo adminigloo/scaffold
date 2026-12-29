@@ -80,7 +80,7 @@ describe("isLocalRun (env 0.4): looks like the founder's own machine, production
     const { isLocalRun } = await import("../app-env.js");
     expect(isLocalRun({ NODE_ENV: "production", VERCEL_ENV: "production", NEXT_PUBLIC_APP_URL: "http://localhost:3000" })).toBe(false);
     expect(isLocalRun({ NODE_ENV: "production", APP_ENV: "staging", NEXT_PUBLIC_APP_URL: "http://localhost:3000" })).toBe(false);
-    expect(isLocalRun({ NODE_ENV: "production", NEXT_PUBLIC_APP_URL: "https://almanac.example.com" })).toBe(false);
+    expect(isLocalRun({ NODE_ENV: "production", NEXT_PUBLIC_APP_URL: "https://app.example.com" })).toBe(false);
     expect(isLocalRun({ NODE_ENV: "production" })).toBe(false);
     expect(isLocalRun({ NODE_ENV: "development" })).toBe(true);
   });

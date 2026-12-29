@@ -104,7 +104,7 @@ export function slugify(value: string): string {
 /**
  * Drop `undefined`, `null`, empty strings and empty arrays, recursively, and
  * then any object left empty. This is why a node never carries
- * `"sameAs": []` (trailcards shipped exactly that). `0`, `false` and `"0"`
+ * `"sameAs": []` (an earlier app shipped exactly that). `0`, `false` and `"0"`
  * are values and stay.
  */
 export function compact<T>(value: T): T {

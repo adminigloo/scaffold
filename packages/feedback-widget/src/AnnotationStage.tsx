@@ -51,7 +51,7 @@ export function AnnotationStage({
   }, [annotation.annotations, onAnnotationsChange]);
 
   // Reported from the committed list in an effect, so each mark is counted
-  // once it is drawn — never one behind (Ask Lou's AnnotationCanvas reported
+  // once it is drawn — never one behind (an earlier app's AnnotationCanvas reported
   // the list from before its own update, so the first mark went unreported).
   // A shape mid-drag and a typed-in text label count too.
   const hasWork = annotation.annotations.length > 0 || annotation.hasPendingMark;
@@ -90,8 +90,8 @@ export function AnnotationStage({
     // browser's own mousedown default runs AFTER the pointerdown that opened
     // a text label and focused it: it moved focus to the dialog, the label
     // blurred, and an empty label closes on blur — so the Text tool opened
-    // and shut in the same click in Chromium (caught by
-    // e2e/tests/feedback-ask-lou-0.6.spec.ts).
+    // and shut in the same click in Chromium (caught by the widget's 0.6
+    // end-to-end test).
     onMouseDown: (event: ReactMouseEvent<HTMLCanvasElement>) => event.preventDefault(),
   };
 

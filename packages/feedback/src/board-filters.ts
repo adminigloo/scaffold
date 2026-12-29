@@ -4,10 +4,10 @@
  * no zod — the browser (./board) and the server (.) share this one file, so a
  * filter the toolbar writes is exactly the filter the server parses.
  *
- * Ask Lou's model, with its rough edges filed off:
+ * An earlier app's model, with its rough edges filed off:
  *
  *   - OR within a field, AND across fields, and search ANDs with them too
- *     (Ask Lou's search silently dropped every other filter).
+ *     (that app's search silently dropped every other filter).
  *   - ONE set of names for the address bar and the request: `status`,
  *     `priority`, `category`, `assignee`, `epic` (0.12.0), `source`, `q`,
  *     `from`, `to`, `archived` — so a shared link and a refresh read the same board.

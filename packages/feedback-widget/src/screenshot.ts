@@ -3,7 +3,7 @@ import { redactClone } from "./redaction.js";
 import type { ScreenshotData, WholePageScreenshot } from "./types.js";
 
 /**
- * Ported from Ask Lou's capture path, then corrected in a real browser. The
+ * Ported from an earlier app's capture path, then corrected in a real browser. The
  * screenshot must be exactly what the reporter was looking at.
  *
  * THE POSITION:FIXED PROBLEM, AND WHY THIS FILE IS MORE THAN ONE CALL.
@@ -23,7 +23,7 @@ import type { ScreenshotData, WholePageScreenshot } from "./types.js";
  * runs `captureOverlays` BEFORE opening its own UI (so the reporter's modal is
  * still on screen) and stitches after.
  *
- * Ask Lou found layers by opt-in markers (`[data-chat-panel]`, `[data-modal]`),
+ * That app found layers by opt-in markers (`[data-chat-panel]`, `[data-modal]`),
  * which works in an app whose every modal you wrote. A package a stranger
  * installs cannot know their markers, so layers are found by what actually
  * makes them go missing — computed `position: fixed`, the top layer, and
@@ -125,7 +125,7 @@ export const CAPTURE_TIME_LIMIT_MS = 12_000;
  * refuses a request body over 4.5 MB before it gets there), and a data URL is
  * 4/3 of the file's bytes. A picture over it was refused and the report went
  * without one; a whole page many screens tall, or a very large screen at 2x,
- * can be. Ported from a sibling app's fix.
+ * can be. Ported from an earlier app.
  */
 export const UPLOAD_MAX_DATA_URL_LENGTH = Math.floor((4_000_000 * 4) / 3);
 
@@ -181,7 +181,7 @@ export function encodeJpegWithinBudget(
  * cost the full wait. They are asked to load now (`eager`), and the returned
  * function puts each one's own `loading` back as it was written, so the page
  * goes on loading its images as it scrolls. The caller runs it once the copy
- * is made or cancelled. Ported from a sibling app's fix.
+ * is made or cancelled. Ported from an earlier app.
  */
 export function askForLazyImages(doc: Document = document): () => void {
   const lazy = Array.from(doc.getElementsByTagName("img")).filter(
@@ -230,7 +230,7 @@ function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
  * The clone walk yields to the event loop every YIELD_EVERY nodes, which lets
  * that commit land mid-clone, and the library then throws on
  * `body.appendChild`: in 0.5.0 every capture of a page that takes more than a
- * moment to copy failed ("Taking a screenshot didn't work"; Stonelight's
+ * moment to copy failed ("Taking a screenshot didn't work"; the reference site's
  * /feedback page, 2026-12-07 — the e2e pages were all quick ones). So the
  * frame is made here, and its document is WRITTEN synchronously (open, write,
  * close: no navigation, so nothing can swap it later) before the clone
@@ -338,7 +338,7 @@ export function applySelectFix(node: Node): void {
  * knows better: `modern-screenshot` clones with `cloneNode`, and cloning an
  * `<input>` copies its live checkedness. That is read back here and written
  * as the attribute — on the clone only; the live page is never touched.
- * (Ask Lou's capture rewrite keeps checkbox/radio state too, cb11e5b6.)
+ * (The earlier app's capture rewrite keeps checkbox/radio state too.)
  */
 export function applyCheckedFix(node: Node): void {
   if (!(node instanceof Element) || node.tagName !== "INPUT") return;
@@ -355,7 +355,7 @@ export function applyCheckedFix(node: Node): void {
 /**
  * Markers that always count as an overlay (when they sit in a layer the page
  * capture drops). Layers are found without them; these keep the opt-in path
- * Ask Lou shipped — `[data-chat-panel]` is its chat window's marker — and let a
+ * the earlier app shipped — `[data-chat-panel]` is its chat window's marker — and let a
  * host tag a bespoke panel explicitly.
  */
 export const DEFAULT_OVERLAY_SELECTORS = [
@@ -542,7 +542,7 @@ function matchesAny(node: Element, selectors: readonly string[]): boolean {
  * bottom-right corner. On Tailwind v4 the shift is the independent CSS
  * `translate` property (computed `transform` is literally "none"); on v3 it is
  * `transform`. Neutralising only one of them is the fix that ships a corner
- * anyway — the sibling project (Riddler Go) did exactly that before finding the
+ * anyway — a sibling project did exactly that before finding the
  * second — so all four transform-family properties go. Animation is frozen for
  * the same reason: a zoom-in `scale` caught mid-flight is a shift too.
  *
@@ -949,8 +949,8 @@ const timeout = (ms: number) => new Promise<null>((resolve) => setTimeout(() => 
  * widget's own modal is up, the reporter's modal can be covered or dismissed,
  * and then there is nothing left to capture.
  *
- * `selectors` adds opt-in markers on top of the computed-style search (Ask
- * Lou's `[data-chat-panel]`, `[data-feedback-overlay]`); they too must sit in a
+ * `selectors` adds opt-in markers on top of the computed-style search (the
+ * earlier app's `[data-chat-panel]`, `[data-feedback-overlay]`); they too must sit in a
  * dropped layer. Sensitive content is redacted on each clone (redaction.ts).
  */
 export async function captureOverlays(
@@ -1140,8 +1140,8 @@ export async function stitchOverlays(
 // things too far apart for one screen: a number off to the side of a wide
 // table, the top and the bottom of a long list. It is the page's main
 // scrolling panel (or the window, when the page itself scrolls) copied in
-// full, scrolled-out rows and columns included. Ported from a sibling app's
-// fix and adapted to this capture: the sibling app
+// full, scrolled-out rows and columns included. Ported from an earlier app
+// and adapted to this capture: that app
 // measures and empties the page itself before copying; here the library's
 // own filter leaves out what a band doesn't need, and the overlays the
 // screen picture stitches back on are simply left out (a modal over the page
@@ -1149,7 +1149,7 @@ export async function stitchOverlays(
 
 /**
  * How long the whole page may take. It copies every row and column, so it is
- * much slower than the screen picture (a sibling app's biggest table, tens of
+ * much slower than the screen picture (an accounting app's biggest table, tens of
  * thousands of elements, takes about 45 seconds on a fast PC). It runs while
  * the feedback window is already open and blocks nothing.
  */
@@ -1167,7 +1167,7 @@ const WHOLE_PAGE_MIN_SCREEN_SHARE = 0.15;
 
 /**
  * The most elements one band of the whole page copies. Chrome draws a copy
- * with too much in it as nothing at all (in a sibling app, 3,200 elements drew fine,
+ * with too much in it as nothing at all (in one app, 3,200 elements drew fine,
  * 37,000 came out white), so a big page is copied in bands and stacked.
  */
 const WHOLE_PAGE_BAND_ELEMENTS = 6_000;

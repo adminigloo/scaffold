@@ -267,7 +267,7 @@ function makeFake(overrides: Partial<Fake> = {}): Fake {
   return {
     config: {
       sandbox: false,
-      hostDisplayName: "Dallin",
+      hostDisplayName: "Jordan",
       hostTimezone: "America/Denver",
       types: [
         {
@@ -297,7 +297,7 @@ function makeFake(overrides: Partial<Fake> = {}): Fake {
       end: iso(bookedStart + 30 * 60_000),
       typeName: "Intro call",
       durationMinutes: 30,
-      hostDisplayName: "Dallin",
+      hostDisplayName: "Jordan",
       hostTimezone: "America/Denver",
       inviteeName: "Ada",
       inviteeTimezone: "America/New_York",
@@ -542,7 +542,7 @@ test("books a time: a held countdown, the previous hold handed back, a full conf
   });
   // The number as the server stored it (E.164), not as typed — so a number
   // read in the wrong country is visible to the visitor right here.
-  await expect(page.getByText("Dallin will call you at +18015550143")).toBeVisible();
+  await expect(page.getByText("Jordan will call you at +18015550143")).toBeVisible();
   await expect(page.getByText("The call will come from +18015550100.")).toBeVisible();
   await expect(page.getByRole("link", { name: /Add to Google Calendar/ })).toHaveAttribute(
     "href",
@@ -698,7 +698,7 @@ test("sandbox: a persistent banner, labelled times, a preview confirmation and t
   await mount(page, fake);
 
   const banner = page.locator("[data-aibk-sandbox]");
-  await expect(banner).toContainText("Nothing is booked, nobody is emailed, and Dallin doesn't see it.");
+  await expect(banner).toContainText("Nothing is booked, nobody is emailed, and Jordan doesn't see it.");
   await expect(page.getByText("Sample times · sandbox")).toBeVisible();
   await timeButtons(page).first().click();
   await expect(banner).toBeVisible();
@@ -710,7 +710,7 @@ test("sandbox: a persistent banner, labelled times, a preview confirmation and t
   await expect(page.getByRole("heading", { name: "What happens on a real booking" })).toBeVisible();
   await expect(page.locator(".aibk-real li")).toHaveCount(4);
   const cta = page.locator("[data-aibk-real-cta]");
-  await expect(cta).toHaveText("Book a real call with Dallin →");
+  await expect(cta).toHaveText("Book a real call with Jordan →");
   await expect(cta).toHaveAttribute("href", "/real");
 
   await page.getByRole("button", { name: "Try another time in the sandbox" }).click();
@@ -858,7 +858,7 @@ test("manage: a past call and a still-unconfirmed request each say so, with the 
   await page.unrouteAll();
   await mount(page, requested, { manage: "mt_1" });
   await expect(page.getByText("Awaiting confirmation")).toBeVisible();
-  await expect(page.getByText("Dallin still has to confirm this time.")).toBeVisible();
+  await expect(page.getByText("Jordan still has to confirm this time.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Pick another time" })).toBeVisible();
 });
 
@@ -872,7 +872,7 @@ test("several types: a type picker, and switching type hands the hold back", asy
   });
   await mount(page, fake);
 
-  await expect(page.getByRole("heading", { name: "Book time with Dallin" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Book time with Jordan" })).toBeVisible();
   const intro = page.getByRole("button", { name: /Intro call/ });
   const deep = page.getByRole("button", { name: /Deep dive/ });
   await expect(intro).toHaveAttribute("aria-pressed", "true");
@@ -918,7 +918,7 @@ test("phone with code 1: a UK number missing its code is refused, 011 dials abro
   await bookByPhone(page, "011 44 20 7946 0958");
   await expect(page.getByRole("heading", { name: "You're booked" })).toBeVisible();
   expect(fake.books[0]).toMatchObject({ phone: "+442079460958", medium: "phone" });
-  await expect(page.getByText("Dallin will call you at +442079460958")).toBeVisible();
+  await expect(page.getByText("Jordan will call you at +442079460958")).toBeVisible();
   await expect(page.getByText("011 44 20 7946 0958")).toHaveCount(0);
 });
 
@@ -943,7 +943,7 @@ test("no email: the confirmation hands over the private link to copy and promise
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}/manage/mt_1`);
   // Video with no link saved: who sends it, not where.
-  await expect(page.getByText("Dallin will send you the link before the call.")).toBeVisible();
+  await expect(page.getByText("Jordan will send you the link before the call.")).toBeVisible();
   const text = await page.locator("[data-aibk-confirmation]").innerText();
   expect(text).not.toMatch(/on its way|confirmation email|check your email|link is in your/i);
 });
@@ -979,7 +979,7 @@ test("no email: the manage page never sends anyone to a confirmation email", asy
   locked.booking = { ...locked.booking, canCancel: false, canReschedule: false };
   await page.unrouteAll();
   await mount(page, locked, { manage: "mt_1" });
-  await expect(page.getByText("This booking can't be changed online any more. To change it, contact Dallin directly.")).toBeVisible();
+  await expect(page.getByText("This booking can't be changed online any more. To change it, contact Jordan directly.")).toBeVisible();
   await expect(page.getByText(/reply to your confirmation email/)).toHaveCount(0);
 
   // A request still waiting on the host.
@@ -988,7 +988,7 @@ test("no email: the manage page never sends anyone to a confirmation email", asy
   requested.booking = { ...requested.booking, status: "requested" };
   await page.unrouteAll();
   await mount(page, requested, { manage: "mt_1" });
-  await expect(page.getByText("Dallin still has to confirm this time. This page shows it as soon as they do.")).toBeVisible();
+  await expect(page.getByText("Jordan still has to confirm this time. This page shows it as soon as they do.")).toBeVisible();
 
   // Negative control: with email on, the old pointer is right and stays.
   const withEmail = makeFake();
@@ -1025,7 +1025,7 @@ test("sandbox manage link opened elsewhere: still the sandbox, the real CTA labe
     page.getByText("Sandbox calls only open in the browser that booked them, for 24 hours. Nothing real was booked."),
   ).toBeVisible();
   const real = page.locator("[data-aibk-real-cta]");
-  await expect(real).toHaveText("Book a real call with Dallin →");
+  await expect(real).toHaveText("Book a real call with Jordan →");
   await expect(real).toHaveAttribute("href", "/real");
   await expect(page.getByRole("link", { name: "Try the demo again" })).toHaveAttribute("href", "/demo");
   // Negative control for the review's bug: "Book a new time" into the real calendar.
@@ -1113,7 +1113,7 @@ function adminBooking(id: string, startMs: number, status: string, name: string,
     typeKey: "intro",
     typeName: "Intro call",
     hostId: "h1",
-    hostDisplayName: "Dallin",
+    hostDisplayName: "Jordan",
     status,
     start: iso(startMs),
     end: iso(startMs + 30 * 60_000),
@@ -1145,8 +1145,8 @@ function adminSeed(over: { emailsEnabled?: boolean; rescheduleFails?: boolean } 
     hosts: [
       {
         id: "h1",
-        displayName: "Dallin",
-        email: "dallin@booking.test",
+        displayName: "Jordan",
+        email: "jordan@booking.test",
         timezone: "America/Denver",
         meetingLink: null,
         phone: null,
@@ -1218,7 +1218,7 @@ test("admin: Finish setting up names what's unfinished, jumps to each fix, and c
 
   await page.getByRole("button", { name: "Add your meeting link" }).click();
   await expect(page.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => activeText(page)).toBe("You, as the host");
+  await expect.poll(() => activeText(page)).toBe("Jordan");
   const hostCard = page.locator('[data-aibk-card="host"]');
   await hostCard.getByLabel("Meeting link (video calls)").fill("https://meet.example.com/new");
   await hostCard.getByRole("button", { name: "Save", exact: true }).click();

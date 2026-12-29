@@ -14,7 +14,7 @@ import { Badge, Card, EmptyState, Input, Notice, cx } from "@/components/ui";
  * Copied source: restyle it freely. What must not move into this file is the
  * decision-making — which permissions exist, which of them are sealed, and
  * whether this person may change them all come back from `admin.permissionsFor`
- * already resolved. askLou is the counter-example: its client hook preferred
+ * already resolved. An earlier app is the counter-example: its client hook preferred
  * custom role permissions while most of its routers ignored them, so the button
  * appeared and the API refused it. One resolver, one answer, and the browser is
  * only ever told the result.

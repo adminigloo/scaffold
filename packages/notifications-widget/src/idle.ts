@@ -3,7 +3,7 @@
  * BO-25).
  *
  * The count is fetched on mount, every `pollMs` (default 60 s) while the page
- * is visible, and again at once on focus and on becoming visible (Ask Lou's
+ * is visible, and again at once on focus and on becoming visible (an earlier app's
  * bubble, without the drift: each wait starts after the last fetch).
  *
  * An office PC left on the schedule all day would otherwise ask sixty times

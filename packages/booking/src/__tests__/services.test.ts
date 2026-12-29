@@ -67,10 +67,10 @@ async function setup(
   const tenantId = tenant();
   const ctx: BookingContext = { db: t.db, tenantId, now: NOW, ...options.ctx };
   const host = await upsertHost(ctx, {
-    displayName: "Dallin Humphrey",
-    email: "dallin@adminigloo.com",
+    displayName: "Jordan Reynolds",
+    email: "jordan@adminigloo.com",
     timezone: "America/Denver",
-    meetingLink: "https://meet.example.com/dallin",
+    meetingLink: "https://meet.example.com/jordan",
     phone: "+1 801 555 0143",
     ...options.host,
   });
@@ -119,7 +119,7 @@ describe("config and slots", () => {
     const config = await getPublicConfig({ ...ctx, sandbox: true });
     expect(config).toEqual({
       sandbox: true,
-      hostDisplayName: "Dallin Humphrey",
+      hostDisplayName: "Jordan Reynolds",
       hostTimezone: "America/Denver",
       types: [
         {
@@ -283,12 +283,12 @@ describe("book", () => {
       typeName: "Intro call",
       typeKey: "intro",
       durationMinutes: 30,
-      hostDisplayName: "Dallin Humphrey",
+      hostDisplayName: "Jordan Reynolds",
       hostTimezone: "America/Denver",
       inviteeName: "Ada Lovelace",
       inviteeTimezone: "Europe/London",
       medium: "video",
-      meetingLink: "https://meet.example.com/dallin",
+      meetingLink: "https://meet.example.com/jordan",
       hostPhone: null,
       inviteMailbox: null,
       canCancel: true,
@@ -479,10 +479,10 @@ describe("events", () => {
     expect(created?.booking).toMatchObject({ inviteeEmail: "ada@example.com", notes: "Interested in the support console." });
     expect(created?.host).toEqual({
       userId: null,
-      displayName: "Dallin Humphrey",
-      email: "dallin@adminigloo.com",
+      displayName: "Jordan Reynolds",
+      email: "jordan@adminigloo.com",
       timezone: "America/Denver",
-      meetingLink: "https://meet.example.com/dallin",
+      meetingLink: "https://meet.example.com/jordan",
       phone: "+18015550143",
       inviteMailbox: null,
     });
@@ -550,11 +550,11 @@ describe("rules that span bookings", () => {
     const first = await book(ctx, invitee());
     const again = await book(ctx, invitee({ email: "grace@example.com" }));
     expect(new Set([first.booking.hostDisplayName, again.booking.hostDisplayName])).toEqual(
-      new Set(["Dallin Humphrey", "Second Host"]),
+      new Set(["Jordan Reynolds", "Second Host"]),
     );
     // The lower id took the first (both had zero upcoming).
     const lower = [host.id, second.id].sort()[0];
-    expect(first.booking.hostDisplayName).toBe(lower === host.id ? "Dallin Humphrey" : "Second Host");
+    expect(first.booking.hostDisplayName).toBe(lower === host.id ? "Jordan Reynolds" : "Second Host");
     expect(await code(book(ctx, invitee({ email: "third@example.com" })))).toBe("slot_taken");
   });
 
@@ -825,7 +825,7 @@ describe("admin", () => {
     await book(ctx, invitee());
     const list = await listBookings(ctx, { from: at("2026-10-01T00:00:00Z"), to: at("2026-11-01T00:00:00Z") });
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ typeName: "Intro call", hostDisplayName: "Dallin Humphrey", inviteePhone: null });
+    expect(list[0]).toMatchObject({ typeName: "Intro call", hostDisplayName: "Jordan Reynolds", inviteePhone: null });
     expect(await listBookings(ctx, { status: "hold" })).toHaveLength(1);
     const detail = await getBooking(ctx, list[0]?.id ?? "");
     expect(detail?.events.map((e) => e.kind)).toEqual(["booked"]);

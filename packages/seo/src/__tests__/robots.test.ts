@@ -27,7 +27,7 @@ describe("the bot list is @adminigloo/analytics' list", () => {
 
 /**
  * Paths that START with the same letters as a private path but are not
- * under it: Riddler Go's org-slug event pages (`/{orgSlug}/{eventSlug}`, in
+ * under it: an events app's org-slug event pages (`/{orgSlug}/{eventSlug}`, in
  * no list) and pages next to a private area. Every one is public by the path
  * list, so robots.txt must let it be crawled.
  */
@@ -66,7 +66,7 @@ describe("default policy: everyone in, private areas out", () => {
     ).toBe(true);
     expect(body).not.toMatch(/^Disallow: \/e$/m);
     expect(body).not.toMatch(/^Allow: \/(?!$)/m);
-    expect(body.trimEnd().endsWith("Sitemap: https://riddlergo.com/sitemap.xml")).toBe(true);
+    expect(body.trimEnd().endsWith("Sitemap: https://acmehunts.example.com/sitemap.xml")).toBe(true);
   });
 
   it("agrees with the path list on every path: blocked exactly when pathRule says private (the X-Robots-Tag and the sitemap read the same list)", () => {
@@ -76,7 +76,7 @@ describe("default policy: everyone in, private areas out", () => {
       ...paths.noindex.flatMap((p) => [p, `${p}/sso-callback`]),
       ...paths.public.map((p) => p.path),
       "/templates/bridal-shower",
-      "/riddler/hunt?utm_source=x",
+      "/maple-club/hunt?utm_source=x",
       "/",
     ];
     for (const bot of ["Googlebot", "Bingbot", "GPTBot", "Claude-User", "Twitterbot"]) {
@@ -86,7 +86,7 @@ describe("default policy: everyone in, private areas out", () => {
     }
   });
 
-  it("negative control: the bare-prefix form Riddler Go writes today blocks the org-slug pages, so the agreement test can tell", () => {
+  it("negative control: the bare-prefix form one app wrote blocks the org-slug pages, so the agreement test can tell", () => {
     const bare = `User-agent: *\n${NOINDEX_PREFIXES.map((p) => `Disallow: ${p}`).join("\n")}\n`;
     const blocked = LOOKALIKES.filter((path) => !isAllowedByRobots(bare, "Googlebot", path));
     expect(blocked).toContain("/elm-street-church/spring-hunt");
@@ -253,9 +253,9 @@ describe("off production: everything blocked", () => {
 
 describe("sitemaps", () => {
   it("absolute, several, or none", () => {
-    expect(robotsPolicy(site, { sitemaps: ["/sitemap.xml", "https://cdn.riddlergo.com/sitemap-images.xml"] }).sitemap).toEqual([
-      "https://riddlergo.com/sitemap.xml",
-      "https://cdn.riddlergo.com/sitemap-images.xml",
+    expect(robotsPolicy(site, { sitemaps: ["/sitemap.xml", "https://cdn.acmehunts.example.com/sitemap-images.xml"] }).sitemap).toEqual([
+      "https://acmehunts.example.com/sitemap.xml",
+      "https://cdn.acmehunts.example.com/sitemap-images.xml",
     ]);
     expect(robotsPolicy(site, { sitemaps: false })).not.toHaveProperty("sitemap");
   });

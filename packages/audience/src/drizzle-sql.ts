@@ -11,7 +11,7 @@ import {
 
 /**
  * The SQL-text builders, as Drizzle `sql` objects: what a Drizzle app drops
- * into its own raw queries. Riddler Go's `inWindow()` becomes
+ * into its own raw queries. A helper such as `inWindow()` becomes
  *
  *   sql`s.created_at >= ${w.from} AND s.created_at < ${w.to}
  *       AND ${audience.countedVisitorSql("s.visitor_id", { time: "s.created_at", session: "s.id", includeInternal })}`

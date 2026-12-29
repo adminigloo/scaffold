@@ -3,8 +3,8 @@ import { useEffect, useLayoutEffect, useState } from "react";
 /**
  * Living alongside the host app's own modals.
  *
- * Feedback about a modal needs the modal to still be there. The sibling project
- * (Riddler Go) found three ways a host's modal broke the report in live use —
+ * Feedback about a modal needs the modal to still be there. A sibling project
+ * found three ways a host's modal broke the report in live use —
  * the button was unclickable over it, pressing the button dismissed it, and the
  * feedback form sat behind it — and fixed them by editing its own Dialog
  * primitive. A package cannot edit a buyer's Dialog, so the widget carries the

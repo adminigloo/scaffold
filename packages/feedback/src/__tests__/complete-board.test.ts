@@ -185,7 +185,7 @@ describe("filters and search, on the server", () => {
     expect(await q("PAT@EXAMPLE")).toEqual(["FB-00001"]);
     expect(await q("FB-00003")).toEqual(["FB-00003"]);
     for (const typed of ["3", "#3", "fb3", "fb-3", "FB-003"]) expect(await q(typed), typed).toEqual(["FB-00003"]);
-    // And it ANDs with the filters (Ask Lou's search silently dropped them).
+    // And it ANDs with the filters (an earlier app's search silently dropped them).
     expect(numbers(await listBoardData(t.db, co, f({ q: "invoices", source: ["staff"] })))).toEqual([]);
   });
 

@@ -7,8 +7,8 @@
 // log (@adminigloo/observability's, Sentry, its own table), the ticket panel
 // can show the server errors behind the report, next to its browser errors.
 //
-// The rule, from Ask Lou's ticket-to-error linking (customerBugReport.ts's
-// error-linking block, dallin-humphrey), rebuilt as an adapter so any error
+// The rule, from an earlier app's ticket-to-error linking (customerBugReport.ts's
+// error-linking block), rebuilt as an adapter so any error
 // store can answer it:
 //
 //   1. By request id first. The widget keeps the `x-request-id` of every

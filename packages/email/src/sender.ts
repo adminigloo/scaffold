@@ -2,8 +2,8 @@
  * Sender and recipient addresses, parsed by hand rather than by `z.email()`.
  *
  * `z.string().email()` validates an addr-spec and nothing else, so it rejects
- * `Riddler Go <hello@riddlergo.com>` — the only form that puts a display name
- * in an inbox, and the exact string riddler-go shipped as its own fallback
+ * `Maple Co <hello@maple.test>` — the only form that puts a display name
+ * in an inbox, and the exact string an earlier app shipped as its own fallback
  * `EMAIL_FROM`. Setting the correct, deliverability-friendly value therefore
  * took the server down at boot, and the whole of the error was "Invalid email",
  * which accuses the value instead of the validator that could not read it.
@@ -31,7 +31,7 @@ export class InvalidSenderAddressError extends Error {
       `${variable} is not a usable email address: ${JSON.stringify(value)}. ` +
         `Two forms are accepted — a bare address ("hello@example.com") and a ` +
         `display name with the address in angle brackets ` +
-        `("Riddler Go <hello@example.com>"). Quote a display name that contains ` +
+        `("Maple Co <hello@example.com>"). Quote a display name that contains ` +
         `a comma or a colon, because an unquoted one makes the header parse as ` +
         `two separate addresses.`,
     );
@@ -39,7 +39,7 @@ export class InvalidSenderAddressError extends Error {
 }
 
 /**
- * Parse `hello@x.com`, `Riddler Go <hello@x.com>` or `"Riddler, Go" <hello@x.com>`.
+ * Parse `hello@x.com`, `Maple Co <hello@x.com>` or `"Maple, Co" <hello@x.com>`.
  *
  * Returns null rather than throwing, because the two callers want different
  * things from a bad value: a Zod refinement needs a boolean, and
@@ -67,7 +67,7 @@ export function parseSenderAddress(
   }
 
   // A bracket on one side only is a truncated header, not a bare address.
-  // Accepting `Riddler Go <hello@x.com` as an address would send from a
+  // Accepting `Maple Co <hello@x.com` as an address would send from a
   // syntactically broken From, and the provider's rejection names the whole
   // string rather than the missing character.
   if (trimmed.includes("<") || trimmed.includes(">")) return null;

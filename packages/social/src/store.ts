@@ -83,9 +83,9 @@ export interface PostStoreOptions {
   /** The table, when the app named its own (`defineSocialTables({ prefix })`). Default `social_posts`. */
   readonly table?: SocialPostTable;
   /**
-   * What approving means (social 0.2). "open", the default and Almanac's way:
+   * What approving means (social 0.2). "open", the default and one earlier app's way:
    * a draft can be marked posted straight away, and an approved post keeps
-   * its approval through an edit. "strict", Ask Lou's rule (Nov 2026):
+   * its approval through an edit. "strict", another app's rule (Nov 2026):
    * approval covers the exact words that go out, so only an approved post
    * can be marked posted, and editing an approved post sends it back to draft.
    */

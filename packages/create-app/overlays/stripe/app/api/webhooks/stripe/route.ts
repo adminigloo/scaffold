@@ -62,7 +62,7 @@ export const dynamic = "force-dynamic";
 /**
  * Register one handler per event type.
  *
- * ONE canonical writer per invariant. trailcards creates orders from BOTH
+ * ONE canonical writer per invariant. An earlier store creates orders from BOTH
  * checkout.session.completed AND payment_intent.succeeded, with each handler
  * checking whether the other already ran — two writers racing on one row. Pick
  * the event that is authoritative for each effect and let the other be a

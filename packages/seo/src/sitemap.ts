@@ -7,8 +7,8 @@ import { checkDate, dateMillis, utf8Bytes, type DateInput } from "./util.js";
  * Sitemaps with REAL dates. `lastModified` is a required key on every entry:
  * pass the date the content last changed (a row's `updatedAt`, a content
  * file's date), or `null` when you do not know it, and the entry is written
- * without a `<lastmod>`. Nothing here ever substitutes "now": trailcards and
- * Riddler Go stamped every page with the build time, which teaches search
+ * without a `<lastmod>`. Nothing here ever substitutes "now": two earlier
+ * apps stamped every page with the build time, which teaches search
  * engines that the dates mean nothing.
  *
  * The path list is the same one robots.txt and the noindex header read: a

@@ -1,7 +1,7 @@
 # The character playbook
 
 How to write and test an AI character bound to a world, so the next one — a Name of the
-Wind or Dragonlance tavern, say — starts at the polish Hinderstap's keepers reached.
+Wind or Dragonlance tavern, say — starts at the polish the fan site's keepers reached.
 `@adminigloo/characters` (`packages/characters`) is the pure engine this playbook assumes;
 this page is the half of the lesson that isn't code: how to write her, how to build and
 check her lore, and how to test every bit of it without spending a cent of a live API key.
@@ -9,7 +9,7 @@ check her lore, and how to test every bit of it without spending a cent of a liv
 ## 1. The writing rules
 
 A persona is a system prompt a small, cheap model (Claude Haiku) has to hold a voice
-against for an entire conversation. Four rules kept Hinderstap's keepers from reading like
+against for an entire conversation. Four rules kept the fan site's keepers from reading like
 a list of adjectives stapled to a chatbot:
 
 - **Worldview and situation, not adjectives.** Don't write "she's warm, nosy and funny."
@@ -20,7 +20,7 @@ a list of adjectives stapled to a chatbot:
   only ever gets asserted back at you, flatly, forever.
 - **No example lines — and this one has a cost attached to it, not just a preference.**
   The character-card community (SillyTavern, Character.AI) favors a few short sample
-  exchanges to teach a voice. Hinderstap tried it and banned it again: Haiku copied sample
+  exchanges to teach a voice. The fan site tried it and banned it again: Haiku copied sample
   lines back verbatim, word for word, instead of generalizing the voice they were meant to
   demonstrate. A cheap model pattern-matches on the literal text you hand it far more
   eagerly than it generalizes from it. If you want to test whether your world is the
@@ -40,7 +40,7 @@ a list of adjectives stapled to a chatbot:
   plain words) is presentation-layer work for your own app, not something this package
   does for you — but the rule it's enforcing is the one above.
 - **Faces.** Every reply opens with a mood tag in brackets, from a short, closed list
-  (Hinderstap used six: warm, delighted, sly, shocked, deadpan, spooked), each one
+  (the fan site used six: warm, delighted, sly, shocked, deadpan, spooked), each one
   described by *when* to use it, not what it looks like. A finite, named set of faces is
   something a small model can actually pick from consistently; "show the right emotion"
   is not. Keep a world's whole face vocabulary small enough that each one still means
@@ -55,7 +55,7 @@ pipeline that catches its own mistakes before a test ever runs:
 
 1. **A master list.** Before any card gets written, list everything the world's keeper
    might plausibly be asked about — every named character, place, faction and event a fan
-   of the source material would expect her to know something about. Hinderstap's did this
+   of the source material would expect her to know something about. The fan site's did this
    per series (Wheel of Time's "who's who," Dungeon Crawler Carl's floors, factions and
    peoples) before a single card existed.
 2. **Batched card writers, each with a brief.** The master list gets worked in batches of
@@ -69,13 +69,13 @@ pipeline that catches its own mistakes before a test ever runs:
    least one key (a card with none can never be matched and is dead weight), every key
    lowercase (`keyPattern` lowercases what a visitor said before matching, so an
    uppercase key never matches anything), and — if the world's cards open with a `[B5]`
-   book tag, as Hinderstap's did — the tag agrees with the card's own `book` field. This
+   book tag, as the fan site's did — the tag agrees with the card's own `book` field. This
    package's `lintCards` (`packages/characters/src/cards.ts`) is exactly this check,
    runnable before a batch is even wired into a test file.
 4. **A unit test holding every card to its gate.** Once a batch is wired in, a test asks
    the actual gating function (`cardsFor` in this package, or your own) the same question
    for every book a visitor could be reading: does this card ever come back past its own
-   `book`? Hinderstap's version of this test loops every card at every gate value from 1
+   `book`? The fan site's version of this test loops every card at every gate value from 1
    to the series' latest book and asserts the card appears exactly when `book <= through`
    — never "probably," never "we didn't notice it leak." See
    `packages/characters/src/__tests__/cards.test.ts` for the same check, generalized.
@@ -117,7 +117,7 @@ argue a lore card into saying something it doesn't.
 
 Free talk's rotation should end on a held-back tease — that's what sells the next
 purchase. The moment a visitor has already paid for something, that exact same tease
-becomes a broken promise: Hinderstap caught itself telling a visitor who'd just bought a
+becomes a broken promise: the fan site caught itself telling a visitor who'd just bought a
 room "not tonight" and "when you've earned it," found only once someone scripted a whole
 visit turn by turn instead of testing single replies in isolation (section 6's
 conversations, not cases). `endingFor` (`packages/characters/src/flourishes.ts`) is the
@@ -189,7 +189,7 @@ one short, approved live check at the end is what confirms "close" was close eno
 **A fixture pitfall worth naming, found the same way as the paid-ending bug:** if a test
 case's clock fixture says a visitor's nightfall (or any other "time until X" value) is
 *zero minutes away*, the character will behave as though that threshold is always already
-crossed — Hinderstap's day keeper spent entire scripted visits trying to hurry a visitor
+crossed — the fan site's day keeper spent entire scripted visits trying to hurry a visitor
 out the door because every case had nightfall arriving in zero minutes rather than a
 plausible few hours out. When a case needs a "time until something changes" value, give it
 a realistic offset, not a zero you thought was a neutral default.
@@ -199,7 +199,7 @@ a realistic offset, not a zero you thought was a neutral default.
 Everything in sections 1, 3 and 4 that's actually *logic* (the book gate, the latest-book
 tie-break, the two-layer truth/rumor split, the paid-ending swap) is ported into
 `packages/characters` with its own tests — see that package's README for the exact
-function list and which specific Hinderstap bug each one fixes. Sections 1, 2, 5 (the
+function list and which specific the fan site bug each one fixes. Sections 1, 2, 5 (the
 non-code half) and 6 are process, not code, and apply to any world built on top of the
 package. The package's own README lists what was deliberately left out of this first cut
 (rumor corrections, the test-kit scripts themselves) and why.
@@ -216,7 +216,7 @@ package. The package's own README lists what was deliberately left out of this f
 - An emit module (see any `*-emit.ts` in `packages/create-app/src`) that writes a venue
   folder — a persona, lore cards, hooks, a rumor deck, following this playbook's content
   pipeline — plus the keeper test-kit scripts (`dump`/`grade`/`talk`, docs/KEEPER-TESTING.md
-  in Hinderstap is the model to generalize from) scoped to that venue.
+  in the fan site is the model to generalize from) scoped to that venue.
 - An overlay (`packages/create-app/overlays/`, one folder per generator flag) if the venue
   scaffold should be opt-in rather than bundled with every `characters` install.
 

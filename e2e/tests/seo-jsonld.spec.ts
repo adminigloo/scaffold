@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * no injected script may run, the content after it must survive, and
  * `JSON.parse` of the block must equal the graph that was built.
  *
- * Negative control: the same payloads written the way trailcards, Riddler Go
+ * Negative control: the same payloads written the way two earlier apps
  * and the AdminIgloo site wrote them (plain JSON.stringify) DO break out here,
  * so this spec can tell escaped from unescaped.
  */

@@ -122,7 +122,7 @@ export function wantsNews(said: string | undefined): boolean {
  * A plain question asking how something turned out: a story about it would hold back the
  * very answer, so none is started. "Why" belongs here too — asked why they must leave by
  * a deadline, a story about the deadline would hand over its first half and hold back the
- * answer, which is the question itself (found building Hinderstap's Tipsy Gelding,
+ * answer, which is the question itself (found building a fan site's inn keeper,
  * keeper test kit, 2026-11-10).
  */
 const ASKS_THE_OUTCOME =

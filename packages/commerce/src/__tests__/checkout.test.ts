@@ -206,7 +206,7 @@ describe("buildOrderCheckoutParams", () => {
   });
 
   it("NEVER represents a discount as a line item", () => {
-    // trailcards writes the discount into the products' own unit_amount, which
+    // An earlier store writes the discount into the products' own unit_amount, which
     // hides the promo from the receipt, taxes the written-down price, and
     // redistributes one rounding across N lines — the cent the order row and
     // the Stripe charge then differ by, permanently.

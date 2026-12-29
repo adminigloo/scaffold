@@ -323,7 +323,7 @@ export function FeedbackProvider({
    * The one place that actually resets and hides the form — called whether
    * the reporter finished, cancelled a capture, or discarded a draft. A
    * capture still running is aborted HERE (not left for `openFeedback`'s own
-   * cleanup to get around to): skipping that step was the ask-lou bug where
+   * cleanup to get around to): skipping that step was an earlier app's bug where
    * closing mid-capture and reopening immediately did nothing, because
    * `capturingRef` was still true when the new `openFeedback` checked it.
    */
@@ -487,7 +487,7 @@ export function FeedbackProvider({
       if (captureCancelledRef.current) return;
 
       // STEP 2 — photograph the page, STILL BEFORE our window opens (0.6.0;
-      // Ask Lou's cb11e5b6). Opening it first moved focus into the dialog,
+      // an earlier app's fix). Opening it first moved focus into the dialog,
       // and a page reacts to losing focus: a field shows its "required"
       // message, an autocomplete or a menu that closes on blur is gone — the
       // shot showed a page the reporter never saw. The "Capturing your

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { assertCountedReads, findCountedReadProblems, readsCountedTables } from "../testing.js";
 
 /**
- * The source guard, against a throwaway app tree shaped like Riddler Go's:
+ * The source guard, against a throwaway app tree shaped like a Drizzle app's:
  * a reader that uses the predicate, one that forgets it, one exempt with a
  * reason, prose that must not trip it, and directories it must not enter.
  */

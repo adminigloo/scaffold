@@ -5,7 +5,7 @@
 // Why embedded rather than read from disk: a card route that reads a font
 // file at request time reads a path the bundler can't follow, so a deployed
 // app draws every card in a fallback face unless somebody remembers to name
-// the files for its file tracing (Almanac had to, in next.config.ts). Inside
+// the files for its file tracing (an earlier app had to, in next.config.ts). Inside
 // a package that is somebody else's node_modules, in a bundler we don't
 // choose. As a string in a module the bytes go wherever the module goes:
 // Next, Vite, a plain Node server, an edge runtime. About 320 KB, in the one

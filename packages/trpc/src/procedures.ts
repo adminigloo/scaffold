@@ -196,9 +196,10 @@ const tenantInput = z.object({
  *   requireTenant/Staff + the permission itself must be granted
  *
  * This factory is the only sanctioned way to check a permission on a
- * procedure. askLou shows what the alternative costs: it grew a custom-role
- * aware checker, `hasAccessPermission`, wired into three routers, while about
- * twenty others kept calling `hasCustomerPermission(ctx.access.role, ...)`
+ * procedure. An earlier app shows what the alternative costs: it grew a
+ * custom-role aware checker, `hasAccessPermission`, wired into three
+ * routers, while about twenty others kept calling
+ * `hasCustomerPermission(ctx.access.role, ...)`
  * directly — reading the role off the context and ignoring the custom
  * permissions the resolver had already loaded onto the very same object. Both
  * spellings compile, both look right in review, and the two disagree for any

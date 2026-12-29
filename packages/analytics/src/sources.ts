@@ -3,7 +3,7 @@
  * request that started it. Pure: no IO, safe in the ingest hot path, and the
  * whole attribution story rests on it, so it is the most-tested file here.
  *
- * Ported from trailcards' classifier (itself from Riddler) with the gaps that
+ * Ported from an earlier app's classifier (itself from another app) with the gaps that
  * port carried fixed: host matching is by registrable suffix (google.co.uk,
  * lm.facebook.com and android-app:// referrers used to fall through to
  * "referral"), the two entries that were paths and could never match a host
@@ -15,7 +15,7 @@
  * (or follows the referrer, exactly like having no click id at all) — a Meta
  * ad counts as paid only once it ALSO carries a paid medium or source
  * (`utm_medium=paid_social`, for one). See `PAID_CLICK_ID_PARAMS` and
- * `SOCIAL_CLICK_ID_PARAMS`. A client site found this the hard way (2026-12-23):
+ * `SOCIAL_CLICK_ID_PARAMS`. That app found this the hard way (2026-12-23):
  * its "paid" share was ordinary Facebook and Instagram organic traffic.
  *
  * FIRST MATCH WINS, in this order — each step is more specific evidence than

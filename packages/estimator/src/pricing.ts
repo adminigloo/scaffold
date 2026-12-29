@@ -1,7 +1,7 @@
 /**
  * The estimator's pricing engine — pure functions, no database, no I/O.
  *
- * Ported from the SG Glass & Metal estimator (a proven, unit-tested engine that
+ * Ported from a glass shop's estimator (a proven, unit-tested engine that
  * quotes real jobs) and generalized so it serves any trade, not just glass:
  *
  *   - Measurement is a DIRECT input, not always derived from a width×height
@@ -25,7 +25,7 @@ const BP = 10_000;
 
 /**
  * The tax rate a total falls back to when none is given: 825 bp = 8.25%, the
- * SG Glass (Utah) rate the engine was ported with. It is a DEFAULT, not a
+ * local rate of the shop the engine was ported from. It is a DEFAULT, not a
  * policy — a public submit takes its rate from the tenant's configuration
  * (`createPublicEstimate`'s `taxRateBp`), never from the request body.
  */
@@ -185,7 +185,7 @@ function cents(value: number): number {
  * subtotal by quantity again — qty 3 billed nine of a per-unit material.
  *
  * With wasteBp/markupBp/minimumCharge all zero (and no per-unit component) the
- * result equals the original SG Glass engine:
+ * result equals the original glass-shop engine:
  * subtotal = (base + options + labor + components) × qty.
  */
 export function calculateEstimatePrice(input: EstimatePriceInput): EstimatePriceResult {

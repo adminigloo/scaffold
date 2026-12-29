@@ -3,7 +3,7 @@
  * IMPORTS — so a "not connected" message can show them from a client
  * component.
  *
- * A client app hit this the hard way (2026-12-03): its admin SEO page
+ * An earlier app hit this the hard way (2026-12-03): its admin SEO page
  * imported these names from the ingest service, which also imports the
  * database client. That pulled the database client into the browser bundle
  * and crashed the page on load. Keep this file import-free and nothing you

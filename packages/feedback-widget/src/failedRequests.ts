@@ -8,8 +8,8 @@ import type { CapturedError } from "./types.js";
  * `recordFailedRequest` from its error handler (a tRPC link's `onError`, a
  * query client's `onError`), and the next report carries it.
  *
- * Ported from Ask Lou's failed-request registry (useFailedRequestRegistry.ts,
- * dallin-humphrey): module-level, not React state, so a failure is kept even
+ * Ported from an earlier app's failed-request registry (useFailedRequestRegistry.ts):
+ * module-level, not React state, so a failure is kept even
  * when the component that saw it has unmounted and the feedback button lives
  * somewhere else in the tree; newest kept, older than 30 minutes dropped; the
  * request id is what links the ticket to the server's own error log.

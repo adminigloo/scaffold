@@ -25,7 +25,7 @@ import { FeedbackAdminError, type FeedbackBoardWire } from "../board-client.js";
 import { button, choose, click, fake, field, mount, settle, submit, text, type } from "./dom.js";
 
 /**
- * 0.12.0's screens, in a DOM: the card shows its epic (Ask Lou's never did),
+ * 0.12.0's screens, in a DOM: the card shows its epic (the earlier app's never did),
  * the panel's and New ticket's epic pickers (the ticket's own epic always
  * shown, finished or not; only live epics offered), the Epic filter with "No
  * epic", and the ./epics screens over a fake transport — the list, an epic's

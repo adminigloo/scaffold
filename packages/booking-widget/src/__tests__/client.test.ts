@@ -28,7 +28,7 @@ const booking: PublicBooking = {
   end: "2026-10-06T15:30:00Z",
   typeName: "Intro call",
   durationMinutes: 30,
-  hostDisplayName: "Dallin",
+  hostDisplayName: "Jordan",
   hostTimezone: "America/Denver",
   inviteeName: "Ada",
   inviteeTimezone: "Europe/London",
@@ -61,7 +61,7 @@ describe("reads", () => {
     const { impl, calls } = fakeFetch({
       body: {
         sandbox: true,
-        hostDisplayName: "Dallin",
+        hostDisplayName: "Jordan",
         hostTimezone: "America/Denver",
         types: [{ key: "intro", name: "Intro call", description: null, durationMinutes: 30, media: ["video", "fax"] }],
       },
@@ -93,7 +93,7 @@ describe("reads", () => {
       {
         body: {
           sandbox: false,
-          hostDisplayName: "Dallin",
+          hostDisplayName: "Jordan",
           hostTimezone: "America/Denver",
           defaultCallingCode: "1",
           types: [
@@ -106,7 +106,7 @@ describe("reads", () => {
       {
         body: {
           sandbox: false,
-          hostDisplayName: "Dallin",
+          hostDisplayName: "Jordan",
           hostTimezone: "America/Denver",
           defaultCallingCode: "US",
           types: [{ key: "intro", name: "Intro", description: "", durationMinutes: 30, media: ["video"] }],
@@ -125,7 +125,7 @@ describe("reads", () => {
   });
 
   it("reads whether the server sends email and its contact address — absent keeps the old meaning", async () => {
-    const base = { sandbox: false, hostDisplayName: "Dallin", hostTimezone: "America/Denver", types: [] };
+    const base = { sandbox: false, hostDisplayName: "Jordan", hostTimezone: "America/Denver", types: [] };
     const { impl } = fakeFetch(
       { body: { ...base, emailsEnabled: false, contactEmail: " hello@site.test " } },
       { body: { ...base, emailsEnabled: true, contactEmail: null } },

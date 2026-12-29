@@ -61,9 +61,9 @@ say). The test in section 10.3 is this scenario, step by step:
   `resolveTenant(req)` seam. These are OUT, and listed in the README's "Not
   included" (section 11): recurring visit plans, a CRM record, SMS,
   deposits/payments, and merging with `@adminigloo/booking`.
-- Don't touch `C:\Users\dalli\scaffold` (the main checkout, which holds an
-  unpublished release) or `C:\Users\dalli\adminIgloo`. Work only in
-  `C:\Users\dalli\scaffold-sched04` (branch `feat/scheduling-0.4`).
+- Don't touch `C:\path\to\scaffold` (the main checkout, which holds an
+  unpublished release) or `C:\path\to\adminIgloo`. Work only in
+  `C:\path\to\scaffold-sched04` (branch `feat/scheduling-0.4`).
 
 ### The workspace is ready
 
@@ -85,7 +85,7 @@ say). The test in section 10.3 is this scenario, step by step:
     `runDueMessages`'s `beforeSend`.
   - The audit findings this release answers are SB-04, SB-05, SB-07, SB-08,
     SB-17, SB-18, SB-19, SB-27 and SB-V4, in
-    `C:\Users\dalli\adminigloo-audit-2026-10\audit-verified.json` (cluster
+    `C:\path\to\adminigloo-audit-2026-10\audit-verified.json` (cluster
     `scheduling-booking`).
 
 ---

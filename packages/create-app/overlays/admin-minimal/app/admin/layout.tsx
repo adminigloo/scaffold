@@ -86,7 +86,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
           ABOVE THE PAGE (md:z-30). The sticky sidebar is its own layer, and
           the alerts bell's panel opens from it to the right, over the page;
-          without a z-index the page's cards drew on top of the panel (a client's
+          without a z-index the page's cards drew on top of the panel (one site's
           ticket FB-00003, 2026-12-17). */}
       <aside className="order-last flex w-full flex-col border-t border-line bg-surface md:sticky md:top-0 md:z-30 md:order-none md:h-dvh md:w-60 md:shrink-0 md:border-r md:border-t-0">
         <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-4">

@@ -8,8 +8,8 @@ is read through its secret iCal address, so nobody gets offered a time the host
 already has something else in.
 
 This is the server half. The React picker that talks to it is
-[`@adminigloo/booking-widget`](../booking-widget). The design is ported from the
-Ask Lou (SquireSolutions) demo scheduler, rebuilt on Postgres and `Intl`. The defects
+[`@adminigloo/booking-widget`](../booking-widget). The design is ported from an
+earlier app's demo scheduler, rebuilt on Postgres and `Intl`. The defects
 listed at the end were fixed rather than carried over.
 
 Besides the engine and the HTTP handler, the package ships the pieces a real
@@ -65,7 +65,7 @@ offered only if all of these hold:
   together: 15 minutes of lead-in next to 30 minutes of write-up is 30
   minutes clear, not 45. Each booking keeps its *own* type's buffers. A
   calendar event asks for none, but the candidate's own buffers still apply,
-  even across the edge of the window. This is Squire's test-log D17 rule.
+  even across the edge of the window. This is the earlier scheduler's test-log D17 rule.
 - The start is after `now + notice` and inside the horizon. The horizon counts
   whole days in the host's zone, today included.
 - The day is under the type's `maxPerDay`.
@@ -579,7 +579,7 @@ import {
 const ctx = { db, tenantId: "adminigloo", busySource: createIcsBusySource(), onEvent: notifyBooking };
 
 const host = await upsertHost(ctx, {
-  displayName: "Dallin", email: "dallin@adminigloo.com", timezone: "America/Denver",
+  displayName: "Jordan", email: "jordan@adminigloo.com", timezone: "America/Denver",
   meetingLink: "https://meet.google.com/abc-defg-hij", phone: "+1 801 555 0143",
   busyIcsUrl: "https://calendar.google.com/calendar/ical/…/private-…/basic.ics",
 });                                               // busyIcsUrl comes back masked: "https://calendar.google.com/…ics ✓"

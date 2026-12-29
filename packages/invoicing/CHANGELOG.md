@@ -128,7 +128,7 @@
 
 ### Minor Changes
 
-- f763520: Close the gaps a sweep against the gs-glass invoices router found, and harden
+- f763520: Close the gaps a sweep against an earlier app's invoices router found, and harden
   what the source never had.
   
   **Lines after creation.** New `addInvoiceItem`, `updateInvoiceItem`,

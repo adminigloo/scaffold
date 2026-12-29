@@ -8,11 +8,11 @@ Google Search Console for an app's own site, kept in the app's own Postgres:
 - **URL Inspection:** "is this page actually on Google" — a verdict per URL, kept up to date against a list you provide (typically the app's own sitemap).
 - **Date-window helpers** for a report's current-vs-previous-28-days comparison.
 
-Ported from working production code in two client apps (each with its own `src/server/services/gscIngest.ts`, one also with `gscUrlInspection.ts`), packaged so a third app never has to port it by hand again.
+Ported from working production code in two earlier apps (the first app's `src/server/services/gscIngest.ts` and `gscUrlInspection.ts`, the second app's `src/server/services/gscIngest.ts`), packaged so a third app never has to port it by hand again.
 
 **No `googleapis` SDK.** The only thing a service account needs for a server-to-server call is one RS256-signed JWT exchanged for an access token, and Node's built-in `crypto` signs RS256 natively — so that's all this uses. The only runtime dependency is `drizzle-orm` (a peer, for the two tables).
 
-**Where it stands: published, 0.1.0 (2026-12-04).** This package closes the gap docs/seo-bundle.md has tracked since two client apps each ported the same code by hand. One of them uses it; an app still running its own ported copy should switch — see below for exactly what changes.
+**Where it stands: published, 0.1.0 (2026-12-04).** This package closes the gap docs/seo-bundle.md has tracked since two apps each ported the same code by hand. The first app uses it; an app still running its own ported copy (the second app) should switch — see below for exactly what changes.
 
 It ships three entry points:
 
@@ -49,7 +49,7 @@ Add the default tables to your own Drizzle schema:
 export { gscDaily, gscUrlStatus } from "@adminigloo/search-console/schema";
 ```
 
-**Already running a hand-ported `gscIngest.ts`?** The default table and column names are exactly the reference code's (`gsc_daily`, `gsc_url_status`, same columns) — you need no migration, and can run `sql/search-console-0.1.0.sql` (idempotent, `CREATE TABLE IF NOT EXISTS`) safely even though the tables already exist.
+**Already running either app's ported `gscIngest.ts`?** The default table and column names are exactly the first app's (`gsc_daily`, `gsc_url_status`, same columns) — you need no migration, and can run `sql/search-console-0.1.0.sql` (idempotent, `CREATE TABLE IF NOT EXISTS`) safely even though the tables already exist.
 
 Starting fresh, or your app already has its own `gsc_daily`? Give the package's tables a prefix:
 
@@ -76,7 +76,7 @@ export const searchConsole = createSearchConsole({
 });
 ```
 
-`searchConsole.config` tells you up front whether it's configured (`{ configured: false, missing: [...] }` names exactly which env vars are unset — show that list with `@adminigloo/search-console/env`'s `GSC_ENV_VARS`, the way the reference app's `GscNotConnected` component does).
+`searchConsole.config` tells you up front whether it's configured (`{ configured: false, missing: [...] }` names exactly which env vars are unset — show that list with `@adminigloo/search-console/env`'s `GSC_ENV_VARS`, the way the first app's `GscNotConnected` component does).
 
 ### Pull one day of Search Analytics
 
@@ -140,8 +140,8 @@ A brand-new service account can take a minute or two before Search Console accep
 ## Pitfalls already hit (don't repeat them)
 
 - **The private key arrives as one line with literal `\n`.** Most hosts flatten a pasted multi-line value this way. `normalizePrivateKey` (used inside `resolveGscConfig`/`getGscConfig`) turns `\n` back into real newlines before the key is used to sign anything; a key already pasted with real newlines passes through untouched.
-- **A client component must never import the server API.** One client app's admin page imported the env-var names from its ingest service, which also imports the database client — that pulled the database client into the browser and crashed the page on load. That's why `@adminigloo/search-console/env` is its own file with zero imports: import it (not `@adminigloo/search-console`) from anything that renders in the browser. (`env.test.ts` in this package parses `env.ts`'s own source and fails if an `import` is ever added to it — add the same kind of test, or an import-boundary lint rule, in your app for the components that use it.)
-- **Search Console data lags 2-3 days.** The pull asks for provisional data (`dataState: "all"`) specifically so "yesterday" still returns rows; say so in your UI (the reference app's panels show "Search Console data can lag a few days") instead of drawing an empty chart.
+- **A client component must never import the server API.** The first app's admin page imported the env-var names from its ingest service, which also imports the database client — that pulled the database client into the browser and crashed the page on load. That's why `@adminigloo/search-console/env` is its own file with zero imports: import it (not `@adminigloo/search-console`) from anything that renders in the browser. (`env.test.ts` in this package parses `env.ts`'s own source and fails if an `import` is ever added to it — add the same kind of test, or an import-boundary lint rule, in your app for the components that use it.)
+- **Search Console data lags 2-3 days.** The pull asks for provisional data (`dataState: "all"`) specifically so "yesterday" still returns rows; say so in your UI (the first app's panels show "Search Console data can lag a few days") instead of drawing an empty chart.
 - **Neon's HTTP driver (and some other drivers) return `integer[]` columns as strings.** Not used by this package's own tables, but if you join these numbers against another table that has one, convert with `Number()` before comparing — `includes(1)` on a string array never matches.
 - **A brand-new service account can take a minute or two** before Search Console accepts it.
 
@@ -149,6 +149,6 @@ A brand-new service account can take a minute or two before Search Console accep
 
 - **No `googleapis` SDK, no OAuth refresh tokens, no user-consent flow.** Service-account auth only — the one flow a server cron needs.
 - **No routes and no cron of its own.** You call `pull()`/`inspectUrls()`/`runCronStep()` from your own route or cron job.
-- **No admin UI.** `@adminigloo/search-console/env`'s `GSC_ENV_VARS`/`missingEnv()` are enough to build a "not connected, here's what to set" panel like the reference app's `GscNotConnected`; the chart and table components are yours (or your report package's).
+- **No admin UI.** `@adminigloo/search-console/env`'s `GSC_ENV_VARS`/`missingEnv()` are enough to build a "not connected, here's what to set" panel like the first app's `GscNotConnected`; the chart and table components are yours (or your report package's).
 - **No multi-tenant/table-per-company scoping.** One Search Console property per app deployment, matching the reference code this package was ported from. `defineSearchConsoleTables({ prefix })` gives you a second, independent table set in the same database — it is not per-tenant scoping.
 - **No rank tracking** (where a query places in Google's results pages). That's a separate, hand-checked record (see `docs/seo-playbook.md`'s baseline/rank-check steps) — Search Console reports clicks, impressions, CTR and average position from Google's own logs, not scraped rankings.

@@ -31,22 +31,22 @@ describe("RESEND_API_KEY", () => {
 
 describe("EMAIL_FROM", () => {
   it("accepts a bare address", () => {
-    expect(server.EMAIL_FROM.safeParse("hello@riddlergo.com").success).toBe(true);
+    expect(server.EMAIL_FROM.safeParse("hello@maple.test").success).toBe(true);
   });
 
   it("accepts the display-name form, which z.email() rejects", () => {
     // The regression, at the layer where it actually took the server down.
-    // riddler-go validated this variable with z.string().email(), so setting
+    // An earlier app validated this variable with z.string().email(), so setting
     // the recommended value stopped the app from booting and the error was
     // "Invalid email" — a message that blames a correct value.
-    const value = "Riddler Go <hello@riddlergo.com>";
+    const value = "Maple Co <hello@maple.test>";
     expect(z.email().safeParse(value).success).toBe(false);
     expect(server.EMAIL_FROM.safeParse(value).success).toBe(true);
   });
 
   it("accepts a quoted display name containing a comma", () => {
     expect(
-      server.EMAIL_FROM.safeParse('"Riddler, Go" <hello@riddlergo.com>').success,
+      server.EMAIL_FROM.safeParse('"Maple, Co" <hello@maple.test>').success,
     ).toBe(true);
   });
 
@@ -55,13 +55,13 @@ describe("EMAIL_FROM", () => {
   });
 
   it("rejects rubbish", () => {
-    for (const value of ["", "   ", "hello", "hello@", "Riddler Go <hello@x.com"]) {
+    for (const value of ["", "   ", "hello", "hello@", "Maple Co <hello@x.com"]) {
       expect(server.EMAIL_FROM.safeParse(value).success).toBe(false);
     }
   });
 
   it("rejects an unquoted comma, which would make the header two addresses", () => {
-    expect(server.EMAIL_FROM.safeParse("Riddler, Go <hello@x.com>").success).toBe(
+    expect(server.EMAIL_FROM.safeParse("Maple, Co <hello@x.com>").success).toBe(
       false,
     );
   });
@@ -75,6 +75,20 @@ describe("EMAIL_FROM", () => {
     const message = result.error.issues[0]?.message ?? "";
     expect(message).toMatch(/display name/);
     expect(message).toMatch(/</);
+  });
+
+  it("gives examples in the error that the variable itself accepts", () => {
+    // The advice has to be followable: each quoted example, pasted as the
+    // value, passes. Pins the wording too (a made-up business, no real one).
+    const result = server.EMAIL_FROM.safeParse("nope");
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    const message = result.error.issues[0]?.message ?? "";
+    expect(message).toContain('("hello@example.com")');
+    expect(message).toContain('("Maple Co <hello@example.com>")');
+    for (const example of ["hello@example.com", "Maple Co <hello@example.com>"]) {
+      expect(server.EMAIL_FROM.safeParse(example).success).toBe(true);
+    }
   });
 });
 

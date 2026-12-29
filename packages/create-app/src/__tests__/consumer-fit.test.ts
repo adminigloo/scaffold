@@ -18,7 +18,7 @@ import { TEMPLATE_DIR } from "./configurations.js";
 
 /**
  * CONSUMER FIT (create-app 0.39): what a project whose customers are PEOPLE
- * — the founder's Almanac, generated as `--tenant-noun none --model
+ * — the founder's consumer app, generated as `--tenant-noun none --model
  * subscription` — needs to become a proper consumer product, built into the
  * generator so every such project gets it:
  *
@@ -37,7 +37,7 @@ const sep = (path: string) => join(...path.split("/"));
 
 const BUSINESS_PLANS: Answers = {
   ...DEFAULT_ANSWERS,
-  projectName: "almanac",
+  projectName: "consumer-app",
   tenantNoun: "none",
   businessModel: "subscription",
   adminShell: "full",
@@ -99,7 +99,7 @@ describe("upgrade --audience / --set: switching an answer", () => {
 
   /**
    * The stand-in for the create-app that made the project (0.37.1 for
-   * Almanac): a package whose planEmit answers `files` — what it wrote for a
+   * the founder's app): a package whose planEmit answers `files` — what it wrote for a
    * none + subscription BUSINESS project, with its own (older) manifest.
    */
   async function previousGenerator(files: ReadonlyMap<string, string>, version: string): Promise<void> {

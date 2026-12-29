@@ -166,7 +166,7 @@ describe("expectIdempotent", () => {
   });
 
   it("catches the handler that does the work twice", async () => {
-    // trailcards' bug in miniature: no ledger, so both deliveries create an
+    // An earlier store's bug in miniature: no ledger, so both deliveries create an
     // order. Single-delivery tests pass; the customer is charged once and
     // shipped twice.
     let orders = 0;
@@ -190,7 +190,7 @@ describe("expectIdempotent", () => {
   });
 
   it("catches the handler that skips the FIRST delivery", async () => {
-    // riddler-go's process-local Set, primed by a previous request: the very
+    // An earlier app's process-local Set, primed by a previous request: the very
     // first delivery of a new event is answered as a duplicate, the route
     // returns 200, and Stripe never retries. The event is gone.
     let orders = 0;

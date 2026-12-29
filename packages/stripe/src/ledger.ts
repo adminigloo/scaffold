@@ -10,7 +10,7 @@ import type Stripe from "stripe";
  *   skip-duplicate  `processed_at` is set, the work is already done  -> 200
  *   retry-later     someone else claimed it and has not finished yet -> 500
  *
- * `retry-later` MUST NOT answer 200. riddler-go's route returns 200 on every
+ * `retry-later` MUST NOT answer 200. An earlier app's route returns 200 on every
  * path it does not understand, which tells Stripe the delivery succeeded and
  * stops the retry schedule. A 500 is not a failure to be avoided here; it is
  * how you ask Stripe to deliver the event again in a few seconds, once the
@@ -34,7 +34,7 @@ export const DEFAULT_CLAIM_LEASE_MS = 5 * 60 * 1000;
  *   skip-duplicate  `processed_at` is set, the work is done       -> 200
  *   retry-later     someone else owns it and is still running     -> 500
  *
- * `retry-later` MUST NOT answer 200. riddler-go's route returns 200 on every
+ * `retry-later` MUST NOT answer 200. An earlier app's route returns 200 on every
  * path it does not understand, which tells Stripe the delivery succeeded and
  * stops the retry schedule. A 500 is not a failure to be avoided here; it is
  * how you ask Stripe to deliver the event again in a few seconds.

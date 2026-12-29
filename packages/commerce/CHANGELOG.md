@@ -183,7 +183,7 @@
   - All money is bigint minor units end to end, with rounding done once. Percent
     discounts round half up on integers; a fixed discount can never take a total
     below zero.
-  - ONE canonical order-creating event. trailcards creates orders from both
+  - ONE canonical order-creating event. An earlier store creates orders from both
     `checkout.session.completed` and `payment_intent.succeeded`, each checking
     whether the other ran — two writers to one invariant, and the interleaving
     that produces two orders is rare enough to reach production.

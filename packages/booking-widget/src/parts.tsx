@@ -603,7 +603,7 @@ export function BookingFacts({
  * The two calendar exports. In a sandbox they say so ON the button: the
  * event lands in the visitor's REAL calendar, and the server marks it as a
  * sandbox event too, but a button that read like the real thing is how a
- * demo became "a call with Dallin on Monday" in someone's week.
+ * demo became "a call with Jordan on Monday" in someone's week.
  */
 export function CalendarActions({
   booking,
@@ -640,7 +640,7 @@ export function CalendarActions({
 
 /**
  * "reply to your confirmation email" / "email help@…" (a mailto link) /
- * "contact Dallin directly" — the end of a sentence that tells someone how
+ * "contact Jordan directly" — the end of a sentence that tells someone how
  * to change what the page can't, chosen by `reachHost`.
  */
 export function ReachHostText({ reach }: { reach: ReachHost }) {

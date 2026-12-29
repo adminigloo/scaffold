@@ -19,7 +19,7 @@ import {
 import { createTestDb, tenant, type TestDb } from "./pglite.js";
 
 /**
- * 0.14.0 (ported from a sibling app's fix): a screenshot the widget couldn't take is
+ * 0.14.0 (from an earlier app): a screenshot the widget couldn't take is
  * reported to the intake, `POST v1/capture-failure`, and a SUMMARY of it goes
  * to the host's error log through `onError` — never anything from the page.
  * Submit Feedback once failed for three months with no trace anywhere.

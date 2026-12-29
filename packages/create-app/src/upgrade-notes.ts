@@ -168,7 +168,7 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
         'id="content" wrapper from SiteFrame.tsx.new. `pnpm test:pages` now checks both, and that no heading after the <h1> skips a level.',
     );
   }
-  // 0.44.1 — from the 2026-11-16 audit of Almanac and Hinderstap: no payment
+  // 0.44.1 — from the 2026-11-16 audit of two earlier apps: no payment
   // is taken that can't be recorded, restricted Stripe keys work, and CI stops
   // paying twice for every push.
   if (crossed("0.44.1") && answers.businessModel !== "none") {
@@ -210,7 +210,7 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
         "after `select set_config('assistant.code_actors', '<id>,<id>', false);` in the same session.",
     );
   }
-  // 0.44.0 — from Hinderstap: one address in search, the engines' tokens and
+  // 0.44.0 — from a fan site: one address in search, the engines' tokens and
   // IndexNow (--seo), a disclaimer slot (every project), and CI's placeholder URL.
   if (crossed("0.44.0")) {
     notes.push(

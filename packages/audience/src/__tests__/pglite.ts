@@ -68,7 +68,7 @@ export function audienceDdl(tables: AudienceTables): string[] {
   return tableDdl([tables.rules, tables.marks, tables.links, tables.runs]);
 }
 
-/** The app's own sessions table, the way Riddler Go keeps it (text ids, a visitor cookie, a start time). */
+/** The app's own sessions table, the way a Drizzle app keeps it (text ids, a visitor cookie, a start time). */
 export const APP_DDL = [
   `CREATE TABLE app_sessions (id text PRIMARY KEY, visitor_id text NOT NULL, created_at timestamptz NOT NULL)`,
   `CREATE TABLE app_orgs (id text PRIMARY KEY, name text NOT NULL)`,

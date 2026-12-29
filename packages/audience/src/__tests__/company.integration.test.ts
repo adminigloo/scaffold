@@ -186,11 +186,11 @@ describe("the company handlers", () => {
     const b = tenant("hb");
     const audiences = audiencesOver([]);
     const { handlers } = handlersFor(audiences);
-    const added = await handlers.handle(request(`/api/app/${a}/audience/v1/rules`, { method: "POST", body: { kind: "email", value: "rachel@gmail.com", reasonLabel: "Our client" } }));
+    const added = await handlers.handle(request(`/api/app/${a}/audience/v1/rules`, { method: "POST", body: { kind: "email", value: "robin@gmail.com", reasonLabel: "Our client" } }));
     expect(added.status).toBe(201);
     const listed = (await (await handlers.handle(request(`/api/app/${a}/audience/v1/rules`))).json()) as AudienceSettingsWire;
     expect(listed.rules).toHaveLength(1);
-    expect(listed.rules[0]).toMatchObject({ kind: "email", value: "rachel@gmail.com", reasonLabel: "Our client" });
+    expect(listed.rules[0]).toMatchObject({ kind: "email", value: "robin@gmail.com", reasonLabel: "Our client" });
     expect(typeof listed.rules[0]!.createdAt).toBe("string");
     expect(listed.kinds).toEqual(COMPANY_RULE_KINDS);
     expect(listed.visitorIds).toBe("rotating");
@@ -199,7 +199,7 @@ describe("the company handlers", () => {
     // B, in B's own company, with A's rule id: not found, and nothing of A's in the answer.
     const asB = await handlers.handle(request(`/api/app/${b}/audience/v1/rules/${ruleId}/remove`, { method: "POST", body: {} }));
     expect(asB.status).toBe(404);
-    expect(await asB.text()).not.toContain("rachel");
+    expect(await asB.text()).not.toContain("robin");
     const bList = (await (await handlers.handle(request(`/api/app/${b}/audience/v1/rules`))).json()) as AudienceSettingsWire;
     expect(bList.rules).toEqual([]);
     expect((await audiences.for(a).rules()).map((rule) => rule.id)).toEqual([ruleId]);

@@ -5,48 +5,48 @@ import { site, SITE_INPUT, staging } from "./fixtures.js";
 describe("canonical: always the page itself", () => {
   it("is the page's own absolute URL, never the homepage", () => {
     const meta = pageMetadata(site, { path: "/pricing", title: "Pricing" });
-    expect(meta.alternates.canonical).toBe("https://riddlergo.com/pricing");
-    expect(meta.openGraph.url).toBe("https://riddlergo.com/pricing");
+    expect(meta.alternates.canonical).toBe("https://acmehunts.example.com/pricing");
+    expect(meta.openGraph.url).toBe("https://acmehunts.example.com/pricing");
   });
 
-  it("refuses to build without a path rather than falling back to the homepage (trailcards' /subscribe)", () => {
+  it("refuses to build without a path rather than falling back to the homepage (an earlier app's /subscribe)", () => {
     expect(() => pageMetadata(site, { path: "", title: "Subscribe" })).toThrow(SeoError);
     expect(() => pageMetadata(site, { title: "Subscribe" } as never)).toThrow(/path is required/);
   });
 
   it("drops campaign parameters and the fragment, keeps real query parameters", () => {
     const meta = pageMetadata(site, { path: "/templates?type=bridal&utm_source=x&gclid=1&fbclid=2#top", title: "Bridal" });
-    expect(meta.alternates.canonical).toBe("https://riddlergo.com/templates?type=bridal");
+    expect(meta.alternates.canonical).toBe("https://acmehunts.example.com/templates?type=bridal");
   });
 
   it("follows the site's trailing-slash rule, and the homepage is the origin with a slash", () => {
-    expect(pageMetadata(site, { path: "/pricing/", title: "P" }).alternates.canonical).toBe("https://riddlergo.com/pricing");
+    expect(pageMetadata(site, { path: "/pricing/", title: "P" }).alternates.canonical).toBe("https://acmehunts.example.com/pricing");
     const slashed = defineSite({ ...SITE_INPUT, trailingSlash: true });
-    expect(pageMetadata(slashed, { path: "/pricing", title: "P" }).alternates.canonical).toBe("https://riddlergo.com/pricing/");
-    expect(pageMetadata(slashed, { path: "/feed.xml", title: "Feed" }).alternates.canonical).toBe("https://riddlergo.com/feed.xml");
-    expect(pageMetadata(site, { path: "/", title: "Riddler Go" }).alternates.canonical).toBe("https://riddlergo.com/");
+    expect(pageMetadata(slashed, { path: "/pricing", title: "P" }).alternates.canonical).toBe("https://acmehunts.example.com/pricing/");
+    expect(pageMetadata(slashed, { path: "/feed.xml", title: "Feed" }).alternates.canonical).toBe("https://acmehunts.example.com/feed.xml");
+    expect(pageMetadata(site, { path: "/", title: "Acme Hunts" }).alternates.canonical).toBe("https://acmehunts.example.com/");
   });
 
   it("refuses a canonical on another host: pointing off-site is a decision, not a fallback", () => {
-    expect(() => pageMetadata(site, { path: "https://www.riddlergo.com/pricing", title: "P" })).toThrow(/not on https:\/\/riddlergo.com/);
-    expect(pageMetadata(site, { path: "https://riddlergo.com/pricing", title: "P" }).alternates.canonical).toBe("https://riddlergo.com/pricing");
+    expect(() => pageMetadata(site, { path: "https://www.acmehunts.example.com/pricing", title: "P" })).toThrow(/not on https:\/\/acmehunts.example.com/);
+    expect(pageMetadata(site, { path: "https://acmehunts.example.com/pricing", title: "P" }).alternates.canonical).toBe("https://acmehunts.example.com/pricing");
   });
 });
 
 describe("brand suffix: once", () => {
   it("appends the brand to a plain title, as an absolute title a layout template cannot touch", () => {
-    expect(pageMetadata(site, { path: "/pricing", title: "Pricing" }).title).toEqual({ absolute: "Pricing | Riddler Go" });
+    expect(pageMetadata(site, { path: "/pricing", title: "Pricing" }).title).toEqual({ absolute: "Pricing | Acme Hunts" });
   });
 
-  it("never doubles it: every shape that shipped doubled on trailcards or Riddler Go", () => {
-    expect(brandTitle(site, "Pricing — Riddler Go")).toBe("Pricing — Riddler Go");
-    expect(brandTitle(site, "Pricing | Riddler Go | Riddler Go")).toBe("Pricing | Riddler Go");
-    expect(brandTitle(site, "Templates · riddler go")).toBe("Templates · riddler go");
-    expect(brandTitle(site, "Riddler Go — puzzle events | Riddler Go")).toBe("Riddler Go — puzzle events");
-    expect(brandTitle(site, "Riddler Go vs GooseChase")).toBe("Riddler Go vs GooseChase");
-    const traildek = defineSite({ url: "https://traildek.com", name: "Traildek", indexable: true, description: "d" });
-    expect(brandTitle(traildek, "All Trail Decks | Traildek")).toBe("All Trail Decks | Traildek");
-    expect(brandTitle(traildek, "Traildek — The Trail Atlas Series | Traildek")).toBe("Traildek — The Trail Atlas Series");
+  it("never doubles it: every shape that shipped doubled on two earlier apps", () => {
+    expect(brandTitle(site, "Pricing — Acme Hunts")).toBe("Pricing — Acme Hunts");
+    expect(brandTitle(site, "Pricing | Acme Hunts | Acme Hunts")).toBe("Pricing | Acme Hunts");
+    expect(brandTitle(site, "Templates · acme hunts")).toBe("Templates · acme hunts");
+    expect(brandTitle(site, "Acme Hunts — puzzle events | Acme Hunts")).toBe("Acme Hunts — puzzle events");
+    expect(brandTitle(site, "Acme Hunts vs GooseChase")).toBe("Acme Hunts vs GooseChase");
+    const acmetrek = defineSite({ url: "https://acmetrek.example.com", name: "Acmetrek", indexable: true, description: "d" });
+    expect(brandTitle(acmetrek, "All Field Guides | Acmetrek")).toBe("All Field Guides | Acmetrek");
+    expect(brandTitle(acmetrek, "Acmetrek — The Trail Atlas Series | Acmetrek")).toBe("Acmetrek — The Trail Atlas Series");
   });
 
   it("matches the brand as a whole word only", () => {
@@ -60,40 +60,40 @@ describe("brand suffix: once", () => {
     expect(brandTitle(go, "Go-Kart Racing")).toBe("Go-Kart Racing | Go");
     expect(brandTitle(go, "A go-to guide")).toBe("A go-to guide | Go");
     expect(brandTitle(go, "Pricing - Go")).toBe("Pricing - Go");
-    expect(brandTitle(site, "Riddler Go's templates")).toBe("Riddler Go's templates");
+    expect(brandTitle(site, "Acme Hunts's templates")).toBe("Acme Hunts's templates");
   });
 
   it("uses the site's separator, collapses whitespace, and can be switched off", () => {
     const dot = defineSite({ ...SITE_INPUT, titleSeparator: " · " });
-    expect(brandTitle(dot, "  How   it\nworks ")).toBe("How it works · Riddler Go");
+    expect(brandTitle(dot, "  How   it\nworks ")).toBe("How it works · Acme Hunts");
     expect(pageMetadata(site, { path: "/", title: "Puzzle events for any occasion", brand: false }).title.absolute).toBe("Puzzle events for any occasion");
   });
 });
 
 describe("Open Graph and Twitter: always merged with the site defaults", () => {
-  it("re-states site name, locale, URL and the default share image on a page with no image (Riddler Go /pricing lost it)", () => {
+  it("re-states site name, locale, URL and the default share image on a page with no image (an earlier app's /pricing lost it)", () => {
     const meta = pageMetadata(site, { path: "/pricing", title: "Pricing", description: "Plans for every event." });
     expect(meta.openGraph).toEqual({
       type: "website",
-      url: "https://riddlergo.com/pricing",
-      title: "Pricing | Riddler Go",
+      url: "https://acmehunts.example.com/pricing",
+      title: "Pricing | Acme Hunts",
       description: "Plans for every event.",
-      siteName: "Riddler Go",
+      siteName: "Acme Hunts",
       locale: "en_US",
-      images: [{ url: "https://riddlergo.com/opengraph-image", width: 1200, height: 630, alt: "Riddler Go: puzzle events" }],
+      images: [{ url: "https://acmehunts.example.com/opengraph-image", width: 1200, height: 630, alt: "Acme Hunts: puzzle events" }],
     });
     expect(meta.twitter).toEqual({
       card: "summary_large_image",
-      title: "Pricing | Riddler Go",
+      title: "Pricing | Acme Hunts",
       description: "Plans for every event.",
       images: meta.openGraph.images,
-      site: "@riddlergo",
+      site: "@acmehunts",
     });
   });
 
   it("uses the page's own image when given, absolute, with the title as alt text", () => {
     const meta = pageMetadata(site, { path: "/templates/bridal", title: "Bridal shower hunt", image: "/templates/bridal/opengraph-image" });
-    expect(meta.openGraph.images).toEqual([{ url: "https://riddlergo.com/templates/bridal/opengraph-image", alt: "Bridal shower hunt | Riddler Go" }]);
+    expect(meta.openGraph.images).toEqual([{ url: "https://acmehunts.example.com/templates/bridal/opengraph-image", alt: "Bridal shower hunt | Acme Hunts" }]);
     expect(meta.twitter.images).toEqual(meta.openGraph.images);
   });
 
@@ -109,13 +109,13 @@ describe("Open Graph and Twitter: always merged with the site defaults", () => {
       path: "/blog/launch",
       title: "Launch",
       type: "article",
-      article: { publishedTime: "2026-10-01", modifiedTime: new Date("2026-10-05T10:00:00Z"), authors: ["/team/dallin"], tags: ["launch"] },
+      article: { publishedTime: "2026-10-01", modifiedTime: new Date("2026-10-05T10:00:00Z"), authors: ["/team/jordan"], tags: ["launch"] },
     });
     expect(meta.openGraph).toMatchObject({
       type: "article",
       publishedTime: "2026-10-01",
       modifiedTime: "2026-10-05T10:00:00.000Z",
-      authors: ["https://riddlergo.com/team/dallin"],
+      authors: ["https://acmehunts.example.com/team/jordan"],
       tags: ["launch"],
     });
   });
@@ -164,7 +164,7 @@ describe("noindex: one switch, plus the path list and the deployment", () => {
   it("noindexes everything off production, and asks caches to drop it", () => {
     const meta = pageMetadata(staging, { path: "/pricing", title: "Pricing" });
     expect(meta.robots).toEqual({ index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } });
-    expect(meta.alternates.canonical).toBe("https://staging.riddlergo.com/pricing");
+    expect(meta.alternates.canonical).toBe("https://staging.acmehunts.example.com/pricing");
   });
 });
 
@@ -176,21 +176,21 @@ describe("alternates", () => {
       alternates: { languages: { "en-US": "/", es: "/es", "x-default": "/" }, types: { "application/rss+xml": "/feed.xml" } },
     });
     expect(meta.alternates).toEqual({
-      canonical: "https://riddlergo.com/",
-      languages: { "en-US": "https://riddlergo.com/", es: "https://riddlergo.com/es", "x-default": "https://riddlergo.com/" },
-      types: { "application/rss+xml": "https://riddlergo.com/feed.xml" },
+      canonical: "https://acmehunts.example.com/",
+      languages: { "en-US": "https://acmehunts.example.com/", es: "https://acmehunts.example.com/es", "x-default": "https://acmehunts.example.com/" },
+      types: { "application/rss+xml": "https://acmehunts.example.com/feed.xml" },
     });
   });
 });
 
 describe("siteMetadata: the root layout's defaults", () => {
   it("has a title template and NO canonical or og:url for pages to inherit", () => {
-    const meta = siteMetadata(site, { homeTitle: "Riddler Go — puzzle events for any occasion" });
-    expect(meta.title).toEqual({ default: "Riddler Go — puzzle events for any occasion", template: "%s | Riddler Go" });
-    expect(meta.metadataBase.href).toBe("https://riddlergo.com/");
+    const meta = siteMetadata(site, { homeTitle: "Acme Hunts — puzzle events for any occasion" });
+    expect(meta.title).toEqual({ default: "Acme Hunts — puzzle events for any occasion", template: "%s | Acme Hunts" });
+    expect(meta.metadataBase.href).toBe("https://acmehunts.example.com/");
     expect(meta).not.toHaveProperty("alternates");
     expect(meta.openGraph).not.toHaveProperty("url");
-    expect(meta.openGraph.images[0]?.url).toBe("https://riddlergo.com/opengraph-image");
+    expect(meta.openGraph.images[0]?.url).toBe("https://acmehunts.example.com/opengraph-image");
     expect(meta.robots.index).toBe(true);
     expect(siteMetadata(staging).robots.index).toBe(false);
   });
@@ -221,9 +221,9 @@ describe("defineSite", () => {
   });
 
   it("normalises Twitter handles and keeps the origin without a trailing slash", () => {
-    const s = defineSite({ ...SITE_INPUT, url: "https://riddlergo.com/", twitter: { site: "@riddlergo", creator: "dallin" } });
-    expect(s.url).toBe("https://riddlergo.com");
-    expect(s.twitter).toEqual({ site: "@riddlergo", creator: "@dallin" });
+    const s = defineSite({ ...SITE_INPUT, url: "https://acmehunts.example.com/", twitter: { site: "@acmehunts", creator: "jordan" } });
+    expect(s.url).toBe("https://acmehunts.example.com");
+    expect(s.twitter).toEqual({ site: "@acmehunts", creator: "@jordan" });
     expect(s.language).toBe("en-US");
   });
 });

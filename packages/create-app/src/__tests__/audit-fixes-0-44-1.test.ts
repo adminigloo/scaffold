@@ -6,13 +6,13 @@ import { upgradeNotesFor } from "../upgrade-notes.js";
 import { TEMPLATE_DIR } from "./configurations.js";
 
 /**
- * FIXES FROM THE 2026-11-16 AUDIT of Almanac and Hinderstap (create-app 0.44.1):
+ * FIXES FROM THE 2026-11-16 AUDIT of two earlier apps (create-app 0.44.1):
  *
  *   - a deployment with STRIPE_SECRET_KEY and no STRIPE_WEBHOOK_SECRET charged
  *     the card and never wrote the order or plan, because the webhook answered
- *     503 to every delivery (Almanac fixed its own copy on 2026-10-30);
+ *     503 to every delivery (one app fixed its own copy on 2026-10-30);
  *   - CI ran the same typecheck and tests as the deploy on every push, which
- *     used about 40% of a month's Actions minutes on Hinderstap.
+ *     used about 40% of a month's Actions minutes on the other.
  *
  * The behaviour itself is proved in the generated project, by
  * src/server/__tests__/product-lines.test.ts and shop-lines.test.ts. These pin

@@ -62,8 +62,8 @@
 
 ### Minor Changes
 
-- 0544dff: First release: book-a-call for an app's own site, ported from the Ask Lou
-  (SquireSolutions) demo scheduler onto Postgres and `Intl`, with its known
+- 0544dff: First release: book-a-call for an app's own site, ported from an earlier
+  app's demo scheduler onto Postgres and `Intl`, with its known
   defects fixed rather than carried over.
   
   - Hosts keep weekly hours in their own IANA zone, with dated `off` / `hours` /
@@ -71,7 +71,7 @@
     injected, DST-correct) offers starts on each window's grid, honouring notice,
     horizon, `maxPerDay` and buffers. Only the meeting has to fit the hours.
     Where two calls meet, the clear time is the larger of the two buffers, not
-    the sum (Squire's D17 rule).
+    the sum (the earlier scheduler's D17 rule).
   - Ten-minute holds, then booking, rescheduling and cancelling. Each runs in one
     transaction under per-host advisory locks and re-checks the exact start with
     the same engine that offered it, so two prospects racing for one time get one

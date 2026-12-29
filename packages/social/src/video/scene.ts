@@ -11,7 +11,7 @@
  * The package does the rest: a live preview with a time bar (`<ScenePlayer>` in ./ui), a
  * picture of any moment, and the video (`makeSceneVideo`), made frame by frame on the
  * scene's own clock, so a frame is exactly the moment it says, however long it took to
- * draw. Built from a LinkedIn post (Nov 2026): two keepers, a rooster that
+ * draw. Built from a fan site's LinkedIn post (Nov 2026): two keepers, a rooster that
  * crosses from one world into the other, lightning, and a foot from the sky.
  *
  * Browser-only, like the rest of ./video.

@@ -16,9 +16,9 @@
 
 ### Minor Changes
 
-- a0d03b5: The rest of Ask Lou's feedback fixes (cb11e5b6), plus bugs a real browser and a review found. Additions only; no consumer action needed.
+- a0d03b5: The rest of an earlier app's feedback fixes, plus bugs a real browser and a review found. Additions only; no consumer action needed.
   
-  - **The Text tool works.** In Chromium a click with it opened a text label and closed it in the same click (the browser's own mousedown moved focus away from the new label, and an empty label closes on blur). Proved in a real browser, `e2e/tests/feedback-ask-lou-0.6.spec.ts`. Placing a second label keeps the words typed in the first (they were dropped without asking).
+  - **The Text tool works.** In Chromium a click with it opened a text label and closed it in the same click (the browser's own mousedown moved focus away from the new label, and an empty label closes on blur). Proved in a real browser, `e2e/tests/feedback-0.6.spec.ts`. Placing a second label keeps the words typed in the first (they were dropped without asking).
   - **A checkbox or radio button shows as the person left it in the screenshot**, not as the page loaded it (the copy is drawn from markup, which only carries the loaded state).
   - **The page is photographed before the feedback window opens**, not just the open overlays: opening the window first moved focus, and a page that reacts to losing focus (a "required" message, a menu that closes) was photographed that way. The "Capturing your screen… Esc to cancel" badge shows meanwhile; the 12-second limit and Escape still apply.
   - **Unsaved work includes marks still being drawn**: a shape mid-drag, or a text label with something typed in it, now asks "Discard this feedback?" before closing. Escape in a text label cancels only that label.
@@ -38,7 +38,7 @@
 
 ### Minor Changes
 
-- faa7ea3: Ported the real fixes from Ask Lou's screenshot/capture rewrite (cb11e5b6), onto this package's own (already more capable) overlay-stitching architecture:
+- faa7ea3: Ported the real fixes from an earlier app's screenshot/capture rewrite, onto this package's own (already more capable) overlay-stitching architecture:
   
   - **`<select>` shows the CHOSEN option in a screenshot**, not always the first one. `modern-screenshot` copies a form control's live value onto its clone as a `value` attribute — which an `<input>`/`<textarea>` render from, but a `<select>` has none, so every capture used to show whichever `<option>` the markup marks `selected`. The clone's `value` attribute still carries the right string; it is read back (`applySelectFix`) and used to select the matching cloned `<option>` directly. No reference to the live element, and the live page is never touched.
   - **Escape cancels an in-flight capture.** A "Capturing your screen… Esc to cancel" badge stands in for the dialog during step 1 (the overlay capture runs *before* the feedback window opens, so there is nothing to show it in yet); Escape at any point during capture closes the form cleanly with no screenshot. A capture that runs past 12 seconds (`CAPTURE_TIME_LIMIT_MS`) opens the form on its own, with a "took too long" message distinct from a capture that genuinely failed (`captureIssue: "timeout" | "failed" | null`).
@@ -48,17 +48,17 @@
   - **A captured browser error is clipped (and surrogate-pair-safe) before it ever reaches the report**, not just truncated at the point of capture. One long `console.error` (a JSON dump, a deep stack) no longer risks the fields `@adminigloo/feedback`'s `capturedError` schema validates with a hard `.max()` and rejects the WHOLE report over.
   - **Screenshots no longer come out blank over a `<picture>`**: its `<source>` elements now stay out of both the page capture and a layer's own capture, so the `<img>` keeps the file the reporter actually saw.
   
-  Every change is additive to `FeedbackContextValue` — existing consumers (Admin Igloo, Riddler Go's admin board) upgrade with no code changes.
+  Every change is additive to `FeedbackContextValue` — existing consumers (apps built on an earlier 0.4.x) upgrade with no code changes.
   
-  Not ported: the single-line `nowrap` fix and the off-screen "hollow" optimisation from Ask Lou's rewrite. Both need to compare a node's LIVE computed style/geometry against its clone, and `modern-screenshot`'s `onCloneEachNode` hands this package only the clone — Ask Lou's rewrite could do it because it wrote its own capture from scratch. Doing it here would mean mutating the live page as a bridge (the opposite of this package's `redaction.ts` design, chosen for exactly the failure modes that caused), or correlating two different (and differently-ordered) traversal callbacks blind. Sticky elements were already handled, and already covered end to end by the e2e specs, by this package's existing overlay-layer capture — no change needed there.
+  Not ported: the single-line `nowrap` fix and the off-screen "hollow" optimisation from that rewrite. Both need to compare a node's LIVE computed style/geometry against its clone, and `modern-screenshot`'s `onCloneEachNode` hands this package only the clone — the earlier rewrite could do it because it wrote its own capture from scratch. Doing it here would mean mutating the live page as a bridge (the opposite of this package's `redaction.ts` design, chosen for exactly the failure modes that caused), or correlating two different (and differently-ordered) traversal callbacks blind. Sticky elements were already handled, and already covered end to end by the e2e specs, by this package's existing overlay-layer capture — no change needed there.
   
-  Kept from this fork's own 0.4.1: the dark-host canvas background fix (`pageBackground`) and the Cmd+Shift+B / PrintScreen shortcuts — neither overlaps with the ask-lou port.
+  Kept from this fork's own 0.4.1: the dark-host canvas background fix (`pageBackground`) and the Cmd+Shift+B / PrintScreen shortcuts — neither overlaps with that port.
 
 ## 0.4.1
 
 ### Patch Changes
 
-- 6cee5d1: Two fixes from the sibling project's (Riddler Go) own copy of the feedback UI, found by comparing its October-to-November fixes with this package. No action is needed by integrators.
+- 6cee5d1: Two fixes from a sibling project's own copy of the feedback UI, found by comparing its October-to-November fixes with this package. No action is needed by integrators.
   
   - **The screenshot's canvas now matches the page behind it, not a hardcoded white.** The bundled capture reads the page's own painted color (`body`'s `background-color`, else `documentElement`'s, else white) and fills with that. A dark host (a game screen, a dark dashboard) used to come back as dark content on a white rectangle wherever the capture library left something unpainted.
   - **Cmd+Shift+B now opens feedback on macOS, and Print Screen opens it anywhere.** The shortcut only matched `ctrlKey`, so a Mac reporter got nothing. `enableShortcut` now also matches `metaKey` with Shift+B, and a bare `PrintScreen` key.

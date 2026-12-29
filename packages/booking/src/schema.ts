@@ -185,7 +185,7 @@ export const bookingTypes = pgTable(
  * A call — or, while status is 'hold', a ten-minute claim on one. An expired
  * hold is simply a 'hold' row past `holdExpiresAt`: ignored by every busy
  * check and deleted by purgeExpiredHolds, never counted as a cancellation
- * (Squire's abandoned holds inflated its cancellation numbers).
+ * (the earlier scheduler's abandoned holds inflated its cancellation numbers).
  *
  * A reschedule moves THIS row (new start/end, sequence + 1); the manage token
  * and the .ics UID never change — D2's fix.

@@ -1,65 +1,65 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`llms.txt: the index > is built from the registry only: title, summary, link lists, how it works, pricing, FAQ, contact 1`] = `
-"# Riddler Go
+"# Acme Hunts
 
-> Riddler Go is a web platform for hosting interactive puzzle events. Guests join with a QR code; no accounts, no downloads.
+> Acme Hunts is a web platform for hosting interactive puzzle events. Guests join with a QR code; no accounts, no downloads.
 
-- [Full text](https://riddlergo.com/llms-full.txt)
-- [Sitemap](https://riddlergo.com/sitemap.xml)
+- [Full text](https://acmehunts.example.com/llms-full.txt)
+- [Sitemap](https://acmehunts.example.com/sitemap.xml)
 
 ## Product
 
-- [Home](https://riddlergo.com/): Overview and feature summary.
-- [How it works](https://riddlergo.com/how-it-works): Build, share, watch.
-- [Join an event](https://riddlergo.com/join): Enter a 6-character code.
+- [Home](https://acmehunts.example.com/): Overview and feature summary.
+- [How it works](https://acmehunts.example.com/how-it-works): Build, share, watch.
+- [Join an event](https://acmehunts.example.com/join): Enter a 6-character code.
 
 ## Templates
 
-- [Bridal shower \\[hunt\\]](https://riddlergo.com/templates/bridal-shower): A themed hunt for guests.
-- [Team building](https://riddlergo.com/templates/team%20building): Remote and in-person challenges.
+- [Bridal shower \\[hunt\\]](https://acmehunts.example.com/templates/bridal-shower): A themed hunt for guests.
+- [Team building](https://acmehunts.example.com/templates/team%20building): Remote and in-person challenges.
 
 ## How it works
 
-- [How it works](https://riddlergo.com/how-it-works): 1. Build; 2. Share; 3. Watch
+- [How it works](https://acmehunts.example.com/how-it-works): 1. Build; 2. Share; 3. Watch
 
 ## Pricing
 
-- [Free](https://riddlergo.com/pricing): Free. One event at a time.
-- [Pro](https://riddlergo.com/pricing): $29/month. Unlimited events.
-- [Event pass](https://riddlergo.com/pricing): $49.50 one-time
+- [Free](https://acmehunts.example.com/pricing): Free. One event at a time.
+- [Pro](https://acmehunts.example.com/pricing): $29/month. Unlimited events.
+- [Event pass](https://acmehunts.example.com/pricing): $49.50 one-time
 
 ## FAQ
 
-- [FAQ](https://riddlergo.com/#faq): 2 questions
+- [FAQ](https://acmehunts.example.com/#faq): 2 questions
 
 ## Contact
 
-- [Email](mailto:hello@riddlergo.com)
-- [Contact](https://riddlergo.com/contact)
+- [Email](mailto:hello@acmehunts.example.com)
+- [Contact](https://acmehunts.example.com/contact)
 
 ## Optional
 
-- [Changelog](https://riddlergo.com/changelog): What shipped, by version.
+- [Changelog](https://acmehunts.example.com/changelog): What shipped, by version.
 "
 `;
 
 exports[`llms-full.txt: the text > has every body, the steps, every plan with features, every answer 1`] = `
-"# Riddler Go
+"# Acme Hunts
 
-> Riddler Go is a web platform for hosting interactive puzzle events. Guests join with a QR code; no accounts, no downloads.
+> Acme Hunts is a web platform for hosting interactive puzzle events. Guests join with a QR code; no accounts, no downloads.
 
 Hosts author events with puzzles and hints.
 
 Participants race a live leaderboard.
 
-- [Site](https://riddlergo.com/)
-- [Index](https://riddlergo.com/llms.txt)
-- [Sitemap](https://riddlergo.com/sitemap.xml)
+- [Site](https://acmehunts.example.com/)
+- [Index](https://acmehunts.example.com/llms.txt)
+- [Sitemap](https://acmehunts.example.com/sitemap.xml)
 
 ## How it works
 
-Source: https://riddlergo.com/how-it-works
+Source: https://acmehunts.example.com/how-it-works
 
 1. **Build**: Add puzzles and hints.
 2. **Share**: Send the QR code.
@@ -67,7 +67,7 @@ Source: https://riddlergo.com/how-it-works
 
 ## Pricing
 
-Source: https://riddlergo.com/pricing
+Source: https://acmehunts.example.com/pricing
 
 ### Free: Free
 
@@ -86,41 +86,41 @@ Prices in US dollars.
 
 ## Product
 
-### [Home](https://riddlergo.com/)
+### [Home](https://acmehunts.example.com/)
 
 Overview and feature summary.
 
-### [How it works](https://riddlergo.com/how-it-works)
+### [How it works](https://acmehunts.example.com/how-it-works)
 
 Build, share, watch.
 
 Build an event from puzzles. Share the code. Watch the leaderboard.
 
-### [Join an event](https://riddlergo.com/join)
+### [Join an event](https://acmehunts.example.com/join)
 
 Enter a 6-character code.
 
 ## Templates
 
-### [Bridal shower \\[hunt\\]](https://riddlergo.com/templates/bridal-shower)
+### [Bridal shower \\[hunt\\]](https://acmehunts.example.com/templates/bridal-shower)
 
 A themed hunt for guests.
 
 A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template. A long description of the bridal shower template.
 
-### [Team building](https://riddlergo.com/templates/team%20building)
+### [Team building](https://acmehunts.example.com/templates/team%20building)
 
 Remote and in-person challenges.
 
 ## Updates
 
-### [Changelog](https://riddlergo.com/changelog)
+### [Changelog](https://acmehunts.example.com/changelog)
 
 What shipped, by version.
 
 ## FAQ
 
-Source: https://riddlergo.com/#faq
+Source: https://acmehunts.example.com/#faq
 
 ### Do guests need an account?
 
@@ -132,7 +132,7 @@ Yes, duplicate it from the dashboard.
 
 ## Contact
 
-- [Email](mailto:hello@riddlergo.com)
-- [Contact](https://riddlergo.com/contact)
+- [Email](mailto:hello@acmehunts.example.com)
+- [Contact](https://acmehunts.example.com/contact)
 "
 `;

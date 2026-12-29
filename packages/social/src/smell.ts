@@ -2,7 +2,7 @@
  * THE AI-SMELL CHECK (docs/character-playbook.md, section 5): the patterns
  * that give a line away as written by a model, and one function that says
  * why a line smells, or null. Plain TypeScript, no app: an app wires it into
- * its own checks (Almanac's: its characters' voices), with the parts that differ by
+ * its own checks (one earlier app's: its characters' voices), with the parts that differ by
  * who's speaking and by what the line is for.
  *
  * A model writes the most likely line, and humor lives in the unlikely one,
@@ -97,7 +97,7 @@ export const STAGE_DIRECTION = /\*[^*]+\*/g;
 /**
  * Section 5B: the patterns the playbook caps over a speaker's last twenty
  * lines rather than refusing in one. Kept here so an app counting them (or
- * refusing one outright, as Almanac does for a ghost's atmosphere words)
+ * refusing one outright, as an earlier app does for a ghost's atmosphere words)
  * reads the same list.
  */
 export const CAPPED = {
@@ -114,8 +114,8 @@ export const CAPPED = {
  * The names any line may use mid-sentence: "I", the days (singular and
  * plural) and the months. Any other capitalized word mid-sentence is an
  * invented one, unless the app adds it: its characters, its business, the
- * products it names (Almanac adds its cast, "Almanac", "Kalshi" and
- * "Polymarket"). A name taken off an app's list is refused from then on, so a
+ * products it names (an earlier app adds its cast, its own name and the
+ * markets it cites). A name taken off an app's list is refused from then on, so a
  * renamed character can never reach a post under the old name.
  */
 export const APPROVED_NAMES: readonly string[] = ["I", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];

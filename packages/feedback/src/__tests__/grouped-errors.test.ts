@@ -11,7 +11,7 @@ import { trimClientMetadata, withoutRequestDetails } from "../browser-errors.js"
 import { createTestDb, report, tenant, type TestDb } from "./pglite.js";
 
 /**
- * 0.14.0 (ported from a sibling app's fix):
+ * 0.14.0 (from an earlier app):
  *
  *   - The same browser error repeated is ONE entry with how many times it
  *     happened and when it first did, so a console error that fires five

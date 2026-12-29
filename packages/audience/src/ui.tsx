@@ -23,7 +23,7 @@ import type { DateLike, ExcludedView, PreviewView, RuleDraft, RuleView, RunView 
 
 /**
  * @adminigloo/audience/ui — the admin components. Display only: they fetch
- * nothing, store nothing, and take plain data plus callbacks, so a Riddler Go
+ * nothing, store nothing, and take plain data plus callbacks, so a Next.js
  * page fills them with server actions, the reference site with tRPC, anything
  * with fetch. Every callback may reject; the component shows the error's
  * message and stays usable.
@@ -285,7 +285,7 @@ export interface IncludeInternalToggleProps {
  * The per-report "Include internal" switch. A real link (works without
  * JavaScript, shareable, the back button undoes it) presented as a switch;
  * Space works as well as Enter. While on, a banner says so — the view is
- * per request and never persisted (Road Rally a7a79cc3).
+ * per request and never persisted (a lesson from an earlier app).
  */
 export function IncludeInternalToggle(props: IncludeInternalToggleProps): ReactElement {
   const { value, onNavigate, label = "Include internal traffic", theme } = props;
@@ -826,7 +826,7 @@ export function AudienceRulesPanel(props: AudienceRulesPanelProps): ReactElement
                 id={ids.label}
                 value={reasonLabel}
                 onChange={(event) => setReasonLabel(event.target.value)}
-                placeholder="Rachel's consultant"
+                placeholder="Robin's consultant"
                 autoComplete="off"
               />
             </div>

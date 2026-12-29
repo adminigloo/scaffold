@@ -219,7 +219,7 @@ told a rating that doesn't exist.
   scoped for this package and intentionally left out — this was the gap
   analysis's own riskier half (real tokens, real batch sends to real
   customers), and the production reference it's ported from
-  (a client app's `reviewRequests.ts`) is itself a ~1,300-line subsystem with its
+  (one client app's `reviewRequests.ts`) is itself a ~1,300-line subsystem with its
   own token scheme, send lock and settings UI, not a quick add. Build it as a
   `./requests` module on this same package once it's been proven on one more
   live app, generalized off `@adminigloo/commerce` order data; don't ship an

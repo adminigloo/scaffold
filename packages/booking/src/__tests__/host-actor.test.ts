@@ -53,7 +53,7 @@ describe("byUserId on the host's cancel and move", () => {
     const admin = createBookingAdminHandlers({
       db: t.db,
       resolveTenant: (req) => new URL(req.url).pathname.split("/")[3] ?? null,
-      authorize: () => ({ userId: "u_dallin" }),
+      authorize: () => ({ userId: "u_jordan" }),
       now: () => NOW,
       onEvent: (event) => void events.push(event),
     });
@@ -62,8 +62,8 @@ describe("byUserId on the host's cancel and move", () => {
     const cancelled = await admin.handle(post(`${HOST}/api/t/${tenantId}/calls/v1/bookings/${id}/cancel`, { reason: "Clash" }));
     expect(cancelled.status).toBe(200);
     expect(events.map((event) => [event.event, "by" in event ? event.by : null, "byUserId" in event ? event.byUserId : "absent"])).toEqual([
-      ["booking.rescheduled", "host", "u_dallin"],
-      ["booking.cancelled", "host", "u_dallin"],
+      ["booking.rescheduled", "host", "u_jordan"],
+      ["booking.cancelled", "host", "u_jordan"],
     ]);
   });
 

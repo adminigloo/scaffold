@@ -7,7 +7,7 @@
  * identity here and must not need one; the link in their confirmation IS the
  * permission to move or cancel that one call, and nothing else. Why hashed:
  * a database dump, a read replica, an over-broad admin query — none of them
- * can open a booking. Squire stored manage tokens in plaintext.
+ * can open a booking. The earlier scheduler stored manage tokens in plaintext.
  *
  * Web Crypto only (no node:crypto), so the same code runs in Node, edge
  * runtimes and tests.

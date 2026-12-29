@@ -1,6 +1,6 @@
 # Feedback as a sellable component — design
 
-Two packages turn Ask Lou's proven bug-report flow into AdminIgloo's first
+Two packages turn the finance app's proven bug-report flow into AdminIgloo's first
 licensed component. The split follows one question: **whose resources does the
 code consume?** Code that runs in the buyer's browser goes in the widget; code
 that touches our database, our blob store, and our keys stays on our platform.
@@ -32,14 +32,14 @@ buyer's React app                        AdminIgloo platform (our Next.js app)
 
 ## Package 1: `@adminigloo/feedback-widget` (the sellable artifact)
 
-Ported from Ask Lou (`askLou\SquireSolutions`), with its five couplings broken:
+Ported from the finance app (`finance-app`), with its five couplings broken:
 tRPC hooks → injected fetch transport; `useParams`/`usePathname` →
 `window.location` + a `tenantRef` config prop; `EpicSelect`, admin-permission
 and chat-context reads → dropped (platform-side concerns).
 
 - **Capture**: `modern-screenshot` `domToCanvas` port of `screenshotService.ts`
   — sensitive-input redaction (`••••••••` + `finally` restore), modal excluded
-  via `[data-aif-modal]`, crop to viewport, JPEG 0.92. Ask Lou's file lives
+  via `[data-aif-modal]`, crop to viewport, JPEG 0.92. The finance app's file lives
   under `src/server/` but is browser-pure; here it lives honestly in the
   client package.
 - **Annotate**: canvas port of `AnnotationCanvas`/`AnnotationToolbar`/
@@ -58,7 +58,7 @@ and chat-context reads → dropped (platform-side concerns).
 - **Overlays (0.3.0)**: the full-page capture drops `position: fixed` content,
   so an open modal / AI chat / toast was missing from the shot — the deferral
   below turned out to be the headline defect, not an extra. `captureOverlays`
-  now finds every fixed layer on screen by computed style (not Ask Lou's
+  now finds every fixed layer on screen by computed style (not the finance app's
   opt-in markers — a buyer's markers are unknowable), captures each as a
   transparent PNG with the transform family neutralised (centred dialogs came
   out corner-only otherwise), paints backdrops in their real colour, and
@@ -67,7 +67,7 @@ and chat-context reads → dropped (platform-side concerns).
   works while a host (Radix) modal is open. Proven with pixels in real Chromium:
   `scaffold/e2e` (`cd e2e && pnpm install && pnpm test`).
 
-Deferred from Ask Lou's version, deliberately: Capacitor native screenshot
+Deferred from the finance app's version, deliberately: Capacitor native screenshot
 detection, file attachments, epic picker. All are additive later.
 
 ## Package 2: `@adminigloo/feedback` (platform, ours)
@@ -80,7 +80,7 @@ standard), mountable as Next route handlers in one line. Exports:
   `FB-XXXXX`, title, description, priority, category, status, screenshotUrl,
   annotatedScreenshotUrl, reporterName/Email, clientMetadata json,
   recentErrors json, pagePathname, createdAt). Host-pinned blob-URL
-  validation, per Ask Lou's anti-phishing rule.
+  validation, per the finance app's anti-phishing rule.
 - `.` — `createFeedbackHandlers({ db, tables, blobToken?, limiter? })`,
   `generateClientKey()` / `hashClientKey()` / `verifyClientKey()`.
 

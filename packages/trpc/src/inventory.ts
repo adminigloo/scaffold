@@ -36,7 +36,7 @@ export interface AuditResult {
  * itself testable without a repository to point it at, and means the same
  * function can audit a router assembled at runtime.
  *
- * Three ways to fail, all of them things askLou shipped:
+ * Three ways to fail, all of them things an earlier app shipped:
  *
  *   1. No declared scope. An unannotated procedure is one nobody has stated an
  *      intent for, and the default for "nobody stated an intent" must be

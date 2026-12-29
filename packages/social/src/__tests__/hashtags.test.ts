@@ -4,7 +4,7 @@ import type { Platform, PostSource } from "../types.js";
 import { writePost } from "../writer.js";
 
 /**
- * HASHTAGS AND LINK CARDS (social 0.2). The founder, Nov 3, 2026: Almanac's
+ * HASHTAGS AND LINK CARDS (social 0.2). The founder, Nov 3, 2026: an earlier app's
  * posts went out with no hashtags, because 0.1 switched them off everywhere
  * but Instagram and TikTok, and a small account needs them to reach the
  * people who follow a topic. Each platform now takes up to its own count, and

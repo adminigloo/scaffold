@@ -1,5 +1,5 @@
 /**
- * What a client's first deploy taught (#6, #7, #10):
+ * What a back office's first deploy taught (#6, #7, #10):
  *
  *   - its Neon project was in aws-us-west-2 and Vercel ran the functions in
  *     iad1, about 1.6 s per imported row: `--neon-region` now writes the

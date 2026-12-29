@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 
 /**
  * A share-image (Open Graph / Twitter card) template for `next/og`, generic
- * where trailcards' per-deck image was Traildek-specific: an optional
+ * where an earlier app's per-deck image was specific to that app: an optional
  * wordmark, eyebrow, title, description, badge and footer on the left, and a
  * hero image (or a lettered fallback panel) on the right. Colours come from
  * `theme`; the font is fetched once per server instance, cached, and the
@@ -16,9 +16,9 @@ import type { ReactElement } from "react";
  *   import { shareImageResponse, SHARE_IMAGE_SIZE } from "@adminigloo/seo/og";
  *   export const size = SHARE_IMAGE_SIZE;
  *   export const contentType = "image/png";
- *   export const alt = "Riddler Go: puzzle events for any occasion";
+ *   export const alt = "Acme Hunts: puzzle events for any occasion";
  *   export default function Image() {
- *     return shareImageResponse({ brand: "Riddler Go", title: "Puzzle events for any occasion" });
+ *     return shareImageResponse({ brand: "Acme Hunts", title: "Puzzle events for any occasion" });
  *   }
  */
 
@@ -202,7 +202,7 @@ const fontCache = new Map<string, Promise<ArrayBuffer | null>>();
 /**
  * Fetch a font once per server instance and keep it. A failed or slow fetch
  * resolves null (the caller renders in the default font) and is NOT cached,
- * so the next image tries again: trailcards cached the failure for the life
+ * so the next image tries again: an earlier app cached the failure for the life
  * of the instance.
  */
 export async function loadFont(source: FontSource, options: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<LoadedFont | null> {
@@ -234,7 +234,7 @@ export function clearFontCache(): void {
  * The finished `ImageResponse` (a PNG): loads `fonts` (cached, with
  * fallback), renders the template with the first font that loaded. A font
  * is a URL to fetch, or bytes you already have (`{ name, data }`): a local
- * OTF read with `readFile`, as Riddler Go's Nacelle files are.
+ * OTF read with `readFile`, as one consumer app's Nacelle files are.
  */
 export async function shareImageResponse(
   props: ShareImageProps,

@@ -393,7 +393,7 @@ export interface RetrievedDoc {
 /**
  * Turns text into vectors. Injected so the core package never depends on an
  * embeddings vendor — no embedder means retrieval stays keyword-only, a real
- * working mode (Ask Lou's own approach), not a broken one.
+ * working mode (the approach an earlier app ran on), not a broken one.
  */
 export interface Embedder {
   dimensions: number;

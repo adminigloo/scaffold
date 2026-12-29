@@ -815,7 +815,7 @@ describe("REVIEW FIX: a company's Stripe customer is the company's, never a memb
 });
 
 describe("NO WEBHOOK SECRET: nothing is charged that couldn't be recorded (create-app 0.44.1)", () => {
-  // Almanac's launch review (2026-10-30): with STRIPE_SECRET_KEY set and no
+  // An earlier app's launch review (2026-10-30): with STRIPE_SECRET_KEY set and no
   // STRIPE_WEBHOOK_SECRET, the webhook answers 503 to every delivery, so a
   // checkout here charged the card and the plan was never written.
   afterEach(() => {

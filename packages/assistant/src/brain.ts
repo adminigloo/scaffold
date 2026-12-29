@@ -239,7 +239,7 @@ export async function createSection(
   const parsed = createSectionSchema.parse(input);
   const signer = signerOf(actor);
   const maxTokens = parsed.maxTokens ?? 600;
-  // Enforced here, not merely metered in the UI — Ask Lou's maxTokens lied.
+  // Enforced here, not merely metered in the UI — an earlier app's maxTokens lied.
   if (!withinBudget(parsed.content, maxTokens)) throw new SectionBudgetError(maxTokens);
 
   const sortOrder =

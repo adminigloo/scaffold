@@ -49,7 +49,7 @@ describe("sql/upgrade-0.1-to-0.2.sql", () => {
     expect(v01).not.toContain("reminder_attempts");
     const db = new PGlite();
     await db.exec(v01);
-    await db.exec(`insert into booking_hosts (id, tenant_id, display_name, email, timezone) values ('h1', 'site-calls', 'Pat', 'pat@example.com', 'America/Denver')`);
+    await db.exec(`insert into booking_hosts (id, tenant_id, display_name, email, timezone) values ('h1', 'site-calls', 'Jordan', 'jordan@example.com', 'America/Denver')`);
     await db.exec(
       `insert into booking_bookings (id, tenant_id, type_id, host_id, status, start_utc, end_utc, host_timezone) values ('b1', 'site-calls:staging', 't1', 'h1', 'confirmed', now(), now(), 'America/Denver')`,
     );

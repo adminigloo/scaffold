@@ -16,14 +16,14 @@
 // never refused for them: a long field is cut, a malformed row is dropped,
 // and the rest arrives.
 //
-// Ported from Ask Lou's browserErrors.ts (dallin-humphrey, cb11e5b6): the
+// Ported from an earlier app's browserErrors.ts: the
 // limits, the whole-lines stack cut, the lone-surrogate repair, newest first,
 // and leaving out tRPC's request details. Differences: 20 are kept (the
 // igloo stores them only on the ticket's own row, which the board list never
 // loads), the input is untrusted JSON rather than an already-validated list,
 // and a failed request's `requestId` is kept for linking to server errors.
 //
-// 0.14.0 (ported from a sibling app's fix): the same error repeated is one
+// 0.14.0 (from the same app): the same error repeated is one
 // entry with a count and the time it first happened, so a console error that
 // fires five times takes one of the 20 places, not five; and tRPC's logged
 // request is kept without its request number, so repeats of one failing

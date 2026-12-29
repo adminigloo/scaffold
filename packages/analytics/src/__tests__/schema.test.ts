@@ -277,8 +277,8 @@ describe("the default prefix reproduces 0.1's migration exactly", () => {
 
 describe("another prefix", () => {
   it("renames every table, index and constraint, all within Postgres' 63-character limit", () => {
-    const riddler = defineAnalyticsTables({ prefix: "aig_analytics_" });
-    const names = allNames(riddler);
+    const prefixed = defineAnalyticsTables({ prefix: "aig_analytics_" });
+    const names = allNames(prefixed);
     expect(names).toHaveLength(allNames(analyticsTables).length);
     for (const name of names) {
       expect(name.startsWith("aig_analytics_")).toBe(true);
@@ -288,9 +288,9 @@ describe("another prefix", () => {
     const defaults = new Set(allNames(analyticsTables));
     expect(names.filter((name) => defaults.has(name))).toEqual([]);
     // Drizzle's derived FK name would be 64 characters here; the short form stands in.
-    expect(getTableConfig(riddler.pageViews).foreignKeys[0]!.getName()).toBe("aig_analytics_page_views_session_fk");
-    expect(getTableConfig(riddler.events).foreignKeys[0]!.getName()).toBe("aig_analytics_events_session_id_aig_analytics_sessions_id_fk");
-    expect(getTableConfig(riddler.crawlerHits).name).toBe("aig_analytics_crawler_hits");
+    expect(getTableConfig(prefixed.pageViews).foreignKeys[0]!.getName()).toBe("aig_analytics_page_views_session_fk");
+    expect(getTableConfig(prefixed.events).foreignKeys[0]!.getName()).toBe("aig_analytics_events_session_id_aig_analytics_sessions_id_fk");
+    expect(getTableConfig(prefixed.crawlerHits).name).toBe("aig_analytics_crawler_hits");
   });
 
   it("refuses a prefix that is not a plain identifier", () => {

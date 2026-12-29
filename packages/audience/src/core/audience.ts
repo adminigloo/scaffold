@@ -77,7 +77,7 @@ export interface AudienceAnnotation {
   at: Date;
   /** The UTC day, YYYY-MM-DD — what a trend chart pins a note to. */
   day: string;
-  /** "Internal rule added (staff domain riddlergo.com): 312 sessions excluded back to 2026-07-02" */
+  /** "Internal rule added (staff domain acmehunts.example): 312 sessions excluded back to 2026-07-02" */
   label: string;
   action: AudienceRun["action"];
   ruleId: string | null;
@@ -98,7 +98,7 @@ export interface CreateAudienceOptions<TUser extends AudienceUser = AudienceUser
   previousSecrets?: readonly string[];
   /**
    * How long the app's visitor id lives. "stable" (default): a first-party
-   * cookie (Riddler Go's 2-year `rg_visitor`). "rotating": a cookieless key
+   * cookie (a 2-year `site_visitor`, say). "rotating": a cookieless key
    * that changes daily (@adminigloo/analytics 0.1). With rotating ids a
    * browser cannot be marked for good, so `markVisitor` and device links
    * refuse, and preview says how little of a person's past a rule reaches.
@@ -112,7 +112,7 @@ export interface CreateAudienceOptions<TUser extends AudienceUser = AudienceUser
    * breakdown will count other tenants' rows.
    */
   tenantId?: string;
-  /** The rule in code: a label ("staff") means internal. For Riddler Go, `platformRole ∈ {super, staff, analytics}`. */
+  /** The rule in code: a label ("staff") means internal. For one Drizzle app, `platformRole ∈ {super, staff, analytics}`. */
   isInternal?: (user: TUser) => InternalVerdict | Promise<InternalVerdict>;
   /** One sentence describing `isInternal`, shown read-only in the admin panel. */
   codeRule?: string | null;
@@ -150,7 +150,7 @@ export interface CreateAudienceOptions<TUser extends AudienceUser = AudienceUser
   sessions?: RowsSource & { castToText?: boolean };
   /** Unit word for the breakdown line. Default "sessions". */
   unit?: string;
-  /** Record a dated note (Riddler Go: an `analytics_annotations` row). Errors are reported, not thrown. */
+  /** Record a dated note (for example an `analytics_annotations` row). Errors are reported, not thrown. */
   annotate?: (annotation: AudienceAnnotation) => void | Promise<void>;
   /** Told about intake failures (observe never throws). Default: console.warn. */
   onError?: (error: unknown, where: string) => void;
@@ -749,7 +749,7 @@ export function createAudienceCore<TUser extends AudienceUser = AudienceUser>(op
     if (needsListing.length && options.listUsers) {
       const hint = needsListing.length === 1 ? needsListing[0]! : null;
       for await (const user of iterate(options.listUsers({ rule: hint }))) {
-        // A numeric id (Road Rally) is its digits; junk is skipped.
+        // A numeric id (a MySQL app's) is its digits; junk is skipped.
         const userId = user ? cleanId(user.id) : null;
         if (!user || !userId) continue;
         if (Array.isArray(user.orgIds)) sawOrgIds = true;
@@ -867,8 +867,8 @@ export function createAudienceCore<TUser extends AudienceUser = AudienceUser>(op
   /**
    * A rule in words for an annotation and a run summary. Those reach people
    * who must not see personal data (analysts read the trend chart's notes and
-   * the digest), so: no free-text label or note ("Rachel Smith's husband"),
-   * emails masked, a pattern ("rachel.smith") and a single-address network
+   * the digest), so: no free-text label or note ("Robin Hale's husband"),
+   * emails masked, a pattern ("robin.hale") and a single-address network
    * shortened, user and device ids left out.
    */
   function describeRule(rule: Pick<AudienceRule, "kind" | "value">): string {
@@ -1348,7 +1348,7 @@ export function createAudienceCore<TUser extends AudienceUser = AudienceUser>(op
 
   /**
    * History the links table cannot reach, through joins only the app knows
-   * (Riddler Go: checkout events → orders → the buyer). The adapter yields
+   * (for one app: checkout events → orders → the buyer). The adapter yields
    * subjects with an actor; the package judges each with the same rules and
    * callback as intake. Dry run first; writes are idempotent.
    */

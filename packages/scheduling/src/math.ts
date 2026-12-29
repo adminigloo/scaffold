@@ -1,6 +1,6 @@
 /**
  * The scheduling engine's pure math — no DB, no network, fully deterministic.
- * Ported from the SG Glass & Metal scheduler (a proven, unit-tested engine) and
+ * Ported from a glass shop's scheduler (a proven, unit-tested engine) and
  * generalized from "installers" to "resources" so it serves any mobile-service
  * business. The differentiator lives in `scoreSlot`: an open slot is worth more
  * when the drive from the previous job is short, so a day of visits clusters

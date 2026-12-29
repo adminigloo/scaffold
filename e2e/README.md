@@ -595,7 +595,7 @@ double-escaped state, an upper-case `</SCRIPT >`, an image handler and
 U+2028/U+2029, the page keeps exactly one ld+json block, no injected script
 runs, the content after it survives, and `JSON.parse` of the block equals the
 graph that was built. Its negative control writes the same payload with plain
-`JSON.stringify` (how trailcards, Riddler Go and the AdminIgloo site wrote it)
+`JSON.stringify` (how two earlier apps and the AdminIgloo site wrote it)
 and watches it break out.
 
 `bundle.mjs` also bundles each of the five widgets a companies project mounts

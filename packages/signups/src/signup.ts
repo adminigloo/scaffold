@@ -98,7 +98,7 @@ export interface CreateSignupsOptions {
    * Runs work after the response has already gone to the browser. Pass
    * Next's `after` (from `"next/server"`) straight through. Omitted: the
    * work still runs — awaited inline, before `signUp` returns — which is
-   * correct but slower, the same "synchronous fallback" a client app's
+   * correct but slower, the same "synchronous fallback" a consumer app's
    * `signUpForChecklist` falls back to where `after()` has no request to
    * run after (a cron job, a script, a non-Next host).
    */
@@ -153,7 +153,7 @@ const GENERIC_FAILURE = "We couldn't add you just now. Please try again in a mom
  *      on conflict update `lastSignedUpAt` ONLY WHEN the existing row's own
  *      `lastSignedUpAt` is already a day stale. `RETURNING (xmax = 0)` is
  *      Postgres' own atomic "did this statement just insert or just update"
- *      answer (two client apps' own
+ *      answer (two earlier apps' own
  *      `onConflictDoNothing`/`onConflictDoUpdate` rule); the conditional
  *      `WHERE` on the conflict action makes "and is it stale enough to
  *      welcome again" equally atomic, in the SAME statement, so two
@@ -169,7 +169,7 @@ const GENERIC_FAILURE = "We couldn't add you just now. Please try again in a mom
  *
  * THE ADDRESS NEVER REACHES `onError`. A store or send failure is reported
  * by its error name and Postgres SQLSTATE (if any) and the address's domain
- * only — the same discipline one client app's `recordFailureWithoutAddress` and
+ * only — the same discipline one earlier app's `recordFailureWithoutAddress` and
  * another's `logError` call (`emailDomain` only) both independently landed
  * on, because a thrown database error's own message often contains the
  * query's parameters.
@@ -292,7 +292,7 @@ export function createSignups(options: CreateSignupsOptions): Signups {
             report("send", error, email);
           }
         }
-        // Funnel credit only for a genuinely NEW address (a client app's rule:
+        // Funnel credit only for a genuinely NEW address (a consumer app's rule:
         // `if (subscriber.created) recordServerEvent(...)`) — a returning
         // address resubmitting isn't a new conversion, even on a day it
         // happens to also get a fresh welcome.

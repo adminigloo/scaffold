@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isOwnTraffic, isPrivateAddress, TEST_TRAFFIC_HEADER, type OwnTrafficRequestLike } from "../crawlers.js";
 
 /**
- * Lifted from a sibling project's proxy.ts: without this, a project's own
+ * Lifted from the reference site's proxy.ts: without this, a project's own
  * page tests (which ask as a crawler to prove a route is reachable) fill its
  * own crawler log — one sibling project's test run wrote 286,123 rows.
  */
@@ -64,7 +64,7 @@ describe("isOwnTraffic", () => {
 
   it("falls back to the Host header (localhost or *.localhost) when no address is known at all", () => {
     expect(isOwnTraffic({ headers: headers({ host: "localhost:3000" }) })).toBe(true);
-    expect(isOwnTraffic({ headers: headers({ host: "myapp.localhost" }) })).toBe(true);
+    expect(isOwnTraffic({ headers: headers({ host: "acme.localhost" }) })).toBe(true);
     expect(isOwnTraffic({ headers: headers({ host: "www.example.com" }) })).toBe(false);
   });
 

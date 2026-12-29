@@ -10,7 +10,7 @@ import {
 } from "../send.js";
 import { InvalidSenderAddressError } from "../sender.js";
 
-const FROM = "Riddler Go <hello@riddlergo.com>";
+const FROM = "Maple Co <hello@maple.test>";
 const API_KEY = "re_TestKey_000000000000";
 
 const message: EmailMessage = {
@@ -63,7 +63,7 @@ describe("createEmailSender — an unconfigured deployment", () => {
       expect(outcome.log).toEqual({
         messageId: null,
         toAddress: "customer@example.com",
-        fromAddress: "Riddler Go <hello@riddlergo.com>",
+        fromAddress: "Maple Co <hello@maple.test>",
         subject: "Your receipt",
         template: "receipt",
         tenantId: "t_42",
@@ -124,14 +124,14 @@ describe("createEmailSender — the dispatch path", () => {
     const { calls, transport } = recordingTransport();
     const sender = createEmailSender({
       apiKey: API_KEY,
-      from: '"Riddler, Go" <hello@riddlergo.com>',
+      from: '"Maple, Co" <hello@maple.test>',
       send: transport,
     });
 
     await sender.send(message);
 
     // Quoted, because an unquoted comma makes the header two addresses.
-    expect(calls[0]?.from).toBe('"Riddler, Go" <hello@riddlergo.com>');
+    expect(calls[0]?.from).toBe('"Maple, Co" <hello@maple.test>');
   });
 
   it("passes a reply-to when set and null when not", async () => {
@@ -139,10 +139,10 @@ describe("createEmailSender — the dispatch path", () => {
     await createEmailSender({
       apiKey: API_KEY,
       from: FROM,
-      replyTo: "Support <help@riddlergo.com>",
+      replyTo: "Support <help@maple.test>",
       send: withReply.transport,
     }).send(message);
-    expect(withReply.calls[0]?.replyTo).toBe("Support <help@riddlergo.com>");
+    expect(withReply.calls[0]?.replyTo).toBe("Support <help@maple.test>");
 
     const without = recordingTransport();
     await createEmailSender({
@@ -326,7 +326,7 @@ describe("createResendTransport", () => {
   }
 
   const outbound: OutboundEmail = {
-    from: "Riddler Go <hello@riddlergo.com>",
+    from: "Maple Co <hello@maple.test>",
     to: "customer@example.com",
     replyTo: null,
     subject: "Your receipt",
@@ -346,7 +346,7 @@ describe("createResendTransport", () => {
       `Bearer ${API_KEY}`,
     );
     expect(JSON.parse(String(init.body))).toEqual({
-      from: "Riddler Go <hello@riddlergo.com>",
+      from: "Maple Co <hello@maple.test>",
       to: ["customer@example.com"],
       subject: "Your receipt",
       html: "<p>Thanks</p>",
@@ -370,7 +370,7 @@ describe("createResendTransport", () => {
       ok: false,
       status: 403,
       statusText: "Forbidden",
-      body: { message: "The riddlergo.com domain is not verified" },
+      body: { message: "The maple.test domain is not verified" },
     });
 
     await expect(createResendTransport(API_KEY)(outbound)).rejects.toThrow(

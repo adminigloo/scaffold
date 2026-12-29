@@ -28,13 +28,13 @@ export interface ScenePlayerProps {
   /** The stage's size before the scene exists (the scene's own once it does). */
   readonly width: number;
   readonly height: number;
-  /** The video's file name, without ".mp4" ("my-post"). */
+  /** The video's file name, without ".mp4" ("post"). */
   readonly name: string;
   /** How many times the loop plays in the video (default 2). */
   readonly loops?: number;
   /** Frames a second (default 30). */
   readonly fps?: number;
-  /** Words for the picture's readers ("Pat and Sam, two barkeeps"). */
+  /** Words for the picture's readers ("Two barkeeps behind their bars"). */
   readonly label?: string;
 }
 

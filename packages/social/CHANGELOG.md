@@ -104,7 +104,7 @@
   - Make a video: a TikTok draft's slides as an MP4 made in the browser (H.264, 1080 x 1920, 30 fps, push-in, crossfades, a seamless loop), to send or download; the same clip is a Reel or a Short. `@adminigloo/social/video` for your own screens.
   - `npx adminigloo-social init`: finds the app's directory, Drizzle db, schema and AI library, writes the glue, routes and page, adds the table and a card key, never overwrites, and stays closed until the staff check is wired.
   - `@adminigloo/social/ai-sdk` (the Vercel AI SDK, any provider) and `openAIFetchClient` (OpenAI with no SDK) beside Claude, all metered the same way.
-  - From Almanac: hashtags per platform, Bluesky link cards, hook-first opening lines, strict approval, posts that go stale and expire, tagged links and the AI-smell check.
+  - From an earlier app: hashtags per platform, Bluesky link cards, hook-first opening lines, strict approval, posts that go stale and expire, tagged links and the AI-smell check.
   - create-app `--social`: tagged links, the AI-smell check and stale posts on by default; pins social 0.3.0.
 
 ## 0.2.3
@@ -129,7 +129,7 @@
 
 ### Minor Changes
 
-- 927fa93: Social posts 0.2, from Almanac's month of posting by hand: one card per post with a tab per platform and Approve all; posts that go stale (a `life` on the handler, an Expired section, the day kept as first built); hashtags on X (2), LinkedIn (5), Bluesky (3), Threads (1) and Facebook (2), given up one at a time before any fact; Bluesky's link as a link card; tagged links; the AI-smell check; six-candidate asides, fixed asides and banter; an opt-in strict approval. Projects made with `--social` get 0.2 (pin `social` in create-app's versions.ts to the released version). Breaking for 0.1 code: see the README's "New in 0.2". No migration.
+- 927fa93: Social posts 0.2, from an earlier app's month of posting by hand: one card per post with a tab per platform and Approve all; posts that go stale (a `life` on the handler, an Expired section, the day kept as first built); hashtags on X (2), LinkedIn (5), Bluesky (3), Threads (1) and Facebook (2), given up one at a time before any fact; Bluesky's link as a link card; tagged links; the AI-smell check; six-candidate asides, fixed asides and banter; an opt-in strict approval. Projects made with `--social` get 0.2 (pin `social` in create-app's versions.ts to the released version). Breaking for 0.1 code: see the README's "New in 0.2". No migration.
 
 ## 0.1.0
 

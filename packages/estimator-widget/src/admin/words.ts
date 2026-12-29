@@ -2,7 +2,7 @@ import { FILTER_EMPTY } from "./helpers.js";
 import type { EstimateFilter } from "./types.js";
 
 /**
- * WHAT THE OFFICE CALLS THEM (igloo upstream #16). A back
+ * WHAT THE OFFICE CALLS THEM (igloo upstream #16, from a client). A back
  * office that makes every price itself calls these "quotes", not "estimates",
  * and the staff screens said "estimate" everywhere: the list's heading and its
  * New button, "Back to estimates", the search field, the empty lists, the

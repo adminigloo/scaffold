@@ -6,7 +6,7 @@ import { createTestDb, tenant, type TestDb } from "./pglite.js";
 
 /**
  * The readiness checklist (0.7) against real Postgres: each line from the
- * numbers it reads, the way two client-site reviews found them by
+ * numbers it reads, the way two earlier apps' reviews found them by
  * hand — a slow page, sales with no visit, no campaigns, Search Console
  * stopped — and an empty install that has counted nothing.
  */
@@ -42,7 +42,7 @@ async function seededTenant(): Promise<string> {
     ["/", 1800],
     ["/", 2000],
     ["/", 2200],
-    // The 75th percentile of these three is 6.6 s, a client's home page in December 2026.
+    // The 75th percentile of these three is 6.6 s, a consumer app's home page in December 2026.
     ["/pricing", 6600],
     ["/pricing", 6400],
     ["/pricing", 6600],

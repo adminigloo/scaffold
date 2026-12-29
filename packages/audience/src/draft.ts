@@ -42,7 +42,7 @@ export type RuleDraftParseResult =
 /**
  * The schema's PUBLIC type names no zod type on purpose. The package builds
  * against zod 4, whose types (`z.ZodEnum<{…}>`, `z.core`) do not exist in
- * zod 3; an app on zod 3 (Riddler Go is on ^3.25) would get type errors from
+ * zod 3; an app on zod 3 (one consumer app is on ^3.25) would get type errors from
  * the published .d.ts, or — with skipLibCheck — a `kind` typed as anything.
  * The runtime works on both.
  */

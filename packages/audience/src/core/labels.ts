@@ -25,7 +25,7 @@ export type RuleKind = (typeof RULE_KINDS)[number];
 /**
  * Why something is excluded, in PRECEDENCE order: when several apply, the
  * first one wins, so a subject is counted under exactly one reason and the
- * per-reason counts add up to the total excluded (Road Rally's `exclusionOf`).
+ * per-reason counts add up to the total excluded (as a MySQL app's `exclusionOf` did).
  *
  * bot > automation > non-production > role (the app's callback) > named user
  * > email > domain > pattern > org > event/order > device > network > manual.

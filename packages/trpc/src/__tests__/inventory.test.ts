@@ -48,7 +48,7 @@ describe("auditProcedureScopes", () => {
   });
 
   it("flags the one procedure in a tenant router that was left public", () => {
-    // The askLou bug in miniature: nineteen procedures done properly, one that
+    // An earlier app's bug in miniature: nineteen procedures done properly, one that
     // reads fine on its own and is checked by hand.
     const result = auditProcedureScopes(
       [...clean, { path: "billing.invoices.export", scope: "public", router: "billing" }],

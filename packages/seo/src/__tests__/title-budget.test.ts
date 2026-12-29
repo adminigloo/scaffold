@@ -3,16 +3,16 @@ import { fitTitle, isTitleTaken, titleBudget } from "../index.js";
 import { site } from "./fixtures.js";
 
 /**
- * Modeled on a hiking site's seo-copy.ts (`TITLE_BUDGET = 60 - " | <brand>".length`,
+ * Modeled on an earlier app's seo-copy.ts (`TITLE_BUDGET = 60 - " | Brand".length`,
  * `trailPageTitle`'s ordered fallbacks and its sibling-name check) and
- * a puzzle site's domain/blog/post.ts (`SEO_TITLE_LEAF_MAX_CHARS = 60 -
+ * another app's domain/blog/post.ts (`SEO_TITLE_LEAF_MAX_CHARS = 60 -
  * BLOG_TITLE_SUFFIX.length`).
  */
 
 describe("titleBudget", () => {
   it("is 60 minus the suffix's length, by default", () => {
-    expect(titleBudget(" | Hikesite")).toBe(60 - " | Hikesite".length);
-    expect(titleBudget(" | Example Co")).toBe(60 - " | Example Co".length);
+    expect(titleBudget(" | Acmetrek")).toBe(60 - " | Acmetrek".length);
+    expect(titleBudget(" | Acme Hunts")).toBe(60 - " | Acme Hunts".length);
   });
 
   it("takes a custom max", () => {
@@ -20,7 +20,7 @@ describe("titleBudget", () => {
   });
 
   it("reads the suffix from a site, the same way brandTitle builds it", () => {
-    // site.name is the fixture site's name, site.titleSeparator defaults to " | ".
+    // site.name is "Acme Hunts", site.titleSeparator defaults to " | ".
     expect(titleBudget(site)).toBe(60 - ` | ${site.name}`.length);
     expect(titleBudget(site)).toBe(titleBudget(` | ${site.name}`));
   });
@@ -39,7 +39,7 @@ describe("fitTitle", () => {
     expect(fitTitle(["Fits fine"], 20)).toBe("Fits fine");
   });
 
-  it("mirrors a hiking site's trailPageTitle fallback order: drop ' Hike', state instead of section, drop ' Trail', bare name", () => {
+  it("mirrors an earlier app's trailPageTitle fallback order: drop ' Hike', state instead of section, drop ' Trail', bare name", () => {
     const build = (name: string, where: string, hike: boolean) => `${name} (${where})${hike ? ": 3.0 mi Hike" : ": 3.0 mi"}`;
     const candidates = [
       build("Delicate Arch Trail", "Southern Utah", true), // 48 chars
@@ -49,8 +49,8 @@ describe("fitTitle", () => {
     ];
     // A budget small enough that every fallback but the last is tried and rejected.
     expect(fitTitle(candidates, 40)).toBe("Delicate Arch Trail (Utah): 3.0 mi");
-    // The hiking site's own budget (60 - " | Hikesite".length = 49) is roomy enough that the first candidate already fits.
-    expect(fitTitle(candidates, titleBudget(" | Hikesite"))).toBe(candidates[0]);
+    // That app's own budget (60 - " | Acmetrek".length = 49) is roomy enough that the first candidate already fits.
+    expect(fitTitle(candidates, titleBudget(" | Acmetrek"))).toBe(candidates[0]);
   });
 
   it("returns the LAST candidate, even over budget, when none fit — a title beats no title", () => {
@@ -81,7 +81,7 @@ describe("isTitleTaken", () => {
     expect(isTitleTaken("Anything", undefined)).toBe(false);
   });
 
-  it("is the hiking site's rule itself: a bare name stays bare only when a sibling already holds the ' Trail' form", () => {
+  it("is that app's rule itself: a bare name stays bare only when a sibling already holds the ' Trail' form", () => {
     const siblingHasTrail = ["Sunset Cliffs Trail"];
     const noSibling: string[] = [];
     const displayName = (name: string, siblings: readonly string[]) => (isTitleTaken(`${name} Trail`, siblings) ? name : `${name} Trail`);

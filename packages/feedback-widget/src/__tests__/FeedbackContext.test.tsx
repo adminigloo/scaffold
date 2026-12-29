@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 /**
  * `screenshot.ts`'s own capture/compositing is mocked out here — happy-dom has
  * no real canvas (see screenshot-capture.test.ts's header note), and these
- * tests are about the ORCHESTRATION around capture (ask-lou cb11e5b6, fixes
+ * tests are about the ORCHESTRATION around capture (an earlier app's fixes
  * 2 and 3): capture before the window opens, Escape cancelling it with a
  * message distinct from a timeout, and a close mid-capture leaving the form
  * able to reopen immediately. `CaptureAbortedError`/`CAPTURE_TIME_LIMIT_MS`

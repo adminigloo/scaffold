@@ -6,7 +6,7 @@ import { defineConfig } from "tsup";
  *   - `.`, `./core`, `./schema`, `./testing` are server code. `./core` is the
  *     part with NO peer dependency at all (rules, classification, the
  *     `AudienceStore` interface, `createAudience`), so an app on MySQL or with
- *     no Drizzle — Road Rally — can use it; `.` adds the Drizzle Postgres store
+ *     no Drizzle can use it; `.` adds the Drizzle Postgres store
  *     and the `sql` fragments; `./schema` is the pgTables alone, so a
  *     drizzle-kit config can glob it without loading the rest; `./testing` is
  *     the source guard, which reads files with node:fs.

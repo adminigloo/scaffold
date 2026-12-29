@@ -93,7 +93,7 @@ export function checkoutMode(): CheckoutMode {
   // because it is the condition that flips by itself the moment the keys are
   // pasted in — nothing below has to be remembered or removed at launch.
   if (stripe) {
-    // A SECRET KEY WITH NO WEBHOOK SECRET (create-app 0.44.1, from Almanac's
+    // A SECRET KEY WITH NO WEBHOOK SECRET (create-app 0.44.1, from an earlier app's
     // launch review of 2026-10-30): a deployment that can't record a payment
     // must not take one. Orders and plans are written only by the webhook
     // (app/api/webhooks/stripe), and with no STRIPE_WEBHOOK_SECRET that route

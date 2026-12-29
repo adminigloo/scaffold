@@ -2,66 +2,66 @@
 
 exports[`every builder: snapshot > article 1`] = `
 {
-  "@id": "https://riddlergo.com/blog/launch#article",
+  "@id": "https://acmehunts.example.com/blog/launch#article",
   "@type": "Article",
   "author": [
     {
-      "@id": "https://riddlergo.com/#person-dallin",
+      "@id": "https://acmehunts.example.com/#person-jordan",
     },
   ],
   "datePublished": "2026-10-01",
-  "headline": "Riddler Go launches",
+  "headline": "Acme Hunts launches",
   "image": [
-    "https://riddlergo.com/blog/launch.png",
+    "https://acmehunts.example.com/blog/launch.png",
   ],
   "inLanguage": "en-US",
   "mainEntityOfPage": {
-    "@id": "https://riddlergo.com/blog/launch#webpage",
+    "@id": "https://acmehunts.example.com/blog/launch#webpage",
   },
   "publisher": {
-    "@id": "https://riddlergo.com/#organization",
+    "@id": "https://acmehunts.example.com/#organization",
   },
-  "url": "https://riddlergo.com/blog/launch",
+  "url": "https://acmehunts.example.com/blog/launch",
 }
 `;
 
 exports[`every builder: snapshot > blogPosting 1`] = `
 {
-  "@id": "https://riddlergo.com/blog/tips#article",
+  "@id": "https://acmehunts.example.com/blog/tips#article",
   "@type": "BlogPosting",
   "author": [
     {
       "@type": "Person",
-      "name": "Rachel",
+      "name": "Robin",
     },
   ],
   "datePublished": "2026-10-02",
   "headline": "Five puzzle tips",
   "inLanguage": "en-US",
   "mainEntityOfPage": {
-    "@id": "https://riddlergo.com/blog/tips#webpage",
+    "@id": "https://acmehunts.example.com/blog/tips#webpage",
   },
   "publisher": {
-    "@id": "https://riddlergo.com/#organization",
+    "@id": "https://acmehunts.example.com/#organization",
   },
-  "url": "https://riddlergo.com/blog/tips",
+  "url": "https://acmehunts.example.com/blog/tips",
 }
 `;
 
 exports[`every builder: snapshot > breadcrumbList 1`] = `
 {
-  "@id": "https://riddlergo.com/how-it-works#breadcrumb",
+  "@id": "https://acmehunts.example.com/how-it-works#breadcrumb",
   "@type": "BreadcrumbList",
   "itemListElement": [
     {
       "@type": "ListItem",
-      "item": "https://riddlergo.com/",
+      "item": "https://acmehunts.example.com/",
       "name": "Home",
       "position": 1,
     },
     {
       "@type": "ListItem",
-      "item": "https://riddlergo.com/how-it-works",
+      "item": "https://acmehunts.example.com/how-it-works",
       "name": "How it works",
       "position": 2,
     },
@@ -71,45 +71,45 @@ exports[`every builder: snapshot > breadcrumbList 1`] = `
 
 exports[`every builder: snapshot > collectionPage 1`] = `
 {
-  "@id": "https://riddlergo.com/templates#webpage",
+  "@id": "https://acmehunts.example.com/templates#webpage",
   "@type": "CollectionPage",
   "inLanguage": "en-US",
   "isPartOf": {
-    "@id": "https://riddlergo.com/#website",
+    "@id": "https://acmehunts.example.com/#website",
   },
   "name": "Templates",
-  "url": "https://riddlergo.com/templates",
+  "url": "https://acmehunts.example.com/templates",
 }
 `;
 
 exports[`every builder: snapshot > event 1`] = `
 {
-  "@id": "https://riddlergo.com/riddler/hunt#event",
+  "@id": "https://acmehunts.example.com/maple-club/hunt#event",
   "@type": "Event",
   "endDate": "2026-08-08T17:00:00.000Z",
   "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
   "eventStatus": "https://schema.org/EventScheduled",
   "location": {
     "@type": "VirtualLocation",
-    "url": "https://riddlergo.com/riddler/hunt",
+    "url": "https://acmehunts.example.com/maple-club/hunt",
   },
   "name": "Puzzle Hunt",
   "organizer": {
     "@type": "Organization",
-    "name": "Riddler",
-    "url": "https://riddlergo.com/riddler",
+    "name": "Maple Club",
+    "url": "https://acmehunts.example.com/maple-club",
   },
   "startDate": "2026-08-08T15:00:00.000Z",
-  "url": "https://riddlergo.com/riddler/hunt",
+  "url": "https://acmehunts.example.com/maple-club/hunt",
 }
 `;
 
 exports[`every builder: snapshot > faqPage 1`] = `
 {
-  "@id": "https://riddlergo.com/#faq",
+  "@id": "https://acmehunts.example.com/#faq",
   "@type": "FAQPage",
   "isPartOf": {
-    "@id": "https://riddlergo.com/#website",
+    "@id": "https://acmehunts.example.com/#website",
   },
   "mainEntity": [
     {
@@ -121,13 +121,13 @@ exports[`every builder: snapshot > faqPage 1`] = `
       "name": "Do guests need an account?",
     },
   ],
-  "url": "https://riddlergo.com/",
+  "url": "https://acmehunts.example.com/",
 }
 `;
 
 exports[`every builder: snapshot > howTo 1`] = `
 {
-  "@id": "https://riddlergo.com/how-it-works#howto",
+  "@id": "https://acmehunts.example.com/how-it-works#howto",
   "@type": "HowTo",
   "name": "How to host a puzzle event",
   "step": [
@@ -151,26 +151,26 @@ exports[`every builder: snapshot > howTo 1`] = `
     },
   ],
   "totalTime": "PT15M",
-  "url": "https://riddlergo.com/how-it-works",
+  "url": "https://acmehunts.example.com/how-it-works",
 }
 `;
 
 exports[`every builder: snapshot > itemList 1`] = `
 {
-  "@id": "https://riddlergo.com/templates#itemlist",
+  "@id": "https://acmehunts.example.com/templates#itemlist",
   "@type": "ItemList",
   "itemListElement": [
     {
       "@type": "ListItem",
       "name": "Bridal shower",
       "position": 1,
-      "url": "https://riddlergo.com/templates/bridal-shower",
+      "url": "https://acmehunts.example.com/templates/bridal-shower",
     },
     {
       "@type": "ListItem",
       "name": "Team building",
       "position": 2,
-      "url": "https://riddlergo.com/templates/team-building",
+      "url": "https://acmehunts.example.com/templates/team-building",
     },
   ],
   "name": "Event templates",
@@ -180,7 +180,7 @@ exports[`every builder: snapshot > itemList 1`] = `
 
 exports[`every builder: snapshot > localBusiness 1`] = `
 {
-  "@id": "https://riddlergo.com/#localbusiness",
+  "@id": "https://acmehunts.example.com/#localbusiness",
   "@type": "HomeAndConstructionBusiness",
   "address": {
     "@type": "PostalAddress",
@@ -206,53 +206,53 @@ exports[`every builder: snapshot > localBusiness 1`] = `
     },
   ],
   "parentOrganization": {
-    "@id": "https://riddlergo.com/#organization",
+    "@id": "https://acmehunts.example.com/#organization",
   },
   "priceRange": "$$",
   "telephone": "+1-801-555-0100",
-  "url": "https://riddlergo.com/",
+  "url": "https://acmehunts.example.com/",
 }
 `;
 
 exports[`every builder: snapshot > organization 1`] = `
 {
-  "@id": "https://riddlergo.com/#organization",
+  "@id": "https://acmehunts.example.com/#organization",
   "@type": "Organization",
   "contactPoint": [
     {
       "@type": "ContactPoint",
       "contactType": "customer support",
-      "email": "hello@riddlergo.com",
+      "email": "hello@acmehunts.example.com",
     },
   ],
   "description": "Interactive puzzle event platform.",
-  "logo": "https://riddlergo.com/marketing/logos/riddler-go-mark.png",
-  "name": "Riddler Go",
+  "logo": "https://acmehunts.example.com/marketing/logos/acme-hunts-mark.png",
+  "name": "Acme Hunts",
   "sameAs": [
-    "https://www.instagram.com/riddlergo",
+    "https://www.instagram.com/acmehunts",
   ],
-  "url": "https://riddlergo.com/",
+  "url": "https://acmehunts.example.com/",
 }
 `;
 
 exports[`every builder: snapshot > person 1`] = `
 {
-  "@id": "https://riddlergo.com/#person-dallin",
+  "@id": "https://acmehunts.example.com/#person-jordan",
   "@type": "Person",
   "jobTitle": "Founder",
-  "name": "Dallin Humphrey",
+  "name": "Jordan Reynolds",
   "sameAs": [
-    "https://github.com/dallin-humphrey",
+    "https://github.com/jordan-reynolds",
   ],
   "worksFor": {
-    "@id": "https://riddlergo.com/#organization",
+    "@id": "https://acmehunts.example.com/#organization",
   },
 }
 `;
 
 exports[`every builder: snapshot > place 1`] = `
 {
-  "@id": "https://riddlergo.com/#place-delicate-arch",
+  "@id": "https://acmehunts.example.com/#place-delicate-arch",
   "@type": "Landform",
   "geo": {
     "@type": "GeoCoordinates",
@@ -265,7 +265,7 @@ exports[`every builder: snapshot > place 1`] = `
 
 exports[`every builder: snapshot > product 1`] = `
 {
-  "@id": "https://riddlergo.com/pricing#plan-pro",
+  "@id": "https://acmehunts.example.com/pricing#plan-pro",
   "@type": "Product",
   "aggregateRating": {
     "@type": "AggregateRating",
@@ -275,13 +275,13 @@ exports[`every builder: snapshot > product 1`] = `
     "worstRating": 1,
   },
   "brand": {
-    "@id": "https://riddlergo.com/#organization",
+    "@id": "https://acmehunts.example.com/#organization",
   },
   "description": "Unlimited events.",
   "image": [
-    "https://riddlergo.com/opengraph-image",
+    "https://acmehunts.example.com/opengraph-image",
   ],
-  "name": "Riddler Go Pro",
+  "name": "Acme Hunts Pro",
   "offers": {
     "@type": "Offer",
     "availability": "https://schema.org/InStock",
@@ -295,16 +295,16 @@ exports[`every builder: snapshot > product 1`] = `
       "unitCode": "MON",
     },
     "seller": {
-      "@id": "https://riddlergo.com/#organization",
+      "@id": "https://acmehunts.example.com/#organization",
     },
-    "url": "https://riddlergo.com/pricing",
+    "url": "https://acmehunts.example.com/pricing",
   },
   "review": [
     {
       "@type": "Review",
       "author": {
         "@type": "Person",
-        "name": "Rachel",
+        "name": "Robin",
       },
       "datePublished": "2026-09-01",
       "reviewBody": "Our guests loved it.",
@@ -316,13 +316,13 @@ exports[`every builder: snapshot > product 1`] = `
       },
     },
   ],
-  "url": "https://riddlergo.com/pricing",
+  "url": "https://acmehunts.example.com/pricing",
 }
 `;
 
 exports[`every builder: snapshot > softwareApplication 1`] = `
 {
-  "@id": "https://riddlergo.com/#software",
+  "@id": "https://acmehunts.example.com/#software",
   "@type": "SoftwareApplication",
   "aggregateRating": {
     "@type": "AggregateRating",
@@ -332,27 +332,27 @@ exports[`every builder: snapshot > softwareApplication 1`] = `
     "worstRating": 1,
   },
   "applicationCategory": "GameApplication",
-  "name": "Riddler Go",
+  "name": "Acme Hunts",
   "offers": {
     "@type": "Offer",
     "price": "0.00",
     "priceCurrency": "USD",
     "seller": {
-      "@id": "https://riddlergo.com/#organization",
+      "@id": "https://acmehunts.example.com/#organization",
     },
-    "url": "https://riddlergo.com/",
+    "url": "https://acmehunts.example.com/",
   },
   "operatingSystem": "Web",
   "publisher": {
-    "@id": "https://riddlergo.com/#organization",
+    "@id": "https://acmehunts.example.com/#organization",
   },
-  "url": "https://riddlergo.com/",
+  "url": "https://acmehunts.example.com/",
 }
 `;
 
 exports[`every builder: snapshot > touristAttraction 1`] = `
 {
-  "@id": "https://riddlergo.com/trails/delicate-arch#attraction",
+  "@id": "https://acmehunts.example.com/trails/delicate-arch#attraction",
   "@type": "TouristAttraction",
   "additionalType": "https://schema.org/Landform",
   "address": {
@@ -374,22 +374,22 @@ exports[`every builder: snapshot > touristAttraction 1`] = `
     "longitude": -109.4993,
   },
   "name": "Delicate Arch Trail",
-  "tourBookingPage": "https://riddlergo.com/decks/utah",
-  "url": "https://riddlergo.com/trails/delicate-arch",
+  "tourBookingPage": "https://acmehunts.example.com/decks/utah",
+  "url": "https://acmehunts.example.com/trails/delicate-arch",
 }
 `;
 
 exports[`every builder: snapshot > webPage 1`] = `
 {
-  "@id": "https://riddlergo.com/how-it-works#webpage",
+  "@id": "https://acmehunts.example.com/how-it-works#webpage",
   "@type": "WebPage",
   "breadcrumb": {
-    "@id": "https://riddlergo.com/how-it-works#breadcrumb",
+    "@id": "https://acmehunts.example.com/how-it-works#breadcrumb",
   },
   "dateModified": "2026-09-30",
   "inLanguage": "en-US",
   "isPartOf": {
-    "@id": "https://riddlergo.com/#website",
+    "@id": "https://acmehunts.example.com/#website",
   },
   "name": "How it works",
   "speakable": {
@@ -399,28 +399,28 @@ exports[`every builder: snapshot > webPage 1`] = `
       "[data-speakable]",
     ],
   },
-  "url": "https://riddlergo.com/how-it-works",
+  "url": "https://acmehunts.example.com/how-it-works",
 }
 `;
 
 exports[`every builder: snapshot > webSite 1`] = `
 {
-  "@id": "https://riddlergo.com/#website",
+  "@id": "https://acmehunts.example.com/#website",
   "@type": "WebSite",
   "description": "Host puzzle events for any occasion. Guests join with a QR code and race the leaderboard on their phones.",
   "inLanguage": "en-US",
-  "name": "Riddler Go",
+  "name": "Acme Hunts",
   "potentialAction": {
     "@type": "SearchAction",
     "query-input": "required name=search_term_string",
     "target": {
       "@type": "EntryPoint",
-      "urlTemplate": "https://riddlergo.com/templates?q={search_term_string}",
+      "urlTemplate": "https://acmehunts.example.com/templates?q={search_term_string}",
     },
   },
   "publisher": {
-    "@id": "https://riddlergo.com/#organization",
+    "@id": "https://acmehunts.example.com/#organization",
   },
-  "url": "https://riddlergo.com/",
+  "url": "https://acmehunts.example.com/",
 }
 `;

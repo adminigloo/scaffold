@@ -121,7 +121,7 @@ modes on its own (or force it with the `sandbox` prop):
 <BookingWidget
   baseUrl="/api/demo-booking"
   realBookingHref="/book"                       // the prominent "book a real call" button
-  realBookingLabel="Book a real call with Dallin →"   // default: "Book a real call with {host} →"
+  realBookingLabel="Book a real call with Jordan →"   // default: "Book a real call with {host} →"
   sandboxNotice="Sandbox: a sample business's calendar. Nothing is booked and nobody is emailed."
 />
 ```

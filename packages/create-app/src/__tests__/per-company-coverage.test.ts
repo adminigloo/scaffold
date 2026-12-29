@@ -72,7 +72,7 @@ export const PER_COMPANY_COVERAGE: Readonly<Record<string, Status>> = {
   "seo-reports": "per-company",
   aeo: "per-company",
   // Search Console 0.1: one Google property per app (its own site), the way
-  // two client sites use it; not per company yet.
+  // two earlier apps use it; not per company yet.
   "search-console": "chunk:a later search-console release that keys its rows by company and reads each company's own Google property, plus create-app wiring",
   // Tenancy 2b-4c: each company's calls and its booking page.
   booking: "per-company",

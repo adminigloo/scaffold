@@ -22,8 +22,8 @@ function handlers(events: FeedbackEvent[]) {
   return createFeedbackAdminHandlers({
     db: t.db,
     resolveTenant: (req) => /\/api\/app\/([^/]+)\/feedback\//.exec(new URL(req.url).pathname)?.[1] ?? null,
-    authorize: () => ({ userId: "user-dallin" }),
-    staffName: () => "Dallin",
+    authorize: () => ({ userId: "user-jordan" }),
+    staffName: () => "Jordan",
     onEvent: (event) => void events.push(event),
   });
 }
@@ -46,15 +46,15 @@ describe("ticket.assigned, ticket.archived, ticket.unarchived", () => {
     const ticket = await plantTicket(a);
     const events: FeedbackEvent[] = [];
     const h = handlers(events);
-    expect((await h.handle(post(a, `tickets/${ticket.id}/assign`, { assignee: "Lou" }))).status).toBe(200);
+    expect((await h.handle(post(a, `tickets/${ticket.id}/assign`, { assignee: "Sam" }))).status).toBe(200);
     expect((await h.handle(post(a, `tickets/${ticket.id}/archive`))).status).toBe(200);
     // Already archived: the answer says so and nobody is told again.
     expect(((await (await h.handle(post(a, `tickets/${ticket.id}/archive`))).json()) as { archived: boolean }).archived).toBe(false);
     expect((await h.handle(post(a, `tickets/${ticket.id}/unarchive`))).status).toBe(200);
     expect((await h.handle(post(a, `tickets/${ticket.id}/assign`, { assignee: null }))).status).toBe(200);
-    const base = { tenantId: a, ticketId: ticket.id, ticketNumber: ticket.ticketNumber, title: "The export button does nothing when the table is empty.", userId: "user-dallin" };
+    const base = { tenantId: a, ticketId: ticket.id, ticketNumber: ticket.ticketNumber, title: "The export button does nothing when the table is empty.", userId: "user-jordan" };
     expect(events).toEqual([
-      { type: "ticket.assigned", ...base, assignee: "Lou" },
+      { type: "ticket.assigned", ...base, assignee: "Sam" },
       { type: "ticket.archived", ...base },
       { type: "ticket.unarchived", ...base },
       { type: "ticket.assigned", ...base, assignee: null },
@@ -68,7 +68,7 @@ describe("ticket.assigned, ticket.archived, ticket.unarchived", () => {
     const events: FeedbackEvent[] = [];
     const h = handlers(events);
     for (const action of ["archive", "unarchive"]) expect((await h.handle(post(a, `tickets/${ticket.id}/${action}`))).status).toBe(404);
-    expect((await h.handle(post(a, `tickets/${ticket.id}/assign`, { assignee: "Lou" }))).status).toBe(404);
+    expect((await h.handle(post(a, `tickets/${ticket.id}/assign`, { assignee: "Sam" }))).status).toBe(404);
     expect(events).toEqual([]);
   });
 });
@@ -89,7 +89,7 @@ describe("epic.created, epic.status_changed, epic.tickets_changed, epic.deleted"
     expect((await h.handle(post(a, `epics/${epic.id}/status`, { status: "in_progress" }))).status).toBe(200);
     expect((await h.handle(post(a, `epics/${epic.id}/tickets`, { remove: [ticket.id] }))).status).toBe(200);
     expect((await h.handle(post(a, `epics/${epic.id}/delete`))).status).toBe(200);
-    const base = { tenantId: a, epicId: epic.id, name: "Checkout polish", userId: "user-dallin" };
+    const base = { tenantId: a, epicId: epic.id, name: "Checkout polish", userId: "user-jordan" };
     expect(events).toEqual([
       { type: "epic.created", ...base },
       { type: "epic.tickets_changed", ...base, added: 1, removed: 0 },

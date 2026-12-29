@@ -34,18 +34,18 @@ describe("dataset (0.3): a table a page publishes", () => {
     });
     expect(node).toEqual({
       "@type": "Dataset",
-      "@id": "https://riddlergo.com/weather/rules/nyc#dataset",
+      "@id": "https://acmehunts.example.com/weather/rules/nyc#dataset",
       name: "NYC official daily highs",
       description: DESCRIPTION,
-      url: "https://riddlergo.com/weather/rules/nyc",
+      url: "https://acmehunts.example.com/weather/rules/nyc",
       keywords: "Kalshi, NYC high temperature",
       variableMeasured: ["Official high (°F)", { "@type": "PropertyValue", name: "Time of high", description: "Local standard time" }],
       temporalCoverage: "2026-08-14/..",
       spatialCoverage: { "@type": "Place", name: "Central Park, New York", geo: { "@type": "GeoCoordinates", latitude: 40.78, longitude: -73.97 } },
-      distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: "https://riddlergo.com/weather/rules/nyc/highs.csv" }],
-      creator: { "@type": "Organization", "@id": organizationId(site), name: "Riddler Go", url: "https://riddlergo.com/" },
-      publisher: { "@type": "Organization", "@id": organizationId(site), name: "Riddler Go", url: "https://riddlergo.com/" },
-      license: "https://riddlergo.com/terms",
+      distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: "https://acmehunts.example.com/weather/rules/nyc/highs.csv" }],
+      creator: { "@type": "Organization", "@id": organizationId(site), name: "Acme Hunts", url: "https://acmehunts.example.com/" },
+      publisher: { "@type": "Organization", "@id": organizationId(site), name: "Acme Hunts", url: "https://acmehunts.example.com/" },
+      license: "https://acmehunts.example.com/terms",
       isAccessibleForFree: true,
       isBasedOn: ["https://forecast.weather.gov/product.php?site=OKX&product=CLI&issuedby=NYC"],
       dateModified: "2026-10-20T13:05:00Z",
@@ -57,7 +57,7 @@ describe("dataset (0.3): a table a page publishes", () => {
     const node = dataset(site, { path: "/d", name: "D", description: DESCRIPTION });
     expect(node).not.toHaveProperty("isAccessibleForFree");
     expect(node).not.toHaveProperty("license");
-    expect(unresolvedRefs(graph(webPage(site, { path: "/d", name: "D" }), node))).toEqual(["https://riddlergo.com/#website"]);
+    expect(unresolvedRefs(graph(webPage(site, { path: "/d", name: "D" }), node))).toEqual(["https://acmehunts.example.com/#website"]);
   });
 
   it("checks what Google's Dataset result needs, and richResult: false describes it anyway", () => {
@@ -84,9 +84,9 @@ describe("pageMetadata({ ownImage: true }) (0.3)", () => {
     expect(meta.openGraph).not.toHaveProperty("images");
     expect(meta.twitter).not.toHaveProperty("images");
     expect(meta.twitter.card).toBe("summary_large_image");
-    expect(meta.alternates.canonical).toBe("https://riddlergo.com/weather/nyc");
+    expect(meta.alternates.canonical).toBe("https://acmehunts.example.com/weather/nyc");
     const asNext: Metadata = meta;
-    expect(asNext.title).toEqual({ absolute: "NYC | Riddler Go" });
+    expect(asNext.title).toEqual({ absolute: "NYC | Acme Hunts" });
   });
 
   it("refuses an image beside it", () => {

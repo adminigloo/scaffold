@@ -1,6 +1,6 @@
 /**
  * SEO BY DEFAULT (create-app 0.40), in EVERY project — the parts the review of
- * the founder's Almanac found missing or hand-written (fix-in-the-kit
+ * the founder's consumer app found missing or hand-written (fix-in-the-kit
  * item 9):
  *
  *   src/brand.ts                the brand colours, for what can't read CSS
@@ -451,7 +451,7 @@ export function renderProxy(answers: Answers): string {
   const canonicalHost = canonical
     ? `
 /**
- * ONE ADDRESS IN SEARCH (create-app 0.43, from Hinderstap). On production, a
+ * ONE ADDRESS IN SEARCH (create-app 0.43, from a fan site). On production, a
  * page read on any other host this deployment answers to (www., the project's
  * *.vercel.app aliases) is sent to the canonical address, NEXT_PUBLIC_APP_URL's,
  * with a 308 that keeps the path and query. Otherwise www.example.com serves a
@@ -534,7 +534,7 @@ const TEST_TRAFFIC_HEADER = "x-test-traffic";
  * ::ffff:127.0.0.1; one that names no address at all is judged by the
  * address it was sent to: localhost is this machine. A real crawler reads the
  * site from a public address, by the site's own name. Without this every
- * project's own tests filled its crawler log — one Almanac run wrote 286,123
+ * project's own tests filled its crawler log — one earlier app's run wrote 286,123
  * rows.
  */
 function isOwnTraffic(req: NextRequest, ip: string | null): boolean {

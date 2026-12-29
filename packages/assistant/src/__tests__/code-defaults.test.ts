@@ -37,8 +37,8 @@ afterAll(async () => {
 const PERSONA = {
   key: "keeper_persona",
   label: "The keeper",
-  content: "Hessa keeps the inn.",
-  requiredPhrases: ["Hessa"],
+  content: "Marta keeps the inn.",
+  requiredPhrases: ["Marta"],
   maxTokens: 200,
 };
 
@@ -51,12 +51,12 @@ async function versions(tenantId: string, key: string) {
 describe("a section's first text is its version 1", () => {
   it("createSection records it, signed by whoever wrote it", async () => {
     const a = tenant();
-    await createSection(db, a, { key: "greeting", label: "Greeting", content: "Hello." }, "dallin");
+    await createSection(db, a, { key: "greeting", label: "Greeting", content: "Hello." }, "jordan");
     await createSection(db, a, { key: "farewell", label: "Farewell", content: "Goodbye." }, fromCode("seed"));
-    expect(await versions(a, "greeting")).toEqual([[1, "person", "dallin"]]);
+    expect(await versions(a, "greeting")).toEqual([[1, "person", "jordan"]]);
     expect(await versions(a, "farewell")).toEqual([[1, "code", "seed"]]);
     const log = await listChangeLog(db, a);
-    expect(log.find((line) => line.entityKey === "greeting")).toMatchObject({ action: "created", versionNumber: 1, performedBy: "dallin" });
+    expect(log.find((line) => line.entityKey === "greeting")).toMatchObject({ action: "created", versionNumber: 1, performedBy: "jordan" });
   });
 
   it("seedDefaultSections records every default's v1 as the code's", async () => {
@@ -91,7 +91,7 @@ describe("ensureSection: the code's default, kept in step with the code", () => 
   it("adopts a new default over the code's older one, as the next version", async () => {
     const a = tenant();
     await ensureSection(db, a, PERSONA, { signer: "seed" });
-    const next = { ...PERSONA, content: "Hessa keeps the inn, and its secrets." };
+    const next = { ...PERSONA, content: "Marta keeps the inn, and its secrets." };
     expect(await ensureSection(db, a, next, { signer: "seed" })).toMatchObject({ outcome: "adopted", content: next.content });
     expect((await getSectionByKey(db, a, "keeper_persona"))?.content).toBe(next.content);
     expect(await versions(a, "keeper_persona")).toEqual([
@@ -103,16 +103,16 @@ describe("ensureSection: the code's default, kept in step with the code", () => 
   it("keeps a person's edit, and says it differs from the code's", async () => {
     const a = tenant();
     const { section } = await ensureSection(db, a, PERSONA);
-    await publishSection(db, a, { sectionId: section.id, baseVersion: 1, content: "Hessa, as the owner wrote her." }, "owner");
-    const result = await ensureSection(db, a, { ...PERSONA, content: "Hessa, as the code has her now." });
-    expect(result).toMatchObject({ outcome: "edited", content: "Hessa, as the owner wrote her.", differsFromCode: true });
-    expect((await getSectionByKey(db, a, "keeper_persona"))?.content).toBe("Hessa, as the owner wrote her.");
+    await publishSection(db, a, { sectionId: section.id, baseVersion: 1, content: "Marta, as the owner wrote her." }, "owner");
+    const result = await ensureSection(db, a, { ...PERSONA, content: "Marta, as the code has her now." });
+    expect(result).toMatchObject({ outcome: "edited", content: "Marta, as the owner wrote her.", differsFromCode: true });
+    expect((await getSectionByKey(db, a, "keeper_persona"))?.content).toBe("Marta, as the owner wrote her.");
     expect(await versions(a, "keeper_persona")).toHaveLength(2);
   });
 
   it("adopts over a section from before 0.11, which has no versions at all", async () => {
     const a = tenant();
-    await db.insert(assistantSections).values({ tenantId: a, key: "keeper_persona", label: "The keeper", content: "Hessa, seeded in 0.10." });
+    await db.insert(assistantSections).values({ tenantId: a, key: "keeper_persona", label: "The keeper", content: "Marta, seeded in 0.10." });
     expect((await ensureSection(db, a, PERSONA)).outcome).toBe("adopted");
     expect(await versions(a, "keeper_persona")).toEqual([[1, "code", "code"]]);
   });
@@ -121,7 +121,7 @@ describe("ensureSection: the code's default, kept in step with the code", () => 
     const a = tenant();
     const created = await Promise.all([ensureSection(db, a, PERSONA), ensureSection(db, a, PERSONA)]);
     expect(created.map((r) => r.outcome).sort()).toEqual(["created", "current"]);
-    const next = { ...PERSONA, content: "Hessa keeps the inn, and its secrets." };
+    const next = { ...PERSONA, content: "Marta keeps the inn, and its secrets." };
     const adopted = await Promise.all([ensureSection(db, a, next), ensureSection(db, a, next)]);
     expect(adopted.map((r) => r.content)).toEqual([next.content, next.content]);
     expect(adopted.every((r) => r.outcome === "adopted" || r.outcome === "current")).toBe(true);
@@ -131,7 +131,7 @@ describe("ensureSection: the code's default, kept in step with the code", () => 
   it("takes the seed's budget and required phrases with it, so a longer default isn't refused forever", async () => {
     const a = tenant();
     await ensureSection(db, a, PERSONA);
-    const longer = { ...PERSONA, content: `Hessa keeps the inn. ${"She remembers every face. ".repeat(40)}`, maxTokens: 800 };
+    const longer = { ...PERSONA, content: `Marta keeps the inn. ${"She remembers every face. ".repeat(40)}`, maxTokens: 800 };
     expect((await ensureSection(db, a, longer)).outcome).toBe("adopted");
     expect((await getSectionByKey(db, a, "keeper_persona"))?.maxTokens).toBe(800);
   });
@@ -139,7 +139,7 @@ describe("ensureSection: the code's default, kept in step with the code", () => 
   it("reports what the brain refused, keeps its text, and still serves the code's", async () => {
     const a = tenant();
     await ensureSection(db, a, PERSONA);
-    const overlong = { ...PERSONA, content: `Hessa ${"x".repeat(5000)}`, maxTokens: 50 };
+    const overlong = { ...PERSONA, content: `Marta ${"x".repeat(5000)}`, maxTokens: 50 };
     const result = await ensureSection(db, a, overlong);
     expect(result).toMatchObject({ outcome: "refused", content: overlong.content, refusal: { reason: "budget", maxTokens: 50 } });
     expect((await getSectionByKey(db, a, "keeper_persona"))?.content).toBe(PERSONA.content);
@@ -169,7 +169,7 @@ describe("the editor: what differs from the code, and going back to it", () => {
   it("goes back to the code's text as the code's, so it follows the code again", async () => {
     const a = tenant();
     const { section } = await ensureSection(db, a, PERSONA);
-    await publishSection(db, a, { sectionId: section.id, baseVersion: 1, content: "Hessa, as the owner wrote her." }, "owner");
+    await publishSection(db, a, { sectionId: section.id, baseVersion: 1, content: "Marta, as the owner wrote her." }, "owner");
 
     expect(await resetSectionToCode(db, a, { sectionId: section.id, baseVersion: 2 }, [PERSONA], "owner")).toEqual({
       published: true,
@@ -179,7 +179,7 @@ describe("the editor: what differs from the code, and going back to it", () => {
     const [head] = await listSectionVersions(db, a, section.id);
     expect(head).toMatchObject({ versionNumber: 3, createdByKind: "code", createdBy: "owner", changeSummary: "back to the code's text" });
     // From here the code's next default lands again.
-    expect((await ensureSection(db, a, { ...PERSONA, content: "Hessa keeps the inn, and its secrets." })).outcome).toBe("adopted");
+    expect((await ensureSection(db, a, { ...PERSONA, content: "Marta keeps the inn, and its secrets." })).outcome).toBe("adopted");
   });
 
   it("refuses a section the code has no default for, a stale base, and another company's section", async () => {
@@ -191,7 +191,7 @@ describe("the editor: what differs from the code, and going back to it", () => {
       reason: "no_default",
     });
     const { section } = await ensureSection(db, a, PERSONA);
-    await publishSection(db, a, { sectionId: section.id, baseVersion: 1, content: "Hessa, edited." }, "owner");
+    await publishSection(db, a, { sectionId: section.id, baseVersion: 1, content: "Marta, edited." }, "owner");
     expect(await resetSectionToCode(db, a, { sectionId: section.id, baseVersion: 1 }, [PERSONA], "owner")).toEqual({
       published: false,
       reason: "conflict",
@@ -201,6 +201,6 @@ describe("the editor: what differs from the code, and going back to it", () => {
       published: false,
       reason: "unknown",
     });
-    expect((await getSectionByKey(db, a, "keeper_persona"))?.content).toBe("Hessa, edited.");
+    expect((await getSectionByKey(db, a, "keeper_persona"))?.content).toBe("Marta, edited.");
   });
 });

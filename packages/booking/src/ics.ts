@@ -7,7 +7,7 @@
  * Outlook is invisible in a text editor — LF instead of CRLF, an unfolded
  * long line, an unescaped comma in a company name.
  *
- * DEFECT D23, FIXED BY SHAPE. Squire's confirmation .ics was registered as an
+ * DEFECT D23, FIXED BY SHAPE. The earlier scheduler's confirmation .ics was registered as an
  * attachment builder by a side-effect import; one refactor dropped the import
  * and confirmations went out with no invite, silently. Nothing here registers
  * anything: `buildIcs` is a function, and the handler serves it at a token URL
@@ -155,7 +155,7 @@ export function howWeMeet(input: {
 /**
  * SANDBOX EXPORTS ARE NOT EVENTS. A demo visitor who presses "Add to
  * calendar" must not end up with something on Monday that reads like a real
- * call ("Intro call with Dallin (demo)" read as "a demo call with Dallin").
+ * call ("Intro call with Jordan (demo)" read as "a demo call with Jordan").
  * So a sandbox booking's .ics and Google link carry this title prefix, this
  * description in place of the real one, no location, organizer, attendee or
  * manage link, and — in the .ics — STATUS:TENTATIVE and TRANSP:TRANSPARENT,

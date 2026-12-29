@@ -4,11 +4,11 @@
 
 ### Patch Changes
 
-- 17d6551: Fixes from the 2026-11-16 audit of Almanac and Hinderstap:
+- 17d6551: Fixes from the 2026-11-16 audit of two earlier apps:
   
-  - stripe 0.7.1: `STRIPE_SECRET_KEY` takes a restricted key (`rk_…`) as well as a secret one (`sk_…`). Stripe recommends restricted keys for live accounts, and 0.7.0's `sk_`-only check stopped Hinderstap's production build. The mode check is unchanged: an `rk_live_…` key still can't run outside production.
+  - stripe 0.7.1: `STRIPE_SECRET_KEY` takes a restricted key (`rk_…`) as well as a secret one (`sk_…`). Stripe recommends restricted keys for live accounts, and 0.7.0's `sk_`-only check stopped a fan site's production build. The mode check is unchanged: an `rk_live_…` key still can't run outside production.
   - create-app 0.44.1: checkout won't take a payment it can't record. With `STRIPE_SECRET_KEY` set and no `STRIPE_WEBHOOK_SECRET`, `checkoutMode()` is `unavailable` and says why, and `checkout.createIntent`, `billing.subscribeToPlan`, `changePlan` and `addLine` refuse the same way. Before, the card was charged and the webhook refused every delivery, so the order or plan was never written.
-  - create-app 0.44.1: `.github/workflows/ci.yml` runs on pull requests and by hand only. A push to `staging` or `main` is checked once, by `deploy.yml`'s `verify` job, instead of twice (about 40% of a month's Actions minutes on Hinderstap).
+  - create-app 0.44.1: `.github/workflows/ci.yml` runs on pull requests and by hand only. A push to `staging` or `main` is checked once, by `deploy.yml`'s `verify` job, instead of twice (about 40% of a month's Actions minutes on a fan site).
 
 ## 0.7.0
 
@@ -182,10 +182,10 @@
 - The Stripe primitive: sessions, signature verification, an event ledger with
   leased two-phase idempotency, and a typed handler registry.
   
-  - The ledger fixes both source repos. riddler-go tracks "did I just insert
+  - The ledger fixes both source repos. One tracks "did I just insert
     this" in a process-local `Set`, which returns the wrong answer on the first
     delivery to a cold instance and still answers 200, so the event is dropped
-    permanently. trailcards has no ledger and lets both
+    permanently. The other has no ledger and lets both
     `checkout.session.completed` and `payment_intent.succeeded` create orders.
   - Claims are LEASED. Without that, a handler that throws leaves the row
     existing-but-unprocessed forever, every retry defers, and Stripe disables the

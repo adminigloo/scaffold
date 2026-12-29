@@ -241,7 +241,7 @@ describe("the range (rule C)", () => {
 
 describe("parity with 0.2's engine (every 0.3 knob at zero, per null)", () => {
   const legacy = (q: Quantities): QuantityRange => exact(q);
-  it("the SG Glass shower door", () => {
+  it("the glass shop's shower door", () => {
     const old = calculateEstimatePrice({
       basePrice: 15_000,
       pricePerSqFt: 2_500,

@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
  * Radix Dialog + the whole widget). Driven the way a person does it: the modal is
  * open, they press the feedback button, they type.
  *
- * Every assertion here is a way the sibling project's (Riddler Go's) owner found
+ * Every assertion here is a way the sibling project's owner found
  * the feature broken in live use:
  *   - the button was UNCLICKABLE over the modal (Radix sets pointer-events:none on
  *     <body> while a modal is open);

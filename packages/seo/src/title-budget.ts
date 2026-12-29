@@ -6,8 +6,8 @@ import { oneLine } from "./util.js";
  * Fitting a page's own title inside the search-result cutoff, brand suffix
  * included — the problem `brandTitle` and `pageMetadata` leave to the
  * caller, because only the caller knows which words a title can give up.
- * A hiking site's `trailPageTitle` built this by hand (`TITLE_BUDGET = 60 -
- * " | <brand>".length`, then an ordered list of shortenings); a puzzle site's
+ * An earlier app's `trailPageTitle` built this by hand (`TITLE_BUDGET = 60 -
+ * " | Brand".length`, then an ordered list of shortenings); another app's
  * blog titles call the same number `SEO_TITLE_LEAF_MAX_CHARS`. Both numbers
  * are `titleBudget()` here, and `fitTitle()` is the ordered-candidates part.
  */
@@ -20,7 +20,7 @@ import { oneLine } from "./util.js";
  * Pass the `Site` so the number always matches what `brandTitle` actually
  * appends (`site.titleSeparator + site.name`), or pass the suffix text
  * itself for a title built outside `pageMetadata` (a blog layout's own `"
- * | <brand>"` title template).
+ * | Acme Hunts"` title template).
  */
 export function titleBudget(siteOrSuffix: Pick<Site, "name" | "titleSeparator"> | string, max = 60): number {
   const suffix = typeof siteOrSuffix === "string" ? siteOrSuffix : `${siteOrSuffix.titleSeparator}${siteOrSuffix.name}`;
@@ -30,7 +30,7 @@ export function titleBudget(siteOrSuffix: Pick<Site, "name" | "titleSeparator"> 
 /**
  * The first of an ordered list of candidates — longest/most descriptive
  * first, shortest/safest last — whose length is within `budget` (the number
- * `titleBudget` returns). A hiking site's `trailPageTitle` built this by hand:
+ * `titleBudget` returns). An earlier app's `trailPageTitle` built this by hand:
  * drop " Hike", then the state instead of the section, then drop " Trail",
  * then the bare name, keeping the first version that fit.
  *
@@ -50,7 +50,7 @@ export function fitTitle(candidates: readonly string[], budget: number): string 
 /**
  * Whether `title` is already in use by another item that will render
  * alongside it (case and whitespace insensitive) — the check to make before
- * keeping a shortened, ambiguous form of a name. A hiking site's rule: a bare
+ * keeping a shortened, ambiguous form of a name. That app's rule: a bare
  * "Sunset Cliffs" stays bare only when a sibling card is already titled
  * "Sunset Cliffs Trail"; otherwise " Trail" is added so the two cards don't
  * share a title.

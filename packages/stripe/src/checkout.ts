@@ -25,7 +25,7 @@ export interface CheckoutReturnUrls {
  *
  * The success URL always carries the session id. Without it the success page
  * has no handle on what was just bought and has to work it out from the most
- * recent order for that customer — which is trailcards' habit of inferring
+ * recent order for that customer — which is an earlier store's habit of inferring
  * identity from business keys, and it picks the wrong row the first time
  * somebody checks out twice in a minute.
  *

@@ -11,7 +11,7 @@ import { analyticsTables, type AnalyticsTables } from "../schema.js";
 import { SOURCE_CLASSIFIER_VERSION } from "../sources.js";
 
 /**
- * Rachel's requirement, end to end on real Postgres: a staff member browsing
+ * A client's requirement, end to end on real Postgres: a staff member browsing
  * the site is recorded like anyone else, the app's `onSession` hook hands the
  * visit to `audience.observe`, and from then on EVERY report leaves that
  * visit out — unless one call asks for `includeInternal` — while the public

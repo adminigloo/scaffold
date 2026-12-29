@@ -15,8 +15,8 @@
  * (`NEXT_PUBLIC_APP_URL`), or the request's Host header.
  *
  * `productionHosts` pins the answer to your real domain(s). With it, ONLY
- * those hosts are indexable, so `www.riddlergo.com` serving a duplicate of
- * `riddlergo.com` (until the www redirect is set) refuses crawlers too.
+ * those hosts are indexable, so `www.acmehunts.example.com` serving a duplicate of
+ * `acmehunts.example.com` (until the www redirect is set) refuses crawlers too.
  * Without it, well-known preview and local hosts are refused.
  */
 export interface IndexableInput {

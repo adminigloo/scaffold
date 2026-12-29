@@ -25,7 +25,7 @@ export interface ShareImageMeta {
 export type ShareImageInput = string | { url: string; width?: number; height?: number; alt?: string; type?: string };
 
 export interface SiteInput {
-  /** The production origin, e.g. "https://riddlergo.com". No path: base paths are not supported. */
+  /** The production origin, e.g. "https://acmehunts.example.com". No path: base paths are not supported. */
   url: string;
   /** The brand, as it should appear once at the end of a title. */
   name: string;
@@ -85,7 +85,7 @@ export interface SiteVerificationInput {
 }
 
 export interface Site {
-  /** The origin, no trailing slash: "https://riddlergo.com". */
+  /** The origin, no trailing slash: "https://acmehunts.example.com". */
   readonly url: string;
   readonly host: string;
   readonly name: string;
@@ -281,7 +281,7 @@ export type ExtraRobotsDirective = (typeof EXTRA_ROBOTS_DIRECTIVES)[number];
  *   - a noindex path: `noindex` (links on it may still be followed);
  *   - anything else: null.
  *
- * `extra` is appended to every header it sends, e.g. Riddler Go's
+ * `extra` is appended to every header it sends, e.g. one consumer app's
  * `["noarchive", "nosnippet"]` (`noindex, nofollow, noarchive, nosnippet`).
  */
 export function robotsHeader(

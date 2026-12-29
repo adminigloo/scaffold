@@ -2,7 +2,7 @@
  * Cart arithmetic. No database, no network, no Stripe.
  *
  * EVERY AMOUNT IN THIS PACKAGE IS A bigint IN MINOR UNITS. Not a number, not a
- * decimal string, not "dollars with two places". trailcards prices in floats
+ * decimal string, not "dollars with two places". An earlier store prices in floats
  * and reconciles against Stripe's integer cents at the end, which is why its
  * order totals drift by a cent on carts with a percentage discount: 0.1 + 0.2
  * is 0.30000000000000004, and the cart total, the Stripe charge and the

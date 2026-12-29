@@ -29,6 +29,16 @@ describe("createEventRegistry — one handler per type", () => {
     );
   });
 
+  it("says why in the error, naming the type and the fix", () => {
+    const error = new DuplicateEventHandlerError("checkout.session.completed");
+    expect(error.message).toBe(
+      'A handler is already registered for "checkout.session.completed". Two handlers for one event ' +
+        "is the double-write bug in miniature: both run, both believe " +
+        "they own the invariant, and the order they run in decides the outcome. " +
+        "Compose the work into a single handler instead.",
+    );
+  });
+
   it("keeps the first handler after rejecting the second", () => {
     // The throw must not have half-registered anything: the original handler is
     // still the one that runs.

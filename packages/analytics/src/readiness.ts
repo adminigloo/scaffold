@@ -10,8 +10,8 @@ import { WEB_VITAL_LABELS, WEB_VITAL_THRESHOLDS } from "./vitals.js";
  * is the in-app half of the SEO playbook's phase 10; the SEO doctor checks
  * the code and the live pages.
  *
- * Every line here was found by hand in two marketing reviews (two client
- * sites, December 2026): a home page real visitors waited 6.6 seconds
+ * Every line here was found by hand in two marketing reviews (of two earlier
+ * apps, December 2026): a home page real visitors waited 6.6 seconds
  * for, a third of paid orders with no source, no tagged links, Search Console
  * not connected. A review should start from a site where these are done.
  *

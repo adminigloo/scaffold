@@ -7,7 +7,7 @@ import type { LookChoices } from "../wire.js";
  * THE LOOK, AS TWO CONTROLS (social 0.7): a dropdown of the app's options
  * (its backgrounds) and a button for its switch ("Turn on confetti" / "Turn
  * off confetti"), where a long list of every pairing was too much to read
- * (Riddler Go's owner, 2026-11-05: "i'd rather have a dropdown that swaps the
+ * (one app's owner, 2026-11-05: "i'd rather have a dropdown that swaps the
  * background ... it looks like the background with and without confettie are
  * the biggest differences"). A post made before the looks reads "Plain" until
  * a background is chosen. Each control is a 44px target.

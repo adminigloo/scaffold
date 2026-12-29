@@ -32,7 +32,7 @@ describe("cartSubtotalMinor", () => {
   });
 
   // ---------------------------------------------------------------------
-  // The float cases. Each of these is a value where the trailcards approach
+  // The float cases. Each of these is a value where an earlier store's approach
   // — prices as decimal dollars, converted to cents at the end — produces a
   // different number from integer minor units.
   // ---------------------------------------------------------------------

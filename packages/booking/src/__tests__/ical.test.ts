@@ -49,7 +49,7 @@ const GOOGLE_EXPORT = [
   "VERSION:2.0",
   "CALSCALE:GREGORIAN",
   "METHOD:PUBLISH",
-  "X-WR-CALNAME:dallin@example.com",
+  "X-WR-CALNAME:jordan@example.com",
   "X-WR-TIMEZONE:America/Denver",
   "BEGIN:VTIMEZONE",
   "TZID:America/Denver",

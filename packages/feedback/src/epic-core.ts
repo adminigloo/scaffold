@@ -7,15 +7,15 @@ import type { FeedbackEpicStatus } from "./schema.js";
  * share this file, so the list, an epic's page and its progress bar can
  * never disagree about what "done" means.
  *
- * Ask Lou's epics, with its known bugs designed out:
+ * An earlier app's epics, with its known bugs designed out:
  *
  *   - Progress is by the COLUMN'S FLAGS, never by its name: done is a
  *     finished column (`isTerminal`), waiting is a column marked waiting
  *     (`isWaiting`), not started is the column new tickets land in, and
- *     everything else is in progress. Ask Lou bucketed by status name, so a
+ *     everything else is in progress. That app bucketed by status name, so a
  *     renamed or custom column counted a ticket "done" in the totals and
  *     listed it under "In progress" on the same page.
- *   - The status picker only offers the moves the server allows (Ask Lou
+ *   - The status picker only offers the moves the server allows (that app
  *     offered archived → in progress, and the refusal failed silently).
  *   - Nothing completes an epic by itself; "every ticket is done" is a
  *     question the epic's page asks (`allDone`).
@@ -37,7 +37,7 @@ export const EPIC_STATUS_LABELS: Readonly<Record<EpicStatus, string>> = Object.f
 });
 
 /**
- * The moves an epic may make (Ask Lou's table): any live status to any other,
+ * The moves an epic may make (the earlier app's table): any live status to any other,
  * and an archived epic only back to "not started" — restoring it, so its
  * stamps are cleared before anyone works on it again.
  */
@@ -58,7 +58,7 @@ export function takesTickets(status: EpicStatus): boolean {
 }
 
 /**
- * The colours an epic can be (Ask Lou's ten). Stored by NAME, so each theme
+ * The colours an epic can be (the earlier app's ten). Stored by NAME, so each theme
  * draws its own shade; the value here is the dot's colour, never text.
  */
 export const EPIC_COLORS = Object.freeze({
@@ -109,7 +109,7 @@ export function landingColumnOf(columns: readonly EpicColumn[]): string | null {
  * finished column is done; the column new tickets land in is "not started";
  * a column marked waiting is waiting; anything else — including a status no
  * column has any more — is in progress, so a ticket is always counted
- * somewhere (Ask Lou's catch-all, kept on purpose).
+ * somewhere (the earlier app's catch-all, kept on purpose).
  */
 export function epicBucketOf(
   status: string,

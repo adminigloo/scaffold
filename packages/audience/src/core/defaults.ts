@@ -164,7 +164,7 @@ export function clientIpFrom(headers: HeadersLike | null | undefined): string | 
 }
 
 /**
- * The deployment is not production — FAILING OPEN, like trailcards'
+ * The deployment is not production — FAILING OPEN, like an earlier app's
  * `isNonProductionDeployment`: only a positive signal says "not production"
  * (VERCEL_ENV set to something other than "production", or NODE_ENV
  * "development"). An unknown environment counts, because a production site

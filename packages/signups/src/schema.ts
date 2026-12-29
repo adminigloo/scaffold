@@ -18,7 +18,7 @@ import { createdAt, idColumn } from "@adminigloo/db";
  *                      be suppressed (a hard bounce, a complaint) before it
  *                      ever appears there.
  *
- * KEPT SEPARATE ON PURPOSE. One client app's first design put `isActive` /
+ * KEPT SEPARATE ON PURPOSE. An earlier app's first design put `isActive` /
  * `unsubscribedAt` on the subscriber row itself, and its own public sign-up
  * form "helpfully" switched `isActive` back to `true` on a fresh submit —
  * reactivating a real unsubscribe, because anyone can type anyone else's

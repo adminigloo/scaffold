@@ -17,7 +17,7 @@ export class DuplicateEventHandlerError extends Error {
   constructor(readonly type: string) {
     super(
       `A handler is already registered for "${type}". Two handlers for one event ` +
-        `is the trailcards double-write bug in miniature: both run, both believe ` +
+        `is the double-write bug in miniature: both run, both believe ` +
         `they own the invariant, and the order they run in decides the outcome. ` +
         `Compose the work into a single handler instead.`,
     );
@@ -63,7 +63,7 @@ export interface EventRegistryOptions {
  * A registry mapping one Stripe event type to exactly one handler.
  *
  * "Exactly one" is the invariant, and it is enforced at registration rather
- * than left to convention. trailcards has `checkout.session.completed` and
+ * than left to convention. An earlier store has `checkout.session.completed` and
  * `payment_intent.succeeded` both creating orders and cross-checking each
  * other's work; each is individually reasonable and together they are two
  * writers for one invariant. A registry that silently accepted a second

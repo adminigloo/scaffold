@@ -1138,7 +1138,7 @@ export interface MaintenanceInput {
   /**
    * Only the crawler log: retention on crawler rows, nothing else. For an
    * install that migrated just the crawler half (`crawlerHits` + `sites`,
-   * Riddler Go's shape) and so has no salts, throttle or session tables.
+   * one consumer app's shape) and so has no salts, throttle or session tables.
    */
   crawlersOnly?: boolean;
 }

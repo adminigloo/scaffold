@@ -7,7 +7,7 @@
  * EVERY CLAIM ON TIME RUNS IN ONE TRANSACTION UNDER THE HOST LOCK: hold, book
  * and reschedule each re-verify the exact start with the same engine that
  * offered it, then write — so two prospects racing for 10:00 get one booking
- * and one `slot_taken`, never two bookings. Squire's writes were
+ * and one `slot_taken`, never two bookings. The earlier scheduler's writes were
  * non-transactional and its public path had no double-booking check at all.
  *
  * TOKENS ARE CAPABILITIES. A manage token is the prospect's whole identity

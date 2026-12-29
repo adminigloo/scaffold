@@ -18,7 +18,7 @@ import type { CapturedError } from "../types.js";
  * Failed requests on a report (0.6.0): the fetch/XHR watch keeps the server's
  * request id (`x-request-id`) so the ticket can be linked to the server's own
  * error, and the app can report the failures the watch can't see
- * (`recordFailedRequest`, from Ask Lou's failed-request registry).
+ * (`recordFailedRequest`, from an earlier app's failed-request registry).
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

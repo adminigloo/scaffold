@@ -11,7 +11,7 @@ export interface CachedMapsOptions {
 
 /**
  * Wrap a real maps provider so drive times are cached in the database for a few
- * days — the pattern SG Glass used to keep the Google bill down. Geocoding is
+ * days — the pattern a glass shop used to keep the Google bill down. Geocoding is
  * passed straight through, and so are `geocodes` and `estimates`. The keyless
  * Haversine provider needs no cache (it's deterministic and free), so wrap
  * only a paid provider with this; `selectMapsProvider` does it for you.

@@ -37,7 +37,7 @@ const booking: PublicBooking = {
   end: "2026-10-06T16:00:00Z",
   typeName: "Intro call",
   durationMinutes: 30,
-  hostDisplayName: "Dallin",
+  hostDisplayName: "Jordan",
   hostTimezone: "America/Denver",
   inviteeName: "Ada",
   inviteeTimezone: "America/Denver",
@@ -62,8 +62,8 @@ const client = new BookingClient({ baseUrl: "https://site.test/api/booking" });
 describe("the confirmation", () => {
   it("lets the host replace or drop the email promise", () => {
     const base = { result, zone: "America/Denver", locale: "en-US", client, sandbox: false, inviteeEmail: "ada@example.com", realBookingLabel: "x" };
-    const replaced = html(<Confirmation {...base} confirmationNote="Dallin sees your booking right away." />);
-    expect(replaced).toContain("Dallin sees your booking right away.");
+    const replaced = html(<Confirmation {...base} confirmationNote="Jordan sees your booking right away." />);
+    expect(replaced).toContain("Jordan sees your booking right away.");
     expect(replaced).not.toContain("on its way");
     const dropped = html(<Confirmation {...base} confirmationNote={null} />);
     expect(dropped).not.toContain("on its way");
@@ -109,7 +109,7 @@ describe("the confirmation", () => {
       />,
     );
     expect(out).toContain("Request sent");
-    expect(out).toContain("Dallin will confirm by email at ada@example.com.");
+    expect(out).toContain("Jordan will confirm by email at ada@example.com.");
     expect(out).not.toContain("You&#x27;re booked");
   });
 
@@ -123,7 +123,7 @@ describe("the confirmation", () => {
         sandbox
         inviteeEmail="ada@example.com"
         realBookingHref="/book"
-        realBookingLabel={defaultRealBookingLabel("Dallin")}
+        realBookingLabel={defaultRealBookingLabel("Jordan")}
         onReset={() => {}}
       />,
     );
@@ -134,7 +134,7 @@ describe("the confirmation", () => {
     expect(out).toContain("calendar invite");
     expect(out).toContain("day before");
     expect(out).toContain("reschedule or cancel");
-    expect(out).toMatch(/<a class="aibk-btn aibk-btn-primary aibk-btn-cta" href="\/book" data-aibk-real-cta="">Book a real call with Dallin →<\/a>/);
+    expect(out).toMatch(/<a class="aibk-btn aibk-btn-primary aibk-btn-cta" href="\/book" data-aibk-real-cta="">Book a real call with Jordan →<\/a>/);
     expect(out).toContain("Try another time in the sandbox");
   });
 
@@ -176,7 +176,7 @@ describe("the confirmation when the server sends no email", () => {
     expect(out).toContain(
       "This is the only way to move or cancel. Bookmark it, or add the call to your calendar (the link is inside).",
     );
-    expect(out).toContain("Dallin will send you the link before the call.");
+    expect(out).toContain("Jordan will send you the link before the call.");
     expect(out).not.toContain("on its way");
     expect(out).not.toMatch(/confirmation email|by email|your inbox/);
   });
@@ -195,7 +195,7 @@ describe("the confirmation when the server sends no email", () => {
     const out = html(
       <Confirmation {...base} result={{ ...base.result, booking: { ...base.result.booking, status: "requested" } }} emails={{ emailsEnabled: false }} />,
     );
-    expect(out).toContain("Dallin still has to confirm this time. Your private link below shows when they do.");
+    expect(out).toContain("Jordan still has to confirm this time. Your private link below shows when they do.");
     expect(out).not.toContain("confirm by email");
   });
 
@@ -256,7 +256,7 @@ describe("how we meet", () => {
     expect(out).toContain("<span>Phone call. </span>");
     // The radio's title says "we call you"; the line after it says it again.
     expect(out).not.toContain("we call you");
-    expect(out).toContain("Dallin will call you at +1 801 555 0143");
+    expect(out).toContain("Jordan will call you at +1 801 555 0143");
     expect(out).toContain("The call will come from +18015550100.");
   });
 
@@ -266,12 +266,12 @@ describe("how we meet", () => {
     );
     expect(out).toContain("<span>Your meeting link. </span>");
     expect(out).not.toContain("you send the invite");
-    expect(out).toContain('href="mailto:meet@adminigloo.test?subject=Intro%20call%20with%20Dallin"');
+    expect(out).toContain('href="mailto:meet@adminigloo.test?subject=Intro%20call%20with%20Jordan"');
   });
 
   it("video without a link yet: says WHO sends it, never that it is in an email", () => {
     const out = html(<HowWeMeet booking={{ ...booking, meetingLink: null }} />);
-    expect(out).toContain("<span>Video call. </span><span>Dallin will send you the link before the call.</span>");
+    expect(out).toContain("<span>Video call. </span><span>Jordan will send you the link before the call.</span>");
     // Said once: the radio's "we send the link" is not repeated in front of it.
     expect(out).not.toContain("we send the link");
     // Negative control: the old copy promised an email that may not exist.
@@ -290,11 +290,11 @@ describe("how we meet", () => {
 
 describe("sandbox banner and status", () => {
   it("uses the spec's copy with the host's name, and links to the real thing", () => {
-    expect(defaultSandboxNotice("Dallin")).toBe(
-      "Demo — this is a sandbox. Nothing is booked, nobody is emailed, and Dallin doesn't see it.",
+    expect(defaultSandboxNotice("Jordan")).toBe(
+      "Demo — this is a sandbox. Nothing is booked, nobody is emailed, and Jordan doesn't see it.",
     );
     expect(defaultSandboxNotice("  ")).toContain("the host doesn't see it");
-    const out = html(<SandboxBanner notice={defaultSandboxNotice("Dallin")} realBookingHref="/book" realBookingLabel="Book a real call with Dallin →" />);
+    const out = html(<SandboxBanner notice={defaultSandboxNotice("Jordan")} realBookingHref="/book" realBookingLabel="Book a real call with Jordan →" />);
     expect(out).toContain('role="note"');
     expect(out).toContain('href="/book"');
   });

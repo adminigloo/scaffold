@@ -54,7 +54,7 @@ export {
   type WriterOptions,
   type WrittenPost,
 } from "./writer.js";
-// social 0.2, from Almanac: tagged links, the AI-smell check, posts that go stale, the queue in sections, one view a post.
+// social 0.2, from an earlier app: tagged links, the AI-smell check, posts that go stale, the queue in sections, one view a post.
 export { linkTagsOf, postLinkTags, SOCIAL_MEDIUM, taggedLink, type LinkTags } from "./links.js";
 export {
   APPROVED_NAMES,

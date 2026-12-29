@@ -1,12 +1,12 @@
-# Feedback: the rest of Ask Lou's fixes, in the igloo packages
+# Feedback: the rest of the finance app's fixes, in the igloo packages
 
-Branch `feat/feedback-from-ask-lou`, based on `origin/main` 138a68a (feedback 0.13.0, feedback-widget 0.5.1). Source: Ask Lou's `fix/submit-feedback-broken` (cb11e5b6, "Fix Submit Feedback screenshots and hangs; browser errors on tickets") and the ticket-to-server-error linking on Ask Lou's `dev`.
+The feedback branch, based on `origin/main` 138a68a (feedback 0.13.0, feedback-widget 0.5.1). Source: the finance app's `fix/submit-feedback-broken` ("Fix Submit Feedback screenshots and hangs; browser errors on tickets") and the ticket-to-server-error linking on the finance app's `dev`.
 
 Releases: **@adminigloo/feedback 0.14.0** and **@adminigloo/feedback-widget 0.6.0** (minor, additions only), and **@adminigloo/create-app** (patch) pinning both, as the repo's release rule requires (`versions.test.ts`). See the three changesets in `.changeset/`.
 
 ## Bad news first
 
-- **The widget's Text tool did not work in Chromium in 0.5.1 or earlier.** A click with it opened a text label and closed it in the same click: the browser's own mousedown default moved focus to the dialog after the label had focused itself, and an empty label closes on blur. Unit tests in happy-dom never saw it. Proved by `e2e/tests/feedback-ask-lou-0.6.spec.ts`, which fails with the fix removed. Fixed in 0.6.0. Other browsers were not checked.
+- **The widget's Text tool did not work in Chromium in 0.5.1 or earlier.** A click with it opened a text label and closed it in the same click: the browser's own mousedown default moved focus to the dialog after the label had focused itself, and an empty label closes on blur. Unit tests in happy-dom never saw it. Proved by `e2e/tests/feedback-0.6.spec.ts`, which fails with the fix removed. Fixed in 0.6.0. Other browsers were not checked.
 - **A checkbox the person ticked came out unticked in screenshots**: the copy showed the state the page loaded with. Same spec, same proof (with the fix removed, the ticked box drew 0 dark pixels). Fixed in 0.6.0, for unticking and radio buttons too.
 - **A review of this branch found that its first version broke two of its own promises** (all fixed below, each with a test that fails on the code before the fix):
   - One public report with a browser error of kind `__proto__` crashed the staff ticket panel every time that ticket was opened.
@@ -14,7 +14,7 @@ Releases: **@adminigloo/feedback 0.14.0** and **@adminigloo/feedback-widget 0.6.
   - A server error lookup that failed or timed out showed "None found in the server's error log": a false all-clear in a monitoring tool.
   - The README's `findServerErrors` example ignored the company. On a company's board it would have shown every company's server errors from those 15 minutes to anyone with `feedback.view`.
 - **observability's `error_log` can't link a ticket exactly.** It keeps one row per error and overwrites the request id, company and message with each new occurrence. An error that happened again after the report is now found "Around the time", not "Same request". On a company's board, an error another company hit since is missing. Documented in the feedback README. Exact links need a log with a row per occurrence.
-- **10 `e2e/tests/feedback-board.spec.ts` specs fail, and the same 10 fail on `origin/main`** (the whole spec re-run against 138a68a's `packages/feedback/src`: 10 failed, 51 passed, the same names; e.g. one waits for a "Note as Dallin" textbox the panel no longer has). Not caused by this branch, not fixed here.
+- **10 `e2e/tests/feedback-board.spec.ts` specs fail, and the same 10 fail on `origin/main`** (the whole spec re-run against 138a68a's `packages/feedback/src`: 10 failed, 51 passed, the same names; e.g. one waits for a "Note as …" textbox the panel no longer has). Not caused by this branch, not fixed here.
 
 ## What each item became
 
@@ -54,25 +54,25 @@ A reviewer found 11 problems in this branch. All 11 were real, and each is fixed
 | 10 | Previewing a big typed array was slow | **Fixed for typed arrays, buffers, Maps and Sets; the `for…in` part skipped.** `Uint8Array(5,000,000)`: 422 ms before, 0.3 ms after (Node, scratch measurement). Maps and Sets used to preview as `{}`; now their size and first entries. Not changed: plain objects keep `Object.keys`, because V8 collects every key before a `for…in`'s first turn too (1,000,000 keys: 223 ms vs 192 ms), and `Object.keys` gives the "… N more" count. | fd8579b |
 | 11 | `/\evil.com` linked; duplicate ids | **Fixed.** `safeErrorHref` refuses `//`, `/\` and any control character (a browser drops a tab: `/<tab>/x` is `//x`); the board uses the same check. `linkServerErrors` shows each id once; both lists key rows by position so repeated ids can't clash. | 0eadb76 |
 
-None of these fixes read or copied Ask Lou code: each is new code written in the igloo from the reviewer's description.
+None of these fixes read or copied the finance app's code: each is new code written in the igloo from the reviewer's description.
 
 ## Authorship checks
 
-The rule: copy only code whose git author is dallin-humphrey; anything by BenAnderson81, Delan Allen or GenAnderson is rebuilt clean-room from the idea. Checked 2026-12-07 with `git log --format=%an --follow` and `git blame --line-porcelain` on `fix/submit-feedback-broken` in `C:/Users/dalli/ask-lou`.
+The rule: copy only code whose git author is the owner; anything by another author (B, C or D below) is rebuilt clean-room from the idea. Checked 2026-12-07 with `git log --format=%an --follow` and `git blame --line-porcelain` on `fix/submit-feedback-broken` in the finance app's repo.
 
-| Ask Lou source | Authors (blame lines) | Used how | Igloo file |
+| The finance app source | Authors (blame lines) | Used how | Igloo file |
 | --- | --- | --- | --- |
-| `src/server/services/bugReport/browserErrors.ts` | dallin-humphrey 125/125; one commit (cb11e5b6) | Ported and adapted (untrusted input, 20 kept, `requestId`) | `packages/feedback/src/browser-errors.ts` |
-| `src/app/admin/support/components/BrowserErrorList.tsx` | dallin-humphrey 76/76; one commit (cb11e5b6) | Design ported onto the board's tokens | `packages/feedback/src/browser-error-list.tsx` |
-| `src/components/bugReport/hooks/useFailedRequestRegistry.ts` | dallin-humphrey 74/74 | Ported and adapted (module-level ring, 30 minutes, `extractRequestIdFromError` → `requestIdFromError`) | `packages/feedback-widget/src/failedRequests.ts` |
-| `src/server/api/routers/customerBugReport.ts` lines 403-474 (error linking) | dallin-humphrey 72/72 | Rule only (request id first, else 15 minutes), rebuilt as an adapter; no code copied | `packages/feedback/src/server-errors.ts` |
-| `src/components/bugReport/hooks/useSessionRecorder.ts` lines 532-568 (console.error interceptor) | **BenAnderson81 37/37** | **Not copied.** The igloo's own interceptor (from 0b15700) matched these lines almost exactly, so it was deleted and replaced by new code with a different design (log first, format directives, bounded preview, self-guard) | `packages/feedback-widget/src/consoleCapture.ts` |
-| `src/components/bugReport/AnnotationCanvas.tsx` | dallin-humphrey 374, BenAnderson81 20 | Idea only ("reports each mark"); no code copied | tests in `AnnotationStage.test.tsx` |
-| `src/components/bugReport/BugReportModal.tsx` | dallin-humphrey 417, Delan Allen 109, BenAnderson81 12 | Ideas only (marks mid-drawing are unsaved; Escape belongs to the text box); no code copied | `useAnnotationCanvas.ts`, `AnnotationStage.tsx` |
-| `src/server/services/bugReport/screenshotService.ts` | dallin-humphrey 627/627 | Idea only (keep checkbox/radio state); the igloo's capture library needs its own fix | `applyCheckedFix` in `screenshot.ts` |
-| `Modal.tsx`, `directAlertEmail.ts`, `errorLogging.ts` | Ben / Delan Allen / GenAnderson | Not used | — |
+| `src/server/services/bugReport/browserErrors.ts` | the owner 125/125; one commit | Ported and adapted (untrusted input, 20 kept, `requestId`) | `packages/feedback/src/browser-errors.ts` |
+| `src/app/admin/support/components/BrowserErrorList.tsx` | the owner 76/76; one commit | Design ported onto the board's tokens | `packages/feedback/src/browser-error-list.tsx` |
+| `src/components/bugReport/hooks/useFailedRequestRegistry.ts` | the owner 74/74 | Ported and adapted (module-level ring, 30 minutes, `extractRequestIdFromError` → `requestIdFromError`) | `packages/feedback-widget/src/failedRequests.ts` |
+| `src/server/api/routers/customerBugReport.ts` lines 403-474 (error linking) | the owner 72/72 | Rule only (request id first, else 15 minutes), rebuilt as an adapter; no code copied | `packages/feedback/src/server-errors.ts` |
+| `src/components/bugReport/hooks/useSessionRecorder.ts` lines 532-568 (console.error interceptor) | **author B 37/37** | **Not copied.** The igloo's own interceptor (from 0b15700) matched these lines almost exactly, so it was deleted and replaced by new code with a different design (log first, format directives, bounded preview, self-guard) | `packages/feedback-widget/src/consoleCapture.ts` |
+| `src/components/bugReport/AnnotationCanvas.tsx` | the owner 374, author B 20 | Idea only ("reports each mark"); no code copied | tests in `AnnotationStage.test.tsx` |
+| `src/components/bugReport/BugReportModal.tsx` | the owner 417, author C 109, author B 12 | Ideas only (marks mid-drawing are unsaved; Escape belongs to the text box); no code copied | `useAnnotationCanvas.ts`, `AnnotationStage.tsx` |
+| `src/server/services/bugReport/screenshotService.ts` | the owner 627/627 | Idea only (keep checkbox/radio state); the igloo's capture library needs its own fix | `applyCheckedFix` in `screenshot.ts` |
+| `Modal.tsx`, `directAlertEmail.ts`, `errorLogging.ts` | authors B, C and D | Not used | — |
 
-Every igloo file this branch edits was, before it, authored by dallin-humphrey only (`git log --format=%an 138a68a -- <file>`). Riddler Go's copy (`C:/Users/dalli/rg49/49.d-feedback`) was not read or used.
+Every igloo file this branch edits was, before it, authored by the owner only (`git log --format=%an 138a68a -- <file>`). The event app's copy was not read or used.
 
 ## Verification (2026-12-07, after the review fixes)
 
@@ -80,6 +80,6 @@ Every igloo file this branch edits was, before it, authored by dallin-humphrey o
 - `pnpm build` (root): exit 0. `pnpm typecheck` (root): exit 0, 0 `error TS`.
 - `pnpm -r --no-bail --workspace-concurrency=1 test` (every package, one at a time, as CI runs it): exit 0. 46 packages, 10,005 tests, 0 failed. `packages/feedback` 283 (264 before the review fixes), `packages/feedback-widget` 109 (104), `packages/create-app` 2,337.
 - Each new test was also run against the code before its fix and failed there (see "Review fixes"). With the old ticket route, "a slow error log never holds up the ticket" took 4,023 ms and failed.
-- There is no `lint` or `break-check` script in the root package.json. break-check runs only in CI, on a pull request. As a local stand-in, the `.d.ts` files of both packages were emitted for `origin/main` and for this branch and diffed. Every change is an addition except one: `submitPayloadSchema`'s `clientMetadata`, `clickTrail` and `recentErrors` became `ZodPreprocess` (they were `ZodObject` / `ZodArray`). That came from the trimming commit (cb21896), not the review fixes. Code reading `submitPayloadSchema.shape.clientMetadata.shape` would no longer compile; none is known in the igloo, Stonelight or Riddler Go. break-check may flag it on the PR. Acknowledging it in `break-check.config.json` is a reviewer's call, so it is not done here.
-- Real browser (Chromium, Playwright, `cd e2e && node bundle.mjs && npx playwright test tests/feedback`; the specs route requests in the browser and open no local port): 112 passed, 10 failed. The 10 are all in `feedback-board.spec.ts`. Re-checked today against `origin/main`'s `packages/feedback/src`: the same spec gave 10 failed, 51 passed, and the failing names are identical (`diff` of the two lists). Every widget spec passes, including `feedback-ask-lou-0.6.spec.ts` (the Text tool and Escape in a label) after the Text tool change.
+- There is no `lint` or `break-check` script in the root package.json. break-check runs only in CI, on a pull request. As a local stand-in, the `.d.ts` files of both packages were emitted for `origin/main` and for this branch and diffed. Every change is an addition except one: `submitPayloadSchema`'s `clientMetadata`, `clickTrail` and `recentErrors` became `ZodPreprocess` (they were `ZodObject` / `ZodArray`). That came from the trimming commit (cb21896), not the review fixes. Code reading `submitPayloadSchema.shape.clientMetadata.shape` would no longer compile; none is known in the igloo, the reference site or the event app. break-check may flag it on the PR. Acknowledging it in `break-check.config.json` is a reviewer's call, so it is not done here.
+- Real browser (Chromium, Playwright, `cd e2e && node bundle.mjs && npx playwright test tests/feedback`; the specs route requests in the browser and open no local port): 112 passed, 10 failed. The 10 are all in `feedback-board.spec.ts`. Re-checked today against `origin/main`'s `packages/feedback/src`: the same spec gave 10 failed, 51 passed, and the failing names are identical (`diff` of the two lists). Every widget spec passes, including `feedback-0.6.spec.ts` (the Text tool and Escape in a label) after the Text tool change.
 - The README's `findServerErrors` example was run as written against a PGlite `error_log` filled by observability's own reporter, and type-checked against observability's table (a scratch test, deleted; see "Review fixes", item 4).
