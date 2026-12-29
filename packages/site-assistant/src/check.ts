@@ -49,7 +49,9 @@ import type { GenericLineKey, SiteProfile, StockWordRule } from "./profile.js";
  * and (for booking and price) the thing claimed, in one sentence; a sentence
  * that's negated ("I can't book") or conditional ("Once you pick a time…")
  * is never a claim; a guarantee that's negated ("Nobody can promise first
- * place on Google") is the site's own honest line.
+ * place on Google", "no outcome is promised") is the site's own honest line,
+ * while a "no" that only opens the sentence ("No worries, results
+ * guaranteed") negates nothing.
  *
  * IDEMPOTENT: checking its own output changes nothing (the test pins it).
  * PURE: no clock, no randomness, no I/O. Codes, never text, are what the
@@ -421,10 +423,97 @@ const PROMISE = /\b(?:guarantee[sd]?|guaranteeing|promise[sd]?|promising|assure[
 function promisesUnsafely(text: string): boolean {
   return text
     .split(/\s*,?\s*\b(?:but|however|although|though|yet)\b\s*/i)
-    .some((clause) => PROMISE.test(clause) && !NEGATED.test(clause) && !NO_PROMISE.test(clause));
+    .some((clause) => PROMISE.test(clause) && !NEGATED.test(clause) && !everyPromiseDeniedByNo(clause));
 }
-/** "There's no uptime promise or SLA on the site" says there isn't one. */
-const NO_PROMISE = /\bno\s+(?:[\w-]+\s+){0,3}(?:promises?|guarantees?|warrant(?:y|ies))\b/i;
+
+/**
+ * A BARE "NO" DENIES A PROMISE ONLY WHERE IT GOVERNS THE PROMISE WORD. NEGATED holds no bare "no", because
+ * as an interjection it negates nothing: "No, we guarantee results", "No worries, results guaranteed",
+ * "No problem we promise you'll love it" all promise. But "no" before the promise word or before the noun
+ * phrase it's said of is the plainest denial there is: "there's no guarantee", "no uptime promise or SLA",
+ * "with no guaranteed results", "no outcome is promised", "no plumber can guarantee that", "I have no way
+ * to promise a date". So "no" counts when, in the promise word's own part of the clause (cut at a comma,
+ * a colon, a semicolon, a dash or a bracket):
+ *   - it stands before the promise word with at most three words of one noun phrase between ("no stated
+ *     guarantee", "no ten-year guarantee"): never a pronoun, an article, a verb, a preposition or an
+ *     interjection's noun ("No worries we guarantee it", "No doubt the work is guaranteed");
+ *   - that phrase is the subject of the promise, through "is", "can be", "will" and their kin ("no
+ *     result is guaranteed", "no shop will promise that");
+ *   - or "no way to", "no way I can" and their kin lead up to it.
+ * A participle after its noun with nothing between ("no hidden fees guaranteed") is a slogan's promise,
+ * so it counts only after "there's", "with" or "has" ("there's no fixed result promised for any job").
+ * Every promise word in the clause must be denied: "There's no catch, we guarantee it" still promises,
+ * and "our no surprises guarantee" is one.
+ */
+function everyPromiseDeniedByNo(clause: string): boolean {
+  let any = false;
+  let deniedEnd = -1;
+  for (const match of clause.matchAll(PROMISE_EVERY)) {
+    any = true;
+    const start = match.index;
+    const end = start + match[0].length;
+    const partStart = Math.max(...[...clause.slice(0, start).matchAll(PART_BREAK)].map((m) => m.index + m[0].length), 0);
+    // "no uptime promise or written warranty": a promise word in the phrase of one already denied is denied too.
+    if (deniedEnd >= partStart && COORDINATED.test(clause.slice(deniedEnd, start))) {
+      deniedEnd = end;
+      continue;
+    }
+    const after = clause.slice(end).split(PART_BREAK)[0] ?? "";
+    if (!noGovernsPromise(clause.slice(partStart, start), match[0], after)) return false;
+    deniedEnd = end;
+  }
+  return any;
+}
+const PROMISE_EVERY = new RegExp(PROMISE.source, "gi");
+/** Where a bare "no" stops reaching: a comma, a colon, a semicolon, a dash or a bracket. */
+const PART_BREAK = /[,;:()[\]–—]|\s-\s/g;
+/** Words that can't sit inside the noun phrase "no" opens (a possessive "'s" on them too: "it's", "that's"). */
+const NOT_IN_NO_PHRASE = [
+  // Pronouns, articles and quantifiers: "No problem we promise", "No doubt the results are guaranteed".
+  "i", "me", "we", "us", "you", "they", "them", "he", "him", "she", "her", "it", "its", "there", "here", "let",
+  "this", "that", "these", "those", "the", "a", "an", "my", "our", "your", "their", "his", "what", "which",
+  "who", "whatever", "every", "each", "all", "any", "some", "both", "either", "neither",
+  // Verbs and auxiliaries (a passive or a modal is read after the phrase, never inside it).
+  "is", "are", "was", "were", "be", "been", "being", "am", "do", "does", "did", "has", "have", "had", "can",
+  "could", "will", "would", "shall", "should", "may", "might", "must", "get", "gets", "got", "ever",
+  // Conjunctions and prepositions: "no fee on top of the promise" denies the fee, not the promise.
+  "and", "but", "so", "if", "then", "than", "of", "for", "to", "from", "with", "without", "on", "in", "at",
+  "by", "about", "between", "like", "as", "into", "over", "under", "after", "before", "because",
+  // An interjection's noun: "No worries", "No problem", "No doubt", "No question", "No way".
+  "worries", "worry", "problem", "problems", "doubt", "question", "questions", "way", "kidding", "joke",
+  "sweat", "matter", "offense", "offence", "thanks", "wonder", "biggie",
+].join("|");
+const NO_PHRASE_WORD = String.raw`(?!(?:${NOT_IN_NO_PHRASE})(?:'s)?\s)[\w%-]+(?:'s)?`;
+/** Between two promise words of one phrase: "promise or written", "guarantee nor". */
+const COORDINATED = new RegExp(String.raw`^\s+(?:or|nor)\s+(?:${NO_PHRASE_WORD}\s+){0,3}$`, "i");
+/** What may stand between the phrase and the promise word: "is", "can be", "has been", "will". */
+const PROMISE_AUX = String.raw`(?:is|are|was|were|be|been|being|can|could|will|would|should|may|might|has|have|had|gets?|got|ever|really|actually|truly|necessarily|honestly)`;
+/** "no" at the head of the phrase, not inside a name for a promise ("our no surprises guarantee"). */
+const NO_HEAD = String.raw`(?<!\b(?:the|a|an|our|your|my|their|his|her|its|this|that)\s+)\bno\s+`;
+const NO_BEFORE_PROMISE = new RegExp(String.raw`${NO_HEAD}((?:${NO_PHRASE_WORD}\s+){0,3})((?:${PROMISE_AUX}\s+){0,3})$`, "i");
+/** "no way to promise", "no basis for promising", "no way I can honestly promise". */
+const NO_WAY_TO_PROMISE = new RegExp(
+  String.raw`${NO_HEAD}(?:(?:way|reason|basis|grounds|means|ability|power|authority|standing)\s+(?:to|for|of)|way\s+(?:that\s+)?(?:i|we|anyone|anybody|you|they)(?:'d|'ll|\s+(?:can|could|would|will|should))?)\s+(?:(?:honestly|really|actually|truly|responsibly|fairly)\s+)?$`,
+  "i",
+);
+/** "there's no", "with no", "has no": a participle after its noun is then a plain denial. */
+const THERE_IS = /\b(?:there(?:'s| is| are| was| were)|with|has|have|had|carr(?:y|ies)|comes? with)\s+$/i;
+/** One word that may stand in the phrase (a noun the participle could be the attribute of). */
+const PHRASE_WORD_ALONE = new RegExp(String.raw`^${NO_PHRASE_WORD}\s$`, "i");
+function noGovernsPromise(before: string, word: string, after: string): boolean {
+  if (NO_WAY_TO_PROMISE.test(before)) return true;
+  const found = NO_BEFORE_PROMISE.exec(before);
+  if (!found) return false;
+  const phrase = found[1]!.trim();
+  // A passive or a modal needs the phrase it's said of: "no outcome is promised", "no shop will promise".
+  if (found[2]!.trim()) return phrase !== "";
+  if (!/ed$/i.test(word)) return true;
+  // "no guaranteed results", "no formally promised date": the participle is its noun's own.
+  const next = after.trim().split(/\s+/)[0] ?? "";
+  if (PHRASE_WORD_ALONE.test(`${next} `) && phrase.split(/\s+/).every((part) => part === "" || /ly$/i.test(part))) return true;
+  // "No hidden fees guaranteed" is a slogan's promise; "there's no fixed result promised for any job" denies one.
+  return THERE_IS.test(before.slice(0, found.index));
+}
 
 /** An outcome claim: a result nobody measured. */
 const PERCENT = /\d\s?%|\bper ?cent\b/i;

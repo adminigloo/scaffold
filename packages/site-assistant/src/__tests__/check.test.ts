@@ -120,6 +120,56 @@ describe("no guarantees, outcomes or invented clients", () => {
     }
   });
 
+  // A bare "no" denies a promise only where it governs the promise word or the noun phrase it's said of.
+  it.each([
+    "Repipes are planned to fit the house, but no outcome is promised.",
+    "There's no guarantee a drain stays clear forever.",
+    "There's no promise of a result on the pages.",
+    "The shop works with no guaranteed results, only an honest look at the pipes.",
+    "No result is guaranteed, and the crew says so up front.",
+    "No plumber can guarantee a drain stays clear.",
+    "There's no uptime promise or written warranty on the pages.",
+    "No outcome can be promised before the crew sees the pipes.",
+    "There's no fixed result promised for any repair.",
+    "I have no way to promise how a repair turns out.",
+    "The pages give no stated guarantee for a repipe.",
+    "No, there's no guarantee on that.",
+  ])("keeps %j: its \"no\" governs the promise", (sentence) => {
+    const result = check(sentence);
+    expect(result.text).toBe(sentence);
+    expect(result.codes).toEqual([]);
+  });
+
+  it.each([
+    "No, we guarantee results.",
+    "No worries, results guaranteed.",
+    "No worries we guarantee the repair.",
+    "No problem we promise you'll love it.",
+    "No doubt the work is guaranteed.",
+    "No hidden fees guaranteed.",
+    "There's no catch: we guarantee every repair.",
+    "Our no surprises guarantee covers every job.",
+    "No hassle and we guarantee the repair.",
+    "There's no deposit, and every repair is guaranteed.",
+    "No guarantees needed, we promise it'll hold.",
+    "No question, the shop guarantees the repair.",
+  ])("drops %j: its \"no\" governs something else, or nothing", (sentence) => {
+    const result = check(`The shop clears drains. ${sentence}`);
+    expect(result.codes).toContain("guarantee");
+    expect(result.text).toBe("The shop clears drains.");
+  });
+
+  it("an interjection's \"no\" in its own sentence negates nothing after it", () => {
+    for (const [reply, kept] of [
+      ["No problem! We promise you'll love it.", "No problem!"],
+      ["No problem! We promise a 2-week turnaround.", "No problem!"],
+    ] as const) {
+      const result = check(reply);
+      expect(result.text, reply).not.toMatch(/\bwe promise\b/i);
+      expect(result.text, reply).toContain(kept);
+    }
+  });
+
   it("drops a number the pages and the visitor never gave", () => {
     const result = check("The shop has replaced 412 heaters.");
     expect(result.codes).toContain("unsourced_number");
