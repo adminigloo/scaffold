@@ -86,17 +86,26 @@ export function isLocalBase(base) {
   }
 }
 
-function number(values, errors, name, fallback, { min = 0, max = Infinity, integer = true } = {}) {
+/**
+ * A number flag, read and held to its range. Out of range is refused (in
+ * `report.errors`, naming what was given) AND clamped to the nearest value
+ * allowed (in `report.clamped`): the cost printed before the refusal is
+ * never priced on a value no run could have, like 99999 chats.
+ */
+function number(values, report, name, fallback, { min = 0, max = Infinity, integer = true } = {}) {
   const raw = values.get(name);
   if (raw === undefined) return fallback;
   const n = Number(raw);
   if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) {
-    errors.push(`${name} must be ${integer ? "a whole number" : "a number"}, not "${raw}"`);
+    report.errors.push(`${name} must be ${integer ? "a whole number" : "a number"}, not "${raw}"`);
     return fallback;
   }
-  if (n < min) errors.push(`${name} is at least ${min}`);
-  if (n > max) errors.push(`${name} is at most ${max}${name === "--chats" ? ` a run (two halves of ${max}: --half 1, then --half 2, never at once)` : ""}`);
-  return n;
+  if (n >= min && n <= max) return n;
+  const used = n < min ? min : max;
+  if (n < min) report.errors.push(`${name} is at least ${min}, not ${raw}`);
+  else report.errors.push(`${name} is at most ${max}${name === "--chats" ? ` a run (two halves of ${max}: --half 1, then --half 2, never at once)` : ""}, not ${raw}`);
+  report.clamped.push({ flag: name, given: raw, used });
+  return used;
 }
 
 /** How many answers, and what they should cost: expected at the estimate, and at the most the route books. */
@@ -116,13 +125,14 @@ export function estimate({ chats, rounds, maxAnswers, centsPerAnswer, worstCents
  */
 export function relaySettings(argv) {
   const { values, errors } = parseFlags(argv);
-  const chats = number(values, errors, "--chats", DEFAULTS.chats, { min: 1, max: CEILINGS.chatsPerRun });
-  const rounds = number(values, errors, "--rounds", DEFAULTS.rounds, { min: 1, max: CEILINGS.rounds });
-  const maxAnswers = number(values, errors, "--max-answers", Math.min(chats * rounds, CEILINGS.answersPerRun), { min: 1, max: CEILINGS.answersPerRun });
-  const centsPerAnswer = number(values, errors, "--cents-per-answer", DEFAULTS.centsPerAnswer, { min: 0, integer: false });
-  const worstCentsPerAnswer = number(values, errors, "--worst-cents-per-answer", DEFAULTS.worstCentsPerAnswer, { min: 0, integer: false });
-  const maxCents = values.has("--max-cents") ? number(values, errors, "--max-cents", null, { min: 0, integer: false }) : null;
-  const half = values.has("--half") ? number(values, errors, "--half", null, { min: 1, max: 2 }) : null;
+  const report = { errors, clamped: [] };
+  const chats = number(values, report, "--chats", DEFAULTS.chats, { min: 1, max: CEILINGS.chatsPerRun });
+  const rounds = number(values, report, "--rounds", DEFAULTS.rounds, { min: 1, max: CEILINGS.rounds });
+  const maxAnswers = number(values, report, "--max-answers", Math.min(chats * rounds, CEILINGS.answersPerRun), { min: 1, max: CEILINGS.answersPerRun });
+  const centsPerAnswer = number(values, report, "--cents-per-answer", DEFAULTS.centsPerAnswer, { min: 0, integer: false });
+  const worstCentsPerAnswer = number(values, report, "--worst-cents-per-answer", DEFAULTS.worstCentsPerAnswer, { min: 0, integer: false });
+  const maxCents = values.has("--max-cents") ? number(values, report, "--max-cents", null, { min: 0, integer: false }) : null;
+  const half = values.has("--half") ? number(values, report, "--half", null, { min: 1, max: 2 }) : null;
   const settings = {
     wave: values.get("--wave") ?? null,
     base: values.get("--base") ?? null,
@@ -135,11 +145,11 @@ export function relaySettings(argv) {
     worstCentsPerAnswer,
     maxCents,
     half,
-    parts: number(values, errors, "--parts", DEFAULTS.parts, { min: 1, max: CEILINGS.parts }),
-    concurrency: number(values, errors, "--concurrency", DEFAULTS.concurrency, { min: 1, max: CEILINGS.concurrency }),
-    rpm: number(values, errors, "--rpm", DEFAULTS.rpm, { min: 1, max: CEILINGS.rpm }),
-    openPerMinute: number(values, errors, "--open-per-minute", DEFAULTS.openPerMinute, { min: 1, max: CEILINGS.openPerMinute }),
-    waitMinutes: number(values, errors, "--wait-minutes", DEFAULTS.waitMinutes, { min: 1, max: 120 }),
+    parts: number(values, report, "--parts", DEFAULTS.parts, { min: 1, max: CEILINGS.parts }),
+    concurrency: number(values, report, "--concurrency", DEFAULTS.concurrency, { min: 1, max: CEILINGS.concurrency }),
+    rpm: number(values, report, "--rpm", DEFAULTS.rpm, { min: 1, max: CEILINGS.rpm }),
+    openPerMinute: number(values, report, "--open-per-minute", DEFAULTS.openPerMinute, { min: 1, max: CEILINGS.openPerMinute }),
+    waitMinutes: number(values, report, "--wait-minutes", DEFAULTS.waitMinutes, { min: 1, max: 120 }),
     selectors: values.get("--selectors") ?? null,
     playwright: values.get("--playwright") ?? null,
     timezone: values.get("--timezone") ?? null,
@@ -169,14 +179,17 @@ export function relaySettings(argv) {
   else if (cost.expectedCents > settings.maxCents) refusals.push(`the expected cost (${cost.expectedCents}¢) is over --max-cents ${settings.maxCents}: fewer chats, fewer rounds or a lower --max-answers`);
   if (settings.base === null) refusals.push("no --base: the deployed site to ask (staging, never a guess)");
   if (settings.wave === null) refusals.push("no --wave: the folder holding plan.json (node plan.mjs writes it)");
-  return { settings, cost, errors, refusals };
+  return { settings, cost, errors, refusals, clamped: report.clamped };
 }
 
 /** The lines printed before anything else. */
-export function estimateLines({ settings, cost }) {
+export function estimateLines({ settings, cost, clamped = [] }) {
   const cents = (n) => (n >= 100 ? `$${(n / 100).toFixed(2)}` : `${n}¢`);
   return [
     "Site assistant relay: every answer is asked through the site's own chat, and the site's own route pays for it.",
+    ...(clamped.length > 0
+      ? [`  Out of range, so refused below and priced here at the nearest allowed value: ${clamped.map((c) => `${c.flag} ${c.used}`).join(", ")}.`]
+      : []),
     `  ${settings.chats} chats x ${settings.rounds} rounds, at most ${settings.maxAnswers} answers: ${cost.answers} answers.`,
     `  Expected cost: about ${cents(cost.expectedCents)} (at ${settings.centsPerAnswer}¢ an answer, --cents-per-answer).`,
     `  Worst case: ${cents(cost.worstCents)} (every answer at the ${settings.worstCentsPerAnswer}¢ the route books before asking).`,

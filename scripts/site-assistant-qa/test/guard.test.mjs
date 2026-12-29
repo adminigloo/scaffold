@@ -20,13 +20,30 @@ describe("the relay's guard", () => {
   it("no default reaches 30 chats, and no flag passes the ceilings", () => {
     expect(DEFAULTS.chats).toBeLessThanOrEqual(30);
     expect(relaySettings(["--chats", String(CEILINGS.chatsPerRun + 1)]).errors).toEqual([expect.stringMatching(/--chats is at most 100 a run \(two halves of 100/)]);
-    expect(relaySettings(["--rounds", "13"]).errors).toEqual(["--rounds is at most 12"]);
-    expect(relaySettings(["--max-answers", "601"]).errors).toEqual(["--max-answers is at most 600"]);
-    expect(relaySettings(["--concurrency", "17", "--rpm", "121"]).errors).toEqual(["--concurrency is at most 16", "--rpm is at most 120"]);
-    expect(relaySettings(["--half", "3"]).errors).toEqual(["--half is at most 2"]);
+    expect(relaySettings(["--rounds", "13"]).errors).toEqual(["--rounds is at most 12, not 13"]);
+    expect(relaySettings(["--max-answers", "601"]).errors).toEqual(["--max-answers is at most 600, not 601"]);
+    expect(relaySettings(["--concurrency", "17", "--rpm", "121"]).errors).toEqual(["--concurrency is at most 16, not 17", "--rpm is at most 120, not 121"]);
+    expect(relaySettings(["--half", "3"]).errors).toEqual(["--half is at most 2, not 3"]);
     expect(relaySettings(["--chats", "2.5"]).errors).toEqual(['--chats must be a whole number, not "2.5"']);
     expect(relaySettings(["--chats"]).errors).toEqual(["--chats needs a value"]);
     expect(relaySettings(["--yes"]).errors).toEqual(["unknown flag --yes"]);
+  });
+
+  it("clamps an out-of-range flag to the nearest allowed value, so the estimate never prices a run that can't happen", () => {
+    const run = relaySettings(["--chats", "99999"]);
+    expect(run.settings.chats).toBe(CEILINGS.chatsPerRun);
+    expect(run.clamped).toEqual([{ flag: "--chats", given: "99999", used: CEILINGS.chatsPerRun }]);
+    expect(run.errors).toEqual([expect.stringMatching(/^--chats is at most 100 a run .*, not 99999$/)]);
+    expect(run.cost).toEqual({ answers: 600, expectedCents: 360, worstCents: 9000 });
+    const lines = estimateLines(run).join("\n");
+    expect(lines).not.toContain("99999");
+    expect(lines).toContain("100 chats x 6 rounds, at most 600 answers: 600 answers.");
+    expect(lines).toContain("refused below and priced here at the nearest allowed value: --chats 100.");
+    expect(relaySettings(["--chats", "0"]).settings.chats).toBe(1);
+    expect(relaySettings(["--rounds", "0"]).errors).toEqual(["--rounds is at least 1, not 0"]);
+    expect(relaySettings(["--chats", "2.5"]).clamped).toEqual([]);
+    expect(relaySettings([]).clamped).toEqual([]);
+    expect(estimateLines(relaySettings([])).join("\n")).not.toContain("Out of range");
   });
 
   it("starts only with the owner's yes, a cap, a site and a wave, and a cost under the cap", () => {

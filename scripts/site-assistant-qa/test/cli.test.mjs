@@ -40,6 +40,15 @@ describe("relay.mjs", () => {
     expect(r.stdout).toContain("--chats is at most 100 a run");
   });
 
+  it("never prints an out-of-range flag as the run: the clamped value in the estimate, the given one in the refusal", () => {
+    const r = node("relay.mjs", ["--chats", "99999", "--dry-run"]);
+    expect(r.status).toBe(2);
+    const estimate = r.stdout.slice(0, r.stdout.indexOf("REFUSED"));
+    expect(estimate).not.toContain("99999");
+    expect(estimate).toContain("100 chats x 6 rounds, at most 600 answers: 600 answers.");
+    expect(r.stdout).toContain("REFUSED, the flags are wrong:\n  - --chats is at most 100 a run (two halves of 100: --half 1, then --half 2, never at once), not 99999");
+  });
+
   it("even approved, refuses without a plan", () => {
     const wave = path.join(work, "no-plan");
     const r = node("relay.mjs", ["--wave", wave, "--base", "https://staging.example.com", "--owner-approved", "--max-cents", "100"]);
