@@ -189,7 +189,7 @@ test("a popover positioned by transform (Radix/floating-ui shape) lands where it
   expect(near(r.colours.menu!, { r: 16, g: 185, b: 129 }), `menu ${JSON.stringify(r.colours.menu)}`).toBe(true);
 });
 
-test("a chat panel UNDER a modal's backdrop is dimmed; the modal on top is not (Ask Lou's layout)", async ({ page }) => {
+test("a chat panel UNDER a modal's backdrop is dimmed; the modal on top is not (an earlier app's layout)", async ({ page }) => {
   const r = await run(
     page,
     `${PAGE}

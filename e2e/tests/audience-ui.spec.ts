@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 
 /**
  * @adminigloo/audience's admin components (`./ui`) in a real browser, inside
- * an admin shell shaped like Riddler Go's analytics page: a KPI card with the
+ * an admin shell shaped like one app's analytics page: a KPI card with the
  * include-internal switch and the "Excluded: N" line, the internal-audience
  * panel, the Mark this browser button and the unfiltered-sources note â€” all
  * fed by an in-memory fake server behind the callbacks, the way server
@@ -112,9 +112,9 @@ async function onAdd(draft) {
   await gate(srv.addMode);
   if (srv.addMode === "error-result") return { error: RESULT_ERROR };
   const id = "r" + (srv.rules.length + 10);
-  srv.rules = [{ id: id, kind: draft.kind, value: draft.value.toLowerCase(), reasonLabel: draft.reasonLabel, note: draft.note, createdBy: "dallin@adminigloo.com", createdAt: "2026-10-08T12:00:00Z", appliesFrom: draft.appliesFrom }].concat(srv.rules);
+  srv.rules = [{ id: id, kind: draft.kind, value: draft.value.toLowerCase(), reasonLabel: draft.reasonLabel, note: draft.note, createdBy: "jordan@adminigloo.com", createdAt: "2026-10-08T12:00:00Z", appliesFrom: draft.appliesFrom }].concat(srv.rules);
   const annotation = "Internal rule added: " + draft.value.length * 3 + " sessions excluded back to 2026-03-02";
-  srv.runs = [{ id: "x" + Date.now(), action: "apply", subjectsChanged: 3, sessionsAffected: draft.value.length * 3, runBy: "dallin@adminigloo.com", runAt: "2026-10-08T12:00:00Z", summary: annotation }].concat(srv.runs);
+  srv.runs = [{ id: "x" + Date.now(), action: "apply", subjectsChanged: 3, sessionsAffected: draft.value.length * 3, runBy: "jordan@adminigloo.com", runAt: "2026-10-08T12:00:00Z", summary: annotation }].concat(srv.runs);
   srv.render();
   return { applied: { annotation: annotation } };
 }
@@ -215,13 +215,13 @@ interface Rule {
 }
 
 const RULES: Rule[] = [
-  { id: "r1", kind: "email", value: "rachel.smith@gmail.com", reasonLabel: "Rachel (client)", createdBy: "dallin@adminigloo.com", createdAt: "2026-10-01T10:00:00Z" },
-  { id: "r2", kind: "email_domain", value: "riddlergo.com", reasonLabel: "Staff", createdBy: "dallin@adminigloo.com", createdAt: "2026-09-01T00:00:00Z" },
-  { id: "r3", kind: "network", value: "203.0.113.0/24", reasonLabel: "Office", createdBy: "sam@riddlergo.com", createdAt: "2026-09-02T00:00:00Z" },
+  { id: "r1", kind: "email", value: "casey.smith@gmail.com", reasonLabel: "Casey (client)", createdBy: "jordan@adminigloo.com", createdAt: "2026-10-01T10:00:00Z" },
+  { id: "r2", kind: "email_domain", value: "puzzles.example.com", reasonLabel: "Staff", createdBy: "jordan@adminigloo.com", createdAt: "2026-09-01T00:00:00Z" },
+  { id: "r3", kind: "network", value: "203.0.113.0/24", reasonLabel: "Office", createdBy: "sam@puzzles.example.com", createdAt: "2026-09-02T00:00:00Z" },
 ];
 const RUNS = [
-  { id: "x1", action: "apply", subjectsChanged: 3, sessionsAffected: 57, runBy: "dallin@adminigloo.com", runAt: "2026-10-01T10:00:01Z", summary: "Internal rule added (person (email) r***@gmail.com): 57 sessions excluded back to 2026-06-10" },
-  { id: "x0", action: "apply", subjectsChanged: 14, sessionsAffected: 255, runBy: "dallin@adminigloo.com", runAt: "2026-09-01T00:00:01Z", summary: "Internal rule added (staff domain riddlergo.com): 255 sessions excluded back to 2026-03-02" },
+  { id: "x1", action: "apply", subjectsChanged: 3, sessionsAffected: 57, runBy: "jordan@adminigloo.com", runAt: "2026-10-01T10:00:01Z", summary: "Internal rule added (person (email) c***@gmail.com): 57 sessions excluded back to 2026-06-10" },
+  { id: "x0", action: "apply", subjectsChanged: 14, sessionsAffected: 255, runBy: "jordan@adminigloo.com", runAt: "2026-09-01T00:00:01Z", summary: "Internal rule added (staff domain puzzles.example.com): 255 sessions excluded back to 2026-03-02" },
 ];
 
 interface Cfg {
@@ -427,7 +427,7 @@ test("preview, then add: Add stays disabled until the SAME draft is previewed, t
   await expect(panel(page).getByText("Preview first: see what the rule would exclude before saving it.")).toBeVisible();
 
   await valueInput(page).fill("  New.Person+promo@gmail.com ");
-  await panel(page).getByRole("textbox", { name: "Label (optional)", exact: true }).fill("Rachel's consultant");
+  await panel(page).getByRole("textbox", { name: "Label (optional)", exact: true }).fill("Casey's consultant");
   await previewButton(page).click();
 
   const preview = panel(page).locator(".aiu-preview");
@@ -440,7 +440,7 @@ test("preview, then add: Add stays disabled until the SAME draft is previewed, t
   expect((await calls(page, "onPreview"))[0]!.draft).toEqual({
     kind: "email",
     value: "New.Person+promo@gmail.com",
-    reasonLabel: "Rachel's consultant",
+    reasonLabel: "Casey's consultant",
     note: null,
     appliesFrom: null,
   });
@@ -492,7 +492,7 @@ test("a duplicate is shown, and cannot be added", async ({ page }) => {
   await page.evaluate(() => {
     window.__srv.duplicate = true;
   });
-  await valueInput(page).fill("rachel.smith@gmail.com");
+  await valueInput(page).fill("casey.smith@gmail.com");
   await previewButton(page).click();
   await expect(panel(page).getByText("An active rule already says this â€” there is nothing to add.")).toBeVisible();
   await expect(addButton(page)).toBeDisabled();
@@ -583,7 +583,7 @@ test("keyboard only: type, Enter to preview, Tab to Add, Enter to save; Remove â
   await expect(valueInput(page)).toBeFocused();
   expect(await calls(page, "onAdd")).toHaveLength(1);
 
-  const remove = panel(page).getByRole("button", { name: /^Remove rule: Email domain riddlergo\.com/ });
+  const remove = panel(page).getByRole("button", { name: /^Remove rule: Email domain puzzles\.example\.com/ });
   await remove.focus();
   await page.keyboard.press("Enter");
   const confirm = panel(page).getByRole("button", { name: "Remove rule", exact: true });
@@ -596,7 +596,7 @@ test("keyboard only: type, Enter to preview, Tab to Add, Enter to save; Remove â
   await page.keyboard.press("Enter");
   await expect(confirm).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(panel(page).getByText("riddlergo.com", { exact: true })).toHaveCount(0);
+  await expect(panel(page).getByText("puzzles.example.com", { exact: true })).toHaveCount(0);
   expect(await calls(page, "onRemove")).toEqual([{ fn: "onRemove", ruleId: "r2" }]);
   await expect(panel(page).getByRole("heading", { name: /^Rules \(/ })).toBeFocused();
   await expect(status(page)).toHaveText("Rule removed. Internal rule removed: 12 sessions counted again");
@@ -623,10 +623,10 @@ test("maskEmails + view only (the analytics role): no form, no Remove, and no ad
   await expect(panel(page).getByRole("button", { name: /Remove/ })).toHaveCount(0);
   await expect(panel(page).getByRole("button", { name: "Add rule" })).toHaveCount(0);
   await expect(panel(page).locator("form")).toHaveCount(0);
-  await expect(panel(page)).toContainText("r***@gmail.com");
+  await expect(panel(page)).toContainText("c***@gmail.com");
   const text = await page.locator("body").innerText();
-  for (const address of ["rachel.smith@gmail.com", "dallin@adminigloo.com", "sam@riddlergo.com"]) expect(text).not.toContain(address);
-  expect(text).toMatch(/d\*\*\*@adminigloo\.com/);
+  for (const address of ["casey.smith@gmail.com", "jordan@adminigloo.com", "sam@puzzles.example.com"]) expect(text).not.toContain(address);
+  expect(text).toMatch(/j\*\*\*@adminigloo\.com/);
 });
 
 // ---------------------------------------------------------------------------

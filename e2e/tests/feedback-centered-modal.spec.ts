@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
  * `transform: translate(-50%,-50%)`. A capture library that inlines those
  * computed styles onto the clone it rasterises shifts half the panel out of the
  * capture box — the stitched screenshot shows only a CORNER of the modal. The
- * sibling project (Riddler Go) shipped that bug twice before pinning it.
+ * sibling project shipped that bug twice before pinning it.
  *
  * Each modal carries four solid markers in its four inner corners. All four must
  * survive to their true viewport positions: a corner-only capture loses three,

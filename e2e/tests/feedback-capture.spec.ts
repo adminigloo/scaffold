@@ -28,7 +28,7 @@ const INFLOW_MARK = { r: 0, g: 200, b: 0 }; // green
 /** The DOM each scenario injects. Kept in the browser as a string the page runs. */
 // Each overlay carries a solid-colour CHILD marked [data-marker]. The marker is
 // a CHILD, not the overlay's own background, on purpose: captureElement paints
-// the captured element's own background white (matching Ask Lou), so a marker on
+// the captured element's own background white (matching an earlier app), so a marker on
 // the root would whiten — but a child's colour survives, which is what proves
 // the overlay's CONTENT (not just an empty white box) was captured and placed
 // at the right spot.

@@ -180,7 +180,7 @@ function App() {
           messages={messages[open.id] || []}
           statuses={cfg.statuses}
           detail={cfg.detail || null}
-          currentUser="Dallin"
+          currentUser="Jordan"
           onClose={() => {
             srv.calls.push({ fn: "onClose" });
             setOpenId(null);
@@ -190,7 +190,7 @@ function App() {
             if (srv.sendHold) await new Promise((resolve) => srv.sendHeld.push(resolve));
             if (srv.sendFails) throw new Error("Send failed");
             const id = open.id;
-            const row = { id: "m" + Date.now(), senderType: "staff", senderName: "Dallin", body: body, createdAt: new Date().toISOString() };
+            const row = { id: "m" + Date.now(), senderType: "staff", senderName: "Jordan", body: body, createdAt: new Date().toISOString() };
             setMessages((prev) => Object.assign({}, prev, { [id]: (prev[id] || []).concat([row]) }));
           }}
           onAssign={async (assignee) => { srv.calls.push({ fn: "onAssign", assignee: assignee }); }}
@@ -289,7 +289,7 @@ const T1_TITLE = "Checkout button does nothing on Safari";
 const TICKETS: Ticket[] = [
   ticket(1, T1_TITLE, "open", {
     priority: "critical",
-    assignee: "Dallin",
+    assignee: "Jordan",
     reporterName: "Ada Lovelace",
     pagePathname: "/checkout",
     annotatedScreenshotUrl: shot(1),
@@ -316,7 +316,7 @@ const TICKETS: Ticket[] = [
     archivedAt: ago(5),
     annotatedScreenshotUrl: shot(25),
     hasUnreadReporterReply: true,
-    assignee: "Dallin",
+    assignee: "Jordan",
     reporterName: "Linus",
   }),
   ticket(26, "Footer link 404s", "resolved", { priority: "critical" }),
@@ -343,8 +343,8 @@ const DETAIL = {
 const MESSAGES = {
   t1: [
     { id: "m1", senderType: "reporter", senderName: "Ada Lovelace", body: "It still fails on my iPad.", createdAt: ago(20) },
-    { id: "m2", senderType: "staff", senderName: "Dallin", body: "Thanks — reproducing now.", createdAt: ago(19) },
-    { id: "m3", senderType: "system", senderName: "Dallin", body: "Status changed to In progress", createdAt: ago(18) },
+    { id: "m2", senderType: "staff", senderName: "Jordan", body: "Thanks — reproducing now.", createdAt: ago(19) },
+    { id: "m3", senderType: "system", senderName: "Jordan", body: "Status changed to In progress", createdAt: ago(18) },
   ],
 };
 
@@ -1111,7 +1111,7 @@ test("TicketPanel: a send that throws keeps the draft and calls onError (no unha
   await page.evaluate(() => {
     window.__srv.sendFails = true;
   });
-  const note = dialog.getByRole("textbox", { name: "Note as Dallin" });
+  const note = dialog.getByRole("textbox", { name: "Note as Jordan" });
   await note.fill("Looking into it now");
   await dialog.getByRole("button", { name: "Send" }).click();
 
@@ -1227,7 +1227,7 @@ test("panel: the feedback widget's launcher (fixed bottom-right, z-index 2147483
 }) => {
   await boot(page, { panel: true, detail: DETAIL, messages: MESSAGES });
   const dialog = await openPanel(page);
-  await dialog.getByRole("textbox", { name: "Note as Dallin" }).fill("On it");
+  await dialog.getByRole("textbox", { name: "Note as Jordan" }).fill("On it");
   // The widget's real launcher, placed as packages/feedback-widget/src/styles.ts (.aif-fab) places it.
   await page.evaluate(() => {
     const fab = document.createElement("button");
@@ -1283,7 +1283,7 @@ test("panel: a host's .aib-panel-layer { --aib-z-panel: 50 } restacks scrim and 
   expect(await hits(page.locator(".aib-panel-backdrop"), 500, 300)).toBe(true);
   // Every token set on the layer reaches inside the dialog (none re-declared beneath it).
   // (Polled: Send eases its background over 120ms from the disabled grey.)
-  await dialog.getByRole("textbox", { name: "Note as Dallin" }).fill("x");
+  await dialog.getByRole("textbox", { name: "Note as Jordan" }).fill("x");
   await expect.poll(() => bg(dialog.getByRole("button", { name: "Send" }))).toBe("rgb(255, 0, 0)");
 });
 
@@ -1376,7 +1376,7 @@ test("panel: Escape in a native <dialog> opened above it closes only that dialog
 test("panel: an Escape that ends an IME composition (isComposing) does not close it", async ({ page }) => {
   await boot(page, { panel: true, detail: DETAIL, messages: MESSAGES });
   const panel = await openPanel(page);
-  const note = panel.getByRole("textbox", { name: "Note as Dallin" });
+  const note = panel.getByRole("textbox", { name: "Note as Jordan" });
   await note.focus();
 
   // Playwright can't drive a real IME, so this is the keydown one sends when
@@ -1409,7 +1409,7 @@ test("panel: an Escape that ends an IME composition (isComposing) does not close
 test("panel: an Escape a control inside it already handled (defaultPrevented) does not close it", async ({ page }) => {
   await boot(page, { panel: true, detail: DETAIL, messages: MESSAGES });
   const panel = await openPanel(page);
-  const note = panel.getByRole("textbox", { name: "Note as Dallin" });
+  const note = panel.getByRole("textbox", { name: "Note as Jordan" });
   await note.focus();
   // A control that uses Escape itself, and says so with preventDefault.
   await note.evaluate((el) =>
@@ -1442,7 +1442,7 @@ test("panel: with focus on the dialog itself (a click on its text), Tab and Shif
   await expect(dialog).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   // The last enabled control: the note (Send is disabled with no draft).
-  await expect(dialog.getByRole("textbox", { name: "Note as Dallin" })).toBeFocused();
+  await expect(dialog.getByRole("textbox", { name: "Note as Jordan" })).toBeFocused();
 
   await title.click();
   await expect(dialog).toBeFocused();
@@ -1513,7 +1513,7 @@ test("panel: Send says Sending… and is aria-busy while the reply is in flight"
   await page.evaluate(() => {
     window.__srv.sendHold = true;
   });
-  const note = dialog.getByRole("textbox", { name: "Note as Dallin" });
+  const note = dialog.getByRole("textbox", { name: "Note as Jordan" });
   await note.fill("On it");
   const send = dialog.locator(".aib-send");
   await send.click();
@@ -1798,7 +1798,7 @@ for (const scheme of ["light", "dark"] as const) {
     const dialog = await openPanel(page, 2); // FB-00002 is unassigned: its Assignee shows the placeholder
     const surface = await bg(dialog);
     const assignee = dialog.locator(".aib-input");
-    const note = dialog.getByRole("textbox", { name: "Note as Dallin" });
+    const note = dialog.getByRole("textbox", { name: "Note as Jordan" });
     await expect(assignee).toHaveValue("");
     for (const [what, target] of [
       ["Status", dialog.getByRole("combobox", { name: "Status" })],
@@ -1851,7 +1851,7 @@ test("ticketHref titles keep the card's ink under a host's a:link / a:visited / 
 test("panel: after Send, focus stays in the panel (on the note box) and Escape still closes it", async ({ page }) => {
   await boot(page, { panel: true, detail: DETAIL, messages: MESSAGES });
   const dialog = await openPanel(page);
-  const note = dialog.getByRole("textbox", { name: "Note as Dallin" });
+  const note = dialog.getByRole("textbox", { name: "Note as Jordan" });
   await note.fill("On it");
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => calls(page, "onSend")).toEqual([{ fn: "onSend", body: "On it" }]);

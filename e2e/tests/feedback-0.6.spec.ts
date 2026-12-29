@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 /**
- * feedback-widget 0.6.0, in a real browser (the rest of Ask Lou's cb11e5b6):
+ * feedback-widget 0.6.0, in a real browser (the rest of an earlier app's fixes):
  *
  *   1. A checkbox the person ticked shows TICKED in the screenshot (the copy
  *      is drawn from markup, which only carries the state the page loaded
