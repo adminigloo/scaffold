@@ -77,6 +77,8 @@ export const ADDABLE_FEATURES = [
   "signups",
   "reviews",
   "qr",
+  // create-app 0.50: the public site assistant (needs --ai).
+  "site-assistant",
 ] as const;
 
 export type FeatureName = (typeof ADDABLE_FEATURES)[number];
@@ -106,6 +108,7 @@ const FEATURE_ANSWER: Record<FeatureName, keyof Answers> = {
   signups: "includeSignups",
   reviews: "includeReviews",
   qr: "includeQr",
+  "site-assistant": "includeSiteAssistant",
 };
 
 export class UnknownFeatureError extends Error {

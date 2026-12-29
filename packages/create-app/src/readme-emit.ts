@@ -153,7 +153,7 @@ export function notIncludedFor(companies: boolean, options: { readonly seo?: boo
 
 /** What the assistant doesn't do (assistant 0.9), said plainly. */
 export const ASSISTANT_2B3_NOT_INCLUDED: readonly string[] = [
-  "**Answering customers on a public page.** The assistant is the team's, behind sign-in.",
+  "**Answering visitors on a public page.** This assistant is the team's, behind sign-in; the public one, answering visitors from the site's own pages, is `--site-assistant` (`create-app add site-assistant`, with --ai).",
   "**Changing records for you.** It reads the schedule, invoices and price book; the one change it can offer is saving an answer to a common question, and only when you say \"Yes, do it\".",
   "**Vector search.** It finds what it knows by keyword, which needs nothing extra; the optional vector table needs pgvector and an embeddings key.",
 ];
@@ -192,6 +192,37 @@ export function assistantSection(answers: ProjectManifest["answers"]): string[] 
   }
   lines.push("", "Not included:", "", ...ASSISTANT_2B3_NOT_INCLUDED.map((line) => `- ${line}`), "");
   return lines;
+}
+
+/** What the public site assistant doesn't do (create-app 0.50), said plainly. */
+export const SITE_ASSISTANT_NOT_INCLUDED: readonly string[] = [
+  "**A quality claim.** Every answer is checked against the site's pages before it's shown; how good the answers are on YOUR pages is unmeasured until you read them. Call it untested until then (docs/assistant-testing.md).",
+  "**Real open times in the chat.** No booking code is wired to it: a visitor who wants to book gets a card that sends them to the booking page. Wire your booking code's open times in src/server/site-assistant.ts (`siteAssistantCallTimes`).",
+  "**A transcript.** Nothing a visitor types is stored; the ledger row has the cost and no words.",
+  "**Languages other than English.** The check reads English only, so every answer is in English.",
+];
+
+/**
+ * The "Public site assistant" section (create-app 0.50): what it is, that it
+ * ships dark and about a made-up business, how to turn it on, and what it
+ * doesn't do. Empty without it.
+ */
+export function siteAssistantSection(answers: ProjectManifest["answers"]): string[] {
+  if (!answers.includeSiteAssistant) return [];
+  return [
+    "### Public site assistant",
+    "",
+    "- **What it is**: a visitor's chat on the public pages (the corner launcher, over `/api/assistant`). It answers from the site's own pages, and **every answer is checked against them before it's shown**: plain code drops a price, a timeline, a promise, an invented client, a number the pages don't hold, an unknown link or a claim to do what it can't. Nothing a visitor types is stored.",
+    "- **It ships OFF**: `/api/assistant` answers 503 and the launcher is hidden until `SITE_ASSISTANT_PUBLIC=on`. It also needs `SITE_ASSISTANT_SECRET` (32+ characters; .env.local has a random one for this laptop, a deployment needs its own: without it the route answers 503 on every host) and the deployment's model key.",
+    "- **It answers about a MADE-UP demo business** until `src/assistant/` is yours: `facts.ts` (your pages, the facts they leave out, what you don't do yet), `persona.ts`, `capabilities.ts`, `lines.ts`, and the launcher's words in `launcher.ts`.",
+    "- **What it costs**: Claude Sonnet 5 (`SITE_ASSISTANT_MODEL` to change it), one short answer per question; each answer's worst case is booked in ai_usage before the model is asked, against `SITE_ASSISTANT_DAILY_CENTS` and `SITE_ASSISTANT_MONTHLY_CENTS` (src/server/site-assistant.ts) inside the site's `AI_SITE_DAILY_CENTS`. 6 answers a chat; 4 a minute and 12 a day per visitor; 10 and 30 per network. Set the Upstash pair before it goes live, so every instance shares one count.",
+    "- **Testing it costs nothing**: `pnpm test` (a fake model), `pnpm assistant:prompt` (the prompt as the model reads it), and docs/assistant-testing.md for the rest. Never from a script with a model key.",
+    "",
+    "Not included:",
+    "",
+    ...SITE_ASSISTANT_NOT_INCLUDED.map((line) => `- ${line}`),
+    "",
+  ];
 }
 
 /** What website visits and search basics don't do (Tenancy 2b-4a), said plainly. */
@@ -720,6 +751,7 @@ export function renderProjectReadme(manifest: ProjectManifest): string {
   lines.push(...marketingDefaultsSection(answers));
   lines.push(...feedbackSection(answers));
   lines.push(...assistantSection(answers));
+  lines.push(...siteAssistantSection(answers));
   lines.push(...alertsAndFilesSection(answers));
   lines.push(...websiteSection(answers));
   lines.push(...websiteReportsSection(answers));

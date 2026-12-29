@@ -33,6 +33,19 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
   const companies = answers.tenantNoun !== "none";
   const noun = tenantLabel(answers).toLowerCase();
   const crossed = (version: string) => (compareVersions(fromVersion, version) ?? -1) < 0;
+  // 0.50.0 — the public site assistant, and the slot every (site) layout renders for it.
+  if (crossed("0.50.0")) {
+    notes.push(
+      "app/(site)/layout.tsx renders src/components/SiteAssistantSlot.tsx, the public site assistant's launcher: " +
+        (answers.includeSiteAssistant
+          ? "drawn only while SITE_ASSISTANT_PUBLIC is on. "
+          : "nothing in this project (it has no --site-assistant). ") +
+        "If you edited the layout, fold its .new." +
+        (answers.includeAi
+          ? " src/server/ai.ts's MODEL_RATES gains Claude Sonnet 5's price. To add the public assistant: `upgrade --set site-assistant=true` (or `create-app add site-assistant`), then set SITE_ASSISTANT_SECRET (32+ characters, openssl rand -base64 48) in .env.local and on each deployment; it stays off until SITE_ASSISTANT_PUBLIC=on, and docs/assistant-testing.md says how to make it yours first."
+          : ""),
+    );
+  }
   // 0.49.0 — the marketing defaults: what each marketing site of ours built
   // by hand, out of the box.
   if (crossed("0.49.0")) {
@@ -623,7 +636,7 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
       ...(companies
         ? [
             `Each ${noun} now has its own assistant: the button on its pages, and what it knows at /app/assistant. Its ` +
-              "monthly allowance is ASSISTANT_MONTHLY_MESSAGES and ASSISTANT_MONTHLY_CENTS in src/server/assistant.ts" +
+              "monthly allowance is ASSISTANT_MONTHLY_MESSAGES in src/server/assistant.ts (its cents cap follows from it: assistantCentsCap)" +
               (answers.businessModel === "subscription" || answers.businessModel === "both"
                 ? ', or "AI assistant messages a month" on its plan (src/plans.ts).'
                 : "."),

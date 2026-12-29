@@ -3,6 +3,7 @@ import { AuthHeader } from "@/components/AuthHeader";
 import { PlanBannerSlot } from "@/components/PlanBannerSlot";
 import { SiteAdTagsSlot } from "@/components/SiteAdTagsSlot";
 import { SiteAnalyticsSlot } from "@/components/SiteAnalyticsSlot";
+import { SiteAssistantSlot } from "@/components/SiteAssistantSlot";
 import { SiteFooter } from "@/components/SiteFooter";
 
 /**
@@ -56,6 +57,12 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
           account, checkout or private-link pages (src/ad-tags.ts); without
           one, or with --no-ads, nothing. */}
       <SiteAdTagsSlot />
+      {/* The public site assistant's launcher (create-app 0.50). Generated in
+          two variants (src/components/SiteAssistantSlot.tsx): with
+          --site-assistant, the corner chat — drawn only while it's switched
+          on (SITE_ASSISTANT_PUBLIC), never on the signed-in, sign-in,
+          checkout or private-link pages; without it, nothing. */}
+      <SiteAssistantSlot />
     </>
   );
 }

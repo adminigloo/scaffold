@@ -73,7 +73,7 @@ const EVERY_CONFIGURATION = ["none", "one-time", "subscription", "both"].flatMap
                   (tenantNoun) =>
                     [
                       `--model ${businessModel} --admin ${adminShell}` +
-                        `${includeAi ? " --ai" : ""}${includeEmail ? " --email" : ""}` +
+                        `${includeAi ? " --ai --site-assistant" : ""}${includeEmail ? " --email" : ""}` +
                         `${includeFeedback ? " --feedback" : ""}` +
                         `${includeSuite ? " --seo-reports --notifications --storage --assistant --invoicing --comms --aeo --analytics --seo" : ""}` +
                         // The estimator and scheduling need an admin panel
@@ -92,6 +92,9 @@ const EVERY_CONFIGURATION = ["none", "one-time", "subscription", "both"].flatMap
                         businessModel,
                         adminShell,
                         includeAi,
+                        // create-app 0.50: the public site assistant rides the --ai axis
+                        // (it needs --ai, and nothing else couples to it).
+                        includeSiteAssistant: includeAi,
                         includeEmail,
                         includeFeedback,
                         includeSeoReports: includeSuite,

@@ -263,7 +263,17 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   assistant: "0.12.0",
   // 0.3.0: the launcher, history, Stop, starters and the "ask before acting"
   // card, and the settings screen (./admin) the company pages mount.
+  // 0.4.0: the public panel and launcher (./site) the site assistant's
+  // launcher draws (--site-assistant, create-app 0.50).
   "assistant-widget": "0.4.0",
+  // create-app 0.50: first installed with --site-assistant. `provider` is
+  // the model seam the public route calls through (./anthropic) and the fake
+  // the project's tests answer with (./testing); `site-assistant` is the
+  // route (createSiteAssistantRoute), the check, the signed visitor cookie
+  // and the test helpers. Both publish their src, which `create-app eject
+  // site-assistant` copies.
+  provider: "0.1.0",
+  "site-assistant": "0.1.0",
   // 0.6.0 for the onEvent producer hook (optional, so the emitted route
   // needs no change); 0.5.0 was the column editor and unread marks. The emitted router imports
   // `createStatus`, `deleteStatus`, `markTicketRead` and friends; none exist

@@ -81,6 +81,17 @@ export const MODEL_RATES: Readonly<Record<string, TokenRate>> = {
     cachedInputMicrosPerMTok: 100_000,
     cachedWriteMicrosPerMTok: 1_250_000,
   },
+  // $2.00 in, $10.00 out, per million tokens (create-app 0.50). The model the
+  // public site assistant answers with by default (src/server/site-assistant.ts,
+  // when this project has it), thinking off: one short answer per question,
+  // recorded as "site_assistant". Check it against the provider's price page
+  // before you rely on it. Harmless in a project without it.
+  "claude-sonnet-5": {
+    inputMicrosPerMTok: 2_000_000,
+    outputMicrosPerMTok: 10_000_000,
+    cachedInputMicrosPerMTok: 200_000,
+    cachedWriteMicrosPerMTok: 2_500_000,
+  },
 };
 
 /**

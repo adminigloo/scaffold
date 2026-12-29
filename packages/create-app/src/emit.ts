@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -102,6 +103,7 @@ import {
 import { renderDeploymentFeedback, renderFeedbackCron, renderFeedbackGlue } from "./feedback-emit.js";
 import { assistantChats, renderAssistantGlue, renderAssistantLauncherSlot, renderAssistantTools } from "./assistant-emit.js";
 import { renderAnalyticsCron, renderSiteAnalyticsSlot, renderWebsiteGlue, websitesQuota } from "./website-emit.js";
+import { renderSiteAssistantSlot } from "./site-assistant-emit.js";
 import { renderAnswerEngineGuide, renderIndexNowKeyRoute, renderIndexNowScript, renderSeoPackageModule, renderSeoRobots, renderSeoSitemap } from "./seo-emit.js";
 import {
   renderAppleIcon,
@@ -641,6 +643,11 @@ export async function planEmit(
   // This site's own visit counter, in EVERY project: the (site) layout mounts
   // the slot without an `if` — the beacon with --analytics, nothing without.
   files.set(join("src", "components", "SiteAnalyticsSlot.tsx"), renderSiteAnalyticsSlot(answers));
+  // The public site assistant's launcher (create-app 0.50), in EVERY project:
+  // the (site) layout mounts the slot without an `if` — the launcher with
+  // --site-assistant (drawn only while it's switched on), nothing without.
+  // See site-assistant-emit.ts.
+  files.set(join("src", "components", "SiteAssistantSlot.tsx"), renderSiteAssistantSlot(answers));
   if (answers.includeFeedback) {
     files.set(join("src", "server", "feedback.ts"), renderFeedbackGlue(answers));
     // The sweep of screenshots no report used (review M2).
@@ -1435,6 +1442,10 @@ export function renderPackageJson(answers: Answers): string {
       // Tell the IndexNow engines about every page the LIVE sitemap lists
       // (create-app 0.43): by hand, after a launch, never on every deploy.
       ...(answers.includeSeo ? { "seo:indexnow": "tsx scripts/indexnow.ts" } : {}),
+      // The public site assistant's system prompt, exactly as the model is
+      // sent it (create-app 0.50): built from src/assistant/ alone, no model
+      // called, nothing read from the environment.
+      ...(answers.includeSiteAssistant ? { "assistant:prompt": "tsx scripts/assistant-prompt.ts" } : {}),
       ...(answers.includeFeedback
         ? {
             "feedback:issue-key":
@@ -1782,7 +1793,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
  * file would boot equally well and tell you nothing; a file listing what is
  * missing turns "read the README" into "uncomment the line".
  */
-export function renderEnvLocal(answers: Answers): string {
+export function renderEnvLocal(
+  answers: Answers,
+  // A fresh one on every generation: this laptop's own, never shared, never a
+  // deployment's (create-app 0.50). Passed in by a test that wants it fixed.
+  secrets: { readonly siteAssistant?: string } = {},
+): string {
   const port = 3000;
   const lines = [
     "# Local development. Gitignored, and already valid — `pnpm dev` runs as is.",
@@ -1936,6 +1952,23 @@ export function renderEnvLocal(answers: Answers): string {
       "# `openssl rand -base64 48`). Without it one is made from CLERK_SECRET_KEY;",
       "# changing either retires the images of drafts not yet posted.",
       "# SOCIAL_CARD_SECRET=",
+    );
+  }
+  if (answers.includeSiteAssistant) {
+    lines.push(
+      "",
+      "# --- Public site assistant (create-app 0.50) ---------------------------------",
+      "# What visitors' cookies and the assistant's replies are signed with on THIS",
+      "# laptop: a random value made when the project was generated, and a dev",
+      "# signing secret, not a key. A deployment needs its own (openssl rand -base64 48)",
+      "# in its environment; without one /api/assistant answers 503 on every host.",
+      `SITE_ASSISTANT_SECRET=${secrets.siteAssistant ?? randomBytes(36).toString("base64url")}`,
+      "# The switch: exactly \"on\" turns it on. Leave it off until src/assistant/",
+      "# describes your own business (it ships with a made-up one). It also needs a",
+      "# model key, which never goes in this file: it stays off on a laptop.",
+      "# SITE_ASSISTANT_PUBLIC=on",
+      "# The model it answers with. Unset is Claude Sonnet 5 (claude-sonnet-5).",
+      "# SITE_ASSISTANT_MODEL=claude-sonnet-5",
     );
   }
   if (assistantChats(answers)) {
@@ -2138,6 +2171,18 @@ const OPTIONAL_ENV_NOTES: Readonly<Record<string, readonly string[]>> = {
     "(claude-haiku-4-5), the cheapest capable one; another model needs its price",
     "in MODEL_RATES (src/server/ai.ts) or the chat stays off.",
   ],
+  SITE_ASSISTANT_PUBLIC: [
+    "The public site assistant's switch: exactly on turns it on; anything else,",
+    "or unset, keeps /api/assistant at 503 and the launcher hidden.",
+  ],
+  SITE_ASSISTANT_SECRET: [
+    "What visitors' cookies and the assistant's replies are signed with (32+",
+    "characters, openssl rand -base64 48). No fallback: unset, the assistant stays off.",
+  ],
+  SITE_ASSISTANT_MODEL: [
+    "The model the public assistant answers with. Unset is Claude Sonnet 5; another",
+    "needs its price in MODEL_RATES (src/server/ai.ts) or the assistant stays off.",
+  ],
   GOOGLE_SITE_VERIFICATION: [
     "Google Search Console's HTML-tag verification: the meta tag's content",
     "value only. Set it on production, then press Verify in Search Console.",
@@ -2241,6 +2286,7 @@ const ANSWER_LABELS: Partial<Record<keyof Answers, string>> = {
   includeReviews: "Customer reviews",
   includeQr: "Printed QR codes",
   includeAssistant: "AI assistant",
+  includeSiteAssistant: "Public site assistant",
   includeMarketing: "Public marketing site",
   includeEstimator: "Estimator",
   includeScheduling: "Scheduling",
@@ -2843,6 +2889,27 @@ export function renderEnvModule(answers: Answers): string {
     runtime.push("ASSISTANT_MODEL: process.env.ASSISTANT_MODEL");
     features.push(
       `{ name: "Assistant model", vars: ["ASSISTANT_MODEL"], disables: "Nothing. Unset is Claude Haiku 4.5, the cheapest capable model. Another model needs its price in MODEL_RATES (src/server/ai.ts), or the assistant's chat stays off and the server log says why. The chat needs ANTHROPIC_API_KEY either way." }`,
+    );
+  }
+
+  // create-app 0.50: the public site assistant (src/server/site-assistant.ts).
+  // All three optional, and the assistant stays OFF without the first two:
+  // the switch is exactly "on" and nothing else, and the signing secret has
+  // no fallback on any host (a laptop gets a random one in .env.local).
+  if (answers.includeSiteAssistant) {
+    serverSpreads.push(
+      "SITE_ASSISTANT_PUBLIC: z.string().max(20).optional()",
+      'SITE_ASSISTANT_SECRET: z.string().min(32, "at least 32 characters (openssl rand -base64 48)").optional()',
+      "SITE_ASSISTANT_MODEL: z.string().min(1).max(120).optional()",
+    );
+    runtime.push(
+      "SITE_ASSISTANT_PUBLIC: process.env.SITE_ASSISTANT_PUBLIC",
+      "SITE_ASSISTANT_SECRET: process.env.SITE_ASSISTANT_SECRET",
+      "SITE_ASSISTANT_MODEL: process.env.SITE_ASSISTANT_MODEL",
+    );
+    features.push(
+      `{ name: "Public site assistant", vars: ["SITE_ASSISTANT_PUBLIC", "SITE_ASSISTANT_SECRET", "ANTHROPIC_API_KEY"], disables: "The visitor's chat on the public pages: /api/assistant answers 503 and the launcher is hidden until SITE_ASSISTANT_PUBLIC is exactly on, SITE_ASSISTANT_SECRET (32+ characters, openssl rand -base64 48) signs visitors' cookies, and the deployment has a model key. It answers about a made-up demo business until src/assistant/ is yours (docs/assistant-testing.md)." }`,
+      `{ name: "Public site assistant model", vars: ["SITE_ASSISTANT_MODEL"], disables: "Nothing. Unset is Claude Sonnet 5. Another model needs its price in MODEL_RATES (src/server/ai.ts), or the public assistant stays off." }`,
     );
   }
 
@@ -9578,6 +9645,22 @@ export function renderLegalRecord(answers: Answers): string {
       body:
         "A record of each request to the assistant and its size, so usage can " +
         "be attributed and limited.",
+    });
+  }
+  // create-app 0.50: the public site assistant, said where a visitor reads
+  // it — and the launcher says the same before the first question.
+  if (answers.includeSiteAssistant) {
+    dataCategories.push({
+      heading: "The chat on this site",
+      body:
+        "What you type into the chat on this site's pages is sent to Anthropic, " +
+        "the model provider, so its model (Claude) can write the answer, which " +
+        "this site then checks against its own pages before showing it. This " +
+        "site keeps nothing you type in the chat: the browser holds the " +
+        "conversation, and a closed tab ends it. A cookie with a random visitor " +
+        "number counts your questions against the chat's limits, and each " +
+        "answer's cost is recorded with no words. Please don't share personal " +
+        "details in the chat.",
     });
   }
   // create-app 0.45: every photo sent to be read is logged at the route

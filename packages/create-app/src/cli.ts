@@ -47,6 +47,8 @@ export interface CliFlags {
   readonly notifications?: boolean;
   readonly storage?: boolean;
   readonly assistant?: boolean;
+  /** The public site assistant (create-app 0.50). Needs --ai; asked only when --ai is on. */
+  readonly siteAssistant?: boolean;
   readonly marketing?: boolean;
   readonly estimator?: boolean;
   readonly scheduling?: boolean;
@@ -107,6 +109,7 @@ export function parseArgs(argv: readonly string[]): CliFlags {
   let notifications: boolean | undefined;
   let storage: boolean | undefined;
   let assistant: boolean | undefined;
+  let siteAssistant: boolean | undefined;
   let marketing: boolean | undefined;
   let estimator: boolean | undefined;
   let scheduling: boolean | undefined;
@@ -149,6 +152,8 @@ export function parseArgs(argv: readonly string[]): CliFlags {
     else if (arg === "--no-storage") storage = false;
     else if (arg === "--assistant") assistant = true;
     else if (arg === "--no-assistant") assistant = false;
+    else if (arg === "--site-assistant") siteAssistant = true;
+    else if (arg === "--no-site-assistant") siteAssistant = false;
     else if (arg === "--marketing") marketing = true;
     else if (arg === "--no-marketing") marketing = false;
     else if (arg === "--estimator") estimator = true;
@@ -228,6 +233,7 @@ export function parseArgs(argv: readonly string[]): CliFlags {
     notifications,
     storage,
     assistant,
+    ...(siteAssistant === undefined ? {} : { siteAssistant }),
     marketing,
     estimator,
     scheduling,
@@ -300,10 +306,22 @@ export const HELP = `
     / --no-storage     invoices, a Files screen with each company's storage
                        allowance, and the company logo. Needs a second, private
                        Vercel Blob store when deployed (DEPLOYMENT.md).
-  --assistant          The AI assistant's editable brain: a personality stored
-    / --no-assistant   as versioned, revertible rows an admin edits without a
-                       deploy, plus the assemblePrompt function your AI route
-                       calls. The editor rides the admin shell.
+  --assistant          The team's AI assistant, behind sign-in: a personality
+    / --no-assistant   stored as versioned, revertible rows an admin edits
+                       without a deploy, and the routes that serve it — each
+                       company's (/api/app/{id}/assistant, its settings at
+                       /app/assistant) and this site's own for its staff
+                       (/api/admin/assistant). The editor rides the admin
+                       shell. With --ai its chat answers with a model.
+  --site-assistant     The PUBLIC site assistant: a visitor's chat on the
+    / --no-site-assistant
+                       public pages that answers from this site's own pages,
+                       each answer checked against them before it's shown
+                       (/api/assistant, the corner launcher, the config files
+                       of a made-up demo business in src/assistant/). Needs
+                       --ai. Ships OFF: the route answers 503 and the launcher
+                       stays hidden until SITE_ASSISTANT_PUBLIC=on.
+                       docs/assistant-testing.md says how to test it for free.
   --marketing          Landing page, pricing page and legal routes, as source.
     / --no-marketing   Off by default: every string on a landing page is a claim
                        only the client can make. Privacy and terms are generated
@@ -411,6 +429,13 @@ export const HELP = `
     pnpm dlx @adminigloo/create-app upgrade [--dir <path>]
 
   See \`upgrade --help\`.
+
+  To own the public site assistant's code (its source copied into
+  src/vendor/adminigloo/, the package out of package.json):
+
+    pnpm dlx @adminigloo/create-app eject site-assistant [--dir <path>]
+
+  See \`eject --help\`.
 `.trimStart();
 
 /**
@@ -483,8 +508,11 @@ export async function collectAnswers(
     DEFAULT_ANSWERS.adminShell,
   ));
 
+  // `--site-assistant` alone brings --ai with it (it answers with a model);
+  // `--site-assistant --no-ai` is refused below, with the reason.
   const includeAi =
-    flags.ai ?? (await prompter.confirm("AI or streaming routes?", DEFAULT_ANSWERS.includeAi));
+    flags.ai ??
+    (flags.siteAssistant === true ? true : await prompter.confirm("AI or streaming routes?", DEFAULT_ANSWERS.includeAi));
   const includeEmail =
     flags.email ??
     (await prompter.confirm("Transactional email?", DEFAULT_ANSWERS.includeEmail));
@@ -516,9 +544,13 @@ export async function collectAnswers(
   const includeAssistant =
     flags.assistant ??
     (await prompter.confirm(
-      "AI assistant brain? An editable, versioned personality your AI route assembles its prompt from.",
+      "The team's AI assistant? Behind sign-in: an editable, versioned personality, its chat and its settings.",
       DEFAULT_ANSWERS.includeAssistant,
     ));
+  // THE PUBLIC SITE ASSISTANT (create-app 0.50): never prompted for, like the
+  // marketing defaults. It is a public chat that spends the site's key, so it
+  // arrives by being asked for (--site-assistant), and dark even then.
+  const includeSiteAssistant = flags.siteAssistant ?? DEFAULT_ANSWERS.includeSiteAssistant;
 
   const includeMarketing =
     flags.marketing ??
@@ -659,6 +691,7 @@ export async function collectAnswers(
     includeNotifications,
     includeStorage: includeStorageForEstimator,
     includeAssistant,
+    includeSiteAssistant,
     includeMarketing,
     includeEstimator,
     includeScheduling,
@@ -844,6 +877,24 @@ export function nextSteps(answers: Answers, targetDir: string): string {
       "It prints the key once; put it in ADMINIGLOO_FEEDBACK_KEY in .env.local.",
       "Screenshot uploads also want BLOB_READ_WRITE_TOKEN — without it, reports",
       "still arrive, just without images.",
+      "",
+    );
+  }
+
+  if (answers.includeSiteAssistant) {
+    lines.push(
+      // Dark as generated, and about a business that doesn't exist: both
+      // said here, because a chat that spends the site's key and talks about
+      // somebody else's shop is the worst thing to switch on unread.
+      "The public site assistant is OFF until you turn it on: /api/assistant",
+      "answers 503 and the launcher stays hidden. It answers about a MADE-UP",
+      "demo business (src/assistant/): put in your own pages and facts first.",
+      "docs/assistant-testing.md says how to test it without spending anything.",
+      "To turn it on, on a deployment (staging first): ANTHROPIC_API_KEY",
+      "(deployment only), SITE_ASSISTANT_SECRET (openssl rand -base64 48),",
+      "SITE_ASSISTANT_PUBLIC=on, and the Upstash pair so its limits are shared",
+      "by every instance. Call it \"untested\" wherever it is described until",
+      "you have read its answers on your own pages.",
       "",
     );
   }

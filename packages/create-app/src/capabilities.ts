@@ -524,6 +524,20 @@ export const CAPABILITY_EVIDENCE: readonly CapabilityEvidence[] = [
       exists(plan, "app", "api", "app", "[tenantId]", "assistant", "[...path]", "route.ts") &&
       mentions(plan, ["app", "(site)", "app", "assistant", "page.tsx"], "<AssistantSettings"),
   },
+  {
+    capability: "site-assistant.public-chat",
+    why:
+      "A visitor's chat on the public pages, checked against the site's pages " +
+      "before it's shown (create-app 0.50): the route on createSiteAssistantRoute, " +
+      "its glue (the switch, the signing key, the booking in ai_usage), the " +
+      "launcher the (site) layout's slot draws while it's on, and the demo " +
+      "business's profile.",
+    provenBy: (plan) =>
+      mentions(plan, ["app", "api", "assistant", "route.ts"], "createSiteAssistantRoute(") &&
+      mentions(plan, ["src", "server", "site-assistant.ts"], "siteAssistantSwitchedOn", "reserveAiAllowance(", "deriveKey(") &&
+      mentions(plan, ["src", "components", "SiteAssistantSlot.tsx"], "<SiteAssistantLauncher", "siteAssistantAvailable()") &&
+      exists(plan, "src", "assistant", "profile.ts"),
+  },
   // Tenancy 2b-4a: website visits.
   {
     capability: "analytics.visits",

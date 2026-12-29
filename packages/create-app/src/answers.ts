@@ -159,19 +159,33 @@ export interface Answers {
    */
   readonly includeStorage: boolean;
   /**
-   * The AI assistant's editable brain: a personality stored as versioned,
-   * revertible database rows an admin edits without a deploy, per-tenant
-   * overlays, a glossary, and a change log — plus the `assemblePrompt`
-   * function the app's own AI route calls to build its system prompt from
-   * them. The staff editor rides `adminShell`.
+   * The AI assistant for the team, behind sign-in: a personality stored as
+   * versioned, revertible database rows an admin edits without a deploy,
+   * house rules, a glossary and a change log — and the routes that serve it
+   * (Tenancy 2b-3): each company's own at /api/app/{id}/assistant with its
+   * settings at /app/assistant, and this site's own for its staff at
+   * /api/admin/assistant, both on @adminigloo/assistant's handlers
+   * (src/server/assistant.ts). The staff editor rides `adminShell`.
    *
-   * DEFAULTS TO FALSE, and independent of `includeAi`: the brain is editable
-   * config whether or not this project streams. A project with both gets the
-   * natural pairing — the AI route assembles its prompt from the brain — but
-   * that wiring is the app's to make; the flag ships the config and the
-   * function, not an opinion about the route.
+   * DEFAULTS TO FALSE, and independent of `includeAi`: the settings, the
+   * editor and both routes are generated either way. With --ai the chat
+   * answers with a model; without it the chat says it isn't switched on.
    */
   readonly includeAssistant: boolean;
+  /**
+   * THE PUBLIC SITE ASSISTANT (create-app 0.50, @adminigloo/site-assistant): an
+   * anonymous visitor's chat on the public pages, answering from the site's
+   * own pages and checked against them before anyone reads it. One JSON route
+   * (/api/assistant), the four config files of a made-up demo business in
+   * src/assistant/, the corner launcher from @adminigloo/assistant-widget/site,
+   * its tests on the fake provider and docs/assistant-testing.md.
+   *
+   * PART OF THE --ai CONFIGURATION: it needs the model, the rate table and the
+   * ledger --ai brings, and is refused without it. OFF BY DEFAULT, and dark
+   * when on: SITE_ASSISTANT_PUBLIC ships unset, so the route answers 503 and
+   * the launcher is hidden until the owner sets it to "on".
+   */
+  readonly includeSiteAssistant: boolean;
   /**
    * Does this project have a PUBLIC FACE — a landing page, a pricing page, a
    * privacy policy — or is it only the application behind the sign-in?
@@ -361,6 +375,7 @@ export const DEFAULT_ANSWERS: Answers = {
   includeNotifications: false,
   includeStorage: false,
   includeAssistant: false,
+  includeSiteAssistant: false,
   includeMarketing: false,
   includeEstimator: false,
   includeScheduling: false,
@@ -446,6 +461,14 @@ export function assertAnswersCompatible(answers: Answers): void {
     throw new IncompatibleAnswersError(
       `--neon-region ${String(answers.neonRegion)} isn't a Neon region create-app knows (${NEON_REGIONS.join(", ")}). ` +
         "Leave it out and set `regions` in vercel.json by hand (DEPLOYMENT.md, \"vercel.json regions\").",
+    );
+  }
+  // THE PUBLIC SITE ASSISTANT (create-app 0.50) answers with a model: the key,
+  // the rate table and the ledger it books each answer in all come with --ai.
+  if (answers.includeSiteAssistant && !answers.includeAi) {
+    throw new IncompatibleAnswersError(
+      "The public site assistant needs --ai: it answers with a model, priced from src/server/ai.ts's MODEL_RATES and booked in ai_usage before the model is asked. " +
+        "Use --ai with --site-assistant, or leave it off with --no-site-assistant.",
     );
   }
   // CONSUMERS SIGN UP AS THEMSELVES (billing 0.5): a project whose customers
@@ -647,6 +670,14 @@ export function packagesFor(answers: Answers): readonly string[] {
   // the owner's settings under ./admin). The chat's model and its usage
   // ledger come with --ai.
   if (answers.includeAssistant) optional.push("assistant", "assistant-widget");
+  // THE PUBLIC SITE ASSISTANT (create-app 0.50): the route and its check
+  // (`site-assistant`), the model seam the route calls through and its fake
+  // for the project's tests (`provider`, a direct dependency so an ejected
+  // copy still finds it), and the public panel (`assistant-widget`'s ./site,
+  // which needs no `assistant`).
+  if (answers.includeSiteAssistant) {
+    for (const pkg of ["site-assistant", "provider", "assistant-widget"]) if (!optional.includes(pkg)) optional.push(pkg);
+  }
 
   // Field service. Each installs only its own package; the cross-feature glue
   // (booking acknowledgements and confirmations through comms, a citation
@@ -908,6 +939,11 @@ export function optionalEnvFor(answers: Answers): readonly string[] {
   // Tenancy 2b-3: which model the assistant answers with — Claude Haiku 4.5
   // unless this names another, the founder's cheapest-capable rule.
   if (answers.includeAssistant && answers.includeAi) vars.push("ASSISTANT_MODEL");
+  // create-app 0.50: the public site assistant's switch (exactly "on", unset
+  // as generated), the key its visitor cookie and replies are signed with
+  // (no fallback: unset, the route answers 503 on every host; .env.local
+  // gets a random one for this laptop) and the model it answers with.
+  if (answers.includeSiteAssistant) vars.push("SITE_ASSISTANT_PUBLIC", "SITE_ASSISTANT_SECRET", "SITE_ASSISTANT_MODEL");
   // Tenancy 2b-4a: the key whose visitor links and "leave this person out"
   // marks are made with. Optional: without it one is made from
   // CLERK_SECRET_KEY, which a deployment already requires.
@@ -1206,6 +1242,11 @@ export function overlayNamesFor(answers: Answers): readonly string[] {
   if (answers.includeAssistant && answers.tenantNoun !== "none") {
     names.push("assistant-companies");
   }
+  // THE PUBLIC SITE ASSISTANT (create-app 0.50): its route, its glue, the
+  // demo business's config files, the launcher, its tests and its docs. One
+  // overlay in every mode: it is this site's own, never a company's, and it
+  // needs --ai (refused without), which every file in it imports.
+  if (answers.includeSiteAssistant) names.push("site-assistant");
 
   // FIELD SERVICE (Tenancy 2a): each feature cut into up to four overlays,
   // because its files have four different conditions —
@@ -1470,6 +1511,9 @@ export function capabilitiesFor(answers: Answers): readonly string[] {
   if (answers.includeAssistant && answers.adminShell !== "none") {
     keys.push("assistant.editor");
   }
+  // create-app 0.50: the public site assistant, a visitor's chat checked
+  // against the site's pages (dark until SITE_ASSISTANT_PUBLIC=on).
+  if (answers.includeSiteAssistant) keys.push("site-assistant.public-chat");
 
   // Field service. Split the way the other suite features are: the server half
   // (handlers/schema) on the answer, the staff screen where there is one to

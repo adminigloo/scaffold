@@ -79,6 +79,10 @@ export const EVERY_CONFIGURATION: readonly Configuration[] = TENANT_NOUNS.flatMa
                     "--admin",
                     adminShell,
                     includeAi ? "--ai" : "--no-ai",
+                    // create-app 0.50: the public site assistant is PART OF THE --ai
+                    // CONFIGURATION, not an axis of its own: it needs --ai (refused
+                    // without), and no emitted line reads it with any other answer.
+                    includeAi ? "--site-assistant" : "--no-site-assistant",
                     includeEmail ? "--email" : "--no-email",
                     includeFeedback ? "--feedback" : "--no-feedback",
                     includeSuite ? "--seo-reports" : "--no-seo-reports",
@@ -134,6 +138,7 @@ export const EVERY_CONFIGURATION: readonly Configuration[] = TENANT_NOUNS.flatMa
                       businessModel,
                       adminShell,
                       includeAi,
+                      includeSiteAssistant: includeAi,
                       includeEmail,
                       includeFeedback,
                       includeSeoReports: includeSuite,

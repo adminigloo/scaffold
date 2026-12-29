@@ -48,7 +48,10 @@ const BASE: Answers = {
  * their form on the landing page, so they need --marketing first.
  */
 function baseFor(feature: FeatureName): Answers {
-  return feature === "signups" ? { ...BASE, includeMarketing: true } : BASE;
+  if (feature === "signups") return { ...BASE, includeMarketing: true };
+  // create-app 0.50: the public site assistant answers with a model, so it is added to a project with --ai.
+  if (feature === "site-assistant") return { ...BASE, includeAi: true };
+  return BASE;
 }
 
 let dir: string;
@@ -110,6 +113,7 @@ describe("create-adminigloo-app add <feature>", () => {
         signups: "includeSignups",
         reviews: "includeReviews",
         qr: "includeQr",
+        "site-assistant": "includeSiteAssistant",
       } as const)[feature];
       const expected = await projectFiles({ ...base, [key]: true });
 

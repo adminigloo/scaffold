@@ -207,8 +207,11 @@ describe("each person's own emails: what they do", () => {
     expect(notes).toContain("proxy.ts.new");
     // Past 0.40 nothing about its digests is said again (later releases have notes of their own).
     expect(upgradeNotesFor(CONSUMER, "0.40.0").join("\n")).not.toContain("digest_sends");
-    // A project already on the newest release (0.49.0 since the marketing defaults) is told nothing.
-    expect(upgradeNotesFor(CONSUMER, "0.49.0")).toEqual([]);
+    // A project already on the newest release (0.50.0 since the public site assistant) is told nothing.
+    expect(upgradeNotesFor(CONSUMER, "0.50.0")).toEqual([]);
+    // One on 0.49 is told about the (site) layout's new slot, and nothing older.
+    expect(upgradeNotesFor(CONSUMER, "0.49.0").join(" ")).toContain("SiteAssistantSlot.tsx");
+    expect(upgradeNotesFor(CONSUMER, "0.49.0").join(" ")).not.toContain("force-dynamic");
     // One on 0.48.2 is told what 0.49 brings, and nothing older.
     expect(upgradeNotesFor(CONSUMER, "0.48.2").join(" ")).toContain("force-dynamic");
     expect(upgradeNotesFor(CONSUMER, "0.48.2").join(" ")).not.toContain("subscribeFromTrialCard");
