@@ -39,12 +39,23 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
 const split = argv.indexOf("--");
 const [outArg, name] = split === -1 ? argv : argv.slice(0, split);
-const flags = split === -1 ? [] : argv.slice(split + 1);
+const given = split === -1 ? [] : argv.slice(split + 1);
+// THE --ai CONFIGURATION INCLUDES THE PUBLIC SITE ASSISTANT (create-app 0.50).
+// It is never on by default in a generated project (it's a public chat that
+// spends the site's key), so a harness run with --ai and nothing said about
+// it would never build it: --site-assistant goes in unless the run says
+// --no-site-assistant. It ships dark either way, and its route answering 503
+// is one of the generated project's own unit tests.
+const flags =
+  given.includes("--ai") && !given.includes("--site-assistant") && !given.includes("--no-site-assistant")
+    ? [...given, "--site-assistant"]
+    : given;
 
 if (!outArg || !name) {
   console.error("usage: node scripts/verify-generated.mjs <out-dir> <name> [-- <generator flags>]");
   process.exit(2);
 }
+if (flags !== given) console.log("--ai given: --site-assistant added (the --ai configuration includes it; --no-site-assistant to leave it out).");
 
 const out = resolve(outArg);
 const app = join(out, name);
