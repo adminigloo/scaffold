@@ -272,8 +272,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // route (createSiteAssistantRoute), the check, the signed visitor cookie
   // and the test helpers. Both publish their src, which `create-app eject
   // site-assistant` copies.
+  // site-assistant 0.2.0: the voice kit in ./test, the minor released with
+  // create-app 0.50; ^0.1.0 would leave a new project on the line before it.
   provider: "0.1.0",
-  "site-assistant": "0.1.0",
+  "site-assistant": "0.2.0",
   // 0.6.0 for the onEvent producer hook (optional, so the emitted route
   // needs no change); 0.5.0 was the column editor and unread marks. The emitted router imports
   // `createStatus`, `deleteStatus`, `markTicketRead` and friends; none exist
