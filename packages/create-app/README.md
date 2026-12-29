@@ -479,9 +479,11 @@ the fail-closed limiter, the network key, the booking in `ai_usage`).
 
 - **It ships dark.** `SITE_ASSISTANT_PUBLIC` is unset, so `/api/assistant`
   answers 503 and the launcher is hidden until it is exactly `on`.
-  `SITE_ASSISTANT_SECRET` (32+ characters) is required, with no fallback on any
-  host; `.env.local` gets a random one for the laptop, and a deployment needs
-  its own. A deployment without the Upstash pair counts its limits per
+  `SITE_ASSISTANT_SECRET` (32+ characters) has no fallback on any host:
+  missing, the route answers 503; set but shorter than 32 characters, the env
+  check in `src/env.ts` refuses it, so the build and every server start fail,
+  naming it. `.env.local` gets a random one for the laptop, and a deployment
+  needs its own. A deployment without the Upstash pair counts its limits per
   instance, and the route logs a warning saying so.
 - **It describes a made-up demo business** until `src/assistant/` is yours.
   Its tests run on the fake provider (`src/assistant/__tests__/profile.test.ts`,
@@ -492,9 +494,18 @@ the fail-closed limiter, the network key, the booking in `ai_usage`).
 
 `pnpm dlx @adminigloo/create-app eject site-assistant` copies the installed
 package's source into `src/vendor/adminigloo/site-assistant/`, points every
-import at the copy, takes the package out of `package.json`, writes
-`src/vendor/adminigloo/VENDORED.md` (the version, the date, what is lost) and
-runs `next build`. The copy still imports `@adminigloo/ai` and
+import of it at the copy (any depth: one of a path the package doesn't
+export, like `/dist/x.js`, is refused and named), points the generated docs
+at the copy (README.md, SCAFFOLD.md, `docs/assistant-testing.md`), records
+the eject in `adminigloo.json` (`ejected`), takes the package out of
+`package.json`, and writes `src/vendor/adminigloo/VENDORED.md` (the version,
+the date, what is lost). It then looks once more and refuses if anything
+outside the copy still names the package (a stylesheet's `@import`,
+tsconfig's `paths`, a YAML override), and runs `next build` with the package
+moved out of `node_modules`, so the build proves the copy works without it
+(the package is put back if the build fails). `upgrade` and `add` read the
+record: they leave the package out of `package.json`, say so, and point what
+they write at the copy. The copy still imports `@adminigloo/ai` and
 `@adminigloo/provider` from the private registry: owning the code means the
 assistant's source, not a registry-free app. The license the copy carries is
 the owner's decision and isn't chosen yet.
