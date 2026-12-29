@@ -169,7 +169,7 @@ section 11.3 is this scenario, step by step:
     other half (section 10 only).
   - Testbed (read-only): `adminIgloo/app/admin/estimator/page.tsx`,
     `app/admin/estimates/page.tsx`, `src/components/estimate/EstimateTool.tsx`,
-    `src/server/estimator-takeoff.ts`; gs-glass `estimates.ts`
+    `src/server/estimator-takeoff.ts`; glass-shop `estimates.ts`
     (`respondToEstimate`, follow-up schedule/cancel).
   - The audit findings this release answers: ES-01 (settings; tenancy stays
     create-app's later chunk), ES-02, ES-03, ES-05, ES-06, ES-07, ES-08, ES-10,

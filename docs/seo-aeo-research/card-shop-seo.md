@@ -1,8 +1,8 @@
-# Traildek (C:\Users\dalli\trailcards) classic SEO inventory, for porting into AdminIgloo and then Riddler Go
+# The card shop (card-shop) classic SEO inventory, for porting into AdminIgloo and then the event app
 
 ## Bottom line
 
-Traildek has a wide SEO surface, and some of it is ahead of a typical Next.js site:
+The card shop has a wide SEO surface, and some of it is ahead of a typical Next.js site:
 - 13 schema.org builders.
 - Database-driven pages for every trail, with real data on them.
 - Generated social images per deck and collection.
@@ -13,7 +13,7 @@ Traildek has a wide SEO surface, and some of it is ahead of a typical Next.js si
 
 The basics have real bugs, though. I confirmed these in a production build on disk (`.next/`, built 2026-10-06 with `NEXT_PUBLIC_APP_URL=localhost:3000`) rather than reading the code alone. The port should copy the ideas, not the code as it stands.
 
-Scope: classic SEO only. The AI citation tracker belongs to the other agent, and I did not look at riddler-go.
+Scope: classic SEO only. The AI citation tracker belongs to the other agent, and I did not look at event-app.
 
 ---
 
@@ -21,13 +21,13 @@ Scope: classic SEO only. The AI citation tracker belongs to the other agent, and
 
 **1.1 `src/utils/seo.ts` `generateMetadata(config)`** (seo.ts:48-94)
 - Builds title, description, `metadataBase`, canonical, the full Open Graph block (1200×630 image, locale, article times), the Twitter large-image card, and a `noIndex` switch.
-- Generic. Only "Traildek", the default description and `/og-image.jpg` are hard-coded (seo.ts:29-31, 55).
+- Generic. Only the brand name, the default description and `/og-image.jpg` are hard-coded (seo.ts:29-31, 55).
 - Only 2 pages use it: `subscribe/page.tsx:4` and `account/subscription/page.tsx:4`. Every other page writes its metadata by hand.
 - **Bug (confirmed):** when no `url` is passed, the canonical falls back to the homepage (seo.ts:54). `/subscribe` ships `<link rel="canonical" href=".../">`, which tells Google it is a copy of the homepage.
-- Base URL comes from an environment variable and logs an error if it is missing in production (seo.ts:14-28). However, `sitemap.ts:13` and `layout.tsx:18` each define their own base URL that falls back to `traildek.com`. That is three definitions of the same value.
+- Base URL comes from an environment variable and logs an error if it is missing in production (seo.ts:14-28). However, `sitemap.ts:13` and `layout.tsx:18` each define their own base URL that falls back to the shop's own domain. That is three definitions of the same value.
 
 **1.2 Root layout defaults** (`src/app/layout.tsx:20-93`)
-- Title template `%s | Traildek`, keywords, authors/creator/publisher, `formatDetection` off, site-wide Open Graph and Twitter tags.
+- Title template `%s | Brand`, keywords, authors/creator/publisher, `formatDetection` off, site-wide Open Graph and Twitter tags.
 - Tells Google to allow large image previews and full-length snippets (layout.tsx:71-81).
 - `verification` codes are commented out (layout.tsx:82-86).
 - `themeColor` is set in the viewport, and `<html lang="en">` is set.
@@ -35,8 +35,8 @@ Scope: classic SEO only. The AI citation tracker belongs to the other agent, and
 **1.3 Per-page metadata.** Every public route sets a title and description, and most set a canonical (trails, decks, collections, legal, contact, support, wholesale, go, our-story, blog index, bundles, orders/lookup). `/qr-info`, `/shipping-returns`, `/cart` and `/checkout` have no canonical.
 
 **Two site-wide bugs, both confirmed in the built HTML:**
-- **The brand name appears twice in titles.** Pages put "| Traildek" in their own title, and the root template adds it again. Built examples: "All Trail Decks | Traildek | Traildek", "Our Story — Traildek | Traildek", "Subscribe | Traildek | Traildek". The home page is "Traildek — The Trail Atlas Series | Traildek". The cause is code like `trails/[slug]/page.tsx:171` and `decks/[slug]/page.tsx:127` combined with the template at layout.tsx:24. The admin form says a meta title of about 60 characters is ideal, but at runtime the suffix is added twice.
-- **Social tags come from the root layout on most pages.** Pages that set a canonical but no Open Graph block inherit the root's tags. In the build, /decks, /collections, /our-story, /go, /contact, /privacy, /blog and /cart all have `og:title` = "Traildek - Premium Hiking Trail Card Decks" and `og:url` = the homepage. Pages that set their own Open Graph block without an image (`/trails`, trails/page.tsx:19-25) lose the default image. INFERRED: that last point follows from Next's merge rules; I did not render it.
+- **The brand name appears twice in titles.** Pages put "| Brand" in their own title, and the root template adds it again. Built examples: "All Decks | Brand | Brand", "Our Story — Brand | Brand", "Subscribe | Brand | Brand". The home page is "Brand — <tagline> | Brand". The cause is code like `trails/[slug]/page.tsx:171` and `decks/[slug]/page.tsx:127` combined with the template at layout.tsx:24. The admin form says a meta title of about 60 characters is ideal, but at runtime the suffix is added twice.
+- **Social tags come from the root layout on most pages.** Pages that set a canonical but no Open Graph block inherit the root's tags. In the build, /decks, /collections, /our-story, /go, /contact, /privacy, /blog and /cart all have `og:title` = "Brand - <tagline>" and `og:url` = the homepage. Pages that set their own Open Graph block without an image (`/trails`, trails/page.tsx:19-25) lose the default image. INFERRED: that last point follows from Next's merge rules; I did not render it.
 
 **1.4 Language alternates (hreflang):** none. The site is single-locale en-US.
 
@@ -47,7 +47,7 @@ Scope: classic SEO only. The AI citation tracker belongs to the other agent, and
 - Built with `next/og` on the edge runtime at 1200×630. Data comes from the Neon HTTP driver (`dbEdge`, `src/server/db/edge.ts`).
 - The EB Garamond font is fetched once per server instance and reused; if the fetch fails it falls back to a serif (decks:40-51).
 - The deck image shows the collection name, a trail-count badge, a short description, the URL and the hero image. If there is no hero image it draws a pattern with the first letter.
-- How generic: the layout is generic; the brand colours (decks:32-37) and the "TRAILDEK" wordmark are Traildek-specific.
+- How generic: the layout is generic; the brand colours (decks:32-37) and the wordmark are specific to the card shop.
 - The plan called for a trail-page version (SITE-REWORK-PLAN.md:570). **It was not built.**
 - INFERRED: the generated file wins over the hero image named in `generateMetadata` (decks:143-151), so Twitter and Open Graph may show different images.
 
@@ -135,7 +135,7 @@ Scope: classic SEO only. The AI citation tracker belongs to the other agent, and
 
 **4.4 `llms-full.txt`** (`src/app/llms-full.txt/route.ts`)
 - The full content dump: About, QR, privacy, terms and cookies text, every collection and deck description, and for every trail its stats, coordinates, elevation, best season, description and trail notes (207-297). It is 75 KB in the build.
-- How generic: the format is generic; the queries are Traildek-specific.
+- How generic: the format is generic; the queries are card-shop-specific.
 - **Content drift:** the static text is hard-coded (28-89). It says QR codes give "live conditions, GPX download, turn-by-turn", while the real `/qr-info` page says "Coming Soon" (qr-info/page.tsx:18-25). That feeds AI engines claims the site doesn't make.
 - `llms.txt` doesn't link to `llms-full.txt`.
 - No `ai.txt`.
@@ -169,7 +169,7 @@ Scope: classic SEO only. The AI citation tracker belongs to the other agent, and
   - Featured approved photos in the structured data (121-135).
   - A "Buy the deck — see all N trails" call to action.
   - 3 related trails, same section first, then same deck (86-93).
-- Traildek-specific data; generic pattern.
+- Card-shop-specific data; generic pattern.
 - Weak spots:
   - The photo gallery loads in the browser, so it isn't in the server HTML (PhotoGallery.tsx:1, 30).
   - The trails table has no meta-description field.
@@ -229,7 +229,7 @@ Scope: classic SEO only. The AI citation tracker belongs to the other agent, and
 
 **Lab checks and budgets**
 - Lighthouse CI fails a PR below SEO 95, Performance 85, Accessibility 90, Best Practices 85 (`.lighthouserc.json:18-24`; `.github/workflows/pr.yml:38-42`).
-- It runs against **live traildek.com**, not the PR preview, and includes `/about`, which redirects. Deck, trail and collection pages were planned (SITE-REWORK-PLAN.md:202) but are not in the list.
+- It runs against **the live site**, not the PR preview, and includes `/about`, which redirects. Deck, trail and collection pages were planned (SITE-REWORK-PLAN.md:202) but are not in the list.
 - Bundle size budgets: main 250 kB, framework 200 kB gzipped (bundlesize.config.json; `BUNDLE_BUDGETS.md`).
 - The accessibility check (pa11y) and schema check planned for CI were not built (planned at SITE-REWORK-PLAN.md:196-198).
 
@@ -259,7 +259,7 @@ Scope: classic SEO only. The AI citation tracker belongs to the other agent, and
 - The `change_log` annotations table (the planned `seoChangeLog`, schema/change-log.ts:24-44) draws markers on charts (TrendWithAnnotations).
 
 **9.4 Traffic sources and attribution**
-- `classifySource` sorts visits into organic, AI assistant, QR and other buckets (classifySource.ts:1-17, 35-75). The file says it was "ported from Riddler's classifier".
+- `classifySource` sorts visits into organic, AI assistant, QR and other buckets (classifySource.ts:1-17, 35-75). The file says it was "ported from the event app's classifier".
 - A daily rollup attributes revenue to the landing content.
 - AI crawler hits are counted only from crawlers that run JavaScript; the code admits this undercounts (aiReport.ts:99). There is no server-side crawler log.
 
@@ -291,7 +291,7 @@ Scope: classic SEO only. The AI citation tracker belongs to the other agent, and
 
 IndexNow or any search-engine ping on publish, cache refresh on publish (`revalidatePath`), RSS or Atom feeds, WebSite/SearchAction data, Article and LocalBusiness data on any page, HowTo, sitemap splitting, hreflang, a web app manifest or apple-icon (only `icon.svg` and `favicon.ico`), a custom 404, verified AI-crawler logging (`@adminigloo/analytics` already has `crawlers.ts`), structured-data tests or validation in CI.
 
-## 12. What carries over to any project, and what to change for Riddler Go
+## 12. What carries over to any project, and what to change for the event app
 
 **Generic, port as is:**
 - The metadata builder, after fixing the canonical fallback and the template double-suffix.
@@ -306,9 +306,9 @@ IndexNow or any search-engine ping on publish, cache refresh on publish (`revali
 - The Lighthouse and bundle budgets.
 - The AI writer service with the answer-engine voice rules, made per-brand.
 
-**Traildek-specific, re-implement per app:**
+**Card-shop-specific, re-implement per app:**
 - Trail, deck and collection queries.
-- TouristAttraction and Place mappings. For Riddler Go these become Place/Event/Game types (INFERRED).
+- TouristAttraction and Place mappings. For the event app these become Place/Event/Game types (INFERRED).
 - NOAA and NPS conditions.
 - The QR tracking tags.
 - Brand colours and fonts.
@@ -318,7 +318,7 @@ IndexNow or any search-engine ping on publish, cache refresh on publish (`revali
 - `@adminigloo/analytics` `crawlers.ts`.
 - **There is no `@adminigloo/seo` package for metadata, structured data, sitemap, robots and llms.txt.** That is the missing package.
 
-**Cross-reference:** `ANALYTICS-AEO-V2-PLAN.md:4` says `riddler-go/docs/plans/22-admin-monitoring-and-reporting/PLAN.md` phases 22.f-22.h are "the same capability set" and are being kept in sync. SITE-REWORK-PLAN.md §8 also cites "Riddler lessons".
+**Cross-reference:** `ANALYTICS-AEO-V2-PLAN.md:4` says `event-app/docs/plans/22-admin-monitoring-and-reporting/PLAN.md` phases 22.f-22.h are "the same capability set" and are being kept in sync. SITE-REWORK-PLAN.md §8 also cites "the event app lessons".
 
 ## 13. What makes it better than a typical Next.js site, ranked
 

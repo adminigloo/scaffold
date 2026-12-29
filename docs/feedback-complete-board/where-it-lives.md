@@ -2,7 +2,7 @@
 
 **The gap:** a buyer who installs only from npm gets the intake, the widget, the board, bulk move, the ticket panel and the server functions behind columns and categories. They do not get any admin screen. The queue page, the column editor, the category editor, the archive buttons and the support console exist only as create-app overlay pages or as testbed code. Filters, search, staff-created tickets and epics are not built anywhere. The marketing site describes the product as "one install" of `@adminigloo/feedback-widget`.
 
-State checked: `@adminigloo/feedback` 0.8.0 (the 0.9.0 board rework is uncommitted in the scaffold repo and has no changeset yet) and `@adminigloo/feedback-widget` 0.3.0. The testbed uses `^0.8.0` / `^0.3.0`. Riddler Go pins exactly `0.8.0` (riddler `package.json:39`, ADR-0014:22) and imports only `./board` (`board-view.ts:1`, `TicketBoard.tsx:5`).
+State checked: `@adminigloo/feedback` 0.8.0 (the 0.9.0 board rework is uncommitted in the scaffold repo and has no changeset yet) and `@adminigloo/feedback-widget` 0.3.0. The testbed uses `^0.8.0` / `^0.3.0`. The event app pins exactly `0.8.0` (the event app `package.json:39`, ADR-0014:22) and imports only `./board` (`board-view.ts:1`, `TicketBoard.tsx:5`).
 
 Abbreviations: **PKG** = `scaffold/packages/feedback/src`, **WID** = `scaffold/packages/feedback-widget/src`, **OV** = `create-app/overlays/feedback`, **OVA** = `create-app/overlays/feedback-admin/app/admin/feedback`, **TB** = `adminIgloo`.
 
@@ -17,11 +17,11 @@ Abbreviations: **PKG** = `scaffold/packages/feedback/src`, **WID** = `scaffold/p
 | **Kanban board** | `./board` FeedbackBoard (board.tsx:800), `listBoardData` (index.ts:817), `moveTicket` (:1093) | OVA/board/page.tsx (163 lines) | Demo board (`components/feedback-demo/demo-board-core.tsx`) | The page, two endpoints, the auth gate, refetching |
 | **Bulk move** | `onMoveMany` prop (board.tsx:129-137); `moveTickets`, capped at 200 (index.ts:1118) | Wired in OVA board page | — | One endpoint |
 | **Ticket panel** | `TicketPanel` (board.tsx:446, props 401-434); messages, assign and mark-read functions | Wired, but **without `detail`** (OVA/board/page.tsx:120): create-app panels show no report text, context or errors | TB has a `ticketDetail` query (routers/feedback.ts:149) and passes `detail` (board/page.tsx:50-64,140) | Five endpoints plus the detail query. No exported function fetches `TicketDetailView`. |
-| **Columns editor UI** | Server functions only: `createStatus`, `updateStatus`, `deleteStatus`, `reorderStatuses` (index.ts:975-1078) | OVA/statuses/page.tsx (295 lines) | TB copy is identical | The whole editor. A buyer with its own tables, like Riddler, can't use the functions at all: they write `feedback_statuses`. |
+| **Columns editor UI** | Server functions only: `createStatus`, `updateStatus`, `deleteStatus`, `reorderStatuses` (index.ts:975-1078) | OVA/statuses/page.tsx (295 lines) | TB copy is identical | The whole editor. A buyer with its own tables, like the event app, can't use the functions at all: they write `feedback_statuses`. |
 | **Categories editor UI** | Server functions only (index.ts:1226-1356) | OVA/categories/page.tsx (247 lines) | TB copy is identical | The whole editor |
 | **WIP limits / aging** | Drawn by the board from status fields (board.tsx:23-33; schema.ts:72-79) | Set in the statuses editor | — | The editor, or SQL |
 | **Archive** | Archive, unarchive and archive-terminal functions (index.ts:1149-1205); `archivableCount`; panel `onArchive` (board.tsx:423,605) | "Show archived" and "Archive done (N)" buttons are **page code** (OVA/board/page.tsx:63-86) | — | The toolbar buttons |
-| **Filters / search** | **Not built.** No props for them (board.tsx:109-145). `listBoardData` takes only `includeArchived`, capped at 300. | Not built | Not built | Everything. Riddler has list-page chip filters as its own app code (riddler `app/admin/tickets/page.tsx:43-139`). |
+| **Filters / search** | **Not built.** No props for them (board.tsx:109-145). `listBoardData` takes only `includeArchived`, capped at 300. | Not built | Not built | Everything. The event app has list-page chip filters as its own app code (the event app `app/admin/tickets/page.tsx:43-139`). |
 | **New ticket by staff** | **Not built.** Ticket insertion is private to `handleSubmit` (index.ts:470), along with `nextTicketNumber` (:457) and `resolveInitialStatus` (:562) | — | — | Everything. The only way a ticket gets created today is through the widget. |
 | **Epics** | **Not built.** No table among the 5 in schema.ts, no functions. The roadmap slotted epics for 0.8.0; 0.8.0 shipped the license gate and reporter fixes instead (CHANGELOG.md:3-30). | — | — | Everything |
 | **Assignment** | `assignTicket` (index.ts:1421); free-text assignee input (board.tsx:589-598); card chip (:1156). No user picker. | Wired | — | Endpoint, plus any staff directory |
@@ -60,7 +60,7 @@ Nothing on the site promises filters, search, epics or staff-created tickets. Th
 | Release overhead | One changeset and one CHANGELOG | Per package: changeset, CHANGELOG, version pin, API-check entry (already lagging), registry access | A third package bumped on every feedback or widget change. tsup strips `"use client"`, so client re-exports need banner configs. |
 | Registry auth (401 risk) | Nothing new | Same scope and token, so no new 401 setup. INFERRED: each new GitHub Packages package must be readable by the buyer's token, or that one package fails with 403/404. | Same as B, for one package |
 | Epics fit | Natural: `epic_id` on `feedback_tickets` in the same schema | Poor: a package can't add a column to another package's table, so it would need a join table | — |
-| Existing users (testbed, Riddler) | Nothing forced. Everything new is opt-in props or new entries; `./board` is unchanged. | Riddler and the testbed (board page, two demo-board files) rewrite imports and add dependencies, unless shims are kept | Nothing forced |
+| Existing users (testbed, the event app) | Nothing forced. Everything new is opt-in props or new entries; `./board` is unchanged. | The event app and the testbed (board page, two demo-board files) rewrite imports and add dependencies, unless shims are kept | Nothing forced |
 
 **Recommendation: A.** Keep exactly two packages, split by where the code runs. That is the existing deliberate rule (answers.ts:253-258):
 
@@ -80,12 +80,12 @@ Proposed install recipes:
 
 | Who | npm installs | Entries used | Still yours to wire |
 |---|---|---|---|
-| Board over your own tickets (Riddler) | `feedback` | `./board` (+ `./admin` with an adapter) | Mapping your rows to the board, callbacks, and somewhere to store statuses |
+| Board over your own tickets (the event app) | `feedback` | `./board` (+ `./admin` with an adapter) | Mapping your rows to the board, callbacks, and somewhere to store statuses |
 | Full platform, npm only | `feedback` + `feedback-widget` | `.`, `./schema`, `./board`, `./admin`, `./epics` | Route, migration, `storeFile`, key, one thin page per screen |
 | create-app | `--feedback` with an admin shell | all | Nothing |
 
 What each existing project would change under A:
 
-- **Riddler Go:** nothing until it chooses to upgrade. Bumping the exact pin turns on the toolbar. Column editing additionally needs a statuses table in Riddler, because statuses are hardcoded today (domain/feedback/types.ts:19, board-view.ts:29-34). That is app work under any of the three options.
+- **The event app:** nothing until it chooses to upgrade. Bumping the exact pin turns on the toolbar. Column editing additionally needs a statuses table in the event app, because statuses are hardcoded today (domain/feedback/types.ts:19, board-view.ts:29-34). That is app work under any of the three options.
 - **Testbed:** bump explicitly (`^0.8.0` won't pick up 0.9), then optionally replace its 295- and 247-line editor pages with `./admin` wrappers.
 - **create-app:** bump versions.ts:125, turn the overlay pages into wrappers, and port the `ticketDetail` fix.

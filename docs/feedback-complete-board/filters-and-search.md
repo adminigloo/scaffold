@@ -1,10 +1,10 @@
-# Ask Lou support board: filters and search, and a plan to port them into `@adminigloo/feedback`
+# The finance app support board: filters and search, and a plan to port them into `@adminigloo/feedback`
 
-Ask Lou's board has 8 multi-select filter dropdowns plus a sprint picker, an archived toggle and clickable stats cards. All filtering runs on the server. Filters are kept in the URL and copied to localStorage so they come back on the next visit. There are no saved views. Riddler Go's list filters are simpler and weaker. The package should take Ask Lou's approach and fix about ten of its rough edges, listed at the end.
+The finance app's board has 8 multi-select filter dropdowns plus a sprint picker, an archived toggle and clickable stats cards. All filtering runs on the server. Filters are kept in the URL and copied to localStorage so they come back on the next visit. There are no saved views. The event app's list filters are simpler and weaker. The package should take the finance app's approach and fix about ten of its rough edges, listed at the end.
 
 All claims below come from reading code; nothing was run. Anything marked INFERRED I worked out from the code but did not see happen.
 
-**File prefixes used below.** All Ask Lou paths are under `C:\Users\dalli\askLou\SquireSolutions\src\`.
+**File prefixes used below.** All the finance app paths are under `finance-app\src\`.
 - **BP** = `app\admin\support\board\page.tsx`
 - **BF** = `board\components\BoardFilters.tsx`
 - **UBF** = `board\hooks\useBoardFilters.ts`
@@ -13,7 +13,7 @@ All claims below come from reading code; nothing was run. Anything marked INFERR
 - **AS** = `server\api\routers\adminSupport.ts`
 - **LP** = `app\admin\support\page.tsx` (the list page)
 - **ULF** = `app\admin\support\hooks\useListFilters.ts`
-- **RG** = `C:\Users\dalli\riddler-go-kanban\app\admin\tickets\page.tsx`
+- **RG** = `event-app-kanban\app\admin\tickets\page.tsx`
 
 ## 1. Everything the board's filters do
 
@@ -95,13 +95,13 @@ Every dropdown uses the same `FilterDropdown` component (FD). It is multi-select
 - Card quick actions only appear on mouse hover (`KanbanCard.tsx`:221-226).
 - The stats card grid does adapt to screen size (SC:92), and so does the list page's filter grid (LP:491).
 
-## 2. What is generic vs Ask Lou-specific
+## 2. What is generic vs finance-app-specific
 
 **Generic, worth porting:**
 - Search.
 - Status, priority and category multi-selects.
 - Assignee, with Unassigned and a "me" option.
-- Submitter as a kind-plus-id value. This maps directly to Riddler Go's host / participant / anonymous.
+- Submitter as a kind-plus-id value. This maps directly to the event app's host / participant / anonymous.
 - Page path with dynamic segments grouped.
 - Archived toggle.
 - Epic with "no epic", once an epics package exists.
@@ -111,8 +111,8 @@ Every dropdown uses the same `FilterDropdown` component (FD). It is multi-select
 - The optional "search ignores filters" mode.
 - Splitting open-work and done tickets into separate queries.
 
-**Ask Lou-specific:**
-- **Company.** These are Ask Lou's client companies. The package rows have a `tenantId` (`scaffold\packages\feedback\src\index.ts`:850), so company should be a filter the consumer defines, not a built-in one.
+**Finance-app-specific:**
+- **Company.** These are the finance app's client companies. The package rows have a `tenantId` (`scaffold\packages\feedback\src\index.ts`:850), so company should be a filter the consumer defines, not a built-in one.
 - **Sprint.** Only worth having if there's ever a sprints package.
 - How admin vs customer submitters are stored.
 - Legacy status name mapping and the migration warning banner (AS:69-99, BP:33-111).
@@ -133,8 +133,8 @@ How the board reads tickets:
 
 The same risk exists on our side:
 - **The package:** `listBoardData` returns the newest 300 and takes no filter input (`scaffold\packages\feedback\src\index.ts`:817-868).
-- **Riddler Go's board:** capped at 500 open/in-progress and 100 finished (`riddler-go-kanban\lib\feedback\board.ts`:28-30, 84-108).
-- **Riddler Go's list:** loads the newest 200, then filters in the page code (RG:69, 98-118). Ticket #201 and older can't be found, and "X of Y" (RG:159) is out of 200, not the true total.
+- **The event app's board:** capped at 500 open/in-progress and 100 finished (`event-app-kanban\lib\feedback\board.ts`:28-30, 84-108).
+- **The event app's list:** loads the newest 200, then filters in the page code (RG:69, 98-118). Ticket #201 and older can't be found, and "X of Y" (RG:159) is out of 200, not the true total.
 
 ## 4. Stats cards and swimlanes
 
@@ -148,7 +148,7 @@ The same risk exists on our side:
 - Dragging only changes status; moving a card to another person's row does **not** reassign it (103-149).
 - No bulk selection.
 
-**Defer.** Add it later as a `groupBy="assignee"` option on `FeedbackBoard`. It matters for teams; in Riddler Go every ticket goes to one person.
+**Defer.** Add it later as a `groupBy="assignee"` option on `FeedbackBoard`. It matters for teams; in the event app every ticket goes to one person.
 
 ## 5. Proposed package API
 
@@ -173,7 +173,7 @@ export interface BoardQuickFilter { id: string; label: string; set: Record<strin
   quickFilters={[{ id: "mine", label: "My tickets", set: { assignee: [ME] } }]}
   searchPlaceholder="Search ticket #, title, page, submitter"
   searchDebounceMs={250}           // Enter applies immediately
-  searchBypassesFilters={false}    // true = Ask Lou mode: chips greyed out + a notice
+  searchBypassesFilters={false}    // true = the finance app mode: chips greyed out + a notice
   resultCount={n} totalCount={total} truncated={bool}   // "Showing 500 of 812"
   onCreate={() => openNewTicket()} // "New ticket" button
   actions={<ArchivedToggle/>} theme="auto" />
@@ -186,7 +186,7 @@ applyBoardFilters(tickets, state, defs, { me, searchFields })               // f
 
 **Design rules:**
 - **No Next.js imports in the package.** The app connects the URL in about 3 lines: `read` = `useSearchParams`, `write` = `router.replace("?" + p, { scroll: false })`.
-- **Gate queries on `isReady`.** This avoids the double fetch Ask Lou's board has.
+- **Gate queries on `isReady`.** This avoids the double fetch the finance app's board has.
 - **One shared filter state for the list and the board.** Same param names, same storage key, so switching views keeps your filters.
 - **Count everything in the badge**, and have Clear clear everything, including archived.
 - **Show active-filter chips with a remove button.**
@@ -195,7 +195,7 @@ applyBoardFilters(tickets, state, defs, { me, searchFields })               // f
 **Changes to `FeedbackBoard`:**
 - **New prop: `filter={{ state, defs, me }}`** (or `visibleIds`). When filtering in the browser, the board applies it *at render time*, after it has worked out each card's optimistic status.
 - **Why that matters:** the 0.9.0 board drops pending moves and ticked cards for any id that disappears from `tickets` (`scaffold\packages\feedback\src\board.tsx`:828-836). If the app slices `tickets` itself, changing a filter mid-move loses the optimistic move.
-- **Keep pruning ticked cards that leave the view.** This is better than Ask Lou, whose selection survives filter changes, so "Move to…" can move tickets you can no longer see (INFERRED from `KanbanBoard.tsx`:85, 358-361).
+- **Keep pruning ticked cards that leave the view.** This is better than the finance app, whose selection survives filter changes, so "Move to…" can move tickets you can no longer see (INFERRED from `KanbanBoard.tsx`:85, 358-361).
 - **Add:** collapse empty columns while a filter is active, and a "N hidden by filters" note.
 
 **Server half (`@adminigloo/feedback`):**
@@ -206,42 +206,42 @@ applyBoardFilters(tickets, state, defs, { me, searchFields })               // f
   - Search is a case-insensitive "contains" with `%` and `_` escaped, over ticket number, title, page path, reporter name and email.
   - Done statuses come from the "is terminal" flag on the status table, not a hardcoded list.
   - Return `{ tickets, activeTotal, activeTruncated, terminalTotal }` so the toolbar can say "Showing X of Y".
-- Apps with their own tables (Riddler Go) turn `BoardFilterState` into their own query, using `filtersFromSearchParams` in a server component.
+- Apps with their own tables (the event app) turn `BoardFilterState` into their own query, using `filtersFromSearchParams` in a server component.
 
 **Rule for where filtering runs:** filter on the server whenever the read is capped. That always includes search, which must reach old tickets. Client-side `applyBoardFilters` is fine only for instant feedback over a set the server says is complete.
 
-### How Riddler Go maps onto this
+### How the event app maps onto this
 - **status:** options from `BOARD_STATUSES` (`board-view.ts`:29).
 - **priority:** 4 options, shown as chips.
 - **category:** 6 options (RG:26-34).
 - **source ("From"):** host / participant / anonymous, as chips.
 - **assignee:** `NONE`, `ME`, then staff from `listAssignableStaff`, as a menu.
 - **search:** ticket number, title, page path, submitter name and email.
-- **Gap:** Riddler Go's board rows don't carry `submittedByKind` or `assignedToUserId` (`lib\feedback\board.ts`:33-47 only has the assignee's name and email). The board read needs both before source and assignee filters can work.
+- **Gap:** The event app's board rows don't carry `submittedByKind` or `assignedToUserId` (`lib\feedback\board.ts`:33-47 only has the assignee's name and email). The board read needs both before source and assignee filters can work.
 
-## What Ask Lou does better than Riddler Go's list, concretely
+## What the finance app does better than the event app's list, concretely
 
-1. **Multi-select within a field** (FD with an OR match). Riddler Go allows one value per group (RG:100-112).
-2. **Filters on the server across all tickets.** Riddler Go filters the newest 200 in page code (RG:69, 98).
-3. **Options come from data, with counts.** Riddler Go's statuses and categories are hardcoded arrays (RG:10-41) that will drift once columns become editable.
-4. **Filters are remembered** after leaving the page (UBF:131-169). In Riddler Go, the sidebar link to `/admin/tickets` resets them.
-5. **A collapsible panel with a count badge**, which saves room on a board. Riddler Go always shows 5 rows of chips.
+1. **Multi-select within a field** (FD with an OR match). The event app allows one value per group (RG:100-112).
+2. **Filters on the server across all tickets.** The event app filters the newest 200 in page code (RG:69, 98).
+3. **Options come from data, with counts.** The event app's statuses and categories are hardcoded arrays (RG:10-41) that will drift once columns become editable.
+4. **Filters are remembered** after leaving the page (UBF:131-169). In the event app, the sidebar link to `/admin/tickets` resets them.
+5. **A collapsible panel with a count badge**, which saves room on a board. The event app always shows 5 rows of chips.
 6. **One-click quick filters:** Critical, Unassigned, Assigned to you.
-7. **Page grouping** (`/x/123` → `/x/*`, AS:3315). Riddler Go's ids are uuids, so its pattern must cover those too (INFERRED).
+7. **Page grouping** (`/x/123` → `/x/*`, AS:3315). The event app's ids are uuids, so its pattern must cover those too (INFERRED).
 8. **"These OR none" in one control** (assignee, epic), and submitter across two kinds of identity.
 9. **Search can ignore filters,** and the UI says so.
 10. **The same filtered set feeds the Kanban and swimlane views.**
 11. **Done columns are a separate query,** so they don't use up the open-work cap.
 
-## What Riddler Go does better (keep these)
+## What the event app does better (keep these)
 - **A `me` token,** so shared links work for whoever opens them (RG:89, 105).
-- **A truncation banner** (`riddler-go-kanban\app\admin\tickets\board\page.tsx`:46-50). Ask Lou's board truncates silently.
+- **A truncation banner** (`event-app-kanban\app\admin\tickets\board\page.tsx`:46-50). The finance app's board truncates silently.
 - **Filters are plain links and a GET form.** They work without JavaScript and with the back button.
 - **Search covers page path and submitter.**
 - **Visible chips for small option sets:** one click, no menu to open.
 - **An "X of Y" count.**
 
-## Don't copy from Ask Lou
+## Don't copy from the finance app
 - Separate filter state and URL param names for the board and the list.
 - Sprint, archived and view mode kept only in local state.
 - A separate unassigned-only flag next to the "Unassigned" assignee option.

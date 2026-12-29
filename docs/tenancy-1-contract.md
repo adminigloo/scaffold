@@ -173,7 +173,7 @@ same scenario as a browser test.
 
 ### Prior art (the founder's own code; lift the best)
 
-- **Riddler Go** (`C:\Users\dalli\riddler-go`):
+- **The event app** (`event-app`):
   - `lib/auth/workspace.ts`: pointer, then deterministic memberships, then
     rewriting a stale pointer, then invitations by verified email.
   - `lib/auth/switch-organization.ts`: the membership check is the whole
@@ -187,7 +187,7 @@ same scenario as a browser test.
   - `domain/branding/schema.ts`: `contrastRatio`, `readableInkFor`, and
     "warn, never block".
   - `domain/organizations/reserved-slugs.ts`.
-- **Ask Lou** (`C:\Users\dalli\askLou\SquireSolutions`):
+- **The finance app** (`finance-app`):
   - `src/app/onboarding/components/OnboardCheck.tsx`: no writes in queries,
     latched one-shot effects, invitation fallback.
   - `src/server/api/routers/adminCompanies.ts`: list (search, filters,
@@ -439,12 +439,12 @@ ONE place, the membership gate.** For a suspended company:
 - Billing only has to answer "how many". The counting and the race-safety live
   where the rows are. Counting is done under the same company lock every
   joining path takes (D7), so two accepts can't both take the last seat. No
-  advisory lock is needed: Riddler needed one only because it had no row to
+  advisory lock is needed: the event app needed one only because it had no row to
   lock.
 
 **D17. Audit goes through a sink called INSIDE the transaction.**
 - `audit?: (tx, event) => Promise<void>`. The row commits with the change, or
-  neither does (Riddler's `recordAdminAudit(tx, …)`).
+  neither does (the event app's `recordAdminAudit(tx, …)`).
 - Events are a closed vocabulary, `tenancyAuditedActions`, spread into the
   project's audit registry. Its three `invitation.*` keys keep their exact
   existing names, because a key is permanent.
@@ -476,7 +476,7 @@ onboarding.**
 - Unverified addresses never qualify. The host supplies the verified list from
   Clerk on the server, never from the browser.
 - Joining still needs a deliberate click. It never happens at provisioning: an
-  account must not join a company as a side effect of signing in. (Ask Lou's
+  account must not join a company as a side effect of signing in. (the finance app's
   OnboardCheck auto-accepts, and had to be latched against firing twice; a
   click avoids both problems.)
 
@@ -908,7 +908,7 @@ export function brandColorReport(hex: string): BrandColorReport | null; // null 
 export const AA_TEXT_RATIO = 4.5;
 ```
 
-- The maths is Riddler's `domain/branding/schema.ts`, re-implemented: channel
+- The maths is the event app's `domain/branding/schema.ts`, re-implemented: channel
   linearisation `c <= 0.04045 ? c/12.92 : ((c+0.055)/1.055)^2.4`, luminance
   weights `0.2126/0.7152/0.0722`, and `(L1+0.05)/(L2+0.05)`.
 - **Warn, never block.** A colour is never refused for contrast.
@@ -1366,7 +1366,7 @@ How `resolveSession` decides:
    joined to tenants that aren't deleted:
    - in companies mode, filtered to `kind = 'org'`;
    - in personal mode, filtered to `kind = 'personal'`.
-2. **Order them deterministically.** Never rely on emission order (Riddler's
+2. **Order them deterministically.** Never rely on emission order (the event app's
    ordering bug):
    1. companies that aren't suspended, before suspended ones;
    2. in personal mode only, the user's OWN workspace

@@ -1,6 +1,6 @@
-# Riddler Road Rally analytics work: commits, internal-account exclusion, and what to reuse
+# The legacy event app's analytics work: commits, internal-account exclusion, and what to reuse
 
-Everything here was read-only, from the MonoRepo at `origin/staging` a7a79cc3 (local `staging` is the same commit). Paths are relative to `C:\Users\dalli\riddler\MonoRepo\packages\` unless they name another repo.
+Everything here was read-only, from the MonoRepo at `origin/staging` a7a79cc3 (local `staging` is the same commit). Paths are relative to `legacy-event-app\packages\` unless they name another repo.
 
 ## 0. Corrections to the brief
 
@@ -10,7 +10,7 @@ Everything here was read-only, from the MonoRepo at `origin/staging` a7a79cc3 (l
 - **Two follow-up commits are part of the internal-account rule:**
   - a7a79cc3 (staging) / 5e5fb1f0 (master), 2026-10-06, "keep staff out of the per-event roster and every session card"
   - 34b61d3b / 0a199680, 2026-10-05, which dated the tracking changes as live in production on 2026-10-05
-- **Plan document.** The full plan is in an untracked file, `MonoRepo\SIGNUP_ANALYTICS_PLAN.md` (949 lines). Its Phase 6 (a step-by-step funnel and a `funnel-step` table, §§772-949) is waiting on Rachel's decisions.
+- **Plan document.** The full plan is in an untracked file, `MonoRepo\SIGNUP_ANALYTICS_PLAN.md` (949 lines). Its Phase 6 (a step-by-step funnel and a `funnel-step` table, §§772-949) is waiting on the client's decisions.
 
 ## 1. Commits, branches and remote state
 
@@ -144,10 +144,10 @@ The logic is pure TypeScript run over explicit-column queries: `_registrationRep
 ## 4. Internal accounts: how they're identified, where they're excluded, and the gaps
 
 **How an account is identified as internal**
-- `isInternalOwner` (`_registrationReport.ts:88-98`): any `user.type` other than `"user"`, or an email containing `"riddlerroadrally"`. The other types are admin, tester, manager, demo, analytics_admin and guest (enum at `schema.ts:351-361`).
+- `isInternalOwner` (`_registrationReport.ts:88-98`): any `user.type` other than `"user"`, or an email containing `"legacy-event"`. The other types are admin, tester, manager, demo, analytics_admin and guest (enum at `schema.ts:351-361`).
 - Owner ID 0 is the public guest login and is internal (`:112-116`). A deleted owner counts as external.
 - A registration is also excluded if the event is a demo or the team is in-house (`exclusionOf`, `:225-232`).
-- For sessions, `isInternalSession` (`_sessionsUtils.ts:779-793`) takes the tab's signed-in email (from the `authorized` event, which fires whenever a signed-in user loads a page: `session.ts:195-205`). Failing that, it uses any email the tab logged (sign-up form, verify, sign-in attempt). It counts as internal if that email belongs to an internal account, contains "riddlerroadrally", or is `"guest"`.
+- For sessions, `isInternalSession` (`_sessionsUtils.ts:779-793`) takes the tab's signed-in email (from the `authorized` event, which fires whenever a signed-in user loads a page: `session.ts:195-205`). Failing that, it uses any email the tab logged (sign-up form, verify, sign-in attempt). It counts as internal if that email belongs to an internal account, contains "legacy-event", or is `"guest"`.
 - The list of internal emails comes from `getInternalUsers(all users)`. Its cache key now includes the email, so the cached list refreshes when an email changes (a7a79cc3).
 
 **Where they're excluded: when reports are read, not when data is stored.** Ingest has no staff filter.
@@ -164,7 +164,7 @@ The logic is pure TypeScript run over explicit-column queries: `_registrationRep
 
 **Gaps that still let staff or test traffic skew the numbers**
 1. **Anonymous staff tabs.** A tab with no email is never internal (`_sessionsUtils.ts:784-786`). Sessions are per tab, there's no device or visitor ID, and no IP is stored, so a staff member's signed-out tabs, incognito tabs and other devices count.
-2. **No named list of people.** The only levers are `user.type` and the "riddlerroadrally" substring. Excluding a staff member who uses a personal gmail means changing their role, and roles have product side effects:
+2. **No named list of people.** The only levers are `user.type` and the "legacy-event" substring. Excluding a staff member who uses a personal gmail means changing their role, and roles have product side effects:
    - tester sees demo events and test sessions (`(public).ts:150-156`, `admin/users.ts:310`)
    - manager is treated as staff (`public/_utils.ts:74`)
 3. **Never-verified sign-ups** are checked only by the email substring (`_registrationReport.ts:671`; `_signupSources.ts` unverified loop). Staff test sign-ups from gmail addresses count.
@@ -184,11 +184,11 @@ The logic is pure TypeScript run over explicit-column queries: `_registrationRep
 
 **Generic, worth building** (for `@adminigloo/analytics`, plus `@adminigloo/permissions` for viewer rules):
 
-1. **Internal-traffic exclusion as one shared rule.** Applied to every report at read time, an "Include internal" toggle that defaults off and isn't remembered, and excluded counts shown by reason. Improve on Road Rally in three ways:
+1. **Internal-traffic exclusion as one shared rule.** Applied to every report at read time, an "Include internal" toggle that defaults off and isn't remembered, and excluded counts shown by reason. Improve on the legacy event app in three ways:
    - Keep the exclusion list separate from product roles: a table of user IDs, emails, email domains and visitor IDs (optionally IP ranges), editable in the admin UI.
    - Set a "this browser is internal" cookie when staff sign in. That covers their anonymous sessions and can suppress third-party pixels or tag GA4 traffic as internal.
-   - Drop traffic at ingest from automated browsers (webdriver), localhost and non-production deployments, and support a test flag on orders (trailcards 828485e: `orders.is_test` and `reportableOrder()`).
-   - Because the rule runs at read time, cleanup is retroactive: add someone to the list and all history is cleaned. That is exactly Rachel's request.
+   - Drop traffic at ingest from automated browsers (webdriver), localhost and non-production deployments, and support a test flag on orders (the card shop 828485e: `orders.is_test` and `reportableOrder()`).
+   - Because the rule runs at read time, cleanup is retroactive: add someone to the list and all history is cleaned. That is exactly the client's request.
 2. **Session-to-person stitching.** An `identify(userId/email)` call, with tabs linked by email.
 3. **First/last-touch capture.** Allowlisted UTMs, click IDs stored as presence only, path only, outside referrer origin only, PII redaction, server re-validation, a 7-day attribution window, and UTMs carried through redirects.
 4. **URL privacy scrubber** at both ingest and read (`redactUrlLike` + `holdsEmail`), with the client/server parity test.
@@ -199,21 +199,21 @@ The logic is pure TypeScript run over explicit-column queries: `_registrationRep
 9. Business-time-zone day buckets: DST-safe, half-open ranges, edge days dropped.
 10. A sign-up funnel skeleton (form submitted → verified → onboarding steps → converted) with backfill-cutoff detection, exposed as a plug-in point for each app.
 
-**Road Rally-specific:** the team owner/teammate groups (a/b/c/d), event-team vs Rally on Demand tables, waiver-based "sign-up started", the migration-0080 cutoff, in-house teams and demo events, guest user 0, the MNI partner rule, the specific Floodlight and Google Ads IDs, the mobile `jwt` hand-off, and the verify-link-to-wizard routing (the idea generalizes, the code doesn't).
+**Specific to the legacy event app:** the team owner/teammate groups (a/b/c/d), event-team vs Rally on Demand tables, waiver-based "sign-up started", the migration-0080 cutoff, in-house teams and demo events, guest user 0, the MNI partner rule, the specific Floodlight and Google Ads IDs, the mobile `jwt` hand-off, and the verify-link-to-wizard routing (the idea generalizes, the code doesn't).
 
-## 7. What Riddler Go lacks (`C:\Users\dalli\riddler-go`)
+## 7. What the event app lacks (`event-app`)
 
 - **No exclusion of internal staff or test users at all.**
   - `analytics_sessions` stores a visitor cookie, source, UTMs, referrer and user agent, but no user ID (`db/schema/analytics.ts:12-33`). Its `organizationId` column is never written (no writer found by grep).
   - The beacon skips only automated browsers and localhost (`lib/tracking/beacon.ts:43-47`) and private paths like `/admin`, `/dashboard`, `/events`, `/play` and `/e/` (`lib/tracking/BeaconClient.tsx:13-30`).
-  - So Rachel, staff and the consultant browsing marketing pages count. Server-side funnel events from staff test organizations count too (`checkout_completed` at `lib/billing/checkout.ts:517,705`; `sketch_claimed` and `event_published` likewise).
+  - So the client, staff and the consultant browsing marketing pages count. Server-side funnel events from staff test organizations count too (`checkout_completed` at `lib/billing/checkout.ts:517,705`; `sketch_claimed` and `event_published` likewise).
   - There is no include-internal toggle, no exclusion list, no cleanup, and no test flag on users, organizations or orders (grep of `db/schema` found none).
 - **No conversion attribution.** UTMs are kept per 30-minute session only, with nothing stitched to accounts or orders. A first-touch-per-visitor could be computed from the 2-year `rg_visitor` cookie (INFERRED), but it isn't built.
 - **No database-backed account → organization → published → paid funnel.** The funnel counts `session_events` within one session (`lib/analytics/queries.ts:733-770`), so it splits whenever a session expires.
-- **Already in Riddler Go:**
+- **Already in the event app:**
   - an analytics-only role (`platformRole: "analytics"`, `db/schema/auth.ts:41-48`; `requireStaff({allow:["analytics"]})` at `app/admin/analytics/page.tsx:101`)
-  - change annotations stored in the database (`analytics_annotations`), which beats Road Rally's hard-coded notes
+  - change annotations stored in the database (`analytics_annotations`), which beats the legacy event app's hard-coded notes
   - an AI report, an AI-crawler log and web vitals
-  - the automated-browser and localhost ingest guard, which Road Rally lacks
+  - the automated-browser and localhost ingest guard, which the legacy event app lacks
   - PII masking matters less because the analytics tables hold no emails (INFERRED from the schema)
 - **A pattern to copy:** 3411fe4 (Play Along, 2026-10-08) already solved the same problem for event participants. It uses one `countedParticipant` / `countedSession` rule (`lib/participants/counted.ts`) plus a test that scans every read. Analytics exclusion should copy that: one rule plus a test that fails if any report query skips it.

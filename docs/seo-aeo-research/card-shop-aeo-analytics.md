@@ -1,6 +1,6 @@
-**Trailcards AEO and analytics: full inventory for the Riddler Go / AdminIgloo port**
+**The card shop AEO and analytics: full inventory for the event app / AdminIgloo port**
 
-Everything below was read-only. Line references point at the trailcards repo (`C:\Users\dalli\trailcards`, branch `main`, HEAD `b68eb90`) unless another repo is named. Anything marked INFERRED was not confirmed in code.
+Everything below was read-only. Line references point at the card shop repo (`card-shop`, branch `main`, HEAD `b68eb90`) unless another repo is named. Anything marked INFERRED was not confirmed in code.
 
 ## 0. What to know first
 
@@ -10,29 +10,29 @@ Everything below was read-only. Line references point at the trailcards repo (`C
    - Still unverified:
      - Whether `gemini-3.7-flash` really exists. The code says it went GA on 2026-08-13, which is after my knowledge cutoff.
      - Whether a stale override sits in the production `aeo_engine_models` site_settings row. The database was not read.
-2. **The founder's belief that Riddler Go has no SEO/AEO is wrong.** I only checked this at the file level because Riddler Go was outside my piece.
-   - `C:\Users\dalli\riddler-go` already has a port of this stack:
+2. **The founder's belief that the event app has no SEO/AEO is wrong.** I only checked this at the file level because the event app was outside my piece.
+   - `event-app` already has a port of this stack:
      - Tables: `db/schema/aeo.ts` (`aeo_queries`, `ai_citation_log`, `platform_settings`), `db/schema/gsc.ts` (`gsc_daily`), `db/schema/annotations.ts` (`analytics_annotations`), `db/schema/analytics.ts` (`analytics_sessions`, `page_views`, `session_events`, `ai_crawler_hits`).
-     - Code: `lib/aeo/runner.ts` (its header says "Section 22 Phase 22.d, ported from trailcards' aeoCitationRunner.ts"), `lib/gsc/ingest.ts`, `lib/tracking/ai-crawler-capture.ts`.
+     - Code: `lib/aeo/runner.ts` (its header says "Section 22 Phase 22.d, ported from the card shop's aeoCitationRunner.ts"), `lib/gsc/ingest.ts`, `lib/tracking/ai-crawler-capture.ts`.
      - Crons in `vercel.json`: aeo-citations Sat 14:00, gsc-pull daily 06:00, analytics-digest Mon 13:00, site-audit Mon 07:00.
      - Tests: e2e specs under `e2e/admin/` (aeo-citations, crawler-capture, analytics-dashboard).
-   - The SEO/AEO work for Riddler Go is a consolidation and migration job, not a new build.
+   - The SEO/AEO work for the event app is a consolidation and migration job, not a new build.
 3. **Table-name collisions, verified:**
-   - Trailcards `aeo_queries` collides with `@adminigloo/aeo` `aeo_queries` (`scaffold/packages/aeo/src/schema.ts:10`) and Riddler Go `aeo_queries`.
-   - Trailcards `ai_citation_log` matches Riddler Go `ai_citation_log`.
-   - Trailcards `page_views` / `session_events` match Riddler Go.
-   - Trailcards' analytics table is literally named `sessions`, and Riddler Go already uses `sessions` for game sessions (`riddler-go/db/schema/sessions.ts:25`). Trailcards' analytics schema can never be copied into Riddler Go under its own names.
-4. **Trailcards' AI-crawler panel can never show any crawler visits.**
+   - The card shop `aeo_queries` collides with `@adminigloo/aeo` `aeo_queries` (`scaffold/packages/aeo/src/schema.ts:10`) and the event app `aeo_queries`.
+   - The card shop `ai_citation_log` matches the event app `ai_citation_log`.
+   - The card shop `page_views` / `session_events` match the event app.
+   - The card shop's analytics table is literally named `sessions`, and the event app already uses `sessions` for game sessions (`event-app/db/schema/sessions.ts:25`). The card shop's analytics schema can never be copied into the event app under its own names.
+4. **The card shop's AI-crawler panel can never show any crawler visits.**
    - Bots are only detected inside `/api/analytics/event` (`src/app/api/analytics/event/route.ts:69-103`), which only the client JS beacon calls.
    - The beacon refuses to send without localStorage consent (`src/lib/analytics/beacon.ts:181-182`, `:207-208`).
    - Crawlers don't run JS and have no consent, so the "bots bypass consent" branch (route.ts:280-286) is effectively never reached.
    - There is no server-side capture: `src/middleware.ts` (32 lines) has no bot or analytics code.
-   - `@adminigloo/analytics` already fixed this server-side (`scaffold/packages/analytics/src/crawlers.ts` and `verify.ts`, which checks crawlers against their operators' published IP ranges). Trailcards' `sessions.bot_verified` is never written (grep finds only reads at `routers/analytics.ts:790-800`).
+   - `@adminigloo/analytics` already fixed this server-side (`scaffold/packages/analytics/src/crawlers.ts` and `verify.ts`, which checks crawlers against their operators' published IP ranges). The card shop's `sessions.bot_verified` is never written (grep finds only reads at `routers/analytics.ts:790-800`).
 
 ## 1. File map (AEO + analytics)
 
 - **Plans:**
-  - `ANALYTICS-AEO-V2-PLAN.md` (98 lines; Phase 2 all DONE 2026-08-26; line 4 says it is kept in sync with riddler-go plan 22.f–22.h).
+  - `ANALYTICS-AEO-V2-PLAN.md` (98 lines; Phase 2 all DONE 2026-08-26; line 4 says it is kept in sync with event-app plan 22.f–22.h).
   - `SITE-REWORK-PLAN.md` §7.0–7.3 (lines 841–1140) has the original vision.
   - `docs/ADMIN-REORG-PLAN.md`.
 - **AEO services:**
@@ -48,7 +48,7 @@ Everything below was read-only. Line references point at the trailcards repo (`C
   - Utils: `src/server/utils/classifySource.ts` (44 tests), `sessionEngagement.ts`, `deployment.ts`, `mapConcurrent.ts`, `reportableOrders.ts`.
   - Services: `orderAttribution.ts`, `contentAttributionRollup.ts` (15 tests), `gscIngest.ts` (16), `analyticsDigest.ts` (981 lines, 24 tests), `sitemapAudit.ts` (441, 14), `investorReport.ts` (plus template and types), `consent.ts`, `settings.ts`.
   - Libraries: `src/lib/analytics/aiReport.ts` (577, 9 tests), `trend.ts` (6), `webVitals.ts` (12).
-- **Crons:** `src/app/api/cron/{aeo-citations, analytics-rollup, gsc-pull, analytics-digest, sitemap-audit}` (plus `refresh-conditions`, which is Traildek-specific trail conditions).
+- **Crons:** `src/app/api/cron/{aeo-citations, analytics-rollup, gsc-pull, analytics-digest, sitemap-audit}` (plus `refresh-conditions`, which is card-shop-specific trail conditions).
 - **Admin UI** (`src/app/admin/analytics/`, 28 files, 5,197 lines):
   - Pages: `page.tsx`, `layout.tsx` (reports-access gate), `error.tsx`, `citation-queries/`, `annotations/`, `ad-spend/`, `reports/`, `report-preview/[reportId]/`.
   - `components/`: `AnalyticsDashboard.tsx` (1224), `AICitationCard.tsx` (407), `ShareOfVoice.tsx` (210), `EngineHealth.tsx`, `AeoEmptyState.tsx`, `SearchPerformance.tsx` (309), `CoreWebVitals.tsx`, `SitemapHealth.tsx`, `TrendWithAnnotations.tsx`, `AiReportButton.tsx`, `DataTable.tsx` (sortable, CSV/TSV export), `KpiCard.tsx`, `PrettyPercent.tsx`, `SourceBucketLabel.tsx`.
@@ -62,7 +62,7 @@ Everything below was read-only. Line references point at the trailcards repo (`C
 - **Table:** `aeo_queries` (`schema/aeo.ts:26-46`).
   - Columns: id (cuid2), query, category enum `brand|niche|product`, is_active, notes, created_at, created_by.
   - Indexes on active and category.
-- **Seed** (`seeds/aeo-queries.ts:22-103`): 15 hard-coded Traildek queries (5 brand, 5 niche, 5 product, each with a "why" note).
+- **Seed** (`seeds/aeo-queries.ts:22-103`): 15 hard-coded queries about the card shop (5 brand, 5 niche, 5 product, each with a "why" note).
   - `seedAeoQueriesIfEmpty()` (:109) seeds lazily; it is called from the runner (:99) and from `listQueries`.
 - **CRUD** (aeo router): `listQueries`, `addQuery` (:44, query 2–500 chars), `updateQuery`, `deleteQuery`.
   - Deleting a query cascades away all of its citation history (FK onDelete cascade at schema :60). The UI warns about this.
@@ -89,15 +89,15 @@ All four live in `aeoEngines.ts`. Every call goes through `runQuery` (:535), whi
 - **Engine configured check:** `isEngineConfigured` (:566).
 
 ### C. Citation detection
-- `detectCitation` (:152-191) is a case-insensitive substring scan against the hard-coded `BRAND_PATTERNS` (:62-69: traildek, trail dek, trail-dek, traildek.com, …).
+- `detectCitation` (:152-191) is a case-insensitive substring scan against the hard-coded `BRAND_PATTERNS` (:62-69: the shop's name, spaced and hyphenated, its domain, …).
   - The snippet is 80 characters before and 160 after the first hit.
-  - The URL is any traildek URL in the answer, otherwise the URL nearest the hit.
+  - The URL is any of the shop's own URLs in the answer, otherwise the URL nearest the hit.
   - The `brandSlug` parameter is ignored (`void brandSlug`, :156).
-- **Runner URL choice** (`aeoCitationRunner.ts:172-177`): it prefers a structured URL matching `/traildek/`, otherwise **the engine's first source URL**. That fallback applies whether or not the brand was cited.
+- **Runner URL choice** (`aeoCitationRunner.ts:172-177`): it prefers a structured URL matching `/<brand>/`, otherwise **the engine's first source URL**. That fallback applies whether or not the brand was cited.
 
 ### D. Sentiment
 - `classifySentiment` (:198-223) calls `claude-haiku-4-5-20251001` with temperature 0 and a 15s timeout.
-- It returns one word (favorable, neutral or negative). The prompt hard-codes "Traildek".
+- It returns one word (favorable, neutral or negative). The prompt hard-codes the brand name.
 - It runs only when the brand was cited (runner :166) and falls back to neutral on any failure.
 
 ### E. Competitor share of voice
@@ -218,7 +218,7 @@ All in `routers/analytics.ts`, all `reportsProcedure`:
   - `getTopReferrers`: AI-assistant flag. The AI referral card only sees referrers in the overall top 20 that have a non-null referrer.
   - `getAIBotCrawlerHits` (:793): fetch-on-citation vs index-building tiers.
   - `getQrTraffic`: by `utm_content`; no `isBot` filter.
-- **Content:** `getTopDecks`, `getTopCollections`, `getTopTrails` (all Traildek slugs).
+- **Content:** `getTopDecks`, `getTopCollections`, `getTopTrails` (all the card shop slugs).
 - **Engagement:** `getEngagementBySource`, `getHourlyActivity`, `getDayOfWeekActivity`.
 - **Audience:** `getMostActiveUsers` (from `users.orderCount`), `getMostEngagedUsers` (always empty, see 3E).
 - **Raw data, health, settings:**
@@ -281,7 +281,7 @@ All in `routers/analytics.ts`, all `reportsProcedure`:
   - Open sitemap failures.
   - The alarm count goes in the subject line.
 - The citation-rate denominator here includes error rows (`fetchAeoWeek`, :710), unlike share of voice.
-- Subject line and brand colours are hard-coded to Traildek (:389, colour constants).
+- Subject line and brand colours are hard-coded to the card shop (:389, colour constants).
 
 ### M. Reports
 - **AI-ready report:** `AiReportButton` plus `buildAiReport` turns every dashboard section into markdown for pasting into an LLM.
@@ -347,7 +347,7 @@ All in `routers/analytics.ts`, all `reportsProcedure`:
 - The event ingest route and `detectBot`.
 - `isEngagedSession`, the beacon, and `orderAttribution`.
 - Every suite mocks `@/server/db`, so the SQL itself only runs in production (plan line 75).
-- There is no e2e directory in trailcards.
+- There is no e2e directory in the card shop.
 
 ## 7. Known bugs and TODOs (verified unless marked)
 
@@ -357,7 +357,7 @@ All in `routers/analytics.ts`, all `reportsProcedure`:
 4. When the brand is mentioned but not linked, `cited_url` gets the engine's first source URL (often a competitor's) and is counted under "top cited URLs" (runner :172-177; stats filter on cited_brand, aeo.ts:401-410).
 5. **A citation is a brand mention in the text only.** If our domain appears in the engine's source list but the name isn't said, it counts as not cited.
    - ChatGPT's source URLs aren't kept (:305).
-   - INFERRED: Gemini grounding URIs are Google redirect URLs, so the `/traildek/` URL test never matches them.
+   - INFERRED: Gemini grounding URIs are Google redirect URLs, so the `/<brand>/` URL test never matches them.
 6. Substring matching with no word boundaries. The default competitor pattern `"all trails"` matches ordinary prose ("not all trails…"), inflating AllTrails' share of voice. `@adminigloo/aeo` already uses word-bounded matching (`scaffold/packages/aeo/src/detect.ts:84-87`).
 7. The heatmap includes inactive queries.
 8. The digest's citation rate counts errored calls in the denominator.
@@ -366,10 +366,10 @@ All in `routers/analytics.ts`, all `reportsProcedure`:
 11. The citation page still shows a stale "Vercel Pro upgrade pending" banner.
 12. Owner verification is still open (plan lines 88-98): crons actually firing, GSC env vars, migrations `0013`–`0016` "NOT applied" as of the plan, the competitor list, the engine keys and the digest recipients.
 
-## 8. Generic vs Traildek-specific
+## 8. Generic vs card-shop-specific
 
 - **Generic, portable as-is:** engine adapters (except the hard-coded brand); model and competitor settings pattern; runner (ordering, parallelism, deadline); share-of-voice math; engine health; GSC ingest; sitemap audit; digest anomaly engine; web vitals; annotations and overlays; CSV/TSV table; AI-ready report pattern; cron pattern; reports RBAC.
-- **Traildek-specific:**
+- **Card-shop-specific:**
   - `BRAND_PATTERNS` (code constant), the sentiment prompt, the seed queries, the placeholder competitors.
   - The `qr` source bucket, the deck/trail/collection slug columns and regexes, top decks/trails/collections, the `/trails`-style template filters.
   - Digest branding and colours, the `tdk_*` cookie names, Stripe attribution wiring, ad-spend unit economics tied to `products.costPrice`, investor PDF branding.
@@ -377,7 +377,7 @@ All in `routers/analytics.ts`, all `reportsProcedure`:
 
 ## 9. What a complete AEO product needs
 
-**Trailcards has:**
+**The card shop has:**
 - 4-engine live-search polling.
 - Configurable models.
 - Per-call cost recording.
@@ -399,7 +399,7 @@ All in `routers/analytics.ts`, all `reportsProcedure`:
 - AI-pasteable report.
 - Investor PDF.
 
-**Trailcards lacks:**
+**The card shop lacks:**
 - Working crawler logging and verification (`@adminigloo/analytics` has it).
 - Detection that separates a domain/URL citation from a brand mention.
 - Word-bounded matching.
@@ -418,11 +418,11 @@ All in `routers/analytics.ts`, all `reportsProcedure`:
 - IndexNow / Bing Webmaster.
 - A citation-rate chart with overlays (the component exists; it isn't wired for citations).
 
-**Package gap:** `@adminigloo/aeo` 0.1.1 is much thinner than trailcards (234 lines total).
+**Package gap:** `@adminigloo/aeo` 0.1.1 is much thinner than the card shop (234 lines total).
 - It has: queries, checks, word-bounded detection, and an injected `ask()`.
 - It lacks:
   - engine adapters, sentiment, competitors and share of voice, cost tracking and engine health;
   - the runner's scheduling and deadline, the cron route, and any UI;
   - storage of full raw answers (it stores a snippet only).
 
-Bringing the trailcards feature set into the package, and then merging Riddler Go's existing port onto it under non-colliding table names, is the work this request actually needs.
+Bringing the card shop feature set into the package, and then merging the event app's existing port onto it under non-colliding table names, is the work this request actually needs.

@@ -195,9 +195,9 @@ test.
     `overlays/comms-admin/app/admin/comms/page.tsx`: the ledger and the
     Messages console, as copied source. Their behaviour moves into the two new
     widgets.
-- **Riddler Go** (`C:\Users\dalli\riddler-go`): `lib/organizations/*`, the
+- **The event app** (`event-app`): `lib/organizations/*`, the
   public `/[org]` pages and their "this business isn't taking bookings" state.
-- **Ask Lou** (`C:\Users\dalli\askLou\SquireSolutions`): per-company email
+- **The finance app** (`finance-app`): per-company email
   identity (a company name on the platform's sending address, the company's
   reply-to).
 

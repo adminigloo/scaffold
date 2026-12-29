@@ -1,11 +1,11 @@
-# Ask Lou AI system — extraction map for Product #2
+# The finance app's AI system — extraction map for Product #2
 
-Mapped 2026-09-14 from `askLou/SquireSolutions`, ahead of extracting an
+Mapped 2026-09-14 from `finance-app`, ahead of extracting an
 "AI that knows your business" product onto the AdminIgloo platform rails.
 
 ## Headline finding
 
-**Ask Lou has no embeddings and no vector database.** Its "RAG" is:
+**The finance app has no embeddings and no vector database.** Its "RAG" is:
 
 1. **Lexical keyword routing** over a curated corpus (556 markdown docs +
    298 financial-concept records + an API knowledge base), scored by
@@ -75,8 +75,8 @@ Inspector debug panel fed by the `X-Prompt-Meta` header.
 
 ## The five couplings extraction must break
 
-1. **Domain prompt hardcoded in the route** — `route.ts:455-760` is Lou's
-   financial manual; three more domain blocks (NO MATH, fixed assets, debt)
+1. **Domain prompt hardcoded in the route** — `route.ts:455-760` is the finance
+   app's own manual; three more domain blocks (NO MATH, fixed assets, debt)
    append unconditionally AFTER the configurable DB path. → Everything
    becomes tenant-authored prompt rows; platform ships empty + templates.
 2. **Retrieval reads a git filesystem** — `docRetrieval.ts:95` manifests +
@@ -85,7 +85,7 @@ Inspector debug panel fed by the `X-Prompt-Meta` header.
    DB path in `promptCache.ts` is ~80% of it already.
 3. **Hand-maintained 250-procedure registry importing the app's server
    caller** (`trpc-executor.ts:8,94`; `createEnhancedFinancialTools` takes
-   11 positional params, 5 of them Ask Lou concepts). → Invert to a
+   11 positional params, 5 of them the finance app's own concepts). → Invert to a
    registration API; generic `{value, authoritative, scopeWarning}` result
    envelope.
 4. **Page context is a 100-line finance schema** (`route.ts:96-198`) and

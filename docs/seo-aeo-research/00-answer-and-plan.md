@@ -1,32 +1,32 @@
 ## The short answer
 
-**You're partly wrong about Riddler Go.** It already has a large SEO, AEO and analytics suite. It was ported from Traildek as plan Sections 12 and 22, and in places it is better than Traildek. You won't get Traildek-class SEO/AEO by copying Traildek in. You'll get it in three ways:
+**You're partly wrong about the event app.** It already has a large SEO, AEO and analytics suite. It was ported from the card shop as plan Sections 12 and 22, and in places it is better than the card shop. You won't get card-shop-class SEO/AEO by copying the card shop in. You'll get it in three ways:
 1. **Switch on what's already built.** Every SEO/AEO scheduled job in production is failing today, and most of the API keys are missing.
-2. **Fix about 20 content and technical gaps.** These are cheap and specific to Riddler Go.
+2. **Fix about 20 content and technical gaps.** These are cheap and specific to the event app.
 3. **Give AdminIgloo the packages it doesn't have yet.**
 
 **AdminIgloo doesn't have what it needs today.** On SEO and AEO it is the weakest of the three codebases:
-- `@adminigloo/aeo` 0.1.1 is a step down from what Riddler Go runs in its own code.
+- `@adminigloo/aeo` 0.1.1 is a step down from what the event app runs in its own code.
 - `@adminigloo/analytics` 0.1.0 is not published.
 - There is no package at all for metadata, structured data, robots, sitemap or llms.txt, and none for Google Search Console.
-- None of the three packages lets you rename its tables, so three of their table names clash with tables Riddler Go already has.
+- None of the three packages lets you rename its tables, so three of their table names clash with tables the event app already has.
 
-**The best source for the AdminIgloo packages is Riddler Go's own code, not Traildek's.** Riddler Go's version already enforces the monthly spend cap, uses the current Claude web-search tool, and checks citations against the domain as well as the brand name.
+**The best source for the AdminIgloo packages is the event app's own code, not the card shop's.** The event app's version already enforces the monthly spend cap, uses the current Claude web-search tool, and checks citations against the domain as well as the brand name.
 
-**Urgent, and not about SEO.** `CRON_SECRET` is missing from Riddler Go's production environment. I confirmed this with `vercel env ls production`, which lists `OPENAI_API_KEY` and the Resend variables but not `CRON_SECRET`. Without it, `lib/cron/auth.ts:42-45` rejects every scheduled job. The live-event jobs `start-live` and `complete-live` return 401 (`start-live/route.ts:35-36`, `complete-live/route.ts:37-38`). So scheduled events cannot start or finish automatically in production, and the client trial is tomorrow, 2026-10-09. I haven't checked whether the trial depends on that automatic start (INFERRED). Set the secret today (at least 32 characters, `env.ts:216`) and redeploy. That one step also turns on all four SEO/AEO jobs.
+**Urgent, and not about SEO.** `CRON_SECRET` is missing from the event app's production environment. I confirmed this with `vercel env ls production`, which lists `OPENAI_API_KEY` and the Resend variables but not `CRON_SECRET`. Without it, `lib/cron/auth.ts:42-45` rejects every scheduled job. The live-event jobs `start-live` and `complete-live` return 401 (`start-live/route.ts:35-36`, `complete-live/route.ts:37-38`). So scheduled events cannot start or finish automatically in production, and the client trial is tomorrow, 2026-10-09. I haven't checked whether the trial depends on that automatic start (INFERRED). Set the secret today (at least 32 characters, `env.ts:216`) and redeploy. That one step also turns on all four SEO/AEO jobs.
 
 ---
 
 ## 1. Capability matrix
 
 How to read it:
-- **Traildek:** ✓ good, ~ has it with defects, ✗ none.
+- **The card shop:** ✓ good, ~ has it with defects, ✗ none.
 - **AdminIgloo:** the package and version, "testbed" if it only exists in the AdminIgloo site, or NONE.
-- **Riddler Go:** BUILT, PARTIAL, PLANNED or MISSING.
+- **The event app:** BUILT, PARTIAL, PLANNED or MISSING.
 
 ### Classic SEO
 
-| Capability | Traildek | AdminIgloo | Riddler Go |
+| Capability | The card shop | AdminIgloo | The event app |
 |---|---|---|---|
 | Shared page-metadata helper | ~ `seo.ts:48-94`. Missing canonical falls back to the homepage; only 2 pages use it | NONE (create-app template only) | PARTIAL: written by hand on each page |
 | Site-wide title template | ~ brand appears twice in titles | testbed | PARTIAL: same doubling, verified at `layout.tsx:66` combined with `pricing:47`, `templates:27`, `templates/[slug]:31`, `use-cases/[slug]:30` |
@@ -49,7 +49,7 @@ How to read it:
 
 ### Structured data (schema.org JSON-LD)
 
-| Capability | Traildek | AdminIgloo | Riddler Go |
+| Capability | The card shop | AdminIgloo | The event app |
 |---|---|---|---|
 | Builder library | ✓ 13 builders, but no tests, no `@id`/`@graph` linking, no escaping | NONE (2 one-off emitters in testbed) | PARTIAL: `components/seo/schemas.ts` with a test |
 | Escaping `<` inside the script tag | ✗ (`JsonLd.tsx`, verified) | ✗ | ✗ (`JsonLd.tsx`, plain `JSON.stringify`, verified) |
@@ -69,7 +69,7 @@ How to read it:
 
 ### Answer engines (AI search)
 
-| Capability | Traildek | AdminIgloo | Riddler Go |
+| Capability | The card shop | AdminIgloo | The event app |
 |---|---|---|---|
 | llms.txt | ✓ refreshed hourly, built from the database | testbed (one line per feature) | PARTIAL: misses pricing, how-it-works, templates and use-cases |
 | llms-full.txt | ~ 75 KB, but the hard-coded text has drifted from the real pages | NONE | PARTIAL: 3.9 KB; no pricing, FAQ, templates or use-cases |
@@ -93,7 +93,7 @@ How to read it:
 
 ### Measurement, audits and reporting
 
-| Capability | Traildek | AdminIgloo | Riddler Go |
+| Capability | The card shop | AdminIgloo | The event app |
 |---|---|---|---|
 | Google Search Console import, nightly | ✓ no extra libraries, 16 tests | NONE | BUILT, but the job returns 503 and the 3 Search Console variables are unset |
 | Search Console URL Inspection / Sitemaps APIs, Bing Webmaster | ✗ | NONE | PLANNED (deferred) |
@@ -102,7 +102,7 @@ How to read it:
 | Lighthouse and bundle-size checks in CI | ~ runs against live production, includes a redirecting URL | NONE | MISSING (INFERRED from the inventories; not checked) |
 | First-party visitor analytics | ~ (`user_id` never written) | `analytics` ✓ no cookies (unpublished) | BUILT with a cookie; no rate limit on the beacon |
 | Change markers on charts | ✓ | `analytics` ✓ | BUILT |
-| Weekly digest with anomaly alerts | ✓ | NONE | BUILT; job returns 503; content waiting on Rachel's sign-off |
+| Weekly digest with anomaly alerts | ✓ | NONE | BUILT; job returns 503; content waiting on the client's sign-off |
 | AI-ready copy-paste report | ✓ | NONE | BUILT |
 | Revenue attributed to content | ✓ | NONE | MISSING |
 | Investor PDF / ad-spend tracking | ✓ | NONE | MISSING (not needed for a client) |
@@ -112,7 +112,7 @@ How to read it:
 
 ## 2. Your premise, corrected
 
-**What Riddler Go has:**
+**What the event app has:**
 - Everything marked BUILT above.
 - Four SEO/AEO scheduled jobs in `vercel.json` (verified): `aeo-citations` Saturdays 14:00 UTC, `gsc-pull` daily 06:00, `analytics-digest` Mondays 13:00, `site-audit` Mondays 07:00.
 - Ten tables. The schema files are verified: `db/schema/aeo.ts:34,62,110`, `analytics.ts:12,48,58,81`, `annotations.ts:19`, `gsc.ts:37`.
@@ -124,7 +124,7 @@ How to read it:
   - `CRON_SECRET`, so all jobs fail.
   - Anthropic, Perplexity and Gemini keys.
   - The 3 Search Console variables.
-  - The real competitor list and sign-off on the digest (both from Rachel).
+  - The real competitor list and sign-off on the digest (both from the client).
   - Any way for a host to list an event publicly (`isPubliclyListed` is never written; grep confirms).
 - **Technical SEO:**
   - www → bare-domain redirect.
@@ -152,7 +152,7 @@ How to read it:
 
 **A new `@adminigloo/seo` package with no database tables, so nothing can clash:**
 - A metadata builder that sets the canonical to the page itself, never adds the brand twice, and always merges the share image.
-- A JSON-LD library: all of Traildek's 13 builders plus WebSite, SoftwareApplication, Event, HowTo and Review/AggregateRating. Every node gets an `@id`, everything goes in one `@graph`, `<` is escaped as `\u003c`, and each builder has tests.
+- A JSON-LD library: all of the card shop's 13 builders plus WebSite, SoftwareApplication, Event, HowTo and Review/AggregateRating. Every node gets an `@id`, everything goes in one `@graph`, `<` is escaped as `\u003c`, and each builder has tests.
 - A robots policy builder. Its AI-bot list should come from the same list `analytics/crawlers.ts` uses, so the two can't drift.
 - A sitemap helper with real `lastmod`, image entries and splitting.
 - An llms.txt and llms-full.txt generator fed by a content registry, never hard-coded text.
@@ -170,12 +170,12 @@ How to read it:
   - orphan pages;
   - broken internal links.
 - Fetch pages in parallel.
-- Keep failure history ("failing since", resolved), Traildek-style.
+- Keep failure history ("failing since", resolved), card-shop-style.
 - Add a base-URL filter and a tenant column.
 
-**`@adminigloo/aeo` 0.2: rebuild it from Riddler Go's `lib/aeo`, about 1,860 lines:**
-- From Riddler Go: the 4 web-search engines, the model overrides, the enforced spending cap, the deadline-aware runner, sentiment, competitors and share of voice, the backfill, engine health, the heatmap, and question categories with seed lists.
-- From Traildek's ideas: the share-of-voice SQL and the engine-health and dashboard parts.
+**`@adminigloo/aeo` 0.2: rebuild it from the event app's `lib/aeo`, about 1,860 lines:**
+- From the event app: the 4 web-search engines, the model overrides, the enforced spending cap, the deadline-aware runner, sentiment, competitors and share of voice, the backfill, engine health, the heatmap, and question categories with seed lists.
+- From the card shop's ideas: the share-of-voice SQL and the engine-health and dashboard parts.
 - New:
   - cost tracking that includes the sentiment call and search fees;
   - stopping timed-out requests (AbortController);
@@ -186,16 +186,16 @@ How to read it:
 - Fix the tenant leaks (`index.ts:30-37, 66-73`) and the full-history scan in `queriesWithLatest`.
 
 **New `@adminigloo/search-console` package:**
-- Traildek's and Riddler Go's Search Console import (signs its own login, no Google library), with the impressions-weighted reports.
+- The card shop's and the event app's Search Console import (signs its own login, no Google library), with the impressions-weighted reports.
 - Later: device and country breakdowns, URL Inspection, Bing Webmaster.
 
 **`@adminigloo/analytics`:**
 - Publish it, with a README and CHANGELOG.
 - Add the AI hosts that are missing and `utm_source=chatgpt.com`.
-- Add a digest and anomaly engine (Traildek's `computeAnomalies`). This could be its own `@adminigloo/digest` package.
+- Add a digest and anomaly engine (the card shop's `computeAnomalies`). This could be its own `@adminigloo/digest` package.
 
 **Every package:**
-- Admin UI as display components that take plain data and fetch nothing, so they work with Riddler Go's server actions. Today the admin pages are tRPC-only.
+- Admin UI as display components that take plain data and fetch nothing, so they work with the event app's server actions. Today the admin pages are tRPC-only.
 - License-key enforcement.
 - Exact version pins and tarballs that can be vendored into a repo, because of the handoff below.
 
@@ -203,7 +203,7 @@ How to read it:
 
 The three clashes, all verified:
 
-| Table | Riddler Go | Package |
+| Table | The event app | Package |
 |---|---|---|
 | `aeo_queries` | `db/schema/aeo.ts:34-35` | `aeo/src/schema.ts:10-11`, adds a required `tenant_id` |
 | `analytics_sessions` | `analytics.ts:12` | `analytics/schema.ts:19` |
@@ -213,24 +213,24 @@ The TypeScript export names clash too (`aeoQueries`, `analyticsSessions`, `analy
 
 | Option | Upside | Downside |
 |---|---|---|
-| a. Package option to rename or namespace tables | Fixes the problem for every future app | Refactor of every package function (each one imports its tables directly). Riddler Go would still need a data migration to move onto the package's tables. |
-| **b. Adapters (packages define a storage interface; the app supplies its own tables)** | No migration and no risk to Riddler Go's data. Riddler Go already does this with the feedback board (`board-view.ts`). | The package has to be designed this way. |
-| c. Migrate Riddler Go's data into the package tables | One way of storing data | Risky data migration on client work just before a trial and a handoff. The visitor half would also mean switching from a cookie to no cookies. |
+| a. Package option to rename or namespace tables | Fixes the problem for every future app | Refactor of every package function (each one imports its tables directly). The event app would still need a data migration to move onto the package's tables. |
+| **b. Adapters (packages define a storage interface; the app supplies its own tables)** | No migration and no risk to the event app's data. The event app already does this with the feedback board (`board-view.ts`). | The package has to be designed this way. |
+| c. Migrate the event app's data into the package tables | One way of storing data | Risky data migration on client work just before a trial and a handoff. The visitor half would also mean switching from a cookie to no cookies. |
 
 **Recommendation: b now, plus a in the same refactor.**
 - Each package's core becomes pure logic plus a storage interface (`AeoStore`, `AuditStore`, `GscStore`).
 - Each package also ships a default Drizzle store built by a factory, for example `defineAeoTables({ prefix: "aig_" })`, with names you can configure.
-- New apps (create-app, the AdminIgloo site) use the default store. Riddler Go writes about 100-line adapters over `aeo_queries`, `ai_citation_log`, `gsc_daily`, `audit_findings` and `ai_crawler_hits`.
-- Riddler Go never imports the clashing tables, so it never runs a migration.
+- New apps (create-app, the AdminIgloo site) use the default store. The event app writes about 100-line adapters over `aeo_queries`, `ai_citation_log`, `gsc_daily`, `audit_findings` and `ai_crawler_hits`.
+- The event app never imports the clashing tables, so it never runs a migration.
 
 ## 4. Porting plan
 
 ### Phase 0: today, before the 2026-10-09 trial. Settings only, no code.
 
-1. Set `CRON_SECRET` (at least 32 characters) on Riddler Go's Production and Preview environments, then redeploy. This is critical for the trial; see the short answer.
-2. Deploy no SEO or AEO code to Riddler Go until the trial is over.
+1. Set `CRON_SECRET` (at least 32 characters) on the event app's Production and Preview environments, then redeploy. This is critical for the trial; see the short answer.
+2. Deploy no SEO or AEO code to the event app until the trial is over.
 
-### Phase 1: the week after the trial. Fixes in Riddler Go itself. Biggest lift, least risk.
+### Phase 1: the week after the trial. Fixes in the event app itself. Biggest lift, least risk.
 
 These are specific to the app; a package cannot fix a title string.
 
@@ -238,10 +238,10 @@ These are specific to the app; a package cannot fix a title string.
    - `ANTHROPIC_API_KEY`, `PERPLEXITY_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`.
    - Search Console: create a service account, add its email as a user on the Search Console property, then set `GSC_SERVICE_ACCOUNT_EMAIL`, `GSC_PRIVATE_KEY` and `GSC_PROPERTY`.
    - Verify the Search Console property by DNS.
-   - Get the real competitor list from Rachel (and her digest sign-off).
+   - Get the real competitor list from the client (and her digest sign-off).
 2. **Domain and pages:**
    - www → bare domain, a 308 set in Vercel's domain settings.
-   - Remove "— Riddler Go" from the 4 page titles.
+   - Remove the "— <app name>" suffix from the 4 page titles.
    - Add the share image back on `/pricing` and `/how-it-works`.
    - Metadata and canonical on `/join`.
    - Use-case pages into the sitemap and `MARKETING_PATHS`.
@@ -256,43 +256,43 @@ These are specific to the app; a package cannot fix a title string.
    - Add an `ai` traffic source.
 4. **Structured data:** escaping, WebSite, breadcrumbs, ItemList on `/templates` and `/use-cases`, Product/HowTo on template pages, and one Product per plan on `/pricing`.
 
-Riddler Go's plan workflow puts these in Section 12/22 follow-ups. No migrations except the traffic-source value, if `source` is an enum (INFERRED).
+The event app's plan workflow puts these in Section 12/22 follow-ups. No migrations except the traffic-source value, if `source` is an enum (INFERRED).
 
 ### Phase 2: AdminIgloo builds `@adminigloo/seo` 0.1 (no tables)
 
-- Test it in the AdminIgloo site, then on Riddler Go's staging.
-- Riddler Go then swaps `components/seo/schemas.ts`, `JsonLd.tsx`, its robots builder and `llms-content` over to the package.
+- Test it in the AdminIgloo site, then on the event app's staging.
+- The event app then swaps `components/seo/schemas.ts`, `JsonLd.tsx`, its robots builder and `llms-content` over to the package.
 - No migration and no new environment variables, except `INDEXNOW_KEY` once IndexNow lands. The key file is served at `/{key}.txt`.
 
 ### Phase 3: `@adminigloo/aeo` 0.2 and `seo-reports` 0.2, built storage-interface-first
 
-- Riddler Go replaces `lib/aeo/*` and the audit logic with package imports plus adapters over its existing tables.
+- The event app replaces `lib/aeo/*` and the audit logic with package imports plus adapters over its existing tables.
 - No migration. Its existing end-to-end tests (`e2e/admin/aeo-citations`, the vitest suites in `lib/aeo/__tests__`) are the acceptance gate.
 
 ### Phase 4: publish `@adminigloo/analytics` and build `search-console`
 
-- Riddler Go adopts only the crawler half: logging across the whole proxy, IP verification and the AI-coverage reports.
+- The event app adopts only the crawler half: logging across the whole proxy, IP verification and the AI-coverage reports.
 - Write either to `analytics_crawler_hits`, a free table name and the only new migration in this plan, or to `ai_crawler_hits` through an adapter.
-- Keep Riddler Go's own visitor analytics.
+- Keep the event app's own visitor analytics.
 - Move `lib/gsc` onto the package through an adapter over `gsc_daily`.
 
 ### Phase 5: digest and anomaly engine, display components, content
 
-- Then content work in Riddler Go: comparison pages ("Riddler Go vs GooseChase / Scavify / Let's Roam"), `/faq`, `/{orgSlug}` pages, a host control for listing events publicly, and programmatic long-tail pages.
+- Then content work in the event app: comparison pages ("<app> vs GooseChase / Scavify / Let's Roam"), `/faq`, `/{orgSlug}` pages, a host control for listing events publicly, and programmatic long-tail pages.
 - This is where answer-engine citations actually come from.
 
 ### Risks
 
-- **Handoff.** ADR-0014 already blocks the handoff on one package (`ADR-0014.md`, Consequences, verified). Every extra package Riddler Go depends on makes that worse.
-- Before each one is adopted, decide which handoff route it takes: a license plus a token the client owns, or vendored tarballs. Keep exact pins, and keep any package that Riddler Go adopts vendorable.
+- **Handoff.** ADR-0014 already blocks the handoff on one package (`ADR-0014.md`, Consequences, verified). Every extra package the event app depends on makes that worse.
+- Before each one is adopted, decide which handoff route it takes: a license plus a token the client owns, or vendored tarballs. Keep exact pins, and keep any package that the event app adopts vendorable.
 - If a token rotates, every build stops at the install step.
-- Package upgrades must re-run Riddler Go's end-to-end tests and its colour-contrast and tap-target checks.
+- Package upgrades must re-run the event app's end-to-end tests and its colour-contrast and tap-target checks.
 
 **Biggest lift for least risk:** Phase 0, then Phase 1 items 1 and 2. Of that, the keys, the redirects and the titles are done in under a day.
 
-## 5. Traildek (and AdminIgloo) defects not to copy
+## 5. The card shop (and AdminIgloo) defects not to copy
 
-### Traildek SEO
+### The card shop SEO
 
 1. The brand is added to titles twice.
 2. Pages without their own Open Graph block inherit the root's share tags.
@@ -307,7 +307,7 @@ Riddler Go's plan workflow puts these in Section 12/22 follow-ups. No migrations
 11. Lighthouse runs against live production and a redirecting URL.
 12. Three separate definitions of the base URL.
 
-### Traildek AEO and analytics
+### The card shop AEO and analytics
 
 13. The AI-crawler panel can never fill, because it relies on the browser beacon, which bots don't run.
 14. `bot_verified` and `sessions.user_id` are never written.
@@ -329,22 +329,22 @@ Riddler Go's plan workflow puts these in Section 12/22 follow-ups. No migrations
 
 ### Model IDs: no hard retirements, but some stale choices
 
-- Both Traildek (`aeoEngines.ts:84-89`) and Riddler Go (`engines.ts:84-87`) default to `gpt-4o`, `sonar`, `gemini-3.7-flash` and `claude-sonnet-4-6`.
+- Both the card shop (`aeoEngines.ts:84-89`) and the event app (`engines.ts:84-87`) default to `gpt-4o`, `sonar`, `gemini-3.7-flash` and `claude-sonnet-4-6`.
   - `claude-sonnet-4-6` is still served, but it is the previous generation; `claude-sonnet-5` is current.
   - `gemini-3.7-flash` and `gpt-4o` are not verified (INFERRED).
-- Traildek's sentiment check uses the dated id `claude-haiku-4-5-20251001`. Use the alias `claude-haiku-4-5`, as Riddler Go does (`engines.ts:91`).
-- Traildek's Claude engine uses the older search tool `webSearch_20250305` (`:483-486`, verified). Use `web_search_20260209`, as Riddler Go does (`engines.ts:432`).
+- The card shop's sentiment check uses the dated id `claude-haiku-4-5-20251001`. Use the alias `claude-haiku-4-5`, as the event app does (`engines.ts:91`).
+- The card shop's Claude engine uses the older search tool `webSearch_20250305` (`:483-486`, verified). Use `web_search_20260209`, as the event app does (`engines.ts:432`).
 - Store prices per model, not per engine, so an overridden model doesn't throw off cost figures.
 
-### Riddler Go and AdminIgloo
+### The event app and AdminIgloo
 
-- Riddler Go and the AdminIgloo site also inject unescaped JSON-LD.
-- Riddler Go counts AI sites as organic traffic.
+- The event app and the AdminIgloo site also inject unescaped JSON-LD.
+- The event app counts AI sites as organic traffic.
 - AdminIgloo's `robotsBlocks` gives false passes.
 - `aeo` 0.1.1 leaks across tenants.
 - The AdminIgloo site's AEO asker has no web search, so it measures what the model remembers from training, not live AI search.
 
-Most of the Riddler Go facts above (environment variables, cron routes, table collisions, titles, sitemap, slug redirects, robots files) I re-checked myself. These came from the inventories' live checks and I did not repeat them:
+Most of the event app facts above (environment variables, cron routes, table collisions, titles, sitemap, slug redirects, robots files) I re-checked myself. These came from the inventories' live checks and I did not repeat them:
 - the www duplicate site;
 - the manifest 404;
 - the missing share images on `/pricing` and `/how-it-works`;

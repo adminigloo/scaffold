@@ -226,14 +226,14 @@ test.
   - `packages/create-app/src/feature-proofs-emit.ts`: `suitesFor`,
     `company-rows.ts`, "nothing of A", the snapshot before and after, the
     negative control.
-- **Ask Lou** (`C:\Users\dalli\askLou\SquireSolutions`):
+- **The finance app** (`finance-app`):
   `src/server/utils/blob/privateBlob.ts` (a private Vercel Blob store, callers
   hold a pathname, never a URL; reads streamed through authorised code);
   `NotificationBubble.tsx` (a polling bell, 60 s); `cronFailureNotifier.ts`
   (email plus in-app, deduplicated).
-- **trailcards** (`C:\Users\dalli\trailcards`): `ImageUploader.tsx` (client-side
+- **The card shop** (`card-shop`): `ImageUploader.tsx` (client-side
   image work before upload), server-enforced type and size.
-- **Riddler Go** (`C:\Users\dalli\riddler-go`): the per-organisation pages and
+- **The event app** (`event-app`): the per-organisation pages and
   the dedupe-key unique index on its email table.
 
 ### What this chunk answers
@@ -1858,7 +1858,7 @@ interface AlertsBellProps {
   number up to 99, "99+" past it. `aria-label`: "Alerts" / "Alerts, 3 unread".
 - The count is fetched on mount, every `pollMs` while
   `document.visibilityState === "visible"`, and again on focus and on
-  becoming visible (Ask Lou's bubble, without the drift). **Idle backoff
+  becoming visible (the finance app's bubble, without the drift). **Idle backoff
   (review BO-25):** after 15 minutes with no pointer or keyboard input, the
   poll slows to every 10 minutes; the first input, a focus or becoming
   visible fetches at once and returns to `pollMs`. An office PC left on the
@@ -4026,7 +4026,7 @@ alert about the team opens the team page). Its test adds both.
   files on visits, estimates and invoices, the Files screen and its allowance),
   and 17.2's "Not included" verbatim. **DEPLOYMENT.md**: the two new crons,
   `FILES_ALLOWANCE_MB`, `FILES_LINK_SECRET`, and (review BO-19, Q1 resolved:
-  two stores, as Ask Lou's `privateBlob.ts` runs them, because a Vercel Blob
+  two stores, as the finance app's `privateBlob.ts` runs them, because a Vercel Blob
   store is public or private as a whole) these exact steps: "Keep the Blob
   store you have: it holds company logos. For photos and files, in the Vercel
   dashboard open Storage → Create → Blob, set its access to Private, and
@@ -5091,7 +5091,7 @@ change.
 ## 20. Open questions for the founder (builders: take the default and go on)
 
 1. **Vercel Blob: one store or two?** RESOLVED (review BO-19): two. A Vercel
-   Blob store is public or private as a whole; Ask Lou's `privateBlob.ts`
+   Blob store is public or private as a whole; the finance app's `privateBlob.ts`
    runs exactly this pair. `BLOB_PRIVATE_READ_WRITE_TOKEN` must be a
    different token from `BLOB_READ_WRITE_TOKEN` (the env check refuses the
    same one, review G9). DEPLOYMENT.md's steps are in 13.9.

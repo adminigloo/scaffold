@@ -4,20 +4,20 @@ Every repo was read only; nothing was changed.
 
 ## Bottom line
 
-- **Riddler Go excludes almost no internal traffic from its analytics.** It only drops automated browsers and localhost, and that check runs in the browser (`lib/tracking/beacon.ts:43-47`, commit 44f5785). Signed-in staff, Rachel's analytics consultant, staff test events and staff purchases on production all count.
-- **Riddler Go's history can be cleaned, partly.** Every report runs live against raw rows (there are no stored rollups), and visitors carry a 2-year cookie. The missing pieces are a link from visitor to user and an "internal" tag.
-- **Road Rally has the best model to copy.** It has one internal rule, an "include internal" toggle, and a count of what was excluded for each reason. It still leaks staff browsing that never logs an email, staff on personal Gmail accounts, and ad pixels.
-- **trailcards and the AdminIgloo package each cover one slice:**
-  - trailcards: test orders and non-production deployments.
+- **The event app excludes almost no internal traffic from its analytics.** It only drops automated browsers and localhost, and that check runs in the browser (`lib/tracking/beacon.ts:43-47`, commit 44f5785). Signed-in staff, the client's analytics consultant, staff test events and staff purchases on production all count.
+- **The event app's history can be cleaned, partly.** Every report runs live against raw rows (there are no stored rollups), and visitors carry a 2-year cookie. The missing pieces are a link from visitor to user and an "internal" tag.
+- **The legacy event app has the best model to copy.** It has one internal rule, an "include internal" toggle, and a count of what was excluded for each reason. It still leaks staff browsing that never logs an email, staff on personal Gmail accounts, and ad pixels.
+- **The card shop and the AdminIgloo package each cover one slice:**
+  - The card shop: test orders and non-production deployments.
   - AdminIgloo: signed-in staff, opt-out and automation.
   - The AdminIgloo package only drops traffic at intake. It has no tag and cannot clean history.
-- **Rachel's own wording was not found in any document.** The grep found only the Play Along "host is excluded" wording (`Host Dashboard Worksheet.md:275`, `LE View — Competitive Mode.md:49`, `RG Product Specification (1).txt:603`). The closest written record of her complaint is in Road Rally commit messages:
+- **The client's own wording was not found in any document.** The grep found only the Play Along "host is excluded" wording (`Host Dashboard Worksheet.md:275`, `LE View — Competitive Mode.md:49`, `RG Product Specification (1).txt:603`). The closest written record of her complaint is in the legacy event app's commit messages:
   - cb6462c1: "staff test teams were skewing the numbers"
   - a7a79cc3 (2026-10-06, not in your list, and the direct fix): "staff test teams like snowcat92 showed under 'Users who are registered'"
 
 ## 1. What exists in each codebase
 
-### Riddler Go
+### The event app
 
 **Where traffic gets dropped today**
 - **In the browser** (`lib/tracking/beacon.ts:43-47`): `navigator.webdriver`, plus `localhost` and `127.0.0.1`.
@@ -59,10 +59,10 @@ Every repo was read only; nothing was changed.
 **AI-crawler hits**
 - These match on user agent only and are never verified (`lib/tracking/ai-crawler-capture.ts:37`), so a faked user agent counts.
 
-### Road Rally (`C:\Users\dalli\riddler\MonoRepo`, branches staging and master)
+### The legacy event app (`legacy-event-app`, branches staging and master)
 
 **The rule** (`packages/backend-api/src/api/admin/_registrationReport.ts:88-98`)
-- Someone is internal if their account type is not `user`, or their email contains `riddlerroadrally`.
+- Someone is internal if their account type is not `user`, or their email contains `legacy-event`.
 - A deleted owner counts as external.
 
 **Excluded counts by reason**
@@ -84,7 +84,7 @@ Every repo was read only; nothing was changed.
 - **Ad pixels fire for staff.** Meta Purchase, CompleteRegistration and Floodlight have no internal check (`packages/web/src/api/_utils.ts:250-348`, loaded on production only per `layouts/v2/UserLayout.astro:10,185`).
 - The original rule is 79118e53 (2025-05-22).
 
-### trailcards
+### The card shop
 
 **Commit 828485e**
 - `orders.is_test` (migration 0017) is set when the order is created, for Stripe `livemode=false` or a non-production deployment.
@@ -114,11 +114,11 @@ Every repo was read only; nothing was changed.
 - It drops traffic only; there is no internal flag on `analytics_sessions`.
 - Visitor identity is cookieless (an HMAC with a daily salt, `schema.ts:24`), so a session can never be tied back to a person. Retroactive exclusion is impossible by design.
 - No IP list, no list of people, and no "excluded N" counts.
-- Its `analytics_sessions` table name clashes with Riddler Go's.
+- Its `analytics_sessions` table name clashes with the event app's.
 
-## 2. Where Riddler Go leaks, ranked
+## 2. Where the event app leaks, ranked
 
-1. **Staff, Rachel and the analytics consultant browsing marketing pages on production.** The beacon is mounted globally (`app/layout.tsx:98`) with no check of who is signed in.
+1. **Staff, the client and the analytics consultant browsing marketing pages on production.** The beacon is mounted globally (`app/layout.tsx:98`) with no check of who is signed in.
 2. **Anonymous staff visits before sign-in or after sign-out.** The cookie lasts 2 years but is never linked to a user.
 3. **Funnel stages fired by staff:**
    - publishing a test event (`event_published`)
@@ -141,22 +141,22 @@ These do not leak into production:
 
 Each rule is stored data with a type, a value, a reason label, who created it, when, and an optional date it applies from.
 
-1. **Role.** The host app passes an `isInternalUser(user)` callback. For Riddler Go that is `platformRole` in super, staff or analytics; for Road Rally it is type not equal to `user`.
-2. **Named people by user id.** This covers Rachel's "list of people".
+1. **Role.** The host app passes an `isInternalUser(user)` callback. For the event app that is `platformRole` in super, staff or analytics; for the legacy event app it is type not equal to `user`.
+2. **Named people by user id.** This covers the client's "list of people".
 3. **Email rules:**
    - exact addresses
-   - whole domains (`riddlergo.com`, `riddlerroadrally.com`, `adminigloo.com`)
-   - patterns: `+clerk_test`, `+test`, `@example.com`, a substring marker as Road Rally uses
+   - whole domains (`event-app.example.com`, `legacy-event.example.com`, `adminigloo.com`)
+   - patterns: `+clerk_test`, `+test`, `@example.com`, a substring marker as the legacy event app uses
    - matching is trimmed and lower-cased, with optional Gmail dot and plus folding
 4. **Organization and event flags:**
    - `organizations.is_internal` for staff workspaces and demo orgs
    - `events.is_test` that the host or staff can toggle, kept separate from staff-run real events such as the 2026-10-09 trial
-   - Road Rally-style "demo" and "in-house" reasons
-5. **Transactions.** `orders.is_test`, set automatically for Stripe `livemode=false`, simulated purchases, non-production deployments and orders placed by internal users or orgs, and toggleable with a note (the trailcards pattern).
+   - legacy-event-app-style "demo" and "in-house" reasons
+5. **Transactions.** `orders.is_test`, set automatically for Stripe `livemode=false`, simulated purchases, non-production deployments and orders placed by internal users or orgs, and toggleable with a note (the card shop pattern).
 6. **Device mark.**
    - A signed `?internal=1` link and an "exclude this browser" button set a long-lived first-party cookie (plus localStorage) that survives sign-out.
    - When an internal user signs in, the device is marked automatically.
-7. **IP/CIDR list.** Office and home addresses, matched at intake only. Neither Riddler Go nor AdminIgloo stores raw IPs, so the screen must say IP rules are not retroactive.
+7. **IP/CIDR list.** Office and home addresses, matched at intake only. Neither the event app nor AdminIgloo stores raw IPs, so the screen must say IP rules are not retroactive.
 8. **Environment and host.**
    - Not production, by `VERCEL_ENV` or `NODE_ENV`.
    - Request host not in the production allow-list (apex and www are both production; preview URLs, staging and localhost are not).
@@ -166,8 +166,8 @@ Each rule is stored data with a type, a value, a reason label, who created it, w
    - Server user agent: HeadlessChrome, Playwright, Chrome-Lighthouse, UptimeRobot, Pingdom, Checkly and similar.
    - A secret header for end-to-end or smoke runs against production.
 10. **Bots.** A separate "bot" tag, not "internal". Verify by IP range or reverse DNS where possible; the AdminIgloo package has `verify.ts`.
-11. **Shared logins** (Road Rally `guest`) and host-play or preview sessions (keep `countedSession`).
-12. **Reason precedence.** Rules are applied in a fixed order so the per-reason counts add up to the total excluded (Road Rally `exclusionOf`).
+11. **Shared logins** (the legacy event app `guest`) and host-play or preview sessions (keep `countedSession`).
+12. **Reason precedence.** Rules are applied in a fixed order so the per-reason counts add up to the total excluded (the legacy event app `exclusionOf`).
 
 ### B. Where to apply it: both at intake and at query time
 
@@ -183,7 +183,7 @@ Each rule is stored data with a type, a value, a reason label, who created it, w
 **At query time**
 - One `countedAudience()` predicate is used by every report, Web Vitals, the digest, the AI report, exports and platform counts.
 - Add a test that fails the build when a query reads the analytics tables without it (copy `host-play-exclusion.test.ts`).
-- In Riddler Go, add it to `inWindow()`, plus a separate join for Web Vitals.
+- In the event app, add it to `inWindow()`, plus a separate join for Web Vitals.
 
 **At the source, for data that leaves the app**
 - Suppress third-party pixels (Meta, Google Ads, Floodlight) for flagged browsers and users, because that data cannot be cleaned afterwards.
@@ -193,14 +193,14 @@ Each rule is stored data with a type, a value, a reason label, who created it, w
 1. **Store a visitor-to-internal link** (`analytics_internal_visitors`: visitor id, reason, rule id, marked at).
    - Flagging a visitor cleans all of their sessions, including the anonymous ones before sign-in, because the cookie lasts 2 years.
    - Store links only for internal people, not every customer, to keep data minimal.
-2. **Riddler Go backfill that works today.** Join the `session_events.properties` fields `eventId` and `orderId` (from `sketch_claimed`, `event_published` and `checkout_completed`) to events, orgs and orders owned by internal users. Mark those sessions, then mark every session from the same visitor. Historical browsing by staff who never converted cannot be found; say so on screen.
+2. **The event app backfill that works today.** Join the `session_events.properties` fields `eventId` and `orderId` (from `sketch_claimed`, `event_published` and `checkout_completed`) to events, orgs and orders owned by internal users. Mark those sessions, then mark every session from the same visitor. Historical browsing by staff who never converted cannot be found; say so on screen.
 3. **When a rule is added or changed:**
    - Re-classify history in batches, idempotently, with a progress indicator.
-   - Recompute any stored rollups for the affected days (trailcards `content_attribution_daily`; Riddler Go has none).
+   - Recompute any stored rollups for the affected days (the card shop `content_attribution_daily`; the event app has none).
    - Add a dated annotation automatically: "Internal rule added: N sessions excluded back to <date>".
    - Note the revision on the next digest.
 4. **Removing a rule restores the data.** Never hard-delete tagged rows.
-5. **Every card, the digest and the AI report show an exclusion line**, for example "Excluded: N sessions (staff X, test events Y, automation Z, dev W)" (Road Rally `totals.excluded`; trailcards `aiReport.ts:96`).
+5. **Every card, the digest and the AI report show an exclusion line**, for example "Excluded: N sessions (staff X, test events Y, automation Z, dev W)" (the legacy event app `totals.excluded`; the card shop `aiReport.ts:96`).
 
 ### D. Admin screens
 
@@ -208,7 +208,7 @@ Each rule is stored data with a type, a value, a reason label, who created it, w
 - **Preview before saving:** sessions, visitors, events and orders affected over 30 days, 90 days and all time, plus before/after KPIs.
 - **Audit log:** who, when, which rule, and its impact count.
 - **An "Include internal" toggle on each report.**
-  - It is not remembered between visits (Road Rally a7a79cc3).
+  - It is not remembered between visits (the legacy event app a7a79cc3).
   - A banner shows while it is on.
 - **Quick actions:**
   - mark this session or visitor as internal
@@ -217,7 +217,7 @@ Each rule is stored data with a type, a value, a reason label, who created it, w
   - copy the "mark my device" link
 - **Permissions.**
   - Super and staff edit rules.
-  - The `analytics` consultant role can view and toggle, but not edit, and sees emails masked (the Road Rally analyst-privacy pattern).
+  - The `analytics` consultant role can view and toggle, but not edit, and sees emails masked (the legacy event app analyst-privacy pattern).
 
 ### E. Privacy
 
@@ -225,8 +225,8 @@ Each rule is stored data with a type, a value, a reason label, who created it, w
 - Rule emails and the email/domain lists are stored normalized and shown masked to the analytics role. Optionally store an HMAC with an app secret for people outside staff.
 - Store visitor links only for flagged visitors.
 - The device-mark cookie is functional and first-party. That it needs no consent is INFERRED; confirm with legal.
-- Honor Global Privacy Control and Do Not Track separately. Riddler Go does not today.
-- Re-check Riddler Go's privacy page if visitor ids are ever linked to users more broadly (INFERRED).
+- Honor Global Privacy Control and Do Not Track separately. The event app does not today.
+- Re-check the event app's privacy page if visitor ids are ever linked to users more broadly (INFERRED).
 
 ### F. Which metrics it must cover
 
@@ -266,13 +266,13 @@ AI-crawler hits are bots, not people, so they need verification, not internal ex
 |---|---|
 | Google Search Console | Staff brand searches and clicks are counted at Google |
 | AEO citations | External engines' answers; our own probe queries are internal by definition |
-| Meta, Google Ads, Floodlight conversions (Road Rally) | Can only be prevented at the source |
+| Meta, Google Ads, Floodlight conversions (the legacy event app) | Can only be prevented at the source |
 | Stripe dashboard, Clerk user counts, Resend open rates, backlink tools, Vercel Analytics if enabled | Kept outside the app |
 | Digests already emailed | Already delivered |
 
 The screen should label these as unfiltered.
 
-### H. Changes Riddler Go needs (all additive)
+### H. Changes the event app needs (all additive)
 
 **Schema**
 - `analytics_sessions.is_internal` and `internal_reason`
@@ -288,4 +288,4 @@ The screen should label these as unfiltered.
 - Add the build-failing test.
 
 **Package naming**
-- Make the package's table prefix configurable, because `analytics_sessions` clashes with Riddler Go's table.
+- Make the package's table prefix configurable, because `analytics_sessions` clashes with the event app's table.
