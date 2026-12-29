@@ -1,5 +1,11 @@
 # @adminigloo/estimator-widget
 
+## 0.11.2
+
+### Patch Changes
+
+- c5fd518: Comments name no client, owner or project any more ("an earlier app", "a fan site", "a glass shop", "a back office" instead). No behavior change.
+
 ## 0.7.3
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @adminigloo/assistant
 
+## 0.12.1
+
+### Patch Changes
+
+- 9e9de4f: README: documents the second handler, your own site's assistant for your staff: the same `createAssistantHandlers` with a fixed `tenantId: ASSISTANT_PLATFORM` (`"*"`) instead of `resolveTenant`, its own `authorize` on staff keys, mounted on a route of its own (`/api/admin/assistant` in a project made with create-app). No code changed.
+- c5fd518: Comments name no client, owner or project any more ("an earlier app", "a fan site", "a glass shop", "a back office" instead). No behavior change.
+- Updated dependencies [7246cc7]
+  - @adminigloo/provider@0.1.1
+
 ## 0.12.0
 
 ### Minor Changes

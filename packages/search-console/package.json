@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/search-console",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Google Search Console for an app's own site, kept in the app's own Postgres: a nightly pull of Search Analytics (clicks, impressions, CTR and position by query and page) and URL Inspection (\"is this page actually on Google\"), with date-window helpers for the SEO & AEO report. No googleapis SDK — a service-account JWT signed with node:crypto.",
   "license": "UNLICENSED",
   "type": "module",

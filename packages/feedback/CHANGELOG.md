@@ -1,5 +1,11 @@
 # @adminigloo/feedback
 
+## 0.15.2
+
+### Patch Changes
+
+- a628981: Comments, the README and test fixtures name no earlier app, person or commit any more ("an earlier app" instead). No behavior change.
+
 ## 0.15.0
 
 ### Minor Changes

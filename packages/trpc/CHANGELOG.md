@@ -1,5 +1,16 @@
 # @adminigloo/trpc
 
+## 0.3.4
+
+### Patch Changes
+
+- 0.3.3 is skipped: that number was published on 2026-12-03 from a feature branch that never reached main, so this release from main takes the next one.
+- 7246cc7: Comments name no client, owner or project any more ("an earlier app" instead). No behavior change.
+- Updated dependencies [c5fd518]
+- Updated dependencies [c5fd518]
+  - @adminigloo/auth@0.2.2
+  - @adminigloo/observability@0.2.3
+
 ## 0.3.2
 
 ### Patch Changes

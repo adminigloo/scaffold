@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/site-assistant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A public, anonymous AI chat for a marketing site that answers from the site's own pages and is checked before anyone reads it: a plain-code honesty check that drops a price, a timeline, a promise, an invented client, an unknown link or a claim of doing what it can't, and adds at most one vetted line; a signed visitor cookie and signed replies so history can't be forged; four fail-closed caps and the answer's worst case booked before the model is asked; one JSON route with everything app-specific injected. No key, no environment reads, no default secret.",
   "license": "UNLICENSED",
   "type": "module",

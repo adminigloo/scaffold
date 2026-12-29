@@ -1,5 +1,13 @@
 # @adminigloo/commerce
 
+## 0.5.4
+
+### Patch Changes
+
+- c5fd518: Comments name no client, owner or project any more ("an earlier app", "a fan site", "a glass shop", "a back office" instead). No behavior change.
+- Updated dependencies [c5fd518]
+  - @adminigloo/stripe@0.9.1
+
 ## 0.5.0
 
 ### Minor Changes

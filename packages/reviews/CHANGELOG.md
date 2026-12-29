@@ -1,5 +1,11 @@
 # @adminigloo/reviews
 
+## 0.1.2
+
+### Patch Changes
+
+- a628981: The README credits its reference code to "one client app" instead of naming it. No behavior change.
+
 ## 0.1.1
 
 ### Patch Changes

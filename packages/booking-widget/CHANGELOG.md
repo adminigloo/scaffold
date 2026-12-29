@@ -1,5 +1,11 @@
 # @adminigloo/booking-widget
 
+## 0.6.1
+
+### Patch Changes
+
+- a628981: Comments, the README example and test fixtures use a made-up host name ("Jordan") instead of a real person's. No behavior change.
+
 ## 0.4.1
 
 ### Patch Changes

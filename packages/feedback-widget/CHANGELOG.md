@@ -1,5 +1,11 @@
 # @adminigloo/feedback-widget
 
+## 0.7.3
+
+### Patch Changes
+
+- a628981: Comments and test fixtures name no earlier app, person or commit any more ("an earlier app" instead). No behavior change.
+
 ## 0.7.2
 
 ### Patch Changes

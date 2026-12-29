@@ -1,5 +1,13 @@
 # @adminigloo/tenancy
 
+## 0.9.3
+
+### Patch Changes
+
+- c5fd518: Comments name no client, owner or project any more ("an earlier app", "a fan site", "a glass shop", "a back office" instead). No behavior change.
+- Updated dependencies [c5fd518]
+  - @adminigloo/auth@0.2.2
+
 ## 0.9.1
 
 ### Patch Changes

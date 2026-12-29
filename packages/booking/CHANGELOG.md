@@ -1,5 +1,11 @@
 # @adminigloo/booking
 
+## 0.5.3
+
+### Patch Changes
+
+- a628981: Comments, the README and test fixtures name no earlier app, client or person any more ("the earlier scheduler", a made-up host "Jordan"). No behavior change.
+
 ## 0.5.2
 
 ### Patch Changes

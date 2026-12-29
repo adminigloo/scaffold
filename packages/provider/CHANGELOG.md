@@ -1,5 +1,11 @@
 # @adminigloo/provider
 
+## 0.1.1
+
+### Patch Changes
+
+- 7246cc7: Comments name no client, owner or project any more ("an earlier app" instead). No behavior change.
+
 ## 0.1.0
 
 ### Minor Changes

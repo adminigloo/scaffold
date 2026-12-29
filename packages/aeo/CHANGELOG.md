@@ -1,5 +1,11 @@
 # @adminigloo/aeo
 
+## 0.4.2
+
+### Patch Changes
+
+- a628981: A comment's example domain is a reserved one (`acmeglass.test`) instead of a client's. No behavior change.
+
 ## 0.4.0
 
 ### Minor Changes

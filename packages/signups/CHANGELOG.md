@@ -1,5 +1,11 @@
 # @adminigloo/signups
 
+## 0.1.2
+
+### Patch Changes
+
+- a628981: Comments and the README credit the sign-up design to "earlier apps" instead of naming them or their commits. No behavior change.
+
 ## 0.1.1
 
 ### Patch Changes

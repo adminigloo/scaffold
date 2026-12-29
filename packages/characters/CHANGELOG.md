@@ -1,5 +1,11 @@
 # @adminigloo/characters
 
+## 0.2.1
+
+### Patch Changes
+
+- c5fd518: The README, the package description and the comments name no client project any more ("a fan site's keepers" instead). No behavior change.
+
 ## 0.2.0
 
 ### Minor Changes

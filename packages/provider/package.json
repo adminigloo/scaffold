@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/provider",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The seam between an assistant and the model that answers it: neutral messages, events and usage (ProviderAdapter, ProviderRequest), the Anthropic adapter with two prompt-cache breakpoints and thinking off on request, and a scripted fake provider for tests. No dependencies; the app builds the client and owns the key, and this package never reads one.",
   "license": "UNLICENSED",
   "type": "module",

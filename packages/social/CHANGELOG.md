@@ -1,5 +1,11 @@
 # @adminigloo/social
 
+## 0.8.2
+
+### Patch Changes
+
+- c5fd518: The README, the CHANGELOG and the comments name no client project any more ("a fan site's LinkedIn post", "an earlier app" instead). No behavior change.
+
 ## 0.7.6
 
 ### Patch Changes
