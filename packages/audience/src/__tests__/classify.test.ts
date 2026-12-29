@@ -47,10 +47,10 @@ const CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.
 
 describe("every rule kind matches what it names, and nothing else", () => {
   it("user: the user id, exactly", () => {
-    const r = rule("user", "user_rachel");
-    expect(classify({ userId: "user_rachel" }, opts([r]))).toMatchObject({ reason: "named_user", ruleId: r.id });
-    expect(classify({ userId: "user_rachel2" }, opts([r]))).toBeNull();
-    expect(classify({ userId: "USER_RACHEL" }, opts([r]))).toBeNull();
+    const r = rule("user", "user_robin");
+    expect(classify({ userId: "user_robin" }, opts([r]))).toMatchObject({ reason: "named_user", ruleId: r.id });
+    expect(classify({ userId: "user_robin2" }, opts([r]))).toBeNull();
+    expect(classify({ userId: "USER_ROBIN" }, opts([r]))).toBeNull();
   });
 
   it("email: trimmed, lower-cased, Gmail dots and +tags folded", () => {
@@ -71,22 +71,22 @@ describe("every rule kind matches what it names, and nothing else", () => {
   });
 
   it("email_domain: the domain and its subdomains, never a lookalike", () => {
-    const r = rule("email_domain", "riddlergo.com");
-    expect(reasonOf({ email: "rachel@riddlergo.com" }, opts([r]))).toBe("domain");
-    expect(reasonOf({ email: "ops@mail.riddlergo.com" }, opts([r]))).toBe("domain");
-    expect(reasonOf({ email: "x@notriddlergo.com" }, opts([r]))).toBeNull();
-    expect(reasonOf({ email: "x@riddlergo.com.evil.io" }, opts([r]))).toBeNull();
+    const r = rule("email_domain", "acmehunts.example");
+    expect(reasonOf({ email: "robin@acmehunts.example" }, opts([r]))).toBe("domain");
+    expect(reasonOf({ email: "ops@mail.acmehunts.example" }, opts([r]))).toBe("domain");
+    expect(reasonOf({ email: "x@notacmehunts.example" }, opts([r]))).toBeNull();
+    expect(reasonOf({ email: "x@acmehunts.example.evil.io" }, opts([r]))).toBeNull();
   });
 
   it("email_pattern: a substring, or a glob over the whole address", () => {
-    const sub = rule("email_pattern", "riddlerroadrally");
-    expect(reasonOf({ email: "qa.riddlerroadrally@gmail.com" }, opts([sub]))).toBe("pattern");
+    const sub = rule("email_pattern", "acmerally");
+    expect(reasonOf({ email: "qa.acmerally@gmail.com" }, opts([sub]))).toBe("pattern");
     const glob = rule("email_pattern", "qa-*@*");
     expect(reasonOf({ email: "qa-17@foo.io" }, opts([glob]))).toBe("pattern");
     expect(reasonOf({ email: "xqa-17@foo.io" }, opts([glob]))).toBeNull();
     // A pattern is matched on the UNFOLDED address, so a Gmail +tag survives.
     const plus = rule("email_pattern", "+qa@");
-    expect(reasonOf({ email: "dallin+qa@gmail.com" }, opts([plus]))).toBe("pattern");
+    expect(reasonOf({ email: "jordan+qa@gmail.com" }, opts([plus]))).toBe("pattern");
   });
 
   it("org, event, order: by id", () => {
@@ -120,15 +120,15 @@ describe("every rule kind matches what it names, and nothing else", () => {
   });
 
   it("host: an allow-list — once one exists, every other host is non-production", () => {
-    const prod = rule("host", "riddlergo.com");
-    const www = rule("host", "www.riddlergo.com");
-    expect(reasonOf({ host: "riddlergo.com" }, opts([prod, www]))).toBeNull();
-    expect(reasonOf({ host: "WWW.riddlergo.com:443" }, opts([prod, www]))).toBeNull();
-    expect(reasonOf({ host: "staging.riddlergo.com" }, opts([prod, www]))).toBe("non_production");
+    const prod = rule("host", "acmehunts.example");
+    const www = rule("host", "www.acmehunts.example");
+    expect(reasonOf({ host: "acmehunts.example" }, opts([prod, www]))).toBeNull();
+    expect(reasonOf({ host: "WWW.acmehunts.example:443" }, opts([prod, www]))).toBeNull();
+    expect(reasonOf({ host: "staging.acmehunts.example" }, opts([prod, www]))).toBe("non_production");
     // No host known: fails open (counted).
     expect(reasonOf({ host: null }, opts([prod]))).toBeNull();
     // No allow-list at all: only the defaults' deny-list applies.
-    expect(reasonOf({ host: "staging.riddlergo.com" }, opts([]))).toBeNull();
+    expect(reasonOf({ host: "staging.acmehunts.example" }, opts([]))).toBeNull();
   });
 
   it("user_agent: a case-insensitive substring", () => {
@@ -157,8 +157,8 @@ describe("the app's callback", () => {
 
 describe("defaults with no configuration", () => {
   it("test sign-ups and reserved domains", () => {
-    expect(reasonOf({ email: "dallin+clerk_test@example.com" }, opts([], { defaults: ALL }))).toBe("domain");
-    expect(reasonOf({ email: "dallin+clerk_test@gmail.com" }, opts([], { defaults: ALL }))).toBe("pattern");
+    expect(reasonOf({ email: "jordan+clerk_test@example.com" }, opts([], { defaults: ALL }))).toBe("domain");
+    expect(reasonOf({ email: "jordan+clerk_test@gmail.com" }, opts([], { defaults: ALL }))).toBe("pattern");
     expect(reasonOf({ email: "qa+test@gmail.com" }, opts([], { defaults: ALL }))).toBe("pattern");
     for (const email of ["a@example.org", "a@example.net", "a@shop.test", "a@x.invalid", "a@dev.localhost"]) {
       expect(reasonOf({ email }, opts([], { defaults: ALL })), email).toBe("domain");
@@ -168,10 +168,10 @@ describe("defaults with no configuration", () => {
   });
 
   it("non-production hosts, and the app's own flag", () => {
-    for (const host of ["localhost:3000", "127.0.0.1", "[::1]:3000", "riddler-go-git-main-x.vercel.app", "app.localhost"]) {
+    for (const host of ["localhost:3000", "127.0.0.1", "[::1]:3000", "acme-hunts-git-main-x.vercel.app", "app.localhost"]) {
       expect(reasonOf({ host }, opts([], { defaults: ALL })), host).toBe("non_production");
     }
-    expect(reasonOf({ host: "riddlergo.com" }, opts([], { defaults: ALL }))).toBeNull();
+    expect(reasonOf({ host: "acmehunts.example" }, opts([], { defaults: ALL }))).toBeNull();
     expect(reasonOf({ nonProduction: true }, opts([], { defaults: NONE }))).toBe("non_production");
   });
 
@@ -233,8 +233,8 @@ describe("precedence: the first reason wins, so per-reason counts add up", () =>
   it("an actor matching everything is counted once, under the highest reason — and peeling reasons off walks down the order", () => {
     const rules = [
       rule("user", "u1"),
-      rule("email", "jane@riddlergo.com"),
-      rule("email_domain", "riddlergo.com"),
+      rule("email", "jane@acmehunts.example"),
+      rule("email_domain", "acmehunts.example"),
       rule("email_pattern", "jane@"),
       rule("org", "o1"),
       rule("event", "e1"),
@@ -248,7 +248,7 @@ describe("precedence: the first reason wins, so per-reason counts add up", () =>
       nonProduction: true,
       roleLabel: "staff",
       userId: "u1",
-      email: "jane@riddlergo.com",
+      email: "jane@acmehunts.example",
       orgIds: ["o1"],
       eventId: "e1",
       orderId: "x1",
@@ -270,9 +270,9 @@ describe("precedence: the first reason wins, so per-reason counts add up", () =>
     }
     // Remove the exact-email rule, then the domain, then the pattern…
     let remaining = rules.filter((r) => r.kind !== "email" && r.kind !== "user");
-    expect(reasonOf({ ...facts, email: "jane@riddlergo.com" }, opts(remaining))).toBe("domain");
+    expect(reasonOf({ ...facts, email: "jane@acmehunts.example" }, opts(remaining))).toBe("domain");
     remaining = remaining.filter((r) => r.kind !== "email_domain");
-    expect(reasonOf({ ...facts, email: "jane@riddlergo.com" }, opts(remaining))).toBe("pattern");
+    expect(reasonOf({ ...facts, email: "jane@acmehunts.example" }, opts(remaining))).toBe("pattern");
     expect(reasonOf(facts, opts(remaining))).toBe("org");
     delete facts.orgIds;
     expect(reasonOf(facts, opts(remaining))).toBe("event");
@@ -333,21 +333,21 @@ describe("what each reason marks", () => {
 
 describe("a production-host miss belongs to the host rules that caused it", () => {
   it("one match per host rule, so removing a mistyped rule takes its marks away; a list in code owns its own", () => {
-    const www = rule("host", "www.riddlergo.com");
-    const staging = rule("host", "staging.riddlergo.com");
-    const all = allMatches({ host: "riddlergo.com" }, opts([www, staging]));
+    const www = rule("host", "www.acmehunts.example");
+    const staging = rule("host", "staging.acmehunts.example");
+    const all = allMatches({ host: "acmehunts.example" }, opts([www, staging]));
     expect(all.map((m) => [m.reason, m.ruleId])).toEqual([
       ["non_production", www.id],
       ["non_production", staging.id],
     ]);
-    const withCode = allMatches({ host: "riddlergo.com" }, opts([www], { productionHosts: ["app.riddlergo.com"] }));
+    const withCode = allMatches({ host: "acmehunts.example" }, opts([www], { productionHosts: ["app.acmehunts.example"] }));
     expect(withCode.map((m) => m.ruleId)).toEqual([null, www.id]);
     // The default deny-list (localhost, previews) is no rule's doing.
     expect(allMatches({ host: "localhost" }, opts([www], { defaults: ALL })).map((m) => m.ruleId)).toEqual([null]);
   });
 });
 
-describe("numeric ids (Road Rally's users are integers)", () => {
+describe("numeric ids (a MySQL app's users are integers)", () => {
   it("a user rule and an org rule match a numeric id by its digits", () => {
     expect(ruleMatchesUser(rule("user", "42"), { id: 42 }, true)).toBe(true);
     expect(ruleMatchesUser(rule("org", "7"), { id: 42, orgIds: [7] }, true)).toBe(true);

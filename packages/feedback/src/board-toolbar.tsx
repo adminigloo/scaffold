@@ -31,7 +31,7 @@ import type { FeedbackFacetsWire } from "./board-client";
 import { BoardStyles, useBoardStyles } from "./board-styles";
 
 /**
- * The board's toolbar (0.11.0): Ask Lou's support-board filters — a search
+ * The board's toolbar (0.11.0): an earlier app's support-board filters — a search
  * box, a multi-select dropdown per field with a count beside each choice,
  * quick filters (Mine, Unassigned, Critical), the active filters as chips you
  * can remove one at a time, Clear, and "Showing X of Y" — with its rough
@@ -701,7 +701,7 @@ export function BoardToolbar({
   const searchId = useId();
 
   // A search that changed from OUTSIDE the box (a link, Back, Clear, a
-  // restored filter) shows in the box — Ask Lou's box went stale here.
+  // restored filter) shows in the box — the earlier app's box went stale here.
   if (filters.q !== committed.current) {
     committed.current = filters.q;
     if (draft !== filters.q) setDraft(filters.q);

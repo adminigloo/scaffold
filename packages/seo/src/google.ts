@@ -9,7 +9,7 @@
  * in the characters a real one uses). It is never checked against Google's
  * API, which would need a key and a network call — the point here is to keep
  * a review link off, with no network access, until a real one has been set
- * (gs-glass's `business-info.ts`: `GOOGLE_PLACE_ID` stays `null` until the
+ * (an earlier app's `business-info.ts`: `GOOGLE_PLACE_ID` stays `null` until the
  * business has its own verified profile).
  */
 

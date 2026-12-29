@@ -71,7 +71,7 @@ describe("bookingEmailTemplates", () => {
     expect(bookingEmailTemplates.map((template) => template.key).sort()).toEqual([...keys].sort());
     for (const template of bookingEmailTemplates) {
       expect(Object.keys(template).sort()).toEqual(["audience", "body", "key", "subject"]);
-      expect(`${template.subject}\n${template.body}`).not.toMatch(/Maya|AdminIgloo/i);
+      expect(`${template.subject}\n${template.body}`).not.toMatch(/Maya Lopez|AdminIgloo/i);
       expect(template.audience).toBe(template.key === "booking_host_notice" ? "host" : "invitee");
     }
     expect(bookingEmailTemplate("booking_reminder").subject).toMatch(/^Reminder:/);

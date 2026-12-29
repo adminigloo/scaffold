@@ -6,7 +6,7 @@ import { SeoError } from "./errors.js";
  * Every node the builders make carries a stable `@id`, and `graph()` puts a
  * page's nodes into ONE `@graph` that links by `@id` (the WebPage is part of
  * the WebSite, published by the Organization, with its BreadcrumbList), where
- * trailcards emitted unlinked blocks and two unrelated TouristAttraction nodes
+ * an earlier app emitted unlinked blocks and two unrelated TouristAttraction nodes
  * for one trail.
  *
  * `serializeJsonLd` escapes `<` as `\u003c` (and `>`, `&`, U+2028, U+2029),

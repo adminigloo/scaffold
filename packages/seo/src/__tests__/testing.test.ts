@@ -84,7 +84,7 @@ describe("titleFits", () => {
     expect(result).toEqual({ ok: true, title: "Shower Doors | Acme Glass", length: 25, max: 60, hasBrand: true, issues: [] });
   });
 
-  it("fails a title over 60 characters, as a client app's 69-character home title did", () => {
+  it("fails a title over 60 characters, as one shop's 69-character home title did", () => {
     const long = "Shower Doors, Mirrors & Glass Installation in Utah | Acme Glass";
     const result = titleFits(long);
     expect(result.ok).toBe(false);
@@ -178,8 +178,8 @@ describe("assertMetadataFits", () => {
 });
 
 /**
- * Modeled on a hiking site's page-titles.test.ts (one it.each for length and
- * brand, a second for uniqueness) and a puzzle site's seed-posts.test.ts, now
+ * Modeled on two earlier apps' page-titles.test.ts (one it.each for length and
+ * brand, a second for uniqueness) and seed-posts.test.ts, now
  * as one reusable check instead of two hand-written ones per project.
  */
 describe("expectTitlesFit", () => {
@@ -232,7 +232,7 @@ describe("assertTitlesFit", () => {
   });
 });
 
-/** Modeled on a hiking site's llms-claims.test.ts: a project's own banned-phrase list, checked against text it renders. */
+/** Modeled on an earlier app's llms-claims.test.ts: a project's own banned-phrase list, checked against text it renders. */
 describe("expectNoBannedClaims", () => {
   it("passes text that names none of the banned phrases", () => {
     expect(expectNoBannedClaims("Illustrated hiking trail cards.", ["gpx", "turn-by-turn", "colorado"])).toEqual({ ok: true, matches: [] });

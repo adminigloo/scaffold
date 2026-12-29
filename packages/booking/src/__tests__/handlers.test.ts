@@ -26,10 +26,10 @@ async function seedTenant(options: { busyIcsUrl?: string } = {}) {
   const tenantId = tenant("wire");
   const ctx = { db: t.db, tenantId, now: NOW };
   const host = await upsertHost(ctx, {
-    displayName: "Dallin",
-    email: "dallin@adminigloo.com",
+    displayName: "Jordan",
+    email: "jordan@adminigloo.com",
     timezone: "America/Denver",
-    meetingLink: "https://meet.example.com/dallin",
+    meetingLink: "https://meet.example.com/jordan",
     ...(options.busyIcsUrl ? { busyIcsUrl: options.busyIcsUrl } : {}),
   });
   await setWeeklyAvailability(ctx, {
@@ -78,7 +78,7 @@ describe("the wire contract", () => {
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
     expect(await res.json()).toEqual({
       sandbox: false,
-      hostDisplayName: "Dallin",
+      hostDisplayName: "Jordan",
       hostTimezone: "America/Denver",
       types: [
         {
@@ -143,7 +143,7 @@ describe("the wire contract", () => {
       ].sort(),
     );
     expect(booked.booking.typeKey).toBe("intro");
-    expect(JSON.stringify(booked)).not.toContain("dallin@adminigloo.com");
+    expect(JSON.stringify(booked)).not.toContain("jordan@adminigloo.com");
 
     const token = booked.manageToken;
     const manage = await handle(get(`/v1/manage/${token}`));
@@ -372,7 +372,7 @@ describe("tenancy, CORS and the license gate", () => {
     });
     expect((await handle(get("/v1/config"))).status).toBe(404);
     const ok = await handle(new Request(`${BASE}/v1/config`, { headers: { "x-tenant": a.tenantId } }));
-    expect(((await ok.json()) as { hostDisplayName: string }).hostDisplayName).toBe("Dallin");
+    expect(((await ok.json()) as { hostDisplayName: string }).hostDisplayName).toBe("Jordan");
     const other = await handle(new Request(`${BASE}/v1/config`, { headers: { "x-tenant": "nobody-here" } }));
     expect(((await other.json()) as { types: unknown[] }).types).toEqual([]);
   });
@@ -462,7 +462,7 @@ describe("sandbox", () => {
       manageToken: string;
     };
     const google = new URL(booked.booking.googleCalendarUrl).searchParams;
-    expect(google.get("text")).toBe("[Sandbox — not a real booking] Intro call with Dallin");
+    expect(google.get("text")).toBe("[Sandbox — not a real booking] Intro call with Jordan");
     expect(google.get("details")).toBe(
       "This was made in a live demo. Nothing was booked and nobody will join.\n\nBook a real call: https://site.test/book",
     );
@@ -472,7 +472,7 @@ describe("sandbox", () => {
     const ics = await handle(get(`/v1/manage/${booked.manageToken}/ics`));
     expect(ics.headers.get("content-disposition")).toBe('attachment; filename="sandbox-not-a-real-booking.ics"');
     const text = (await ics.text()).replace(/\r\n /g, "");
-    expect(text).toContain("SUMMARY:[Sandbox — not a real booking] Intro call with Dallin");
+    expect(text).toContain("SUMMARY:[Sandbox — not a real booking] Intro call with Jordan");
     expect(text).toContain("STATUS:TENTATIVE");
     expect(text).toContain("TRANSP:TRANSPARENT");
     expect(text).not.toMatch(/ORGANIZER|ATTENDEE|LOCATION|URL:/);
@@ -484,7 +484,7 @@ describe("sandbox", () => {
       booking: { googleCalendarUrl: string };
       manageToken: string;
     };
-    expect(new URL(realBooked.booking.googleCalendarUrl).searchParams.get("text")).toBe("Intro call with Dallin");
+    expect(new URL(realBooked.booking.googleCalendarUrl).searchParams.get("text")).toBe("Intro call with Jordan");
     const realIcs = await (await real.handle(get(`/v1/manage/${realBooked.manageToken}/ics`))).text();
     expect(realIcs).toContain("STATUS:CONFIRMED");
     expect(realIcs).toContain("ORGANIZER");
@@ -671,15 +671,15 @@ describe("emails off, and a contact address", () => {
   it("a video call with no meeting link says who sends it — and nothing about email", async () => {
     const tenantId = tenant("nolink");
     const ctx = { db: t.db, tenantId, now: NOW };
-    const host = await upsertHost(ctx, { displayName: "Dallin", email: "dallin@adminigloo.com", timezone: "America/Denver" });
+    const host = await upsertHost(ctx, { displayName: "Jordan", email: "jordan@adminigloo.com", timezone: "America/Denver" });
     await setWeeklyAvailability(ctx, { hostId: host.id, windows: [{ dayOfWeek: 1, startMinute: 540, endMinute: 1020 }] });
     await upsertType(ctx, { key: "intro", name: "Intro call", durationMinutes: 30, media: ["video"] });
     const { handle } = handlers(tenantId);
     const booked = (await (await handle(post("/v1/book", bookBody()))).json()) as { booking: { googleCalendarUrl: string }; manageToken: string };
     const details = new URL(booked.booking.googleCalendarUrl).searchParams.get("details") ?? "";
-    expect(details).toMatch(/^Video call — Dallin will send you the link before the call\./);
+    expect(details).toMatch(/^Video call — Jordan will send you the link before the call\./);
     const ics = (await (await handle(get(`/v1/manage/${booked.manageToken}/ics`))).text()).replace(/\r\n /g, "");
-    expect(ics).toContain("Dallin will send you the link before the call.");
+    expect(ics).toContain("Jordan will send you the link before the call.");
     expect(`${details}\n${ics}`).not.toMatch(/by email|follows by email/i);
   });
 });

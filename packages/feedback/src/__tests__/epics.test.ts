@@ -157,7 +157,7 @@ describe("making and editing an epic", () => {
   });
 });
 
-describe("an epic's life: Ask Lou's moves, and their stamps", () => {
+describe("an epic's life: the earlier app's moves, and their stamps", () => {
   it("allows exactly the table's moves and refuses the rest with a sentence", async () => {
     for (const from of EPIC_STATUSES) {
       for (const to of EPIC_STATUSES) {
@@ -227,7 +227,7 @@ describe("an epic's tickets", () => {
     expect([await snapshot(a), await snapshot(b)]).toEqual(before);
   });
 
-  it("never adds to a completed or archived epic (Ask Lou did), and still lets tickets out of one", async () => {
+  it("never adds to a completed or archived epic (the earlier app did), and still lets tickets out of one", async () => {
     const co = tenant();
     const ticket = await intake(co);
     const extra = await intake(co);
@@ -288,7 +288,7 @@ describe("the automatic start, and no automatic finish", () => {
     const co = tenant();
     await ensureFeedbackBoard(t.db, co);
     // A "Triage" column put first: new tickets land THERE now, and "open" is
-    // just another column. Ask Lou compared against the words "open" and
+    // just another column. The earlier app compared against the words "open" and
     // "submitted", so moving a ticket into "open" never started its epic.
     const triage = await createStatus(t.db, co, { label: "Triage" });
     await reorderStatuses(t.db, co, [triage.id, ...(await listStatuses(t.db, co)).filter((s) => s.id !== triage.id).map((s) => s.id)]);

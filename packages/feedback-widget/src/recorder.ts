@@ -40,7 +40,7 @@ export function generateId(prefix: string): string {
 
 /**
  * Half of an emoji (a lone UTF-16 surrogate) becomes a broken character once it
- * travels through JSON. Ported from Ask Lou's `browserErrors.ts`: a captured
+ * travels through JSON. Ported from an earlier app's `browserErrors.ts`: a captured
  * error's message or stack is sliced to a length limit (below), and a plain
  * `.slice()` can land inside a surrogate pair — the browser's own text still
  * renders fine locally, but the lone half serialises to an unpaired code unit
@@ -74,7 +74,7 @@ export function clip(text: string, max: number): string {
  * off it is `<< mutation #3 budget.saveLine` and the inputs. The request
  * number changes with every request, so it is left out and repeats of one
  * failing request read the same. Same rule as the platform's
- * `withoutRequestDetails` (ported from a sibling app's fix); kept here
+ * `withoutRequestDetails` (from an earlier app); kept here
  * because the widget has no runtime dependency on the platform.
  */
 const REQUEST_LOG = /^(?:%c\s*)?(<<|>>)\s+(query|mutation|subscription)\s+#\d+\s+(?:%c)?([^\s%]+)/;
@@ -86,8 +86,8 @@ export function withoutRequestDetails(message: string): string {
 }
 
 /**
- * The first WHOLE lines of a stack that fit in `max` characters (Ask Lou's
- * browserErrors.ts): the top frames say where it broke, and a frame cut in
+ * The first WHOLE lines of a stack that fit in `max` characters (an earlier
+ * app's browserErrors.ts): the top frames say where it broke, and a frame cut in
  * half points nowhere. A first line longer than `max` is cut.
  */
 export function firstLines(stack: string, max: number): string {
@@ -131,8 +131,8 @@ function labelFor(element: Element): string {
 /**
  * Describe a clicked element as a phrase a human recognises and a model can
  * act on — `checkbox "Show Limits"`, `link → /reports` — never a pile of CSS
- * utility classes. Ported from Ask Lou, where the class-name version made
- * every click trail unreadable (their TKT-00503).
+ * utility classes. Ported from an earlier app, where the class-name version made
+ * every click trail unreadable.
  */
 export function describeElement(element: Element): string {
   const tagName = element.tagName.toLowerCase();

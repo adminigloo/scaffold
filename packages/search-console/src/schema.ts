@@ -4,11 +4,11 @@ import { date, index, integer, pgTable, real, serial, text, timestamp, uniqueInd
  * The two Search Console tables, in the app's own database. No tenant
  * scoping (unlike @adminigloo/analytics or @adminigloo/seo-reports) — this
  * package is one Search Console property per app deployment, exactly as
- * the two client apps it was ported from already run it.
+ * the two earlier apps' own ported code already runs it.
  *
- * DEFAULT NAMES AND COLUMNS MATCH THE REFERENCE CODE EXACTLY (`gsc_daily`,
+ * DEFAULT NAMES AND COLUMNS MATCH THE FIRST SOURCE APP EXACTLY (`gsc_daily`,
  * `gsc_url_status`, same column names, same types): an app already running
- * the reference code (src/server/db/schema.ts's `gscDaily`/`gscUrlStatus`)
+ * that reference code (src/server/db/schema.ts's `gscDaily`/`gscUrlStatus`)
  * can switch to this package with no migration — the tables it already has
  * are the tables this package reads and writes by default.
  *
@@ -17,7 +17,7 @@ import { date, index, integer, pgTable, real, serial, text, timestamp, uniqueInd
  * option @adminigloo/analytics offers via `defineAnalyticsTables`).
  */
 
-/** The default (empty) prefix reproduces the reference apps' table names exactly. */
+/** The default (empty) prefix reproduces the two source apps' table names exactly. */
 export const DEFAULT_SEARCH_CONSOLE_PREFIX = "";
 
 /** Postgres truncates identifiers past 63 bytes, which makes drizzle-kit see a rename on every push. */
@@ -107,7 +107,7 @@ export function defineSearchConsoleTables(options: DefineSearchConsoleTablesOpti
   return { gscDaily, gscUrlStatus };
 }
 
-/** The default-prefix tables, ready to import directly — the reference apps' exact shape. */
+/** The default-prefix tables, ready to import directly — the two source apps' exact shape. */
 export const { gscDaily, gscUrlStatus } = defineSearchConsoleTables();
 
 export type SearchConsoleTables = ReturnType<typeof defineSearchConsoleTables>;

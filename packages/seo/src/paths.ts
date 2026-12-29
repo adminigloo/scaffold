@@ -3,7 +3,7 @@ import type { DateInput } from "./util.js";
 
 /**
  * ONE path list drives robots.txt, the noindex header and meta tag, and the
- * sitemap (Riddler Go's `marketing-paths.ts` idea), so adding a page lands in
+ * sitemap (an earlier app's `marketing-paths.ts` idea), so adding a page lands in
  * all three and a private area can never be listed in one and forgotten in
  * another.
  *
@@ -27,8 +27,8 @@ import type { DateInput } from "./util.js";
  * `/admin/users`, never `/admin-guide`, and robots.txt says the same (it
  * writes `/admin$`, `/admin/` and `/admin?`, never the bare prefix `/admin`).
  * A trailing slash is ignored, so `/checkout/` and `/checkout` are the same
- * entry (trailcards' `/checkout/` rule did not block `/checkout` itself), and
- * a list that names both (Riddler Go's `NOINDEX_PREFIXES` does) is fine.
+ * entry (one app's `/checkout/` rule did not block `/checkout` itself), and
+ * a list that names both (another app's `NOINDEX_PREFIXES` does) is fine.
  *
  * 0.2: A `private` or `noindex` entry may have `*` as a WHOLE segment, standing
  * for any one segment — written here as `/t/{*}/quote`, in a list as the

@@ -31,7 +31,7 @@ It ships five entry points:
 | `+ ./testing` | `assertCountedReads` | One test file naming your tables, the predicate and any exemptions, each with its reason |
 | 0.2: `createAudiences` + `createAudienceAdminHandlers` | One audience per company (`audiences.for(companyId)`, the same instance every time), each company's rules over HTTP — list, preview, add, remove — with a route table (`AUDIENCE_ADMIN_ROUTES`) and a permission fragment (`audience.manage`) | The route that mounts the handlers, your `resolveTenant` and `authorize`, and each company's `forTenant` facts (who its team is, its people, its sessions) |
 | `+ ./ui`'s `<AudienceSettings>` | The rules panel, drop-in, over `createAudienceTransport({ baseUrl })` | A page that renders it |
-| `./core` only (MySQL, no Drizzle, not React) | Everything that is not Postgres-specific: rules, classifier, `createAudience` over any store, SQL text with `?` placeholders, `indexMarks` / `excludedReasonOf` for sessions built in JavaScript | An `AudienceStore` over your own driver (11 methods, plus 2 optional ones whose queries come ready-made from `countRowsParts` / `breakdownParts`), and your own four tables. See [Not on Drizzle](#not-on-drizzle-road-rally) for the two rules a store must keep |
+| `./core` only (MySQL, no Drizzle, not React) | Everything that is not Postgres-specific: rules, classifier, `createAudience` over any store, SQL text with `?` placeholders, `indexMarks` / `excludedReasonOf` for sessions built in JavaScript | An `AudienceStore` over your own driver (11 methods, plus 2 optional ones whose queries come ready-made from `countRowsParts` / `breakdownParts`), and your own four tables. See [Not on Drizzle](#not-on-drizzle-a-mysql-app) for the two rules a store must keep |
 
 ### Not included
 
@@ -42,7 +42,7 @@ Say these out loud before anyone assumes otherwise:
 - **Network, host and user-agent rules cannot reach back.** IP addresses, hosts and user agents are never stored, so these rules apply to new visits only. Preview says so.
 - **Test event and test order rules do not change session counts.** They mark the event or order itself, for event and order counts. The package cannot tell which past visits touched one.
 - **No drop-at-intake.** The package tags; it never stops your beacon from writing a row. Drop privacy opt-outs and (if you want) non-production traffic yourself, before you write.
-- **No MySQL store.** `./core` defines the interface; Road Rally's store is a later release.
+- **No MySQL store.** `./core` defines the interface; a MySQL app's store is a later release.
 - **No auth or roles of its own.** You decide who may edit (`canEdit`, or `authorize` for the 0.2 handlers) and who sees emails (`viewModel({ canSeeEmails })`).
 - **No cron.** You call `maintain()` from your own daily job (for every company, from a loop of yours). The 0.2 handlers are mounted in your own routes. Migrations: drizzle-kit, or the plain SQL in `sql/audience-0.2.0.sql`.
 - **No per-company website numbers.** Those are `@adminigloo/analytics` 0.3. SEO reports, AI-citation tracking and Search Console are other packages (the first two per company are the next chunk).
@@ -79,10 +79,10 @@ Environment: `AUDIENCE_SECRET`, at least 32 characters and not a placeholder (`o
 
 | Kind | Matches | Reaches back in time? |
 | --- | --- | --- |
-| `user` | One user id (Rachel's "list of people") | Yes, through the visitor→user links |
+| `user` | One user id (a client's "list of people") | Yes, through the visitor→user links |
 | `email` | An exact address, trimmed, Unicode-normalised and lower-cased. Gmail dots and `+tags` are folded (`J.Doe+x@gmail.com` = `jdoe@gmail.com`); other providers are left alone | Yes |
-| `email_domain` | A domain and its subdomains (`riddlergo.com`, `mail.riddlergo.com`), never a lookalike. Unicode and punycode spellings match | Yes |
-| `email_pattern` | Text inside the address (`+clerk_test`, `riddlerroadrally`), or a glob with `*` and `?` | Yes |
+| `email_domain` | A domain and its subdomains (`acmehunts.example`, `mail.acmehunts.example`), never a lookalike. Unicode and punycode spellings match | Yes |
+| `email_pattern` | Text inside the address (`+clerk_test`, `acmerally`), or a glob with `*` and `?` | Yes |
 | `org` | An org id: a staff workspace, a demo org. Its **members** are internal | Yes, through members' devices, when `listUsers` returns each user's `orgIds` |
 | `event` | A test event | The event itself (event counts); not sessions |
 | `order` | A test order | The order itself (order counts); not sessions |
@@ -128,7 +128,7 @@ One exception in detection, not in ranking: a user agent on the automation list 
 
 Everything that "reaches back" works through the visitor id your app already stores on each session:
 
-- **A first-party cookie** (Riddler Go's two-year `rg_visitor`): naming a person excludes their past visits on every device they signed in on, "Mark this browser" lasts as long as the cookie, and a staff member who signs out stays excluded on that device.
+- **A first-party cookie** (for example a two-year `site_visitor`): naming a person excludes their past visits on every device they signed in on, "Mark this browser" lasts as long as the cookie, and a staff member who signs out stays excluded on that device.
 - **A cookieless key that changes daily** (`@adminigloo/analytics` 0.1: an HMAC of IP, user agent and a daily salt): a person rule reaches only the days that person was signed in; their anonymous visits on other days stay counted. A visitor mark also catches everyone sharing that key that day (coworkers behind one office address, same browser). Set `visitorIds: "rotating"`: `markVisitor` and device links then refuse (a browser cannot be marked for good) and preview says how far a rule reaches.
 
 ## One audience per company (0.2)
@@ -185,7 +185,7 @@ export { handle as GET, handle as POST };
 **Link modes.** A link is pseudonymous personal data, not anonymous: anyone holding the secret and your user list can recompute it (that is how a rule finds a person's devices).
 
 - `"internal-only"` (the default) writes a link only while a signed-in user is internal. A person named later reaches only devices they used while already internal; their earlier anonymous visits stay counted. Preview says so.
-- `"pseudonymous"` writes a link for every signed-in visitor: visitor id plus the HMAC, nothing else. This is what lets a person added later reach their anonymous past. Recommended for Riddler Go, which already keeps a two-year visitor cookie.
+- `"pseudonymous"` writes a link for every signed-in visitor: visitor id plus the HMAC, nothing else. This is what lets a person added later reach their anonymous past. Recommended for an app that already keeps a two-year visitor cookie.
 - A link that has stopped being true (someone left the staff, a rule was removed) is kept; links are never pruned by the package.
 
 **Global Privacy Control and Do Not Track.** A link is written only when the call says the browser did not opt out: pass the request `headers` (or `privacyOptOut: false` from your own check) to `observe` and `classifyActor`. With neither, no link is written. Drop opted-out beacons entirely (`isPrivacyOptOut(headers)`). Expect that to lower your counts: Brave sends `Sec-GPC: 1` by default.
@@ -194,7 +194,7 @@ export { handle as GET, handle as POST };
 
 **Annotations** (the dated notes on your trend chart, which analysts and the digest read) never carry a rule's label or note: `Internal rule added (person (email) r***@gmail.com): 57 sessions excluded back to 2026-06-10`.
 
-## Wiring it into an app (Riddler Go shape)
+## Wiring it into an app (a Next.js app on Drizzle)
 
 ### 1. Tables and the instance
 
@@ -346,7 +346,7 @@ export async function removeRule(ruleId: string) {
 }
 export async function markThisBrowser() {
   const me = await requireStaff(); // an edit: not the analytics role (their devices are marked by the code rule)
-  const visitorId = (await cookies()).get("rg_visitor")?.value;
+  const visitorId = (await cookies()).get("site_visitor")?.value;
   return attempt(() => audience.markVisitor({ visitorId: visitorId ?? "", by: me.email }));
 }
 ```
@@ -391,11 +391,11 @@ People who leave the staff keep their marks by default: their browsing while on 
 ## Cleaning history
 
 ```ts
-const preview = await audience.preview({ kind: "email", value: "rachel@gmail.com" });
+const preview = await audience.preview({ kind: "email", value: "robin@gmail.com" });
 // preview.windows: last 30 days / 90 days / all time — sessions now, would exclude, after. Writes nothing.
-const { applied } = await audience.addRule({ kind: "email", value: "rachel@gmail.com", reasonLabel: "Client" }, { by: "dallin" });
+const { applied } = await audience.addRule({ kind: "email", value: "robin@gmail.com", reasonLabel: "Client" }, { by: "jordan" });
 // applied.annotation: "Internal rule added (person (email) r***@gmail.com): 57 sessions excluded back to 2026-06-10"
-await audience.remove(applied.rule.id, { by: "dallin" }); // the numbers are back exactly
+await audience.remove(applied.rule.id, { by: "jordan" }); // the numbers are back exactly
 ```
 
 - `apply` is idempotent: a second run writes nothing, and a repeat that finds nothing new writes no second run row and no second annotation (`run: null`). It writes in batches, leaves a run row, and calls `annotate`.
@@ -409,7 +409,7 @@ await audience.backfill({
   async *candidates() {
     for (const e of await checkoutEventsWithBuyers()) yield { subjectKind: "visitor", subjectId: e.visitorId, actor: { userId: e.purchasedBy } };
   },
-}, { by: "dallin", dryRun: true });
+}, { by: "jordan", dryRun: true });
 ```
 
 - **Marking by hand:** `audience.mark({ subjectKind: "order", subjectId, by })`. A user's linked devices are marked with them.
@@ -444,7 +444,7 @@ it("every analytics read leaves the internal audience out", () => {
 ```
 
 - Name only the package's functions as predicates, never your own helper (`inWindow(`): the helper's own definition contains its name, so the file defining it would always pass even if the helper stopped calling the package.
-- The check is **per file**. A file that uses the predicate once passes even if another query in it does not (Riddler Go's `getWebVitals` sits in `queries.ts` beside `inWindow`). Review each query in a reader file, or move unfiltered reads into their own file.
+- The check is **per file**. A file that uses the predicate once passes even if another query in it does not (one app's `getWebVitals` sat in `queries.ts` beside `inWindow`). Review each query in a reader file, or move unfiltered reads into their own file.
 - It also fails on stale exemptions (the file is gone or no longer reads the tables) and on reasons too short to mean anything. Never filter AI spend and usage, capacity, audit and security logs, error monitoring or rate limits: exempt them, with the reason.
 
 ## Theming the components
@@ -457,7 +457,7 @@ The components inject one stylesheet (`<style data-href="aiu-styles">`, server-r
 
 Tokens: `surface`, `surface-2`, `ink`, `ink-muted`, `edge`, `line`, `accent`, `accent-strong`, `accent-soft`, `on-accent`, `danger`, `danger-soft`, `warn-ink`, `warn-soft`. A unit test measures every text and control-edge pair at WCAG AA in both themes. `theme="light" | "dark" | "auto"` (the default follows the OS). Every control is a 44px target, forced-colours mode is supported, and a browser test runs axe on each component.
 
-## Not on Drizzle (Road Rally)
+## Not on Drizzle (a MySQL app)
 
 Import `@adminigloo/audience/core`. Implement `AudienceStore` over your driver; the two queries that touch your sessions table come ready-made:
 
@@ -475,7 +475,7 @@ A store must keep two rules the Postgres one keeps with a partial unique index a
 
 Identifiers use each dialect's own quoting: backticks for MySQL, double quotes for Postgres. User ids may be numbers; they are compared and stored as their digits.
 
-If your sessions are built in JavaScript (Road Rally's `_sessionsUtils.ts`), skip the SQL and ask each row:
+If your sessions are built in JavaScript (as one MySQL app's `_sessionsUtils.ts` builds them), skip the SQL and ask each row:
 
 ```ts
 import { excludedReasonOf, indexMarks } from "@adminigloo/audience/core";

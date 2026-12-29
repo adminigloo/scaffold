@@ -51,7 +51,7 @@ export type { EpicInput, FeedbackEpicDetailWire, FeedbackEpicTicketWire, Feedbac
  * to someone without feedback.manage anyway (and to a company whose plan has
  * ended, which keeps reading its epics).
  *
- * Ask Lou's bugs, designed out here: the status picker offers only the moves
+ * An earlier app's bugs, designed out here: the status picker offers only the moves
  * the server allows, and says why when one is refused; Delete waits for the
  * answer before leaving the page; "Add tickets" labels a ticket that's in
  * another epic and says it will move; a finished epic says "reopen it to add
@@ -141,7 +141,7 @@ export interface EpicDialogProps {
  * Make or edit an epic: its name (the only thing needed), what it's for, who
  * leads it, when it should be done and its colour. A new epic's owner starts
  * as whoever is making it — and that is what's saved, never a quiet "nobody"
- * (Ask Lou's "Me (default)" saved no owner at all).
+ * (the earlier app's "Me (default)" saved no owner at all).
  */
 export function EpicDialog({ epic = null, people = [], me = null, onSave, onClose, theme = "auto" }: EpicDialogProps): ReactElement {
   useBoardStyles();
@@ -521,7 +521,7 @@ export interface AddTicketsDialogProps {
 
 /**
  * "Add tickets": search the board, tick tickets, add them. Starts on the
- * tickets in no epic (Ask Lou's default); a ticket that's in another epic says
+ * tickets in no epic (the earlier app's default); a ticket that's in another epic says
  * which, and the button says how many will move from one.
  */
 export function AddTicketsDialog({ epic, search, onAdd, onClose, theme = "auto" }: AddTicketsDialogProps): ReactElement {

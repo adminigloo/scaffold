@@ -34,13 +34,13 @@ describe("the key file", () => {
 describe("submitUrls", () => {
   it("POSTs JSON to the shared endpoint: host, key and absolute URLs", async () => {
     const { fetch, calls } = fakeFetch();
-    const result = await submitUrls(site, ["/templates/bridal", "https://riddlergo.com/pricing?utm_source=x"], { key: KEY, fetch });
+    const result = await submitUrls(site, ["/templates/bridal", "https://acmehunts.example.com/pricing?utm_source=x"], { key: KEY, fetch });
     expect(result).toEqual({ ok: true, submitted: 2, batches: [{ count: 2, status: 200, ok: true }] });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe(INDEXNOW_ENDPOINT);
     expect(calls[0]!.init.method).toBe("POST");
     expect((calls[0]!.init.headers as Record<string, string>)["Content-Type"]).toBe("application/json; charset=utf-8");
-    expect(calls[0]!.body).toEqual({ host: "riddlergo.com", key: KEY, urlList: ["https://riddlergo.com/templates/bridal", "https://riddlergo.com/pricing"] });
+    expect(calls[0]!.body).toEqual({ host: "acmehunts.example.com", key: KEY, urlList: ["https://acmehunts.example.com/templates/bridal", "https://acmehunts.example.com/pricing"] });
   });
 
   it("batches at 10,000 URLs (the protocol's limit), de-duplicated", async () => {
@@ -49,15 +49,15 @@ describe("submitUrls", () => {
     const result = await submitUrls(site, [...urls, "/templates/0", "/templates/1/"], { key: KEY, fetch });
     expect(calls.map((c) => c.body.urlList.length)).toEqual([10_000, 10_000, 5_001]);
     expect(result.submitted).toBe(25_001);
-    expect(calls[2]!.body.urlList.at(-1)).toBe("https://riddlergo.com/templates/25000");
+    expect(calls[2]!.body.urlList.at(-1)).toBe("https://acmehunts.example.com/templates/25000");
   });
 
   it("honours a smaller batch size and a key location", async () => {
     const { fetch, calls } = fakeFetch();
     await submitUrls(site, ["/templates/a", "/templates/b", "/templates/c"], { key: KEY, fetch, batchSize: 2, keyLocation: "/templates/indexnow.txt", endpoint: "https://www.bing.com/indexnow" });
     expect(calls.map((c) => [c.url, c.body.urlList.length, c.body.keyLocation])).toEqual([
-      ["https://www.bing.com/indexnow", 2, "https://riddlergo.com/templates/indexnow.txt"],
-      ["https://www.bing.com/indexnow", 1, "https://riddlergo.com/templates/indexnow.txt"],
+      ["https://www.bing.com/indexnow", 2, "https://acmehunts.example.com/templates/indexnow.txt"],
+      ["https://www.bing.com/indexnow", 1, "https://acmehunts.example.com/templates/indexnow.txt"],
     ]);
   });
 
@@ -100,7 +100,7 @@ describe("submitUrls", () => {
     const { fetch, calls } = fakeFetch();
     await expect(submitUrls(site, ["/a"], { key: "nope", fetch })).rejects.toThrow(/key must be/);
     await expect(submitUrls(site, ["/a"], { key: KEY, fetch, batchSize: 10_001 })).rejects.toThrow(/batchSize/);
-    await expect(submitUrls(site, ["https://evil.example.com/x"], { key: KEY, fetch })).rejects.toThrow(/not a page on https:\/\/riddlergo.com/);
+    await expect(submitUrls(site, ["https://evil.example.com/x"], { key: KEY, fetch })).rejects.toThrow(/not a page on https:\/\/acmehunts.example.com/);
     expect(calls).toHaveLength(0);
   });
 });
@@ -109,7 +109,7 @@ describe("the path list decides what may be announced", () => {
   it("throws for a URL under a private path, before anything is sent", async () => {
     const { fetch, calls } = fakeFetch();
     await expect(submitUrls(site, ["/templates/a", "/admin/secret"], { key: KEY, fetch })).rejects.toThrow(
-      /https:\/\/riddlergo.com\/admin\/secret is under a private path/,
+      /https:\/\/acmehunts.example.com\/admin\/secret is under a private path/,
     );
     await expect(submitUrls(site, ["/invite/abc123"], { key: KEY, fetch })).rejects.toThrow(/private path/);
     expect(calls).toHaveLength(0);
@@ -118,18 +118,18 @@ describe("the path list decides what may be announced", () => {
   it("leaves a noindex URL out and says so", async () => {
     const { fetch, calls } = fakeFetch();
     const result = await submitUrls(site, ["/templates/a", "/sign-in", "/sign-up/verify"], { key: KEY, fetch });
-    expect(calls[0]!.body.urlList).toEqual(["https://riddlergo.com/templates/a"]);
+    expect(calls[0]!.body.urlList).toEqual(["https://acmehunts.example.com/templates/a"]);
     expect(result).toEqual({
       ok: true,
       submitted: 1,
-      excluded: ["https://riddlergo.com/sign-in", "https://riddlergo.com/sign-up/verify"],
+      excluded: ["https://acmehunts.example.com/sign-in", "https://acmehunts.example.com/sign-up/verify"],
       batches: [{ count: 1, status: 200, ok: true }],
     });
     expect(await submitUrls(site, ["/sign-in"], { key: KEY, fetch })).toEqual({
       ok: true,
       submitted: 0,
       skipped: "no-urls",
-      excluded: ["https://riddlergo.com/sign-in"],
+      excluded: ["https://acmehunts.example.com/sign-in"],
       batches: [],
     });
   });
@@ -139,7 +139,7 @@ describe("keyLocation", () => {
   it("must be on the site's own origin", async () => {
     const { fetch, calls } = fakeFetch();
     await expect(submitUrls(site, ["/templates/a"], { key: KEY, fetch, keyLocation: "https://cdn.example.com/key.txt" })).rejects.toThrow(
-      /keyLocation https:\/\/cdn.example.com\/key.txt is not on https:\/\/riddlergo.com/,
+      /keyLocation https:\/\/cdn.example.com\/key.txt is not on https:\/\/acmehunts.example.com/,
     );
     expect(calls).toHaveLength(0);
   });
@@ -147,7 +147,7 @@ describe("keyLocation", () => {
   it("bounds the URLs to its own folder, as the protocol does (no 422 from the engine)", async () => {
     const { fetch, calls } = fakeFetch();
     await expect(submitUrls(site, ["/templates/a", "/pricing"], { key: KEY, fetch, keyLocation: "/templates/key.txt" })).rejects.toThrow(
-      /https:\/\/riddlergo.com\/pricing is outside https:\/\/riddlergo.com\/templates\//,
+      /https:\/\/acmehunts.example.com\/pricing is outside https:\/\/acmehunts.example.com\/templates\//,
     );
     expect(calls).toHaveLength(0);
     await submitUrls(site, ["/pricing"], { key: KEY, fetch, keyLocation: `/${KEY}.txt` });
@@ -183,13 +183,13 @@ function routedFetch(routes: Record<string, () => Response>) {
 const exampleSite = defineSite({ ...SITE_INPUT, url: "https://example.com" });
 const exampleStaging = defineSite({ ...SITE_INPUT, url: "https://staging.example.com", indexable: false });
 
-const SITEMAP_ONE = `<urlset><url><loc>https://example.com/templates/a</loc></url></urlset>`;
-const SITEMAP_TWO = `<urlset><url><loc>https://example.com/templates/a</loc></url><url><loc>https://example.com/pricing</loc></url></urlset>`;
-const KEY_URL = `https://example.com/${KEY}.txt`;
+const SITEMAP_ONE = `<urlset><url><loc>https://acmehunts.example.com/templates/a</loc></url></urlset>`;
+const SITEMAP_TWO = `<urlset><url><loc>https://acmehunts.example.com/templates/a</loc></url><url><loc>https://acmehunts.example.com/pricing</loc></url></urlset>`;
+const KEY_URL = `https://acmehunts.example.com/${KEY}.txt`;
 
 describe("submitSitemapUrls", () => {
   it("dry run: fetches only the sitemap, checks neither the key file nor sends anything", async () => {
-    const { fetch, calls } = routedFetch({ "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }) });
+    const { fetch, calls } = routedFetch({ "https://acmehunts.example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }) });
     const result = await submitSitemapUrls(exampleSite, { key: KEY, fetch, dryRun: true });
     expect(result).toEqual({ ok: true, submitted: 0, sitemapUrlCount: 1, dryRun: true, batches: [] });
     expect(calls).toHaveLength(1);
@@ -197,7 +197,7 @@ describe("submitSitemapUrls", () => {
 
   it("checks the key file is live before sending, then submits everything the sitemap lists", async () => {
     const { fetch, calls } = routedFetch({
-      "https://example.com/sitemap.xml": () => new Response(SITEMAP_TWO, { status: 200 }),
+      "https://acmehunts.example.com/sitemap.xml": () => new Response(SITEMAP_TWO, { status: 200 }),
       [KEY_URL]: () => new Response(KEY, { status: 200 }),
       [INDEXNOW_ENDPOINT]: () => new Response(null, { status: 200 }),
     });
@@ -206,14 +206,14 @@ describe("submitSitemapUrls", () => {
     expect(result.submitted).toBe(2);
     expect(result.sitemapUrlCount).toBe(2);
     expect(result.dryRun).toBe(false);
-    expect(calls.map((c) => c.url)).toEqual(["https://example.com/sitemap.xml", KEY_URL, INDEXNOW_ENDPOINT]);
+    expect(calls.map((c) => c.url)).toEqual(["https://acmehunts.example.com/sitemap.xml", KEY_URL, INDEXNOW_ENDPOINT]);
     const body = JSON.parse(String(calls[2]!.init!.body)) as { urlList: string[] };
-    expect([...body.urlList].sort()).toEqual(["https://example.com/pricing", "https://example.com/templates/a"]);
+    expect([...body.urlList].sort()).toEqual(["https://acmehunts.example.com/pricing", "https://acmehunts.example.com/templates/a"]);
   });
 
   it("refuses to send when the key file isn't live yet, never reaching the IndexNow endpoint", async () => {
     const { fetch, calls } = routedFetch({
-      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      "https://acmehunts.example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
       [KEY_URL]: () => new Response(null, { status: 404 }),
     });
     await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch })).rejects.toThrow(/is not live yet.*deploy the key file/s);
@@ -222,7 +222,7 @@ describe("submitSitemapUrls", () => {
 
   it("refuses to send when the key file answers but holds the wrong text", async () => {
     const { fetch } = routedFetch({
-      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      "https://acmehunts.example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
       [KEY_URL]: () => new Response("not the key", { status: 200 }),
     });
     await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch })).rejects.toThrow(/is not live yet/);
@@ -235,25 +235,25 @@ describe("submitSitemapUrls", () => {
   });
 
   it("throws for a sitemap with no URLs", async () => {
-    const { fetch } = routedFetch({ "https://example.com/sitemap.xml": () => new Response("<urlset></urlset>", { status: 200 }) });
+    const { fetch } = routedFetch({ "https://acmehunts.example.com/sitemap.xml": () => new Response("<urlset></urlset>", { status: 200 }) });
     await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch })).rejects.toThrow(/lists no URLs/);
   });
 
   it("throws when the sitemap request itself fails", async () => {
-    const { fetch } = routedFetch({ "https://example.com/sitemap.xml": () => new Response(null, { status: 500 }) });
+    const { fetch } = routedFetch({ "https://acmehunts.example.com/sitemap.xml": () => new Response(null, { status: 500 }) });
     await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch })).rejects.toThrow(/answered 500/);
   });
 
   it("is host-locked: refuses a sitemapUrl on another host before fetching anything", async () => {
     const { fetch, calls } = routedFetch({});
-    await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch, sitemapUrl: "https://evil.example.com/sitemap.xml" })).rejects.toThrow(/is not on https:\/\/example.com/);
+    await expect(submitSitemapUrls(exampleSite, { key: KEY, fetch, sitemapUrl: "https://evil.example.com/sitemap.xml" })).rejects.toThrow(/is not on https:\/\/acmehunts.example.com/);
     expect(calls).toHaveLength(0);
   });
 });
 
 describe("indexNowSubmitAllHandler", () => {
   it("never throws: a dry run comes back ok with a count, not a result object to parse", async () => {
-    const { fetch } = routedFetch({ "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }) });
+    const { fetch } = routedFetch({ "https://acmehunts.example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }) });
     expect(await indexNowSubmitAllHandler(exampleSite, { key: KEY, fetch, dryRun: true })).toEqual({
       ok: true,
       message: "1 URL(s) in the sitemap. Dry run: nothing sent.",
@@ -264,7 +264,7 @@ describe("indexNowSubmitAllHandler", () => {
 
   it("a real send comes back ok with how many were sent", async () => {
     const { fetch } = routedFetch({
-      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      "https://acmehunts.example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
       [KEY_URL]: () => new Response(KEY, { status: 200 }),
       [INDEXNOW_ENDPOINT]: () => new Response(null, { status: 200 }),
     });
@@ -273,7 +273,7 @@ describe("indexNowSubmitAllHandler", () => {
 
   it("catches a thrown SeoError (the key file not live yet) and turns it into a readable, non-throwing result", async () => {
     const { fetch } = routedFetch({
-      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      "https://acmehunts.example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
       [KEY_URL]: () => new Response(null, { status: 404 }),
     });
     const result = await indexNowSubmitAllHandler(exampleSite, { key: KEY, fetch });
@@ -284,7 +284,7 @@ describe("indexNowSubmitAllHandler", () => {
 
   it("reports when IndexNow itself refuses the submission", async () => {
     const { fetch } = routedFetch({
-      "https://example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
+      "https://acmehunts.example.com/sitemap.xml": () => new Response(SITEMAP_ONE, { status: 200 }),
       [KEY_URL]: () => new Response(KEY, { status: 200 }),
       [INDEXNOW_ENDPOINT]: () => new Response(null, { status: 403 }),
     });

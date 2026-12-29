@@ -2,11 +2,11 @@ import type { CaptureFailureReport, ScreenshotView } from "./types.js";
 
 /**
  * A screenshot that couldn't be taken, as the widget tells the platform
- * (0.6.0). Submit Feedback in a sibling app stopped taking screenshots for
- * about three months in 2026 and nobody could tell: a capture that froze or
- * failed left no trace anywhere. So a failure is reported (`POST
- * v1/capture-failure`) and the platform hands a summary to the host's error
- * log. Ported from a sibling app's fix.
+ * (0.6.0). Submit Feedback in an earlier app stopped taking screenshots for about
+ * three months in 2026 and nobody could tell: a capture that froze or failed
+ * left no trace anywhere. So a failure is reported (`POST v1/capture-failure`)
+ * and the platform hands a summary to the host's error log. Ported from that
+ * app.
  *
  * Only what helps find the cause, never what was on the page: which picture,
  * why, the page's path (the platform keeps only its route words), how long it

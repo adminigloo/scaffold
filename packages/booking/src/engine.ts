@@ -7,14 +7,14 @@
  * TWO FRAMES, NEVER MIXED. A host describes their week in wall-clock minutes
  * in their OWN zone (weekly windows, dated exceptions) — that is the frame
  * `resolveWindows` works in. Everything after that — the grid, buffers, busy
- * intervals, notice, horizon — is absolute instants. Squire compared busy
+ * intervals, notice, horizon — is absolute instants. The earlier scheduler compared busy
  * blocks as minutes-of-day against windows, which is exactly right until a
  * meeting crosses midnight or a DST change, and then it is an hour wrong.
  *
- * Ported concepts (Squire src/lib/demoScheduling.ts): the step measured from
+ * Ported concepts (from the earlier scheduler): the step measured from
  * the window start, part-day blocks cut out of hours, "empty means empty" (no
  * implicit Mon–Fri fallback for an unconfigured host), notice and horizon
- * compared on instants, fair host assignment, and Squire's test-log D17 rule
+ * compared on instants, fair host assignment, and the earlier scheduler's test-log D17 rule
  * for buffers: where two calls meet, the clear time between them is the
  * LARGER of the earlier call's after-buffer and the later call's
  * before-buffer, never the sum (see `generateSlots`). Not ported: dayjs and
@@ -129,7 +129,7 @@ function blackoutDate(blackout: Blackout): DateString {
  *   3. Otherwise                           → the weekly windows for that weekday.
  *   4. 'block' exceptions                  → subtracted from whatever 2 or 3 gave.
  *
- * And no step 5: a host who has entered nothing is unbookable. gs-glass fell
+ * And no step 5: a host who has entered nothing is unbookable. An earlier app fell
  * back to 08:00–17:00, which silently made an unconfigured host bookable.
  */
 export function resolveWindows(
@@ -241,7 +241,7 @@ export function horizonEnd(now: Date, timezone: string, horizonDays: number): Da
  *     the host promised to be at a desk, so a 09:00–17:00 day with 15-minute
  *     buffers still offers 09:00 and 16:30;
  *   - the meeting keeps clear of every busy interval by the gap BOTH parties
- *     ask for (Squire's test-log D17). On the side where the candidate
+ *     ask for (the earlier scheduler's test-log D17). On the side where the candidate
  *     follows an occupant, the gap must be at least the larger of the
  *     candidate's before-buffer and the occupant's after-buffer; on the side
  *     where it precedes one, the larger of the candidate's after-buffer and
@@ -333,7 +333,7 @@ export interface HostLoad {
  * days, ties to the lowest id. A window rather than an all-time count, or a
  * host who joins later is "behind" forever and gets everything; a
  * deterministic tie-break, so the choice is reproducible in a test and in a
- * bug report. gs-glass took `availableInstallers[0]` — whoever the query
+ * bug report. An earlier app took `availableInstallers[0]` — whoever the query
  * returned first took every booking.
  */
 export function pickHost(candidates: readonly HostLoad[]): string | null {

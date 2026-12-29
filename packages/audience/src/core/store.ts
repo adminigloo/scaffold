@@ -11,7 +11,7 @@ import type {
 /**
  * Everything `createAudience` needs from a database, and nothing that names
  * one. The package ships a Drizzle Postgres implementation
- * (`createDrizzleAudienceStore`); a MySQL app (Road Rally) implements this
+ * (`createDrizzleAudienceStore`); a MySQL app implements this
  * interface over its own driver — the SQL builders in `./core` (`countRowsParts`,
  * `breakdownParts`, rendered with `renderSql(…, { placeholder: "?" })`) do the
  * two queries that touch the app's own rows.

@@ -36,7 +36,7 @@ It ships seven entry points:
 | `@adminigloo/analytics` + `./schema` + `./client` | Visits, page views, clicks, conversions (client and server side), Web Vitals, sources and campaigns, AI traffic by engine, every report, the public snapshot, the crawler log, retention | The tables in your schema and a generated migration (you run it). A `POST` route that calls `handler.handle(req)`, and `<AnalyticsBeacon>` in your layout. `recordCrawlerHit` in your proxy or middleware, or from `after()` in a route if your proxy does no database work. A daily `runMaintenance()`. A page that calls the reports. |
 | `+ @adminigloo/audience` | Staff, testers, automation and named people left out of every report, with `includeInternal` per call. History cleaned by rule and restored exactly when a rule is removed. "Excluded: N (staff X, automation Y)". `markVisitorInternal` for a device's signed-out visits of about the last 48 hours | The audience's four tables and its rules UI (its README). `onSession` on the handler, which calls `audience.observe(...)`. `audience` on `createAnalytics`. A "These are my visits" button that calls `markVisitorInternal`. |
 | `+ ./dashboard` | The report components | The page, and its data from the reports |
-| The crawler half only (Riddler Go) | Which AI and search crawlers read which pages, verified where the operator publishes its ranges. Reports: `getCrawlers`, `getRecentAiReads`, `getAiCoverage`, `getTrackingSince` (every other report reads the session tables and throws) | Two tables (`crawlerHits` and `sites`), exported by name under a prefix such as `aig_analytics_`, never `export *`. `recordCrawlerHit` with the request's IP and `crawlerVerifier: true`, from your proxy or from `after()`. `runMaintenance({ crawlersOnly: true })`. See [The crawler half alone](#the-crawler-half-alone-riddler-gos-install). |
+| The crawler half only (an app with its own visitor analytics) | Which AI and search crawlers read which pages, verified where the operator publishes its ranges. Reports: `getCrawlers`, `getRecentAiReads`, `getAiCoverage`, `getTrackingSince` (every other report reads the session tables and throws) | Two tables (`crawlerHits` and `sites`), exported by name under a prefix such as `aig_analytics_`, never `export *`. `recordCrawlerHit` with the request's IP and `crawlerVerifier: true`, from your proxy or from `after()`. `runMaintenance({ crawlersOnly: true })`. See [The crawler half alone](#the-crawler-half-alone-an-app-with-its-own-visitor-analytics). |
 | `./crawlers` only | `classifyCrawler` in a proxy | Nothing |
 | 0.3: `createAnalyticsAdminHandlers` + `createAnalyticsPublicHandlers` | Every company's own numbers and websites: the site register (`addWebsite`, `listWebsites`, `updateWebsite`, `removeWebsite`), a public site key per website and the snippet that carries it, the beacon that counts a website only from its own addresses (`siteResolver`), one report per company (`buildWebsiteReport`), "these are my visits", route tables (`ANALYTICS_ADMIN_ROUTES`, `ANALYTICS_PUBLIC_ROUTES`) and a permission fragment (`analytics.view`, `analytics.manage`) | The routes that mount the handlers, your `resolveTenant`, `authorize` and (optionally) `websiteLimit`, `timeZone`, `ownPages` seams, and the migration (`sql/upgrade-0.2-to-0.3.sql`) |
 | `+ ./dashboard`'s `<WebsiteTraffic>` and `<WebsitesSettings>` | The whole website screen, drop-in: range, website filter, the left-out line and "count everyone", visits, sources (search and AI assistants by name), pages, other sites, AI crawlers; the websites with the line to paste; "these are my visits" | A page that renders them with `createAnalyticsTransport({ baseUrl })` — or your own transport over server actions or tRPC, fed by `buildWebsiteReport` |
@@ -46,7 +46,7 @@ It ships seven entry points:
 Say these out loud before anyone assumes otherwise:
 
 - **No cookies and no cross-day identity, unless you opt in.** A visitor is one visitor within a day: the key is an HMAC of IP, user agent and tenant under a salt deleted the day after next. "Returning visitors", cohorts and lifetime value are not possible, by design. The one exception is yours to make: if your `onSession` returns an `actorKey`, a signed-in person's visits are linkable to each other for as long as sessions are kept (see [the three session columns](#leaving-your-own-people-out)).
-- **No consent banner for the visit count.** No cookie is set, so none is needed for analytics in most places: never put the beacon behind a banner click, or the visitors who ignore the banner, and their sales, go uncounted (a client site, December 2026). Global Privacy Control and Do Not Track are honoured by dropping the request, at the beacon and in `recordConversion` when you pass the request's `headers`. The ad tags (0.7) are different and carry their own choice. Not legal advice.
+- **No consent banner for the visit count.** No cookie is set, so none is needed for analytics in most places: never put the beacon behind a banner click, or the visitors who ignore the banner, and their sales, go uncounted (an earlier app, December 2026). Global Privacy Control and Do Not Track are honoured by dropping the request, at the beacon and in `recordConversion` when you pass the request's `headers`. The ad tags (0.7) are different and carry their own choice. Not legal advice.
 - **No staff filter of its own, and no lasting mark for a signed-out device.** Who is internal is `@adminigloo/audience`'s job. With no audience configured nothing is filtered, and the reports give 0.1's numbers. On this package's cookieless key (the audience's `visitorIds: "rotating"`) a device's key changes every day, so:
   - a signed-in staff page view marks that device's key for that day, and its signed-out visits that day go too;
   - `markVisitorInternal` reaches back about 48 hours (today's and yesterday's keys) and covers the rest of today;
@@ -358,7 +358,7 @@ await audience.maintain();
 
 `{ crawlersOnly: true }` touches only the crawler rows, for an install without the session tables. Without it, such an install throws (the salts and sessions tables are missing).
 
-### The crawler half alone (Riddler Go's install)
+### The crawler half alone (an app with its own visitor analytics)
 
 An app with visitor analytics of its own can take just the crawler log, under its own prefix:
 
@@ -376,7 +376,7 @@ export const aig = createAnalytics({ db, tables: t, crawlerVerifier: true });
 // where the app already captures crawlers — inside after(), so the proxy itself does no database work.
 // Read the IP before after(): without it no claim can ever be verified.
 const ip = (await headers()).get("x-real-ip");
-after(() => aig.recordCrawlerHit({ tenantId: "riddler-go", userAgent, path, ip, country }));
+after(() => aig.recordCrawlerHit({ tenantId: "acme", userAgent, path, ip, country }));
 
 // an existing daily cron
 await aig.runMaintenance({ crawlersOnly: true });

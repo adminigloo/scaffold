@@ -2,7 +2,7 @@
  * `console.error` calls, recorded for the report.
  *
  * Written fresh for 0.6.0 (no code carried over from the earlier recorder or
- * from Ask Lou). What it does differently:
+ * from an earlier app). What it does differently:
  *
  * - The page's own logging always happens first and unchanged. Recording runs
  *   after it, inside a try/catch, so a recorder problem can never swallow or

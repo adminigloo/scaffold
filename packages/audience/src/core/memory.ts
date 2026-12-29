@@ -4,7 +4,7 @@ import type { AudienceMark } from "./types.js";
 
 /**
  * The read side WITHOUT SQL, for an app that builds its sessions in
- * JavaScript (Road Rally assembles them from events in `_sessionsUtils.ts`,
+ * JavaScript (one MySQL app assembles them from events in `_sessionsUtils.ts`,
  * with no visitor-id column to join on). Load the active marks once
  * (`store.listMarks(tenant, { active: true })`), index them, then ask each
  * row for its reason. Same rules as the SQL fragments: a cleared mark never

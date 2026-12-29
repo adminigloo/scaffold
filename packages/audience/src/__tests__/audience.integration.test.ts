@@ -43,7 +43,7 @@ afterAll(async () => {
 });
 
 let tableCounter = 0;
-/** A fresh app sessions table (Riddler Go's shape), seeded: [visitor, daysAgo][]. */
+/** A fresh app sessions table (a Drizzle app's shape), seeded: [visitor, daysAgo][]. */
 async function sessionsTable(rows: Array<[string, number]> = []): Promise<RowsSource> {
   tableCounter += 1;
   const table = `app_sessions_${tableCounter}`;
@@ -106,13 +106,13 @@ async function allRows(tenantId: string) {
 
 describe("intake: observe() marks internal visitors as they arrive", () => {
   it("a staff user is marked (visitor and user); a customer is not; a second beacon writes nothing new", async () => {
-    const staff: User = { id: "u_staff", email: "sam@riddlergo.com", role: "staff" };
+    const staff: User = { id: "u_staff", email: "sam@acmehunts.example", role: "staff" };
     const customer: User = { id: "u_cust", email: "pat@gmail.com", role: "customer" };
     const { audience, errors } = make({ users: [staff, customer] });
 
-    expect(await audience.observe({ visitorId: "v_staff", user: staff, host: "riddlergo.com", userAgent: CHROME })).toBe("role");
-    expect(await audience.observe({ visitorId: "v_cust", user: customer, host: "riddlergo.com", userAgent: CHROME })).toBeNull();
-    expect(await audience.observe({ visitorId: "v_staff", user: staff, host: "riddlergo.com", userAgent: CHROME })).toBe("role");
+    expect(await audience.observe({ visitorId: "v_staff", user: staff, host: "acmehunts.example", userAgent: CHROME })).toBe("role");
+    expect(await audience.observe({ visitorId: "v_cust", user: customer, host: "acmehunts.example", userAgent: CHROME })).toBeNull();
+    expect(await audience.observe({ visitorId: "v_staff", user: staff, host: "acmehunts.example", userAgent: CHROME })).toBe("role");
 
     const marks = (await allRows(audience.tenantId)).marks as Array<Record<string, unknown>>;
     expect(marks.map((m) => [m.subject_kind, m.subject_id, m.reason, m.source, m.rule_id]).sort()).toEqual([
@@ -124,15 +124,15 @@ describe("intake: observe() marks internal visitors as they arrive", () => {
 
   it("the defaults work with no configuration: test sign-ups, automation, the smoke header, local hosts, the app's flag", async () => {
     const { audience } = make({ isInternal: undefined });
-    const ok = { host: "riddlergo.com", userAgent: CHROME };
-    expect(await audience.observe({ visitorId: "v1", email: "dallin+clerk_test@example.com", ...ok })).toBe("domain");
+    const ok = { host: "acmehunts.example", userAgent: CHROME };
+    expect(await audience.observe({ visitorId: "v1", email: "jordan+clerk_test@example.com", ...ok })).toBe("domain");
     expect(await audience.observe({ visitorId: "v2", email: "qa+clerk_test@gmail.com", ...ok })).toBe("pattern");
-    expect(await audience.observe({ visitorId: "v3", host: "riddlergo.com", userAgent: "Mozilla/5.0 HeadlessChrome/129.0" })).toBe("automation");
+    expect(await audience.observe({ visitorId: "v3", host: "acmehunts.example", userAgent: "Mozilla/5.0 HeadlessChrome/129.0" })).toBe("automation");
     expect(await audience.observe({ visitorId: "v4", ...ok, headers: { "x-aig-audience": audience.testHeader!.value } })).toBe("automation");
     expect(await audience.observe({ visitorId: "v5", url: "http://localhost:3000/pricing", userAgent: CHROME })).toBe("non_production");
     expect(await audience.observe({ visitorId: "v6", ...ok, nonProduction: true })).toBe("non_production");
     expect(await audience.observe({ visitorId: "v7", ...ok, webdriver: true })).toBe("automation");
-    expect(await audience.observe({ visitorId: "v8", host: "riddlergo.com", userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" })).toBe("bot");
+    expect(await audience.observe({ visitorId: "v8", host: "acmehunts.example", userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" })).toBe("bot");
     expect(await audience.observe({ visitorId: "v9", ...ok, headers: { "x-aig-audience": "nope" } })).toBeNull();
     // The old public value is not the secret: anyone could send it.
     expect(await audience.observe({ visitorId: "v10", ...ok, headers: { "x-aig-audience": "test" } })).toBeNull();
@@ -146,7 +146,7 @@ describe("intake: observe() marks internal visitors as they arrive", () => {
 
   it("a network rule is checked in memory: the IP is stored nowhere, and there is no column to store it in", async () => {
     const { audience } = make();
-    const { rule } = await audience.addRule({ kind: "network", value: "203.0.113.0/24", reasonLabel: "Office" }, { by: "dallin" });
+    const { rule } = await audience.addRule({ kind: "network", value: "203.0.113.0/24", reasonLabel: "Office" }, { by: "jordan" });
     expect(await audience.observe({ visitorId: "v_office", host: "x.io", userAgent: CHROME, ip: "203.0.113.42" })).toBe("network");
     expect(await audience.observe({ visitorId: "v_home", host: "x.io", userAgent: CHROME, headers: { "x-forwarded-for": "203.0.113.43, 10.0.0.1" } })).toBe("network");
     expect(await audience.observe({ visitorId: "v_other", host: "x.io", userAgent: CHROME, ip: "198.51.100.7" })).toBeNull();
@@ -181,7 +181,7 @@ describe("intake: observe() marks internal visitors as they arrive", () => {
 
   it("classifyActor: an internal org's server event marks the visitor; the app still writes its event", async () => {
     const { audience } = make();
-    await audience.addRule({ kind: "org", value: "org_staff" }, { by: "dallin" });
+    await audience.addRule({ kind: "org", value: "org_staff" }, { by: "jordan" });
     expect(await audience.classifyActor({ orgId: "org_staff", visitorId: "v_pub" })).toMatchObject({ reason: "org" });
     expect(await audience.classifyActor({ orgId: "org_customer", visitorId: "v_cust" })).toBeNull();
     expect(await audience.classifyActor({ userId: "u_staff", visitorId: "v_s" })).toBeNull();
@@ -198,7 +198,7 @@ describe("intake: observe() marks internal visitors as they arrive", () => {
 
 describe("links", () => {
   const customer: User = { id: "user_customer_42", email: "pat@gmail.com", role: "customer" };
-  const staff: User = { id: "user_staff_7", email: "sam@riddlergo.com", role: "staff" };
+  const staff: User = { id: "user_staff_7", email: "sam@acmehunts.example", role: "staff" };
 
   it("pseudonymous: every signed-in visitor is linked — by an HMAC, never the user id", async () => {
     const { audience } = make({ link: "pseudonymous", users: [customer, staff] });
@@ -232,29 +232,29 @@ describe("links", () => {
 
 describe("cleaning history: preview → apply → remove", () => {
   it("a person named later: preview writes nothing, apply cleans their anonymous past exactly, remove restores it exactly", async () => {
-    const rachel: User = { id: "u_rachel", email: "Rachel.Smith@gmail.com", role: "customer" };
+    const robin: User = { id: "u_robin", email: "Robin.Hale@gmail.com", role: "customer" };
     const pat: User = { id: "u_pat", email: "pat@gmail.com", role: "customer" };
     const rows = await sessionsTable([
-      ["v_rachel_laptop", 120],
-      ["v_rachel_laptop", 60],
-      ["v_rachel_laptop", 10],
-      ["v_rachel_phone", 5],
-      ["v_rachel_phone", 1],
+      ["v_robin_laptop", 120],
+      ["v_robin_laptop", 60],
+      ["v_robin_laptop", 10],
+      ["v_robin_phone", 5],
+      ["v_robin_phone", 1],
       ["v_pat", 50],
       ["v_pat", 2],
       ["v_anon", 3],
     ]);
-    const { audience, annotations } = make({ link: "pseudonymous", users: [rachel, pat], sessions: rows });
-    // Rachel signed in once on each device (as a customer — not internal then).
-    expect(await audience.observe({ visitorId: "v_rachel_laptop", user: rachel, host: "x.io", userAgent: CHROME, headers: OPEN })).toBeNull();
-    expect(await audience.observe({ visitorId: "v_rachel_phone", user: rachel, host: "x.io", userAgent: CHROME, headers: OPEN })).toBeNull();
+    const { audience, annotations } = make({ link: "pseudonymous", users: [robin, pat], sessions: rows });
+    // Robin signed in once on each device (as a customer — not internal then).
+    expect(await audience.observe({ visitorId: "v_robin_laptop", user: robin, host: "x.io", userAgent: CHROME, headers: OPEN })).toBeNull();
+    expect(await audience.observe({ visitorId: "v_robin_phone", user: robin, host: "x.io", userAgent: CHROME, headers: OPEN })).toBeNull();
     await audience.observe({ visitorId: "v_pat", user: pat, host: "x.io", userAgent: CHROME, headers: OPEN });
     const before = await counted(audience, rows);
     expect(before).toBe(8);
     const tablesBefore = await allRows(audience.tenantId);
 
-    // Preview: typed with dots and a +tag, still Rachel.
-    const preview = await audience.preview({ kind: "email", value: "  rachelsmith+riddler@gmail.com " });
+    // Preview: typed with dots and a +tag, still Robin.
+    const preview = await audience.preview({ kind: "email", value: "  robinhale+acme@gmail.com " });
     expect(preview.subjects).toEqual({ users: 1, visitors: 2, orgs: 0, events: 0, orders: 0 });
     expect(preview.retroactive).toBe(true);
     expect(preview.windows.map((w) => [w.key, w.before.sessions, w.excluded.sessions, w.after.sessions])).toEqual([
@@ -267,8 +267,8 @@ describe("cleaning history: preview → apply → remove", () => {
     expect(await counted(audience, rows)).toBe(8);
 
     // Add + apply.
-    const { rule, applied } = await audience.addRule({ kind: "email", value: "rachelsmith+riddler@gmail.com", reasonLabel: "Rachel (client)" }, { by: "dallin@adminigloo.com" });
-    expect(rule.value).toBe("rachelsmith+riddler@gmail.com");
+    const { rule, applied } = await audience.addRule({ kind: "email", value: "robinhale+acme@gmail.com", reasonLabel: "Robin (client)" }, { by: "jordan@adminigloo.com" });
+    expect(rule.value).toBe("robinhale+acme@gmail.com");
     expect(applied).toMatchObject({ subjectsChanged: 3, sessionsAffected: 5 });
     expect(applied!.from!.toISOString()).toBe(daysAgo(120).toISOString());
     expect(applied!.annotation).toBe(`Internal rule added (a team member's email r***@gmail.com): 5 sessions excluded back to ${daysAgo(120).toISOString().slice(0, 10)}`);
@@ -278,13 +278,13 @@ describe("cleaning history: preview → apply → remove", () => {
     expect(await audience.excludedBreakdown({})).toEqual({ total: 5, byReason: { email: 5 }, unit: "sessions" });
 
     // Idempotent: applying again changes nothing.
-    const again = await audience.apply(rule.id, { by: "dallin" });
+    const again = await audience.apply(rule.id, { by: "jordan" });
     expect(again).toMatchObject({ subjectsChanged: 0, sessionsAffected: 0, run: null });
     expect(annotations).toEqual([applied!.annotation]);
     expect(await counted(audience, rows)).toBe(3);
 
     // Remove: exactly back.
-    const removed = await audience.remove(rule.id, { by: "dallin" });
+    const removed = await audience.remove(rule.id, { by: "jordan" });
     expect(removed).toMatchObject({ marksCleared: 3, sessionsRestored: 5 });
     expect(removed.annotation).toContain("5 sessions counted again");
     expect(await counted(audience, rows)).toBe(before);
@@ -294,7 +294,7 @@ describe("cleaning history: preview → apply → remove", () => {
     const after = await allRows(audience.tenantId);
     const marks = after.marks as Array<Record<string, unknown>>;
     expect(marks).toHaveLength(3);
-    expect(marks.every((m) => m.cleared_at !== null && m.cleared_by === "dallin")).toBe(true);
+    expect(marks.every((m) => m.cleared_at !== null && m.cleared_by === "jordan")).toBe(true);
     expect((after.rules as Array<Record<string, unknown>>)[0]!.disabled_at).not.toBeNull();
     const runs = await audience.runs();
     expect(runs.map((r) => r.action)).toEqual(["remove", "apply"]);
@@ -302,26 +302,26 @@ describe("cleaning history: preview → apply → remove", () => {
     expect((await audience.rules({ includeDisabled: true })).length).toBe(1);
 
     // A retried remove is a no-op: no second run row.
-    expect(await audience.remove(rule.id, { by: "dallin" })).toMatchObject({ marksCleared: 0, run: null });
+    expect(await audience.remove(rule.id, { by: "jordan" })).toMatchObject({ marksCleared: 0, run: null });
     expect((await audience.runs()).length).toBe(2);
 
     // And it can be added again after removal.
-    const readded = await audience.addRule({ kind: "email", value: "rachelsmith@gmail.com" }, { by: "dallin" });
+    const readded = await audience.addRule({ kind: "email", value: "robinhale@gmail.com" }, { by: "jordan" });
     expect(readded.applied).toMatchObject({ sessionsAffected: 5 });
     expect(await counted(audience, rows)).toBe(3);
   });
 
   it("internal-only link mode: a person named later reaches only devices linked while internal — and preview says so", async () => {
-    const rachel: User = { id: "u_rachel", email: "rachel@gmail.com", role: "customer" };
-    const rows = await sessionsTable([["v_rachel", 10]]);
-    const { audience } = make({ link: "internal-only", users: [rachel], sessions: rows });
-    await audience.observe({ visitorId: "v_rachel", user: rachel, host: "x.io", userAgent: CHROME });
-    const preview = await audience.preview({ kind: "email", value: "rachel@gmail.com" });
+    const robin: User = { id: "u_robin", email: "robin@gmail.com", role: "customer" };
+    const rows = await sessionsTable([["v_robin", 10]]);
+    const { audience } = make({ link: "internal-only", users: [robin], sessions: rows });
+    await audience.observe({ visitorId: "v_robin", user: robin, host: "x.io", userAgent: CHROME });
+    const preview = await audience.preview({ kind: "email", value: "robin@gmail.com" });
     expect(preview.subjects).toMatchObject({ users: 1, visitors: 0 });
     expect(preview.limits.join(" ")).toMatch(/internal-only/);
     // Once she is internal, her device is linked and marked as she browses.
-    const { rule } = await audience.addRule({ kind: "email", value: "rachel@gmail.com" }, { by: "d" });
-    expect(await audience.observe({ visitorId: "v_rachel", user: rachel, host: "x.io", userAgent: CHROME })).toBe("email");
+    const { rule } = await audience.addRule({ kind: "email", value: "robin@gmail.com" }, { by: "d" });
+    expect(await audience.observe({ visitorId: "v_robin", user: robin, host: "x.io", userAgent: CHROME })).toBe("email");
     expect(await counted(audience, rows)).toBe(0);
     // The intake mark carries the rule, so removing the rule restores the visit.
     await audience.remove(rule.id, { by: "d" });
@@ -329,12 +329,12 @@ describe("cleaning history: preview → apply → remove", () => {
   });
 
   it("removing one rule leaves another that covers the same person standing", async () => {
-    const sam: User = { id: "u_sam", email: "sam@riddlergo.com", role: "customer" };
+    const sam: User = { id: "u_sam", email: "sam@acmehunts.example", role: "customer" };
     const rows = await sessionsTable([["v_sam", 3], ["v_sam", 2], ["v_x", 1]]);
     const { audience } = make({ link: "pseudonymous", users: [sam], sessions: rows });
     await audience.observe({ visitorId: "v_sam", user: sam, host: "x.io", userAgent: CHROME, headers: OPEN });
-    const domain = await audience.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "d" });
-    const person = await audience.addRule({ kind: "email", value: "sam@riddlergo.com" }, { by: "d" });
+    const domain = await audience.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "d" });
+    const person = await audience.addRule({ kind: "email", value: "sam@acmehunts.example" }, { by: "d" });
     expect(person.applied).toMatchObject({ sessionsAffected: 0, subjectsChanged: 2 });
     expect(await counted(audience, rows)).toBe(1);
     // Precedence: the person rule (email) outranks the domain rule.
@@ -348,12 +348,12 @@ describe("cleaning history: preview → apply → remove", () => {
   });
 
   it("re-applies remaining rules to subjects that lost a mark (a rule never applied still catches them)", async () => {
-    const sam: User = { id: "u_sam", email: "sam@riddlergo.com" };
+    const sam: User = { id: "u_sam", email: "sam@acmehunts.example" };
     const rows = await sessionsTable([["v_sam", 3]]);
     const { audience } = make({ link: "pseudonymous", users: [sam], sessions: rows });
     await audience.observe({ visitorId: "v_sam", user: sam, host: "x.io", userAgent: CHROME, headers: OPEN });
-    const person = await audience.addRule({ kind: "email", value: "sam@riddlergo.com" }, { by: "d" });
-    await audience.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "d", apply: false });
+    const person = await audience.addRule({ kind: "email", value: "sam@acmehunts.example" }, { by: "d" });
+    await audience.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "d", apply: false });
     expect(await counted(audience, rows)).toBe(0);
     await audience.remove(person.rule.id, { by: "d" });
     expect(await counted(audience, rows)).toBe(0);
@@ -374,7 +374,7 @@ describe("cleaning history: preview → apply → remove", () => {
   it("rules that cannot reach back say so, and apply leaves history alone", async () => {
     const rows = await sessionsTable([["v1", 1]]);
     const { audience } = make({ sessions: rows });
-    for (const [kind, value] of [["network", "10.0.0.0/8"], ["host", "riddlergo.com"], ["user_agent", "mymonitor"]] as const) {
+    for (const [kind, value] of [["network", "10.0.0.0/8"], ["host", "acmehunts.example"], ["user_agent", "mymonitor"]] as const) {
       const preview = await audience.preview({ kind, value });
       expect(preview.retroactive).toBe(false);
       expect(preview.limits.join(" ")).toMatch(/new visits only/);
@@ -406,11 +406,11 @@ describe("cleaning history: preview → apply → remove", () => {
 
   it("refuses a duplicate active rule and an invalid value, with words for the form", async () => {
     const { audience } = make();
-    await audience.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "d" });
-    await expect(audience.addRule({ kind: "email_domain", value: "@RiddlerGo.com" }, { by: "d" })).rejects.toMatchObject({ code: "duplicate_rule", status: 409 });
+    await audience.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "d" });
+    await expect(audience.addRule({ kind: "email_domain", value: "@AcmeHunts.example" }, { by: "d" })).rejects.toMatchObject({ code: "duplicate_rule", status: 409 });
     await expect(audience.addRule({ kind: "email", value: "not an email" }, { by: "d" })).rejects.toMatchObject({ code: "invalid_rule", status: 400 });
     await expect(audience.preview({ kind: "network", value: "999.1.1.1" })).rejects.toBeInstanceOf(AudienceError);
-    const preview = await audience.preview({ kind: "email_domain", value: "riddlergo.com" });
+    const preview = await audience.preview({ kind: "email_domain", value: "acmehunts.example" });
     expect(preview.duplicateOf).not.toBeNull();
     await expect(audience.apply("nope")).rejects.toMatchObject({ code: "not_found" });
   });
@@ -418,7 +418,7 @@ describe("cleaning history: preview → apply → remove", () => {
 
 describe("the breakdown adds up", () => {
   it("one reason per session by precedence; the parts sum to the total, and the total is exactly what the fragment leaves out", async () => {
-    const staff: User = { id: "u_staff", email: "sam@riddlergo.com", role: "staff" };
+    const staff: User = { id: "u_staff", email: "sam@acmehunts.example", role: "staff" };
     const rows = await sessionsTable([
       ["v_staff", 1],
       ["v_staff", 2],
@@ -487,27 +487,27 @@ describe("by hand, devices, backfill, maintenance", () => {
   it("Mark this browser and device links create one visitor rule, idempotently", async () => {
     const rows = await sessionsTable([["v_phone", 30], ["v_phone", 1]]);
     const { audience } = make({ sessions: rows });
-    const first = await audience.markVisitor({ visitorId: "v_phone", by: "rachel" });
+    const first = await audience.markVisitor({ visitorId: "v_phone", by: "robin" });
     expect(first.applied).toMatchObject({ sessionsAffected: 2 });
-    const second = await audience.markVisitor({ visitorId: "v_phone", by: "rachel" });
+    const second = await audience.markVisitor({ visitorId: "v_phone", by: "robin" });
     expect(second.rule.id).toBe(first.rule.id);
     expect(second.applied).toBeNull();
     expect(await counted(audience, rows)).toBe(0);
 
-    const link = audience.createDeviceLink({ by: "dallin@adminigloo.com", baseUrl: "https://riddlergo.com/" });
-    expect(link.url).toBe(`https://riddlergo.com/?internal=${link.token}`);
+    const link = audience.createDeviceLink({ by: "jordan@adminigloo.com", baseUrl: "https://acmehunts.example/" });
+    expect(link.url).toBe(`https://acmehunts.example/?internal=${link.token}`);
     const redeemed = await audience.redeemDeviceLink(link.token, { visitorId: "v_tablet" });
-    expect(redeemed.rule).toMatchObject({ kind: "visitor", value: "v_tablet", createdBy: "dallin@adminigloo.com" });
+    expect(redeemed.rule).toMatchObject({ kind: "visitor", value: "v_tablet", createdBy: "jordan@adminigloo.com" });
     await expect(audience.redeemDeviceLink(`${link.token}x`, { visitorId: "v_x" })).rejects.toMatchObject({ code: "invalid_token" });
     await expect(audience.markVisitor({ visitorId: "  ", by: "x" })).rejects.toMatchObject({ code: "invalid_rule" });
   });
 
   it("backfill: the app's joins, the package's verdict — dry run writes nothing, the real run is idempotent", async () => {
-    const staff: User = { id: "u_staff", email: "sam@riddlergo.com", role: "staff" };
+    const staff: User = { id: "u_staff", email: "sam@acmehunts.example", role: "staff" };
     const buyer: User = { id: "u_buyer", email: "buyer@gmail.com", role: "customer" };
     const rows = await sessionsTable([["v_staff_old", 200], ["v_staff_old", 100], ["v_buyer", 50]]);
     const { audience } = make({ users: [staff, buyer], sessions: rows });
-    // Riddler Go's shape: checkout events → orders → the buyer; the visitor is the event's.
+    // A Drizzle app's shape: checkout events → orders → the buyer; the visitor is the event's.
     const events = [
       { visitorId: "v_staff_old", purchasedBy: "u_staff" },
       { visitorId: "v_buyer", purchasedBy: "u_buyer" },
@@ -562,20 +562,20 @@ describe("by hand, devices, backfill, maintenance", () => {
 describe("permissions, licensing, isolation", () => {
   it("viewModel masks emails for the analytics role, on the server", async () => {
     const { audience } = make();
-    await audience.addRule({ kind: "email", value: "rachel@gmail.com", reasonLabel: "Client" }, { by: "dallin@adminigloo.com" });
+    await audience.addRule({ kind: "email", value: "robin@gmail.com", reasonLabel: "Client" }, { by: "jordan@adminigloo.com" });
     const staffView = await audience.viewModel({ canSeeEmails: true });
-    expect(staffView.rules[0]!.value).toBe("rachel@gmail.com");
+    expect(staffView.rules[0]!.value).toBe("robin@gmail.com");
     const analystView = await audience.viewModel({ canSeeEmails: false });
     expect(analystView.masked).toBe(true);
     const dump = JSON.stringify(analystView);
-    expect(dump).not.toContain("rachel@gmail.com");
-    expect(dump).not.toContain("dallin@adminigloo.com");
+    expect(dump).not.toContain("robin@gmail.com");
+    expect(dump).not.toContain("jordan@adminigloo.com");
     expect(analystView.rules[0]!.value).toMatch(/^r\*\*\*@gmail\.com · [0-9a-f]{4}$/);
   });
 
   it("the license gate guards the cleaning work only — never intake, never removal", async () => {
     const { audience: open } = make();
-    const { rule } = await open.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "d" });
+    const { rule } = await open.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "d" });
     const gated = createAudience({
       store: createDrizzleAudienceStore({ db: tdb.db, tables: tdb.tables }),
       secret: SECRET,
@@ -588,7 +588,7 @@ describe("permissions, licensing, isolation", () => {
     await expect(gated.apply(rule.id)).rejects.toMatchObject({ code: "unlicensed" });
     await expect(gated.mark({ subjectKind: "order", subjectId: "o1" })).rejects.toMatchObject({ code: "unlicensed" });
     await expect(gated.backfill({ name: "x", candidates: () => [] })).rejects.toMatchObject({ code: "unlicensed" });
-    expect(await gated.observe({ visitorId: "v", email: "x@riddlergo.com", host: "x.io", userAgent: CHROME })).toBe("domain");
+    expect(await gated.observe({ visitorId: "v", email: "x@acmehunts.example", host: "x.io", userAgent: CHROME })).toBe("domain");
     await expect(gated.remove(rule.id, { by: "d" })).resolves.toMatchObject({ rule: { id: rule.id } });
   });
 
@@ -650,12 +650,12 @@ async function activeMarksOfRule(tenantId: string, ruleId: string): Promise<unkn
 
 describe("review: a removed rule stays removed on every instance", () => {
   it("an instance still caching a removed rule cannot write marks for it (remove restores the counts exactly)", async () => {
-    const s1: User = { id: "u_s1", email: "a@riddlergo.com" };
-    const s2: User = { id: "u_s2", email: "b@riddlergo.com" };
+    const s1: User = { id: "u_s1", email: "a@acmehunts.example" };
+    const s2: User = { id: "u_s2", email: "b@acmehunts.example" };
     const rows = await sessionsTable([["v_s1", 2], ["v_s2", 1], ["v_s2", 3]]);
     const a = make({ users: [s1, s2], sessions: rows }).audience;
     const b = make({ users: [s1, s2], sessions: rows, tenantId: a.tenantId }).audience; // another lambda
-    const { rule } = await a.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "d" });
+    const { rule } = await a.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "d" });
     expect(await b.observe({ visitorId: "v_s1", user: s1, host: "x.io", userAgent: CHROME })).toBe("domain"); // b caches the rule
     await a.remove(rule.id, { by: "d" });
     // b has not seen the removal yet: it still classifies with the rule…
@@ -682,10 +682,10 @@ describe("review: a removed rule stays removed on every instance", () => {
   });
 
   it("a rules load that lands after invalidate() does not put the stale list back in the cache", async () => {
-    const staff: User = { id: "u_st", email: "st@riddlergo.com" };
+    const staff: User = { id: "u_st", email: "st@acmehunts.example" };
     const base = createDrizzleAudienceStore({ db: tdb.db, tables: tdb.tables });
     const writer = make({ users: [staff] }).audience;
-    const { rule } = await writer.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "d" });
+    const { rule } = await writer.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "d" });
     let release: (() => void) | null = null;
     let loads = 0;
     const slow: AudienceStore = {
@@ -735,10 +735,10 @@ describe("review: a visit-only fact marks the visit, not the device", () => {
     const rows = await sessionsTable([["v_c", 2], ["v_c", 0.01], ["v_d", 1]]);
     const sessionId = await latestSession(rows);
     const { audience } = make({ sessions: rows });
-    const { rule } = await audience.addRule({ kind: "host", value: "www.riddlergo.com" }, { by: "d" }); // the apex was forgotten
-    expect(await audience.observe({ visitorId: "v_c", sessionId, host: "riddlergo.com", userAgent: CHROME })).toBe("non_production");
+    const { rule } = await audience.addRule({ kind: "host", value: "www.acmehunts.example" }, { by: "d" }); // the apex was forgotten
+    expect(await audience.observe({ visitorId: "v_c", sessionId, host: "acmehunts.example", userAgent: CHROME })).toBe("non_production");
     // Without a session id the fallback marks the device — still owned by the rule.
-    expect(await audience.observe({ visitorId: "v_d", host: "riddlergo.com", userAgent: CHROME })).toBe("non_production");
+    expect(await audience.observe({ visitorId: "v_d", host: "acmehunts.example", userAgent: CHROME })).toBe("non_production");
     expect(await counted(audience, rows)).toBe(1);
     const removed = await audience.remove(rule.id, { by: "d" });
     expect(removed.marksCleared).toBe(2);
@@ -844,10 +844,10 @@ describe("review: privacy", () => {
   it("device links: the maker is not in the URL, a link marks at most maxDevices browsers, and redeeming adds no chart note", async () => {
     const rows = await sessionsTable([["v1", 1]]);
     const { audience, annotations } = make({ sessions: rows });
-    const link = audience.createDeviceLink({ by: "jane.staff@riddlergo.com", baseUrl: "https://riddlergo.com/", maxDevices: 2 });
-    expect(link.url).not.toContain(Buffer.from("jane.staff@riddlergo.com").toString("base64url"));
+    const link = audience.createDeviceLink({ by: "jane.staff@acmehunts.example", baseUrl: "https://acmehunts.example/", maxDevices: 2 });
+    expect(link.url).not.toContain(Buffer.from("jane.staff@acmehunts.example").toString("base64url"));
     const first = await audience.redeemDeviceLink(link.token, { visitorId: "v1" });
-    expect(first.rule).toMatchObject({ kind: "visitor", createdBy: "jane.staff@riddlergo.com", note: `device link ${link.linkId}` });
+    expect(first.rule).toMatchObject({ kind: "visitor", createdBy: "jane.staff@acmehunts.example", note: `device link ${link.linkId}` });
     expect((await audience.redeemDeviceLink(link.token, { visitorId: "v1" })).rule.id).toBe(first.rule.id); // same browser: no-op
     await audience.redeemDeviceLink(link.token, { visitorId: "v2" });
     await expect(audience.redeemDeviceLink(link.token, { visitorId: "v3" })).rejects.toMatchObject({ code: "invalid_token" });
@@ -858,11 +858,11 @@ describe("review: privacy", () => {
 
   it("annotations (read by analysts and the digest) carry no free-text label, no readable pattern and no home IP", async () => {
     const { audience, annotations } = make();
-    await audience.addRule({ kind: "email_pattern", value: "rachel.smith", reasonLabel: "Rachel Smith's husband" }, { by: "d" });
+    await audience.addRule({ kind: "email_pattern", value: "robin.hale", reasonLabel: "Robin Hale's husband" }, { by: "d" });
     await audience.addRule({ kind: "network", value: "73.12.34.56", reasonLabel: "Sam's home" }, { by: "d" });
     const text = annotations.join(" | ");
-    for (const secret of ["husband", "Rachel Smith", "rachel.smith", "73.12.34.56", "Sam's home"]) expect(text).not.toContain(secret);
-    expect(text).toContain("emails containing some text rac•••");
+    for (const secret of ["husband", "Robin Hale", "robin.hale", "73.12.34.56", "Sam's home"]) expect(text).not.toContain(secret);
+    expect(text).toContain("emails containing some text rob•••");
     expect(text).toContain("an office or home internet connection 73.12.•••/32");
     const runs = await audience.runs();
     expect(JSON.stringify(runs)).not.toContain("husband");
@@ -915,8 +915,8 @@ describe("review: retries, races and counts that must agree", () => {
     const first = make({ tenantId }).audience;
     // The check before the insert sees nothing, exactly as in a race.
     const racing = make({ tenantId, store: { ...base, listRules: async () => [] } }).audience;
-    await first.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "a" });
-    await expect(racing.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "b" })).rejects.toMatchObject({ code: "duplicate_rule", status: 409 });
+    await first.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "a" });
+    await expect(racing.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "b" })).rejects.toMatchObject({ code: "duplicate_rule", status: 409 });
   });
 
   it("two tabs pressing Mark this browser at once: both get the one rule", async () => {
@@ -940,7 +940,7 @@ describe("review: retries, races and counts that must agree", () => {
   });
 
   it("a remove that failed after clearing is finished by a retry: the remaining rules are re-applied", async () => {
-    const sam: User = { id: "u_sam", email: "sam@riddlergo.com" };
+    const sam: User = { id: "u_sam", email: "sam@acmehunts.example" };
     const rows = await sessionsTable([["v_sam", 3]]);
     const base = createDrizzleAudienceStore({ db: tdb.db, tables: tdb.tables });
     let fail = false;
@@ -953,8 +953,8 @@ describe("review: retries, races and counts that must agree", () => {
     };
     const { audience } = make({ store: flaky, link: "pseudonymous", users: [sam], sessions: rows });
     await audience.observe({ visitorId: "v_sam", user: sam, host: "x.io", userAgent: CHROME, headers: OPEN });
-    const person = await audience.addRule({ kind: "email", value: "sam@riddlergo.com" }, { by: "d" });
-    await audience.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "d", apply: false });
+    const person = await audience.addRule({ kind: "email", value: "sam@acmehunts.example" }, { by: "d" });
+    await audience.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "d", apply: false });
     fail = true;
     await expect(audience.remove(person.rule.id, { by: "d" })).rejects.toThrow(/connection reset/);
     fail = false;
@@ -965,10 +965,10 @@ describe("review: retries, races and counts that must agree", () => {
   });
 
   it("backfill: the dry run and the real run count the same thing — subjects newly excluded, not mark rows", async () => {
-    const sam: User = { id: "u_sam", email: "sam@riddlergo.com" };
+    const sam: User = { id: "u_sam", email: "sam@acmehunts.example" };
     const rows = await sessionsTable([["v_a", 5], ["v_b", 4]]);
     const { audience } = make({ users: [sam], sessions: rows, isInternal: undefined });
-    await audience.addRule({ kind: "email_domain", value: "riddlergo.com" }, { by: "d", apply: false });
+    await audience.addRule({ kind: "email_domain", value: "acmehunts.example" }, { by: "d", apply: false });
     await audience.addRule({ kind: "email_pattern", value: "sam@" }, { by: "d", apply: false });
     await audience.mark({ subjectKind: "visitor", subjectId: "v_b", by: "d" });
     const adapter: BackfillAdapter<User> = {
@@ -986,12 +986,12 @@ describe("review: retries, races and counts that must agree", () => {
     expect(real.marksWritten).toBe(4); // two rules × two visitors
   });
 
-  it("numeric user ids (Road Rally) are matched, not skipped", async () => {
+  it("numeric user ids (a MySQL app's) are matched, not skipped", async () => {
     const rows = await sessionsTable([["v_42", 1]]);
-    const user: User = { id: 42, email: "q@riddlerroadrally.com" };
+    const user: User = { id: 42, email: "q@acmerally.example" };
     const { audience } = make({ users: [user], sessions: rows, link: "pseudonymous" });
     await audience.observe({ visitorId: "v_42", user, host: "x.io", userAgent: CHROME, headers: OPEN });
-    const preview = await audience.preview({ kind: "email_domain", value: "riddlerroadrally.com" });
+    const preview = await audience.preview({ kind: "email_domain", value: "acmerally.example" });
     expect(preview.subjects).toMatchObject({ users: 1, visitors: 1 });
     expect(await audience.observe({ visitorId: "v_42", userId: 42, user, host: "x.io", userAgent: CHROME })).toBeNull();
     await audience.addRule({ kind: "user", value: "42" }, { by: "d" });

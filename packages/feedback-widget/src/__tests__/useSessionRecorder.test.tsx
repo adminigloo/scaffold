@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useSessionRecorder, type UseSessionRecorderReturn } from "../useSessionRecorder.js";
 
 /**
- * The click trail's capture-phase registration (Ask Lou, cb11e5b6): clicks
+ * The click trail's capture-phase registration (from an earlier app): clicks
  * inside the widget are never recorded as page clicks, and — the actual bug —
  * the listener really comes OFF on cleanup, which only happens if `remove`
  * passes the same `{ capture: true }` the `add` used.
@@ -70,7 +70,7 @@ describe("useSessionRecorder's click trail", () => {
     modal.remove();
   });
 
-  it("still excludes a modal click even when a bubble-phase handler unmounts the target first — the exact ask-lou regression", async () => {
+  it("still excludes a modal click even when a bubble-phase handler unmounts the target first — the exact earlier-app regression", async () => {
     // The bug this guards: in the BUBBLE phase, React's own onClick can run
     // before a bubble-registered recorder listener and unmount the clicked
     // element (a step change, a closed dropdown) — so `target.closest(...)`

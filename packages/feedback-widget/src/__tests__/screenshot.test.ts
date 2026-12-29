@@ -67,7 +67,7 @@ describe("screenshot capture contracts", () => {
     expect(shot).toBe(main);
   });
 
-  it("the Ask Lou chat marker is still an opt-in overlay", () => {
+  it("the earlier app's chat marker is still an opt-in overlay", () => {
     expect(DEFAULT_OVERLAY_SELECTORS).toContain("[data-chat-panel]");
   });
 
@@ -126,7 +126,7 @@ describe("screenshot capture contracts", () => {
   });
 
   it("pageBackground falls back to white without a document (SSR / node)", () => {
-    // Pins the fix from a sibling project (its FB-2026-001): the
+    // Pins the fix from a sibling project: the
     // capture's canvas color must match what the page actually painted, not
     // a hardcoded white — a dark page captured onto a white canvas showed
     // dark cards floating on white. The paint logic itself (reading

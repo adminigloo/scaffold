@@ -44,8 +44,8 @@ const HOUR = 3_600_000;
 
 const host: AdminHost = {
   id: "h1",
-  displayName: "Dallin",
-  email: "dallin@example.com",
+  displayName: "Jordan",
+  email: "jordan@example.com",
   timezone: "America/Denver",
   meetingLink: "https://meet.example.com/abc",
   phone: null,
@@ -80,7 +80,7 @@ function booking(overrides: Partial<AdminBooking> = {}): AdminBooking {
     typeKey: "intro",
     typeName: "Intro call",
     hostId: "h1",
-    hostDisplayName: "Dallin",
+    hostDisplayName: "Jordan",
     status: "confirmed",
     start: new Date(NOW + 48 * HOUR),
     end: new Date(NOW + 48 * HOUR + 30 * 60_000),

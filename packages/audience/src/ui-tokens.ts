@@ -3,7 +3,7 @@
  * from these two maps, and `__tests__/ui-tokens.test.ts` measures every pair
  * the CSS actually puts text (or a control's edge) on — so a value that drops
  * below WCAG AA fails a test instead of shipping. (Feedback 0.8.0 shipped a
- * 3.1:1 grey exactly because nothing measured it; Riddler Go's ADR-0014 notes
+ * 3.1:1 grey exactly because nothing measured it; one consumer app's ADR notes
  * those stock styles failed its rules.)
  *
  * Hosts re-theme by setting the custom properties (`--aiu-<name>`) on

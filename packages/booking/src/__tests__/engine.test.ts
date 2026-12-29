@@ -250,7 +250,7 @@ describe("generateSlots", () => {
   });
 });
 
-describe("two parties, one gap (Squire's test-log D17)", () => {
+describe("two parties, one gap (the earlier scheduler's test-log D17)", () => {
   const occupant = (
     start: string,
     end: string,

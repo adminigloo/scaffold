@@ -3,8 +3,8 @@
  * model, the pure classifier, normalisation, masking, the SQL text builders,
  * the `AudienceStore` interface and `createAudience` over any store.
  *
- * Use this entry when the app is not on Drizzle + Postgres (Road Rally:
- * MySQL, SolidJS) — implement `AudienceStore` over your driver and render the
+ * Use this entry when the app is not on Drizzle + Postgres (for example
+ * MySQL and SolidJS) — implement `AudienceStore` over your driver and render the
  * counted-SQL fragments with `renderSql(…, { placeholder: "?" })`. Apps on
  * Drizzle + Postgres import the package root instead, which adds the default
  * store, the Drizzle `sql` fragments and the license gate.

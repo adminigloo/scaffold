@@ -67,7 +67,7 @@ describe("graph", () => {
 
   it("throws when two different nodes claim one @id", () => {
     const other = organization(site, { name: "Someone else" });
-    expect(() => graph(org, other)).toThrow(/two different nodes share the @id https:\/\/riddlergo.com\/#organization/);
+    expect(() => graph(org, other)).toThrow(/two different nodes share the @id https:\/\/acmehunts.example.com\/#organization/);
   });
 
   it("requires an @id on every node", () => {
@@ -75,7 +75,7 @@ describe("graph", () => {
   });
 
   it("ref() points at a node or an id; jsonLd() makes a single-node document", () => {
-    expect(ref(org)).toEqual({ "@id": "https://riddlergo.com/#organization" });
+    expect(ref(org)).toEqual({ "@id": "https://acmehunts.example.com/#organization" });
     expect(ref("https://x/#y")).toEqual({ "@id": "https://x/#y" });
     expect(jsonLd(org)["@context"]).toBe("https://schema.org");
   });

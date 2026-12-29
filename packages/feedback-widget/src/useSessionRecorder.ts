@@ -10,7 +10,7 @@ import type { CapturedError, SessionEvent } from "./types.js";
  * before the report is ever assembled — so one verbose `console.error` (a
  * JSON dump, a long stack) never costs the WHOLE report. The same limits
  * `@adminigloo/feedback` 0.14 stores a ticket's errors at (its
- * browser-errors.ts, from Ask Lou's browserErrors.ts): message 500, the
+ * browser-errors.ts, from an earlier app's browserErrors.ts): message 500, the
  * stack's first whole lines up to 1000, source 300. Sending more would only
  * be cut on arrival, and an older platform that validates with a hard
  * `.max()` (message 2000, stack 8000) is comfortably above them. Kept as
@@ -48,7 +48,7 @@ export interface UseSessionRecorderReturn {
  * 50 clicks (described as readable phrases), route changes, and the last 20
  * browser errors from window.onerror / unhandledrejection / a patched
  * console.error. Counts are never React state — a setState inside the
- * console.error interceptor would re-render mid-log (Ask Lou learned this as
+ * console.error interceptor would re-render mid-log (an earlier app learned this as
  * a hydration bug).
  *
  * Navigation is tracked framework-free: history.pushState/replaceState are
@@ -56,7 +56,7 @@ export interface UseSessionRecorderReturn {
  * or any router at all.
  *
  * FAILED REQUESTS are recorded too (fetch and XMLHttpRequest, status >= 400 or
- * a network failure), as `failedRequest` entries beside the errors. Ask Lou's
+ * a network failure), as `failedRequest` entries beside the errors. That app's
  * bug reporter ranked the server error linked to a report as its single most
  * useful debug signal ("the button did nothing" is usually a 500 nobody saw);
  * the port had dropped it. Only the method, the path and the status are kept —
@@ -108,7 +108,7 @@ export function useSessionRecorder(
     // unmount `event.target` before this listener sees it, and `.closest()`
     // on an already-detached node never finds `[data-aif-modal]`, so the
     // feedback window's OWN clicks ("Skip annotation", a priority option)
-    // landed in the trail as if they were page clicks (Ask Lou, cb11e5b6).
+    // landed in the trail as if they were page clicks (an earlier app's bug).
     // Removal must pass the same `capture` flag or the listener never comes off.
     document.addEventListener("click", handleClick, { capture: true, passive: true });
     return () => document.removeEventListener("click", handleClick, { capture: true });

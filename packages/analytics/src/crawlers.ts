@@ -1,7 +1,7 @@
 /**
  * Who, among the non-humans, is reading the site — from the request's
  * User-Agent, server-side. Crawlers do not run JavaScript, so a client beacon
- * can never see them (which is why trailcards' AI-bot panel was structurally
+ * can never see them (which is why an earlier app's AI-bot panel was structurally
  * empty); the app logs them from its own request handling instead.
  *
  * The kinds are the story an owner cares about:

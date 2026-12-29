@@ -29,7 +29,7 @@ export interface CitationResult {
   matchedText: string | null;
 }
 
-/** "https://www.SGGlass.com/quote" → "sgglass.com". */
+/** "https://www.AcmeGlass.test/quote" → "acmeglass.test". */
 export function normalizeDomain(domain: string): string {
   return domain
     .toLowerCase()

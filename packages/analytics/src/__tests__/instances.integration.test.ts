@@ -20,7 +20,7 @@ import { createTestDb, tenant, type TestDb } from "./pglite.js";
 
 /**
  * Two table sets in one database and one process — the reference site's
- * `analytics_*` beside Riddler Go's `aig_analytics_*` — never share a row or
+ * `analytics_*` beside a consumer app's `aig_analytics_*` — never share a row or
  * a cache; the 0.1 free functions still work, over a default instance per
  * `db`; and the limits are the instance's, with 0.1's defaults.
  */
@@ -32,10 +32,10 @@ const GPTBOT = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; 
 
 let tdb: TestDb & { tables: AnalyticsTables[] };
 let site: AnalyticsTables;
-let riddler: AnalyticsTables;
+let second: AnalyticsTables;
 beforeAll(async () => {
   tdb = await createTestDb(["analytics_", "aig_analytics_"]);
-  [site, riddler] = tdb.tables as [AnalyticsTables, AnalyticsTables];
+  [site, second] = tdb.tables as [AnalyticsTables, AnalyticsTables];
 });
 afterAll(async () => {
   await tdb?.close();
@@ -57,14 +57,14 @@ describe("two instances with different prefixes", () => {
   it("write to their own tables and never share caches (salts, tracking start)", async () => {
     const tenantId = tenant("shared-name");
     const a = createAnalytics({ db: tdb.db, tables: site });
-    const b = createAnalytics({ db: tdb.db, tables: riddler });
+    const b = createAnalytics({ db: tdb.db, tables: second });
     const config = { tenantId, allowedHosts: ["adminigloo.com"], clientIp: (req: Request) => req.headers.get("x-forwarded-for"), now: () => NOW };
 
     // Same tenant id, same request, to both.
     await a.createHandler(config).handle(beacon({ t: "pageview", d: "doc_prefix_00001", p: "/" }));
     await b.createHandler(config).handle(beacon({ t: "pageview", d: "doc_prefix_00001", p: "/" }));
     expect(await count(site.sessions, tenantId)).toBe(1);
-    expect(await count(riddler.sessions, tenantId)).toBe(1);
+    expect(await count(second.sessions, tenantId)).toBe(1);
 
     // Salts: each set has its own day salt, so the same visitor has two unrelated keys.
     const input = { tenantId, ip: "203.0.113.7", userAgent: CHROME, at: NOW };
@@ -72,10 +72,10 @@ describe("two instances with different prefixes", () => {
     const keyB = await b.resolveVisitorKeys(input);
     expect(keyA.current).not.toBe(keyB.current);
     const [saltA] = await tdb.db.select().from(site.salts);
-    const [saltB] = await tdb.db.select().from(riddler.salts);
+    const [saltB] = await tdb.db.select().from(second.salts);
     expect(saltA?.salt).not.toBe(saltB?.salt);
     const [rowA] = await tdb.db.select().from(site.sessions).where(eq(site.sessions.tenantId, tenantId));
-    const [rowB] = await tdb.db.select().from(riddler.sessions).where(eq(riddler.sessions.tenantId, tenantId));
+    const [rowB] = await tdb.db.select().from(second.sessions).where(eq(second.sessions.tenantId, tenantId));
     expect(rowA?.visitorKey).toBe(keyA.current);
     expect(rowB?.visitorKey).toBe(keyB.current);
 
@@ -84,7 +84,7 @@ describe("two instances with different prefixes", () => {
     await a.recordCrawlerHit({ tenantId: crawlerTenant, userAgent: GPTBOT, path: "/", at: NOW });
     await b.recordCrawlerHit({ tenantId: crawlerTenant, userAgent: GPTBOT, path: "/llms.txt", at: NOW });
     expect(await count(site.sites, crawlerTenant)).toBe(1);
-    expect(await count(riddler.sites, crawlerTenant)).toBe(1);
+    expect(await count(second.sites, crawlerTenant)).toBe(1);
 
     // And the reports read only their own set.
     const crawlersA = await a.getCrawlers({ tenantId: crawlerTenant, ...RANGE });
@@ -200,7 +200,7 @@ describe("limits", () => {
   });
 });
 
-describe("the crawler half alone (Riddler Go's install)", () => {
+describe("the crawler half alone (an app with its own visitor analytics)", () => {
   it("runs on just aig_analytics_crawler_hits and aig_analytics_sites", async () => {
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle } = await import("drizzle-orm/pglite");
@@ -211,7 +211,7 @@ describe("the crawler half alone (Riddler Go's install)", () => {
     try {
       for (const statement of tableDdl([tables.crawlerHits, tables.sites])) await client.exec(statement);
       const analytics = createAnalytics({ db: drizzle(client) as never, tables });
-      const tenantId = "riddler-go";
+      const tenantId = "acme";
       expect(await analytics.recordCrawlerHit({ tenantId, userAgent: GPTBOT, path: "/events/abc", at: NOW })).toMatchObject({ name: "GPTBot" });
       await analytics.recordCrawlerHit({ tenantId, userAgent: "adminigloo-seo-reports/0.1", path: "/", at: NOW });
       const crawlers = await analytics.getCrawlers({ tenantId, ...RANGE });

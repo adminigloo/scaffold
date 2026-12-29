@@ -224,7 +224,7 @@ export interface SubmitSitemapResult extends IndexNowResult {
  * announce just its own URL with `submitUrls`, not re-run this.
  *
  * Before sending anything for real, fetches the key file and checks it
- * answers with the key itself (a client site's `scripts/indexnow-submit.mjs`): a
+ * answers with the key itself (an earlier app's `scripts/indexnow-submit.mjs`): a
  * key file not yet deployed gets every participating engine refusing the
  * submission with 403, which this turns into one clear error ("deploy the
  * key file, then run this again") instead.
@@ -283,7 +283,7 @@ export interface IndexNowAdminResult {
 
 /**
  * The body of an admin "Send every sitemap page to IndexNow" button
- * (a client site's `app/admin/site` `IndexNowCard`): wraps `submitSitemapUrls`
+ * (one consumer app's `app/admin/site` `IndexNowCard`): wraps `submitSitemapUrls`
  * so a server action or route handler always gets back a plain, serializable
  * result — never a thrown `SeoError` it would have to catch itself.
  */

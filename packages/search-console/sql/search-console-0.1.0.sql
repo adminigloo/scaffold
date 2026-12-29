@@ -1,7 +1,7 @@
 -- @adminigloo/search-console 0.1.0 — fresh install, default (empty) table prefix.
 --
--- These are the exact table and column names two client apps' own
--- ported Search Console code already use, so an app that
+-- These are the exact table and column names two earlier apps' own
+-- ported Search Console code already uses, so an app that
 -- already has `gsc_daily` and `gsc_url_status` from that code can run this
 -- file with no migration: every statement is additive and IF NOT EXISTS, a
 -- no-op once applied.

@@ -1,7 +1,7 @@
 /**
  * Time-zone arithmetic on nothing but `Intl`.
  *
- * WHY NOT A DATE LIBRARY. Squire (the scheduler this package is ported from)
+ * WHY NOT A DATE LIBRARY. The scheduler this package is ported from
  * leaned on dayjs + its tz plugin; that is a dependency, a plugin registry with
  * side effects, and a second copy of the IANA database that can disagree with
  * the runtime's. Every runtime this package targets already ships the zone
@@ -55,7 +55,7 @@ function partsFormatter(zone: string): Intl.DateTimeFormat {
 /**
  * Whether `zone` is an IANA zone this runtime knows. Validated on WRITE (host
  * rows, invitee time zones) so a free-text "Mountain" or "MST7MDT-ish" never
- * reaches the slot engine — Squire stored the host zone unvalidated and a typo
+ * reaches the slot engine — the earlier scheduler stored the host zone unvalidated and a typo
  * silently fell back to the server's UTC.
  */
 export function isValidTimeZone(zone: unknown): zone is string {

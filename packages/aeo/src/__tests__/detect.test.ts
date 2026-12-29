@@ -44,7 +44,7 @@ describe("detectCitation", () => {
   });
 
   it("matches a domain as a substring even when hyphen-joined in a URL path", () => {
-    const r = detectCitation("see https://sgglass.com/quote", { brand: "SG Glass", domain: "sgglass.com" });
+    const r = detectCitation("see https://acmeglass.test/quote", { brand: "Acme Glass", domain: "acmeglass.test" });
     expect(r.cited).toBe(true);
     expect(r.matchedOn).toBe("domain");
   });

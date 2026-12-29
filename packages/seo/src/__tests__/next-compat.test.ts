@@ -19,9 +19,9 @@ describe("assignable to Next's own types", () => {
     const post: Metadata = pageMetadata(site, { path: "/blog/x", title: "X", type: "article", article: { publishedTime: "2026-10-01" } });
     const root: Metadata = siteMetadata(site);
     expect([page.title, post.openGraph && "type" in post.openGraph ? post.openGraph.type : null, root.title]).toEqual([
-      { absolute: "Pricing | Riddler Go" },
+      { absolute: "Pricing | Acme Hunts" },
       "article",
-      { default: "Riddler Go", template: "%s | Riddler Go" },
+      { default: "Acme Hunts", template: "%s | Acme Hunts" },
     ]);
   });
 
@@ -29,6 +29,6 @@ describe("assignable to Next's own types", () => {
     const robots: MetadataRoute.Robots = robotsPolicy(site);
     const sitemap: MetadataRoute.Sitemap = toNextSitemap(sitemapEntries(site, pathEntries(site)));
     expect(Array.isArray(robots.rules)).toBe(true);
-    expect(sitemap[0]?.url).toBe("https://riddlergo.com/");
+    expect(sitemap[0]?.url).toBe("https://acmehunts.example.com/");
   });
 });

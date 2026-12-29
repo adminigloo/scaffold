@@ -27,13 +27,13 @@ import { feedbackEpics, feedbackTickets } from "./schema.js";
  * company's rows, the same rule as board-data.ts: another company's epic, or
  * ticket, asked for by id is "not found" — never a different answer.
  *
- * Ask Lou's epic system, with its known bugs designed out (see
+ * An earlier app's epic system, with its known bugs designed out (see
  * docs/feedback-complete-board/epics-create-columns.md):
  *
  *   - progress is by the columns' flags, one rule (epic-core.ts);
  *   - an epic is never blocked from being deleted: its tickets stay on the
  *     board, archived ones included, and leave the epic, each with a line on
- *     its trail (Ask Lou refused an epic holding only archived tickets, which
+ *     its trail (that app refused an epic holding only archived tickets, which
  *     nobody could see to remove);
  *   - tickets are only ever ADDED to an epic still being worked on; a
  *     membership change both adds and removes, says how many came from
@@ -41,7 +41,7 @@ import { feedbackEpics, feedbackTickets } from "./schema.js";
  *     company's;
  *   - "open → in progress" happens by itself the moment one of its tickets
  *     leaves the column new tickets land in — whatever that column is called
- *     (Ask Lou compared against "open" and "submitted") — and nothing ever
+ *     (that app compared against "open" and "submitted") — and nothing ever
  *     completes an epic by itself;
  *   - no owner is only ever chosen, never what a "Me" default quietly saves.
  */
@@ -423,7 +423,7 @@ function refusedMove(from: EpicStatus, to: EpicStatus): string {
 
 /**
  * Move an epic along its life, by EPIC_TRANSITIONS — anything else is refused
- * with a sentence. The stamps follow (Ask Lou's): completed sets
+ * with a sentence. The stamps follow (the earlier app's): completed sets
  * `completedAt`; archived sets `archivedAt`; back to work clears both.
  * Null: not this company's epic.
  */
@@ -511,7 +511,7 @@ async function epicNames(db: FeedbackDb, tenantId: string, ids: readonly string[
 }
 
 /**
- * Put tickets into an epic and take others out, in one change (Ask Lou's only
+ * Put tickets into an epic and take others out, in one change (the earlier app's only
  * added). EVERYTHING IS CHECKED BEFORE ANYTHING IS WRITTEN: every id must be
  * one of THIS company's tickets (one that isn't refuses the whole change, so
  * nothing of another company is ever touched, and nothing half-happens), and
@@ -697,7 +697,7 @@ export async function epicNameOf(db: FeedbackDb, tenantId: string, epicId: strin
 }
 
 /**
- * The automatic start (Ask Lou's auto-bump, without its hardcoded names): an
+ * The automatic start (the earlier app's auto-bump, without its hardcoded names): an
  * epic still "not started" becomes "in progress" the moment any of its
  * un-archived tickets is anywhere but the column new tickets land in. Never
  * the other way, and never to completed. Returns the epics it started.

@@ -5,7 +5,7 @@
  * ONE COMPUTATION, TWO CALLERS. The slot list a prospect sees and the check a
  * hold or booking runs at write time both go through `hostSlots` — so a time
  * that was offered and a time that can be taken can never be decided by two
- * different pieces of code. (Squire's booking path re-ran its own variant and
+ * different pieces of code. (The earlier scheduler's booking path re-ran its own variant and
  * a reschedule tested the new time against the booking being moved: "the
  * reschedule blocks itself". Here the moving booking's id is excluded.)
  *
@@ -289,7 +289,7 @@ export function hostSlots(input: {
   for (const row of data.live) {
     if (row.hostId !== host.id) continue;
     // Each occupant carries ITS OWN type's buffers, unpadded, so the engine
-    // can apply the larger-of-the-two rule at every gap (Squire's D17).
+    // can apply the larger-of-the-two rule at every gap (the earlier scheduler's D17).
     const ownType = data.typesById.get(row.typeId);
     busy.push({
       start: row.startUtc,

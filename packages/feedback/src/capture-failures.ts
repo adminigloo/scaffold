@@ -2,7 +2,7 @@
 // A screenshot the widget couldn't take, for the host's error log (0.14.0)
 // ============================================================================
 //
-// Submit Feedback in a sibling app stopped taking screenshots for about three months
+// Submit Feedback in an earlier app stopped taking screenshots for about three months
 // in 2026 and nobody could tell: a capture that froze or failed left no trace
 // anywhere. feedback-widget 0.6 reports each failure to the intake
 // (`POST v1/capture-failure`), and the intake hands a SUMMARY of it to the
@@ -11,8 +11,8 @@
 //
 // Only what helps find the cause, never what was on the page: which picture,
 // why, the page's route words (ids, tokens, the query string and the hash
-// taken out), how long it ran, and the error's class name. Ported from a
-// sibling app's fix; the secret-link words
+// taken out), how long it ran, and the error's class name. Ported from that
+// app's captureFailure.ts; the secret-link words
 // are the igloo's own.
 //
 // Pure: no database, no logging. The intake does the handing over.

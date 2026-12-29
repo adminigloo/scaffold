@@ -3,17 +3,17 @@ import { describe, expect, it } from "vitest";
 import { defineSearchConsoleTables, gscDaily, gscUrlStatus } from "./schema.js";
 
 describe("defineSearchConsoleTables — default prefix", () => {
-  it("names the tables exactly as the reference apps' own code does, so an app with that code needs no migration", () => {
+  it("names the tables exactly as the two source apps' own code does, so an app with that code needs no migration", () => {
     expect(getTableConfig(gscDaily).name).toBe("gsc_daily");
     expect(getTableConfig(gscUrlStatus).name).toBe("gsc_url_status");
   });
 
-  it("gsc_daily has the reference code's exact columns", () => {
+  it("gsc_daily has the first source app's exact columns", () => {
     const columns = getTableConfig(gscDaily).columns.map((c) => c.name).sort();
     expect(columns).toEqual(["clicks", "ctr", "date", "id", "impressions", "page", "position", "query"].sort());
   });
 
-  it("gsc_url_status has the reference code's exact columns", () => {
+  it("gsc_url_status has the first source app's exact columns", () => {
     const columns = getTableConfig(gscUrlStatus).columns.map((c) => c.name).sort();
     expect(columns).toEqual(["checked_at", "coverage_state", "google_canonical", "last_crawl_time", "url", "verdict"].sort());
   });

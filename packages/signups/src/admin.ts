@@ -4,7 +4,7 @@ import type { SignupsDb } from "./suppression.js";
 
 /**
  * The admin screen's data: count / new-this-month / by-source, a searchable
- * list, and a CSV export — the shape a client app's `marketing.ts` router ships
+ * list, and a CSV export — the shape an earlier app's `marketing.ts` router ships
  * (`listSubscribers`, `getSubscriberStats`, `exportSubscribers`), generalized
  * off this package's two tables. `./ui.tsx`'s `SubscribersAdminPanel` is the
  * small screen; this module is its data, so a host can also build its own.

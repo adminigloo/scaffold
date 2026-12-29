@@ -10,7 +10,7 @@ import { FeedbackTransport } from "../transport.js";
 import { CaptureAbortedError } from "../screenshot.js";
 
 /**
- * 0.6.0 (ported from a sibling app's fix): a screenshot that fails, times out or comes
+ * 0.6.0 (from an earlier app): a screenshot that fails, times out or comes
  * back empty is reported to the platform, with only which picture, why, the
  * page's path, how long it ran and the error's class name; fire and forget.
  */

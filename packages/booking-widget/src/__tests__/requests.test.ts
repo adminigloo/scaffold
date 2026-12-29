@@ -194,27 +194,27 @@ describe("email honesty", () => {
   });
 
   it("sends people to the confirmation email only when one exists, else a contact, else the host by name", () => {
-    expect(reachHost({}, "Dallin")).toEqual({ kind: "reply" });
-    expect(reachHost({ emailsEnabled: false, contactEmail: "hi@site.test" }, "Dallin")).toEqual({
+    expect(reachHost({}, "Jordan")).toEqual({ kind: "reply" });
+    expect(reachHost({ emailsEnabled: false, contactEmail: "hi@site.test" }, "Jordan")).toEqual({
       kind: "email",
       address: "hi@site.test",
     });
-    expect(reachHost({ emailsEnabled: false, contactEmail: "not an email" }, "Dallin")).toEqual({ kind: "direct", who: "Dallin" });
+    expect(reachHost({ emailsEnabled: false, contactEmail: "not an email" }, "Jordan")).toEqual({ kind: "direct", who: "Jordan" });
     expect(reachHost({ emailsEnabled: false }, "")).toEqual({ kind: "direct", who: "the host" });
     expect(reachHostText({ kind: "reply" })).toBe("reply to your confirmation email");
     expect(reachHostText({ kind: "email", address: "hi@site.test" })).toBe("email hi@site.test");
-    expect(reachHostText({ kind: "direct", who: "Dallin" })).toBe("contact Dallin directly");
+    expect(reachHostText({ kind: "direct", who: "Jordan" })).toBe("contact Jordan directly");
   });
 
   it("already_booked never mentions a confirmation email the server never sent", () => {
-    const on = alreadyBookedMessage({}, { sandbox: false, hostDisplayName: "Dallin" });
+    const on = alreadyBookedMessage({}, { sandbox: false, hostDisplayName: "Jordan" });
     expect(on).toMatch(/Check your email for the confirmation/);
-    const contact = alreadyBookedMessage({ emailsEnabled: false, contactEmail: "hi@site.test" }, { sandbox: false, hostDisplayName: "Dallin" });
+    const contact = alreadyBookedMessage({ emailsEnabled: false, contactEmail: "hi@site.test" }, { sandbox: false, hostDisplayName: "Jordan" });
     expect(contact).toBe("You're already booked for this time. To move or cancel it, email hi@site.test.");
-    const none = alreadyBookedMessage({ emailsEnabled: false }, { sandbox: false, hostDisplayName: "Dallin" });
-    expect(none).toBe("You're already booked for this time. To move or cancel it, contact Dallin directly.");
+    const none = alreadyBookedMessage({ emailsEnabled: false }, { sandbox: false, hostDisplayName: "Jordan" });
+    expect(none).toBe("You're already booked for this time. To move or cancel it, contact Jordan directly.");
     for (const message of [contact, none]) expect(message).not.toMatch(/confirmation email|check your email/i);
-    expect(alreadyBookedMessage({}, { sandbox: true, hostDisplayName: "Dallin" })).toMatch(/Sandbox — nothing was emailed/);
+    expect(alreadyBookedMessage({}, { sandbox: true, hostDisplayName: "Jordan" })).toMatch(/Sandbox — nothing was emailed/);
   });
 });
 
@@ -366,8 +366,8 @@ describe("server errors", () => {
     expect(friendlyError(networkError(), "slots")).toMatch(/couldn't reach/);
     expect(friendlyError(toBookingError(429, null), "hold")).toMatch(/Wait a minute/);
     // A rate limit names the host's human address when the app gave one, and only a valid one.
-    expect(friendlyError(toBookingError(429, null), "book", { emailsEnabled: false, contactEmail: "dallin@adminigloo.test" })).toBe(
-      "That's a lot of tries in a short time. Wait a minute, then try again. Or email dallin@adminigloo.test.",
+    expect(friendlyError(toBookingError(429, null), "book", { emailsEnabled: false, contactEmail: "jordan@adminigloo.test" })).toBe(
+      "That's a lot of tries in a short time. Wait a minute, then try again. Or email jordan@adminigloo.test.",
     );
     expect(friendlyError(toBookingError(429, null), "book", { contactEmail: "not an address" })).not.toMatch(/email/);
     expect(friendlyError(toBookingError(429, null), "book", null)).not.toMatch(/email/);

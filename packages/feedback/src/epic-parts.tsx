@@ -4,7 +4,7 @@ import { EPIC_BUCKET_LABELS, EPIC_STATUS_LABELS, epicColorOf, progressWords, typ
 /**
  * The small epic pieces both client entries draw (0.12.0): the badge — on a
  * board card, in the ticket panel, in the epics list — and the progress bar.
- * Ask Lou had an EpicBadge component and never rendered it anywhere; here the
+ * An earlier app had an EpicBadge component and never rendered it anywhere; here the
  * board card shows its epic.
  */
 

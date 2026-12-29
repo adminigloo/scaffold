@@ -19,13 +19,13 @@
  *     actually cuts at.
  *
  *   - `expectTitlesFit`: a whole site's (or a whole content type's) titles,
- *     at once — within budget AND unique — generalized from a hiking site's
- *     `page-titles.test.ts` (one `it.each` for the length and brand, a
- *     second for uniqueness) and a puzzle site's `seed-posts.test.ts`.
+ *     at once — within budget AND unique — generalized from two earlier
+ *     apps' `page-titles.test.ts` (one `it.each` for the length and brand, a
+ *     second for uniqueness) and `seed-posts.test.ts`.
  *   - `expectNoBannedClaims`: a rendered page or an `llmsTxt`/`llmsFullTxt`
  *     file never states a claim the project keeps its own list of (gpx
  *     files, a material, a place it does not operate in), generalized from
- *     the hiking site's `llms-claims.test.ts`.
+ *     an earlier app's `llms-claims.test.ts`.
  *
  * Each returns a plain object (`ok`, and why not); `assertNapConsistent`,
  * `assertMetadataFits`, `assertTitlesFit` and `assertNoBannedClaims` throw a
@@ -251,7 +251,7 @@ function titleEntries(titles: readonly string[] | Readonly<Record<string, string
 /**
  * Checks a batch of titles at once — every page's, or every post's — for
  * the search-result length budget and (by default) for being different from
- * one another, the two checks two sites' own per-project
+ * one another, the two checks two earlier apps' own per-project
  * tests ran by hand. Pass raw titles with `suffix` (the brand each will
  * carry once rendered), or already-rendered titles with no `suffix`.
  *
@@ -317,7 +317,7 @@ export interface BannedClaimsResult {
  * word when that matters). `phrases` is a project's OWN list, kept where the
  * project's tests live: a word nobody wrote here could stay true for one
  * project and false for the next (a material, a feature not built yet, a
- * place the business does not serve, a competitor's name). A hiking site's
+ * place the business does not serve, a competitor's name). An earlier app's
  * `llms-claims.test.ts` runs this against `llmsTxt`/`llmsFullTxt` twice —
  * once with the real catalog, once with an EMPTY one — because a banned
  * claim can hide in a fallback string that only shows when there is no data.

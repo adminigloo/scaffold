@@ -15,7 +15,7 @@ import { asArray, isHttpUrl } from "./util.js";
  *     is disallowed. For that host, serve an allow-all robots.txt
  *     (`robotsTxt({ rules: { userAgent: "*", allow: "/" } })`) until it has
  *     dropped out; every page there already carries `noindex, nofollow`.
- *   - `/_next/` is never disallowed (`definePaths` refuses it): trailcards'
+ *   - `/_next/` is never disallowed (`definePaths` refuses it): an earlier app's
  *     `Disallow: /_next/` hid every optimised image and the CSS and JS Google
  *     renders pages with.
  *   - A private path blocks exactly what the path list means by it: the
@@ -26,7 +26,7 @@ import { asArray, isHttpUrl } from "./util.js";
  *     three rules instead: `Disallow: /e$` (the path itself; `$` is RFC 9309,
  *     read by Google and Bing), `Disallow: /e/` and `Disallow: /e?`. So
  *     `/checkout` blocks `/checkout`, `/checkout/`, `/checkout/pay` and
- *     `/checkout?step=2` (trailcards' `/checkout/` did not block `/checkout`),
+ *     `/checkout?step=2` (an earlier app's `/checkout/` did not block `/checkout`),
  *     and robots.txt, the noindex header and the sitemap agree on every path.
  *   - noindex paths are NOT disallowed: a page a crawler may not fetch is a
  *     page whose noindex it never sees.

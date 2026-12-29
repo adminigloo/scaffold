@@ -124,10 +124,10 @@ const KNOWN_SCHEMA_TYPES = new Set<string>([
 // One instance of every builder, used for the snapshot, @type and linking tests.
 const nodes: Record<string, JsonLdNode> = {
   organization: organization(site, {
-    logo: "/marketing/logos/riddler-go-mark.png",
+    logo: "/marketing/logos/acme-hunts-mark.png",
     description: "Interactive puzzle event platform.",
-    sameAs: ["https://www.instagram.com/riddlergo", null, "", "https://www.instagram.com/riddlergo"],
-    contactPoints: [{ contactType: "customer support", email: "hello@riddlergo.com" }],
+    sameAs: ["https://www.instagram.com/acmehunts", null, "", "https://www.instagram.com/acmehunts"],
+    contactPoints: [{ contactType: "customer support", email: "hello@acmehunts.example.com" }],
   }),
   webSite: webSite(site, { searchUrlTemplate: "/templates?q={search_term_string}" }),
   webPage: webPage(site, {
@@ -150,29 +150,29 @@ const nodes: Record<string, JsonLdNode> = {
   product: product(site, {
     path: "/pricing",
     id: "plan-pro",
-    name: "Riddler Go Pro",
+    name: "Acme Hunts Pro",
     description: "Unlimited events.",
     brand: ref(organizationId(site)),
     image: "/opengraph-image",
     offers: { price: 29, currency: "USD", billing: "month", availability: "InStock" },
     aggregateRating: { value: 4.8, count: 37 },
-    reviews: [{ author: "Rachel", rating: 5, body: "Our guests loved it.", datePublished: "2026-09-01" }],
+    reviews: [{ author: "Robin", rating: 5, body: "Our guests loved it.", datePublished: "2026-09-01" }],
   }),
   softwareApplication: softwareApplication(site, {
-    name: "Riddler Go",
+    name: "Acme Hunts",
     applicationCategory: "GameApplication",
     operatingSystem: "Web",
     offers: { price: 0, currency: "USD" },
     aggregateRating: { value: 4.6, count: 21 },
   }),
   event: event(site, {
-    path: "/riddler/hunt",
+    path: "/maple-club/hunt",
     name: "Puzzle Hunt",
     startDate: new Date("2026-08-08T15:00:00Z"),
     endDate: new Date("2026-08-08T17:00:00Z"),
     attendance: "online",
     location: { type: "virtual" },
-    organizer: { name: "Riddler", url: "/riddler", type: "Organization" },
+    organizer: { name: "Maple Club", url: "/maple-club", type: "Organization" },
   }),
   howTo: howTo(site, {
     path: "/how-it-works",
@@ -187,13 +187,13 @@ const nodes: Record<string, JsonLdNode> = {
   faqPage: faqPage(site, { path: "/", items: [{ question: "Do guests need an account?", answer: "No. They join with a code." }] }),
   article: article(site, {
     path: "/blog/launch",
-    headline: "Riddler Go launches",
+    headline: "Acme Hunts launches",
     datePublished: "2026-10-01",
-    authors: [ref(personId(site, "dallin"))],
+    authors: [ref(personId(site, "jordan"))],
     image: "/blog/launch.png",
   }),
-  blogPosting: blogPosting(site, { path: "/blog/tips", headline: "Five puzzle tips", datePublished: "2026-10-02", authors: [{ name: "Rachel" }] }),
-  person: person(site, { name: "Dallin Humphrey", key: "dallin", jobTitle: "Founder", sameAs: ["https://github.com/dallin-humphrey"] }),
+  blogPosting: blogPosting(site, { path: "/blog/tips", headline: "Five puzzle tips", datePublished: "2026-10-02", authors: [{ name: "Robin" }] }),
+  person: person(site, { name: "Jordan Reynolds", key: "jordan", jobTitle: "Founder", sameAs: ["https://github.com/jordan-reynolds"] }),
   place: place(site, { name: "Delicate Arch", type: "Landform", geo: { latitude: 38.7436, longitude: -109.4993 } }),
   touristAttraction: touristAttraction(site, {
     path: "/trails/delicate-arch",
@@ -231,7 +231,7 @@ describe("every node: real types, stable @id, nothing empty", () => {
   });
 
   it("gives every node an @id on the site's origin, and the same @id for the same input", () => {
-    for (const node of Object.values(nodes)) expect(node["@id"]).toMatch(/^https:\/\/riddlergo\.com\/.*#[a-z0-9-]+$/);
+    for (const node of Object.values(nodes)) expect(node["@id"]).toMatch(/^https:\/\/acmehunts\.example\.com\/.*#[a-z0-9-]+$/);
     expect(organization(site)["@id"]).toBe(organization(site)["@id"]);
     expect(webPage(site, { path: "/pricing?utm_source=x", name: "P" })["@id"]).toBe(webPageId(site, "/pricing"));
   });
@@ -280,10 +280,10 @@ describe("@id / @graph linking", () => {
 
   it("links an article to its page, its author and its publisher", () => {
     const a = nodes.article!;
-    expect(a.mainEntityOfPage).toEqual({ "@id": "https://riddlergo.com/blog/launch#webpage" });
-    expect(a.author).toEqual([{ "@id": "https://riddlergo.com/#person-dallin" }]);
+    expect(a.mainEntityOfPage).toEqual({ "@id": "https://acmehunts.example.com/blog/launch#webpage" });
+    expect(a.author).toEqual([{ "@id": "https://acmehunts.example.com/#person-jordan" }]);
     expect(a.publisher).toEqual({ "@id": organizationId(site) });
-    expect(nodes.person!["@id"]).toBe(personId(site, "dallin"));
+    expect(nodes.person!["@id"]).toBe(personId(site, "jordan"));
   });
 
   it("gives two Products on one page their own @id, so a pricing page keeps every plan", () => {
@@ -323,8 +323,8 @@ describe("required properties are checked, and every problem is listed", () => {
       "items[0].path is required (only the last item may leave it out)",
     ]);
     expect(breadcrumbList(site, { path: "/x", items: [{ name: "Home", path: "/" }, { name: "X" }] }).itemListElement).toEqual([
-      { "@type": "ListItem", position: 1, name: "Home", item: "https://riddlergo.com/" },
-      { "@type": "ListItem", position: 2, name: "X", item: "https://riddlergo.com/x" },
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://acmehunts.example.com/" },
+      { "@type": "ListItem", position: 2, name: "X", item: "https://acmehunts.example.com/x" },
     ]);
   });
 
@@ -370,7 +370,7 @@ describe("required properties are checked, and every problem is listed", () => {
       price: "39.90",
       priceCurrency: "USD",
       availability: "https://schema.org/InStock",
-      url: "https://riddlergo.com/decks/utah",
+      url: "https://acmehunts.example.com/decks/utah",
       shippingDetails: { shippingDestination: { addressCountry: "US" } },
       hasMerchantReturnPolicy: { merchantReturnDays: 30, returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow" },
     });
@@ -390,7 +390,7 @@ describe("required properties are checked, and every problem is listed", () => {
       expect.stringContaining("aggregateRating or reviews is required"),
     ]);
     expect(APPLICATION_CATEGORIES).toContain("BusinessApplication");
-    expect(nodes.softwareApplication!.offers).toMatchObject({ price: "0.00", priceCurrency: "USD", url: "https://riddlergo.com/" });
+    expect(nodes.softwareApplication!.offers).toMatchObject({ price: "0.00", priceCurrency: "USD", url: "https://acmehunts.example.com/" });
   });
 
   it("event: a start date, end after start, a location matching the attendance mode", () => {
@@ -409,7 +409,7 @@ describe("required properties are checked, and every problem is listed", () => {
     expect(issuesOf(() => event(site, { path: "/e1", name: "E", startDate: null as never, attendance: "online", location: { type: "virtual" } }))).toEqual([
       "startDate is required (an event with no date yet passes richResult: false)",
     ]);
-    expect(nodes.event!.location).toEqual({ "@type": "VirtualLocation", url: "https://riddlergo.com/riddler/hunt" });
+    expect(nodes.event!.location).toEqual({ "@type": "VirtualLocation", url: "https://acmehunts.example.com/maple-club/hunt" });
     expect(nodes.event!).not.toHaveProperty("isAccessibleForFree");
   });
 
@@ -457,13 +457,13 @@ describe("required properties are checked, and every problem is listed", () => {
     const t = nodes.touristAttraction!;
     expect(t).toMatchObject({
       "@type": "TouristAttraction",
-      "@id": "https://riddlergo.com/trails/delicate-arch#attraction",
+      "@id": "https://acmehunts.example.com/trails/delicate-arch#attraction",
       additionalType: "https://schema.org/Landform",
       aggregateRating: { ratingValue: 4.7, ratingCount: 12 },
       geo: { elevation: "4829 ft" },
       address: { addressCountry: "US" },
     });
-    expect(nodes.place!["@id"]).toBe("https://riddlergo.com/#place-delicate-arch");
+    expect(nodes.place!["@id"]).toBe("https://acmehunts.example.com/#place-delicate-arch");
   });
 
   it("localBusiness: an address and well-formed hours", () => {
@@ -500,7 +500,7 @@ describe("aggregateRatingFrom", () => {
 });
 
 /**
- * Generalized from a client app's components/seo/schemas.ts pricingProductSchema
+ * Generalized from an earlier app's components/seo/schemas.ts pricingProductSchema
  * (image = the brand mark, sku = the plan's slug, a subscription's name ends
  * in "(monthly)"/"(yearly)", no gtin, no invented rating), built on product()
  * so the same by-construction checks apply.
@@ -520,16 +520,16 @@ describe("pricingPlanProduct", () => {
     })!;
     expect(pro).toMatchObject({
       "@type": "Product",
-      "@id": "https://example.com/pricing#pro-monthly",
+      "@id": "https://acmehunts.example.com/pricing#pro-monthly",
       name: "Pro (monthly)",
-      image: ["https://example.com/marketing/logo.png"],
+      image: ["https://acmehunts.example.com/marketing/logo.png"],
       sku: "pro",
       brand: { "@id": organizationId(pricingSite) },
       offers: {
         "@type": "Offer",
         price: "29.00",
         priceCurrency: "USD",
-        url: "https://example.com/pricing",
+        url: "https://acmehunts.example.com/pricing",
         priceSpecification: { "@type": "UnitPriceSpecification", unitCode: "MON", billingIncrement: 1 },
       },
     });
@@ -540,7 +540,7 @@ describe("pricingPlanProduct", () => {
   it("builds the yearly row of the same plan with a different name and @id", () => {
     const yearly = pricingPlanProduct(pricingSite, { path: "/pricing", name: "Pro", image: "/logo.png", sku: "pro", price: 290, currency: "USD", cadence: "yearly" })!;
     expect(yearly.name).toBe("Pro (yearly)");
-    expect(yearly["@id"]).toBe("https://example.com/pricing#pro-yearly");
+    expect(yearly["@id"]).toBe("https://acmehunts.example.com/pricing#pro-yearly");
     expect((yearly.offers as { priceSpecification: { unitCode: string } }).priceSpecification.unitCode).toBe("ANN");
   });
 
@@ -553,7 +553,7 @@ describe("pricingPlanProduct", () => {
     const oneTime = pricingPlanProduct(pricingSite, { path: "/shop/widget", name: "Widget", image: "/widget.png", price: 15, currency: "USD" })!;
     expect(oneTime.name).toBe("Widget");
     expect(oneTime.offers).not.toHaveProperty("priceSpecification");
-    expect(oneTime["@id"]).toBe("https://example.com/shop/widget#product"); // no sku, no cadence: falls back to product()'s own default
+    expect(oneTime["@id"]).toBe("https://acmehunts.example.com/shop/widget#product"); // no sku, no cadence: falls back to product()'s own default
   });
 
   it("returns null for a plan with no public price, instead of an invalid bare Product", () => {
@@ -576,7 +576,7 @@ describe("pricingPlanProduct", () => {
 
   it("an explicit id wins over the sku-cadence default", () => {
     expect(pricingPlanProduct(pricingSite, { path: "/pricing", id: "custom", name: "Pro", image: "/logo.png", sku: "pro", price: 29, currency: "USD", cadence: "monthly" })!["@id"]).toBe(
-      "https://example.com/pricing#custom",
+      "https://acmehunts.example.com/pricing#custom",
     );
   });
 
@@ -618,14 +618,14 @@ describe("rich results: Google's requirements by default, a plain description on
     ]);
   });
 
-  it("product with richResult: false: a plan with no public price (Riddler Go's enterprise_contact) is still described", () => {
+  it("product with richResult: false: a plan with no public price (an earlier app's enterprise_contact) is still described", () => {
     const enterprise = product(site, { path: "/pricing", id: "plan-enterprise", name: "Enterprise", description: "Contact us.", richResult: false });
     expect(enterprise).toEqual({
       "@type": "Product",
-      "@id": "https://riddlergo.com/pricing#plan-enterprise",
+      "@id": "https://acmehunts.example.com/pricing#plan-enterprise",
       name: "Enterprise",
       description: "Contact us.",
-      url: "https://riddlergo.com/pricing",
+      url: "https://acmehunts.example.com/pricing",
     });
     expect(product(site, { path: "/p", name: "P", reviews: [{ author: "Bob", body: "ok" }], richResult: false }).review).toEqual([
       { "@type": "Review", author: { "@type": "Person", name: "Bob" }, reviewBody: "ok" },
@@ -633,27 +633,27 @@ describe("rich results: Google's requirements by default, a plain description on
   });
 
   it("softwareApplication: Google's Software App result needs a price AND a rating or review", () => {
-    expect(issuesOf(() => softwareApplication(site, { name: "Riddler Go", applicationCategory: "GameApplication", offers: { price: 0, currency: "USD" } }))).toEqual([
+    expect(issuesOf(() => softwareApplication(site, { name: "Acme Hunts", applicationCategory: "GameApplication", offers: { price: 0, currency: "USD" } }))).toEqual([
       "aggregateRating or reviews is required: Google's Software App result needs one (an app with no ratings yet passes richResult: false)",
     ]);
   });
 
-  it("softwareApplication with richResult: false: Riddler Go's free app with no ratings, an AdminIgloo feature with no public price", () => {
-    const riddlerGo = softwareApplication(site, {
-      name: "Riddler Go",
+  it("softwareApplication with richResult: false: a free app with no ratings, an AdminIgloo feature with no public price", () => {
+    const acmeHunts = softwareApplication(site, {
+      name: "Acme Hunts",
       applicationCategory: "GameApplication",
       operatingSystem: "Any (web browser)",
       offers: { price: 0, currency: "USD", availability: "InStock" },
       richResult: false,
     });
-    expect(riddlerGo.offers).toMatchObject({ price: "0.00", priceCurrency: "USD" });
+    expect(acmeHunts.offers).toMatchObject({ price: "0.00", priceCurrency: "USD" });
     const feature = softwareApplication(site, { path: "/features/estimator", name: "Estimator", applicationCategory: "BusinessApplication", operatingSystem: "Web", richResult: false });
     expect(feature).not.toHaveProperty("offers");
-    expect(feature["@id"]).toBe("https://riddlergo.com/features/estimator#software");
+    expect(feature["@id"]).toBe("https://acmehunts.example.com/features/estimator#software");
   });
 
-  it("event with richResult: false: an event with no date yet is described without one (Riddler Go's 'omits date fields' test)", () => {
-    const undated = event(site, { path: "/riddler/hunt", name: "Hunt", attendance: "online", location: { type: "virtual" }, startDate: null, richResult: false });
+  it("event with richResult: false: an event with no date yet is described without one (an earlier app's 'omits date fields' test)", () => {
+    const undated = event(site, { path: "/maple-club/hunt", name: "Hunt", attendance: "online", location: { type: "virtual" }, startDate: null, richResult: false });
     expect(undated).not.toHaveProperty("startDate");
     expect(undated).not.toHaveProperty("endDate");
     expect(issuesOf(() => event(site, { path: "/e1", name: "E", attendance: "online", location: { type: "virtual" }, endDate: "2026-10-02", richResult: false }))).toEqual([
@@ -663,7 +663,7 @@ describe("rich results: Google's requirements by default, a plain description on
 });
 
 describe("event times and statuses", () => {
-  const base = { path: "/riddler/hunt", name: "Hunt", attendance: "online", location: { type: "virtual" } } as const;
+  const base = { path: "/maple-club/hunt", name: "Hunt", attendance: "online", location: { type: "virtual" } } as const;
 
   it("refuses a start time with no time zone, and keeps an offset as written", () => {
     expect(issuesOf(() => event(site, { ...base, startDate: "2026-10-01T19:00" }))).toEqual([expect.stringMatching(/^startDate has no time zone \(2026-10-01T19:00\)/)]);
@@ -719,13 +719,13 @@ describe("localBusiness: the site's own business", () => {
 
 describe("logo and sameAs", () => {
   it("refuses a .ico logo and a sameAs on the site itself", () => {
-    expect(issuesOf(() => organization(site, { logo: "/favicon.ico?v=2", sameAs: ["/about", "https://riddlergo.com/x", "https://www.instagram.com/riddlergo"] }))).toEqual([
+    expect(issuesOf(() => organization(site, { logo: "/favicon.ico?v=2", sameAs: ["/about", "https://acmehunts.example.com/x", "https://www.instagram.com/acmehunts"] }))).toEqual([
       expect.stringContaining('logo "/favicon.ico?v=2" is an .ico file'),
       expect.stringContaining('sameAs "/about" is on this site'),
-      expect.stringContaining('sameAs "https://riddlergo.com/x" is on this site'),
+      expect.stringContaining('sameAs "https://acmehunts.example.com/x" is on this site'),
     ]);
     expect(issuesOf(() => localBusiness(site, { address: { addressLocality: "Provo" }, logo: { url: "/icon.ICO" } }))).toEqual([expect.stringContaining("is an .ico file")]);
-    expect(issuesOf(() => person(site, { name: "Dallin", sameAs: ["/team/dallin"] }))).toEqual([expect.stringContaining("is on this site")]);
+    expect(issuesOf(() => person(site, { name: "Jordan", sameAs: ["/team/jordan"] }))).toEqual([expect.stringContaining("is on this site")]);
   });
 });
 
@@ -749,15 +749,15 @@ describe("one page node per URL", () => {
   const faq = [{ question: "Do guests need an account?", answer: "No." }];
 
   it("webPage({ faq }) is the page AND its FAQ: one node typed WebPage and FAQPage, the questions as mainEntity", () => {
-    const page = webPage(site, { path: "/", name: "Riddler Go", faq });
+    const page = webPage(site, { path: "/", name: "Acme Hunts", faq });
     expect(page["@type"]).toEqual(["WebPage", "FAQPage"]);
-    expect(page["@id"]).toBe("https://riddlergo.com/#webpage");
+    expect(page["@id"]).toBe("https://acmehunts.example.com/#webpage");
     expect(page.mainEntity).toEqual([{ "@type": "Question", name: "Do guests need an account?", acceptedAnswer: { "@type": "Answer", text: "No." } }]);
     expect(issuesOf(() => webPage(site, { path: "/", name: "X", faq, mainEntity: ref(organizationId(site)) }))).toEqual([expect.stringContaining("faq and mainEntity")]);
   });
 
   it("graph() refuses two page nodes for one URL: webPage beside faqPage was two pages (and two FAQPages with webPage typed FAQPage)", () => {
-    expect(() => graph(webPage(site, { path: "/", name: "Home" }), faqPage(site, { path: "/", items: faq }))).toThrow(/two page nodes .* describe https:\/\/riddlergo.com\//);
+    expect(() => graph(webPage(site, { path: "/", name: "Home" }), faqPage(site, { path: "/", items: faq }))).toThrow(/two page nodes .* describe https:\/\/acmehunts.example.com\//);
     expect(() => graph(collectionPage(site, { path: "/templates", name: "T" }), webPage(site, { path: "/templates", name: "T", id: "other" }))).toThrow(/two page nodes/);
     expect(graph(faqPage(site, { path: "/", items: faq }), nodes.organization, nodes.softwareApplication)["@graph"]).toHaveLength(3);
   });
@@ -772,8 +772,8 @@ describe("unresolvedRefs", () => {
   it("lists the references no rendered node defines, across the layout's and the page's blocks", () => {
     const layout = graph(nodes.organization, nodes.webSite);
     const page = graph(webPage(site, { path: "/blog/launch", name: "Launch" }), nodes.article);
-    expect(unresolvedRefs(layout, page)).toEqual(["https://riddlergo.com/#person-dallin"]);
+    expect(unresolvedRefs(layout, page)).toEqual(["https://acmehunts.example.com/#person-jordan"]);
     expect(unresolvedRefs(layout, page, graph(nodes.person))).toEqual([]);
-    expect(unresolvedRefs(page)).toEqual(["https://riddlergo.com/#organization", "https://riddlergo.com/#person-dallin", "https://riddlergo.com/#website"]);
+    expect(unresolvedRefs(page)).toEqual(["https://acmehunts.example.com/#organization", "https://acmehunts.example.com/#person-jordan", "https://acmehunts.example.com/#website"]);
   });
 });

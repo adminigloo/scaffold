@@ -5,7 +5,7 @@ import { isAbsolute, join, relative } from "node:path";
  * @adminigloo/audience/testing — the guard that keeps "internal never counts"
  * true as an app grows.
  *
- * An exclusion is only as good as the read that forgets it. Riddler Go's
+ * An exclusion is only as good as the read that forgets it. One consumer app's
  * Play Along rule (`lib/__tests__/host-play-exclusion.test.ts`) learned this:
  * a fixed list of files cannot catch the read the NEXT feature adds, so the
  * test scans the source for every file that reads the counted tables and
@@ -120,7 +120,7 @@ function normalizeTables(tables: AssertCountedReadsOptions["tables"]): Normalize
  * (`from ${analyticsSessions}`, `FROM analytics_sessions`, `JOIN "page_views"`).
  * Raw SQL keywords are matched in CAPITALS or as a template interpolation,
  * so prose in a comment ("counts sessions from …") does not trip it — the
- * same trade Riddler Go's guard makes.
+ * same trade that app's guard makes.
  */
 export function readsCountedTables(source: string, tables: AssertCountedReadsOptions["tables"]): boolean {
   const normalized = normalizeTables(tables);

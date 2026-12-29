@@ -16,7 +16,7 @@ import { createTestDb, report, tenant, type TestDb } from "./pglite.js";
 /**
  * 0.14.0: a ticket's server errors, through the host's own error log
  * (`findServerErrors`): by request id first, else the 15 minutes before the
- * report. Ask Lou's ticket-to-error linking, as an adapter.
+ * report. An earlier app's ticket-to-error linking, as an adapter.
  */
 
 const REPORTED = new Date("2026-12-07T17:30:00Z");

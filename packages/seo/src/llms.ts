@@ -8,9 +8,9 @@ import { oneLine, utf8Bytes } from "./util.js";
  * a content registry the app supplies: the SAME lists its pages render (the
  * feature registry, the pricing plans, the FAQ file, the template rows). The
  * package writes structure only, never prose about your product, so the
- * files cannot drift from the pages (trailcards' hard-coded llms-full.txt
+ * files cannot drift from the pages (one earlier app's hard-coded llms-full.txt
  * promised live trail conditions the real page called "Coming soon", and
- * Riddler Go's llms files missed pricing, how-it-works and the FAQ).
+ * another's llms files missed pricing, how-it-works and the FAQ).
  *
  * Every line under a `##` heading of llms.txt is a `- [name](url): notes`
  * link, the one shape llmstxt.org's parser reads (a bare URL, a numbered step
@@ -50,7 +50,7 @@ export interface LlmsSection {
   /**
    * Markdown written under the section's heading in llms-full.txt, before
    * its items: for a section that is a list or a paragraph rather than a set
-   * of pages (Riddler Go's "Event modes", "Who it's for"). The index links a
+   * of pages (an events app's "Event modes", "Who it's for"). The index links a
    * section that has only text to the full file.
    */
   text?: string;
@@ -93,7 +93,7 @@ export interface LlmsRegistry {
 }
 
 export interface LlmsOptions {
-  /** Byte budget. Default 50,000 for llms.txt, 200,000 for llms-full.txt (Riddler Go's D19 cap). */
+  /** Byte budget. Default 50,000 for llms.txt, 200,000 for llms-full.txt (an earlier app's cap). */
   maxBytes?: number;
   /** Where llms-full.txt is served. Default "/llms-full.txt"; `false` when the site serves only llms.txt. */
   fullPath?: string | false;
@@ -509,7 +509,7 @@ export function llmsFullTxt(site: Site, registry: LlmsRegistry, options: LlmsOpt
 /**
  * A plain-text Response for an llms route. Browser caching only, no
  * `s-maxage`: a CDN-cached copy would hide the crawler fetches a crawler log
- * exists to count (Riddler Go's D4 lesson). `X-Robots-Tag: noindex` keeps the
+ * exists to count (an earlier app's lesson). `X-Robots-Tag: noindex` keeps the
  * file itself out of search results, where it would compete with the pages it
  * describes; answer engines read it all the same (`noindex: false` to drop
  * the header). A document built off production is a 404.

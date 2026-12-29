@@ -9,7 +9,7 @@ import { summarizeWebVitals, type WebVitalSummary } from "./vitals.js";
  * Every report the dashboard and the public window draw, over one instance's
  * tables. Ranges are half-open [from, to). Humans only in the session tables —
  * crawlers are dropped at ingest and live in their own table — so there is no
- * `is_bot` filter to forget (trailcards had two reports that counted bots and
+ * `is_bot` filter to forget (an earlier app had two reports that counted bots and
  * the rest did not).
  *
  * THE INTERNAL AUDIENCE. With an audience (`createAnalytics({ audience })`),

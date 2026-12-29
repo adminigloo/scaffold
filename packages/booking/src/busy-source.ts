@@ -11,14 +11,14 @@
  * implementation reads a secret iCal address (Google's "Secret address in
  * iCal format", Outlook's published ICS, Fastmail, iCloud public calendars);
  * an OAuth-backed Google or Microsoft source later is one more implementation
- * of the same method, with no call-site change. Squire's equivalent seam was a
+ * of the same method, with no call-site change. The earlier scheduler's equivalent seam was a
  * registry keyed by provider name; an argument is simpler and cannot be
  * forgotten by a refactor (D23's lesson).
  *
  * THE FAILURE CONTRACT. `busy()` THROWS on any failure — network, timeout, a
  * non-calendar body. The caller catches, serves internal-only availability
  * for that request, and records the error on the host so the admin can see
- * "Calendar sync failing since …". A prospect never sees the error. (Squire
+ * "Calendar sync failing since …". A prospect never sees the error. (The earlier scheduler
  * logged and swallowed inside the provider, which left nobody able to tell
  * that the founder's calendar had stopped being read for a week.)
  *

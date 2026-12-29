@@ -118,7 +118,7 @@ describe("README", () => {
     expect(missing).toEqual([]);
   });
 
-  it("says how Riddler Go replaces its schemas, JsonLd, robots builder and llms content", () => {
+  it("says how an app with hand-rolled SEO replaces its schemas, JsonLd, robots builder and llms content", () => {
     for (const file of ["components/seo/schemas.ts", "components/seo/JsonLd.tsx", "app/robots.ts", "lib/seo/llms-content.ts"]) expect(README).toContain(file);
   });
 

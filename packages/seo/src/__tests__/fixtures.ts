@@ -1,12 +1,12 @@
 import { defineSite, definePaths } from "../index.js";
 
 /**
- * Riddler Go's REAL path lists, copied from `lib/seo/marketing-paths.ts`:
+ * A puzzle-events app's REAL path lists, copied from its `lib/seo/marketing-paths.ts`:
  * `MARKETING_PATHS` (with dates added where the sitemap tests need them) and
  * `NOINDEX_PREFIXES` exactly as written there, "/x/" and "/x" pairs
  * included. The one deliberate change is the package's rule for sign-in and
- * sign-up: noindex (crawlable, so the noindex is seen), where Riddler Go
- * disallows them today.
+ * sign-up: noindex (crawlable, so the noindex is seen), where that app
+ * disallowed them.
  *
  * Its public event pages live at `/{orgSlug}/{eventSlug}` and are in no list,
  * which is exactly what robots.txt must not over-block.
@@ -64,16 +64,16 @@ export const paths = definePaths({
 });
 
 export const SITE_INPUT = {
-  url: "https://riddlergo.com",
-  name: "Riddler Go",
+  url: "https://acmehunts.example.com",
+  name: "Acme Hunts",
   indexable: true,
   description: "Host puzzle events for any occasion. Guests join with a QR code and race the leaderboard on their phones.",
-  image: { url: "/opengraph-image", width: 1200, height: 630, alt: "Riddler Go: puzzle events" },
-  twitter: { site: "riddlergo" },
+  image: { url: "/opengraph-image", width: 1200, height: 630, alt: "Acme Hunts: puzzle events" },
+  twitter: { site: "acmehunts" },
   paths,
 } as const;
 
 export const site = defineSite(SITE_INPUT);
 
 /** The same site on staging: every answer must say "do not index". */
-export const staging = defineSite({ ...SITE_INPUT, url: "https://staging.riddlergo.com", indexable: false });
+export const staging = defineSite({ ...SITE_INPUT, url: "https://staging.acmehunts.example.com", indexable: false });

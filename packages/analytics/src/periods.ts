@@ -1,6 +1,6 @@
 /**
  * Date ranges, comparisons and zero-filled series — the arithmetic every
- * report leans on, kept in one tested place. Trailcards' versions had the
+ * report leans on, kept in one tested place. An earlier app's versions had the
  * classic slips: a "7 day" preset spanning 8 days, a custom end day silently
  * excluded, a year-ago that was a flat 365 days; these are the fixed shapes.
  */

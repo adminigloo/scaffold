@@ -168,7 +168,7 @@ describe("BoardToolbar", () => {
     await type(box, "gate code");
     await key(box, "Enter");
     expect(last.q).toBe("gate code");
-    // Ask Lou's stale box: a search set from outside must show in the box.
+    // An earlier app's stale box: a search set from outside must show in the box.
     await click(button(container, "follow link"));
     expect(container.querySelector<HTMLInputElement>("input[type=search]")!.value).toBe("from a link");
   });

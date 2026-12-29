@@ -4,7 +4,7 @@ import { encodeJpegWithinBudget } from "./screenshot.js";
 import type { Annotation, AnnotationToolType, TextAnnotation } from "./types.js";
 
 /**
- * Ask Lou's annotation engine, ported intact: two stacked canvases (settled
+ * An earlier app's annotation engine, ported intact: two stacked canvases (settled
  * annotations below, live preview above), shape thresholds so a twitch does
  * not become a 2px rectangle, and export by re-rendering everything onto the
  * original screenshot at full resolution.
@@ -134,7 +134,7 @@ export function useAnnotationCanvas(imageWidth: number, imageHeight: number, ini
    * A shape is being dragged out right now (pointer down, not yet up). It is
    * not in `annotations` until the pointer lifts, but it is the reporter's
    * work all the same: closing mid-drag must still ask "Discard this
-   * feedback?" (ported from Ask Lou, cb11e5b6). State, not only the ref, so
+   * feedback?" (ported from that app). State, not only the ref, so
    * the stage re-reports when it flips.
    */
   const [isDrawing, setIsDrawing] = useState(false);

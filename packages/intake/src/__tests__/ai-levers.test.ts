@@ -101,7 +101,7 @@ describe("#19 a close spelling on a closed list is a NEAR spelling", () => {
   });
 
   it("\"Archived\" is similar to Received's alias \"Arrived\" by Jaro-Winkler, but no near spelling of it", () => {
-    // A client app's staging file: Received answers to "arrived", and Jaro-Winkler put "Archived" at 0.895.
+    // One dealer app's staging file: Received answers to "arrived", and Jaro-Winkler put "Archived" at 0.895.
     expect(jaroWinkler("archived", "arrived")).toBeGreaterThanOrEqual(FUZZY_THRESHOLD);
     expect(editDistance("archived", "arrived")).toBe(2);
     expect(isNearSpelling("Archived", "Arrived")).toBe(false);
@@ -447,7 +447,7 @@ describe("#13 (f) row numbers", () => {
   });
 });
 
-describe("withoutRowNumbers (ported from a client app's tested version)", () => {
+describe("withoutRowNumbers (ported from an earlier app's tested version)", () => {
   it("takes out the two the live test showed (row 7 for line 9, row 13 for line 15)", () => {
     expect(withoutRowNumbers('Change the Status value in row 7 from "Done" to one of the allowed values: Lead, Measured, Quoted, Ordered, Received, Installed, Invoiced, or Paid.')).toBe(
       'Change the Status value from "Done" to one of the allowed values: Lead, Measured, Quoted, Ordered, Received, Installed, Invoiced, or Paid.',

@@ -30,9 +30,9 @@ function input(overrides: Partial<BuildIcsInput> = {}): BuildIcsInput {
       inviteeEmail: "ada@example.com",
     },
     host: {
-      displayName: "Dallin",
-      email: "dallin@adminigloo.com",
-      meetingLink: "https://meet.example.com/dallin",
+      displayName: "Jordan",
+      email: "jordan@adminigloo.com",
+      meetingLink: "https://meet.example.com/jordan",
       phone: "+18015550143",
       inviteMailbox: null,
     },
@@ -103,13 +103,13 @@ describe("buildIcs", () => {
     expect(p.get("DTSTART")).toBe("DTSTART:20261014T150000Z");
     expect(p.get("DTEND")).toBe("DTEND:20261014T153000Z");
     expect(p.get("DTSTAMP")).toBe("DTSTAMP:20261002T120000Z");
-    expect(p.get("SUMMARY")).toBe("SUMMARY:Intro call with Dallin");
+    expect(p.get("SUMMARY")).toBe("SUMMARY:Intro call with Jordan");
     expect(p.get("STATUS")).toBe("STATUS:CONFIRMED");
-    expect(p.get("LOCATION")).toBe("LOCATION:https://meet.example.com/dallin");
-    expect(p.get("ORGANIZER")).toBe("ORGANIZER;CN=Dallin:mailto:dallin@adminigloo.com");
+    expect(p.get("LOCATION")).toBe("LOCATION:https://meet.example.com/jordan");
+    expect(p.get("ORGANIZER")).toBe("ORGANIZER;CN=Jordan:mailto:jordan@adminigloo.com");
     expect(p.get("ATTENDEE")).toBe("ATTENDEE;CN=Ada Lovelace;ROLE=REQ-PARTICIPANT:mailto:ada@example.com");
     expect(p.get("DESCRIPTION")).toContain("https://adminigloo.com/book/manage/abc");
-    expect(p.get("DESCRIPTION")).toContain("Video call: https://meet.example.com/dallin");
+    expect(p.get("DESCRIPTION")).toContain("Video call: https://meet.example.com/jordan");
   });
 
   it("parses back as one well-formed VEVENT inside one VCALENDAR", () => {
@@ -127,7 +127,7 @@ describe("buildIcs", () => {
     );
     const p = props(ics);
     expect(p.get("SUMMARY")).toBe("SUMMARY:Intro call with Acme\\, Inc.\\; Sales");
-    expect(p.get("ORGANIZER")).toBe('ORGANIZER;CN="Acme, Inc.; Sales":mailto:dallin@adminigloo.com');
+    expect(p.get("ORGANIZER")).toBe('ORGANIZER;CN="Acme, Inc.; Sales":mailto:jordan@adminigloo.com');
     expect(p.get("ATTENDEE")).toContain('CN="Lovelace, Ada"');
   });
 
@@ -164,7 +164,7 @@ describe("buildIcs", () => {
 
     const yours = props(buildIcs(input({ audience: "invitee", booking: { ...input().booking, medium: "prospect_hosted" } })));
     expect(yours.get("LOCATION")).toBe("LOCATION:Your meeting link (you send the invite)");
-    expect(yours.get("DESCRIPTION")).toContain("dallin@adminigloo.com");
+    expect(yours.get("DESCRIPTION")).toContain("jordan@adminigloo.com");
 
     const noLink = props(buildIcs(input({ host: { ...input().host, meetingLink: null } })));
     expect(noLink.get("LOCATION")).toBe("LOCATION:Video call");
@@ -172,10 +172,10 @@ describe("buildIcs", () => {
 
   it("a video call without a link says who sends it, and promises no email", () => {
     const host = { ...input().host, meetingLink: null };
-    expect(howWeMeet({ medium: "video", host, audience: "invitee" })).toBe("Video call — Dallin will send you the link before the call.");
+    expect(howWeMeet({ medium: "video", host, audience: "invitee" })).toBe("Video call — Jordan will send you the link before the call.");
     expect(howWeMeet({ medium: "video", host, audience: "host" })).toMatch(/no meeting link is saved/);
     const invitee = props(buildIcs(input({ audience: "invitee", host })));
-    expect(invitee.get("DESCRIPTION")).toContain("Dallin will send you the link before the call.");
+    expect(invitee.get("DESCRIPTION")).toContain("Jordan will send you the link before the call.");
     expect(invitee.get("DESCRIPTION")).not.toMatch(/email/i);
   });
 });
@@ -184,7 +184,7 @@ describe("buildIcs for a sandbox booking", () => {
   it("is an unmistakable non-event: prefixed, tentative, transparent, no organizer, attendee, location or URL", () => {
     const ics = buildIcs(input({ sandbox: true, audience: "invitee", realBookingUrl: "https://adminigloo.com/book" }));
     const map = props(ics);
-    expect(map.get("SUMMARY")).toBe("SUMMARY:[Sandbox — not a real booking] Intro call with Dallin");
+    expect(map.get("SUMMARY")).toBe("SUMMARY:[Sandbox — not a real booking] Intro call with Jordan");
     expect(map.get("DESCRIPTION")).toBe(
       `DESCRIPTION:${escapeIcsText(`${SANDBOX_EVENT_DESCRIPTION}\n\nBook a real call: https://adminigloo.com/book`)}`,
     );
@@ -212,13 +212,13 @@ describe("buildIcs for a sandbox booking", () => {
     const map = props(buildIcs(input()));
     expect(map.get("STATUS")).toBe("STATUS:CONFIRMED");
     expect(map.has("ORGANIZER")).toBe(true);
-    expect(map.get("SUMMARY")).toBe("SUMMARY:Intro call with Dallin");
+    expect(map.get("SUMMARY")).toBe("SUMMARY:Intro call with Jordan");
   });
 });
 
 describe("buildHostFeed", () => {
   const feed = buildHostFeed({
-    host: { displayName: "Dallin" },
+    host: { displayName: "Jordan" },
     uidDomain: "adminigloo.com",
     now: NOW,
     bookings: [
@@ -250,7 +250,7 @@ describe("buildHostFeed", () => {
     expect(feed).toContain("UID:b1@adminigloo.com");
     expect(feed).toContain("SUMMARY:Intro call: Ada (Analytical Engines)");
     expect(feed).toContain("SUMMARY:Intro call: Grace");
-    expect(feed).toContain("X-WR-CALNAME:Calls — Dallin");
+    expect(feed).toContain("X-WR-CALNAME:Calls — Jordan");
   });
 
   it("carries first name and company only (F7)", () => {
@@ -264,7 +264,7 @@ describe("googleCalendarUrl", () => {
   it("builds a TEMPLATE link with UTC dates", () => {
     const url = new URL(
       googleCalendarUrl({
-        title: "Intro call with Dallin",
+        title: "Intro call with Jordan",
         start: new Date("2026-10-14T15:00:00Z"),
         end: new Date("2026-10-14T15:30:00Z"),
         details: "Video call: https://meet.example.com/x",
@@ -273,7 +273,7 @@ describe("googleCalendarUrl", () => {
     );
     expect(url.origin + url.pathname).toBe("https://calendar.google.com/calendar/render");
     expect(url.searchParams.get("action")).toBe("TEMPLATE");
-    expect(url.searchParams.get("text")).toBe("Intro call with Dallin");
+    expect(url.searchParams.get("text")).toBe("Intro call with Jordan");
     expect(url.searchParams.get("dates")).toBe("20261014T150000Z/20261014T153000Z");
     expect(url.searchParams.get("location")).toBe("https://meet.example.com/x");
   });

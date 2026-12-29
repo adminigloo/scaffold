@@ -135,7 +135,7 @@ export function contentOf(path: string, types: readonly ContentType[]): { type: 
 
 // ---------------------------------------------------------------------------
 // Engagement — the GA4 definition, pinned. Benchmarks are only comparable if
-// the constant is exactly theirs; Riddler once shipped the wrong one.
+// the constant is exactly theirs; an earlier app once shipped the wrong one.
 // ---------------------------------------------------------------------------
 
 export const ENGAGED_DURATION_MS = 10_000;

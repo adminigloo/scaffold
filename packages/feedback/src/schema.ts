@@ -107,7 +107,7 @@ export const feedbackStatuses = pgTable(
      * "Work here is waiting on someone else" (0.12.0): the customer, a
      * supplier, another team. Read by nothing but an epic's progress, which
      * counts these tickets as "waiting" — by this flag, never by the column's
-     * name (Ask Lou bucketed by name, and tickets went missing every time a
+     * name (an earlier app bucketed by name, and tickets went missing every time a
      * column was renamed).
      */
     isWaiting: boolean("is_waiting").notNull().default(false),
@@ -262,7 +262,7 @@ export const feedbackTickets = pgTable(
      * Ticket-level rather than per-viewer, deliberately: staff identity lives
      * in the consuming platform, not here, and the question triage actually
      * asks is "has the team seen the reporter's latest reply", not "has
-     * Dallin". A reporter message newer than this timestamp is what lights
+     * the owner". A reporter message newer than this timestamp is what lights
      * the unread mark on the board card.
      */
     lastStaffReadAt: timestamp("last_staff_read_at", { withTimezone: true }),
@@ -308,7 +308,7 @@ export const feedbackTickets = pgTable(
 /**
  * A bigger piece of work a company's tickets are grouped under (0.12.0):
  * "New checkout", "Spring price list". A ticket is in one epic or none.
- * Ask Lou's epic, with its rough edges filed off — see epics-data.ts.
+ * An earlier app's epic, with its rough edges filed off — see epics-data.ts.
  *
  * Company-scoped like everything here: every read and write names the
  * company, and another company's epic, asked for by id, is "not found".
@@ -324,7 +324,7 @@ export const feedbackEpics = pgTable(
     /**
      * Who leads it: one of the company's people (the `listPeople` seam), by
      * the host's user id, with the name shown beside it — like a ticket's
-     * assignee. Null: nobody yet. (Ask Lou's "Me (default)" saved no owner
+     * assignee. Null: nobody yet. (The earlier app's "Me (default)" saved no owner
      * while saying it would; here no owner is only ever chosen.)
      */
     ownerId: text("owner_id"),

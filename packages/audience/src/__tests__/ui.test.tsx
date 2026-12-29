@@ -24,12 +24,12 @@ import {
 const html = (node: ReactElement) => renderToStaticMarkup(node);
 
 const RULES: RuleView[] = [
-  { id: "r1", kind: "email", value: "rachel@gmail.com", reasonLabel: "Client", createdBy: "dallin@adminigloo.com", createdAt: "2026-10-01T10:00:00Z" },
-  { id: "r2", kind: "email_domain", value: "riddlergo.com", createdAt: new Date("2026-09-01T00:00:00Z") },
+  { id: "r1", kind: "email", value: "robin@gmail.com", reasonLabel: "Client", createdBy: "jordan@adminigloo.com", createdAt: "2026-10-01T10:00:00Z" },
+  { id: "r2", kind: "email_domain", value: "acmehunts.example", createdAt: new Date("2026-09-01T00:00:00Z") },
   { id: "r3", kind: "network", value: "203.0.113.0/24", reasonLabel: "Office", createdAt: "2026-09-02T00:00:00Z" },
 ];
 const RUNS: RunView[] = [
-  { id: "x1", action: "apply", subjectsChanged: 3, sessionsAffected: 12, runBy: "dallin@adminigloo.com", runAt: "2026-10-01T10:00:01Z", summary: "Internal rule added (person (email) r***@gmail.com): 12 sessions excluded back to 2026-06-10" },
+  { id: "x1", action: "apply", subjectsChanged: 3, sessionsAffected: 12, runBy: "jordan@adminigloo.com", runAt: "2026-10-01T10:00:01Z", summary: "Internal rule added (person (email) r***@gmail.com): 12 sessions excluded back to 2026-06-10" },
 ];
 
 describe("excludedSentence", () => {
@@ -74,7 +74,7 @@ describe("AudienceRulesPanel", () => {
     const out = html(
       <AudienceRulesPanel rules={RULES} runs={RUNS} canEdit onPreview={noop} onAdd={async () => {}} onRemove={async () => {}} codeRule="Platform role is super, staff or analytics" />,
     );
-    expect(out).toContain("rachel@gmail.com");
+    expect(out).toContain("robin@gmail.com");
     expect(out).toContain("Rules (3)");
     expect(out).toContain("Add a rule");
     expect((out.match(/>Remove</g) ?? []).length).toBe(3);
@@ -84,6 +84,8 @@ describe("AudienceRulesPanel", () => {
     expect(out).toContain("12 sessions excluded back to 2026-06-10");
     // Add is disabled until a preview of the same draft exists.
     expect(out).toMatch(/<button type="button" class="aiu-btn aiu-btn-primary" disabled=""[^>]*>Add rule<\/button>/);
+    // The optional label's example is a made-up person, the only words it shows.
+    expect(out).toMatch(/<label for="([^"]+)">Label \(optional\)<\/label><input id="\1" placeholder="Robin&#x27;s consultant" autoComplete="off" value=""\/>/);
   });
 
   it("the analytics role: no form, no Remove, and no address on the page", () => {
@@ -91,8 +93,8 @@ describe("AudienceRulesPanel", () => {
     expect(out).not.toContain("Add a rule");
     expect(out).not.toContain(">Remove<");
     expect(out).toContain("View only: you can see these rules");
-    expect(out).not.toContain("rachel@gmail.com");
-    expect(out).not.toContain("dallin@adminigloo.com");
+    expect(out).not.toContain("robin@gmail.com");
+    expect(out).not.toContain("jordan@adminigloo.com");
     expect(out).toContain("r***@gmail.com");
   });
 
@@ -127,7 +129,7 @@ describe("maskForDisplay", () => {
 
 describe("review: the toggle never follows a script URL", () => {
   it("accepts paths, queries, fragments and http(s); refuses javascript:, data:, protocol-relative and control characters", () => {
-    for (const ok of ["/admin/analytics?include_internal=1", "?include_internal=1", "#top", "audience?x=1", "https://admin.riddlergo.com/a"]) {
+    for (const ok of ["/admin/analytics?include_internal=1", "?include_internal=1", "#top", "audience?x=1", "https://admin.acmehunts.example/a"]) {
       expect(safeHref(ok), ok).toBe(ok);
     }
     for (const bad of ["javascript:alert(1)", " JavaScript:alert(1)", "java\nscript:alert(1)", "data:text/html,x", "//evil.example/x", "\u0001javascript:x", ""]) {
@@ -142,10 +144,10 @@ describe("review: the toggle never follows a script URL", () => {
 describe("review: a view-only panel masks by default", () => {
   it("canEdit={false} without maskEmails shows no address; an editor still sees them", () => {
     const viewer = html(<AudienceRulesPanel rules={RULES} runs={RUNS} canEdit={false} />);
-    expect(viewer).not.toContain("rachel@gmail.com");
-    expect(viewer).not.toContain("dallin@adminigloo.com");
+    expect(viewer).not.toContain("robin@gmail.com");
+    expect(viewer).not.toContain("jordan@adminigloo.com");
     expect(viewer).toContain("r***@gmail.com");
-    expect(html(<AudienceRulesPanel rules={RULES} runs={RUNS} canEdit />)).toContain("rachel@gmail.com");
-    expect(html(<AudienceRulesPanel rules={RULES} runs={RUNS} canEdit={false} maskEmails={false} />)).toContain("rachel@gmail.com");
+    expect(html(<AudienceRulesPanel rules={RULES} runs={RUNS} canEdit />)).toContain("robin@gmail.com");
+    expect(html(<AudienceRulesPanel rules={RULES} runs={RUNS} canEdit={false} maskEmails={false} />)).toContain("robin@gmail.com");
   });
 });

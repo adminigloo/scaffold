@@ -178,7 +178,7 @@ export interface FeedbackCategoryOption {
   description?: string;
 }
 
-/** Ask Lou's seed list; the first rows of every company's dropdown. */
+/** An earlier app's seed list; the first rows of every company's dropdown. */
 export const DEFAULT_CATEGORIES: FeedbackCategoryOption[] = [
   { key: "bug", label: "Bug report", description: "Something is broken or behaving wrongly" },
   { key: "feature_request", label: "Feature request", description: "Something the product should do" },

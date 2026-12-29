@@ -3,7 +3,7 @@ import { definePaths, isIndexable, pathRule, robotsHeader } from "../index.js";
 import { paths, site, staging } from "./fixtures.js";
 
 describe("definePaths: one list, checked", () => {
-  it("takes Riddler Go's NOINDEX_PREFIXES as written: the /x/ and /x pairs collapse to one entry each", () => {
+  it("takes a NOINDEX_PREFIXES list as written: the /x/ and /x pairs collapse to one entry each", () => {
     expect(paths.private).toEqual([
       "/admin",
       "/dashboard",
@@ -26,7 +26,7 @@ describe("definePaths: one list, checked", () => {
     expect(() => definePaths({ public: ["/a", "/a/"] })).toThrow(/"\/a" is listed twice in public/);
   });
 
-  it("refuses a public page inside a private or noindex area (Riddler Go's collision test, built in)", () => {
+  it("refuses a public page inside a private or noindex area (an earlier app's collision test, built in)", () => {
     expect(() => definePaths({ public: ["/admin/help"], private: ["/admin"] })).toThrow(/inside "\/admin", which is private/);
     expect(() => definePaths({ public: ["/join/faq"], noindex: ["/join"] })).toThrow(/which is noindex/);
     expect(() => definePaths({ public: ["/admin-guide"], private: ["/admin"] })).not.toThrow();
@@ -57,7 +57,7 @@ describe("pathRule and robotsHeader: the proxy's answer", () => {
     expect(pathRule(paths, "/elm-street-church/spring-hunt")).toBe("unlisted");
     expect(pathRule(paths, "/sign-in/factor-two")).toBe("noindex");
     expect(pathRule(paths, "/templates/bridal")).toBe("unlisted");
-    expect(pathRule(paths, "https://riddlergo.com/join")).toBe("public");
+    expect(pathRule(paths, "https://acmehunts.example.com/join")).toBe("public");
     const nested = definePaths({ noindex: ["/account"], private: ["/account/billing"] });
     expect(pathRule(nested, "/account/billing/x")).toBe("private");
     expect(pathRule(nested, "/account/profile")).toBe("noindex");
@@ -71,7 +71,7 @@ describe("pathRule and robotsHeader: the proxy's answer", () => {
     expect(robotsHeader(staging, "/pricing")).toBe("noindex, nofollow");
   });
 
-  it("adds extra directives to every header it sends (Riddler Go sends noarchive, nosnippet), and only known ones", () => {
+  it("adds extra directives to every header it sends (one app sends noarchive, nosnippet), and only known ones", () => {
     const extra = ["noarchive", "nosnippet"] as const;
     expect(robotsHeader(site, "/invite/abc", { extra })).toBe("noindex, nofollow, noarchive, nosnippet");
     expect(robotsHeader(site, "/sign-in", { extra })).toBe("noindex, noarchive, nosnippet");
@@ -83,14 +83,14 @@ describe("pathRule and robotsHeader: the proxy's answer", () => {
 
 describe("isIndexable: production only, failing closed", () => {
   it("is true only for production on a real host", () => {
-    expect(isIndexable({ env: "production", host: "riddlergo.com" })).toBe(true);
-    expect(isIndexable({ env: "Production", host: "https://riddlergo.com/" })).toBe(true);
-    expect(isIndexable({ env: "production", host: "riddlergo.com:443" })).toBe(true);
+    expect(isIndexable({ env: "production", host: "acmehunts.example.com" })).toBe(true);
+    expect(isIndexable({ env: "Production", host: "https://acmehunts.example.com/" })).toBe(true);
+    expect(isIndexable({ env: "production", host: "acmehunts.example.com:443" })).toBe(true);
   });
 
   it("is false for every other environment, and for a missing one", () => {
     for (const env of ["preview", "staging", "development", "local", "test", "", undefined, null]) {
-      expect([env, isIndexable({ env, host: "riddlergo.com" })]).toEqual([env, false]);
+      expect([env, isIndexable({ env, host: "acmehunts.example.com" })]).toEqual([env, false]);
     }
   });
 
@@ -102,7 +102,7 @@ describe("isIndexable: production only, failing closed", () => {
       "[::1]",
       "10.0.0.5:8080",
       "app.localhost",
-      "riddler-go-git-main-dallin.vercel.app",
+      "acme-hunts-git-main-jordan.vercel.app",
       "deploy-preview-3--site.netlify.app",
       "abc.pages.dev",
       "x.ngrok-free.app",
@@ -114,9 +114,9 @@ describe("isIndexable: production only, failing closed", () => {
   });
 
   it("with productionHosts, only those hosts: a www duplicate refuses crawlers until it redirects", () => {
-    expect(isIndexable({ env: "production", host: "riddlergo.com", productionHosts: "riddlergo.com" })).toBe(true);
-    expect(isIndexable({ env: "production", host: "www.riddlergo.com", productionHosts: "riddlergo.com" })).toBe(false);
-    expect(isIndexable({ env: "production", host: "staging.riddlergo.com", productionHosts: ["riddlergo.com"] })).toBe(false);
+    expect(isIndexable({ env: "production", host: "acmehunts.example.com", productionHosts: "acmehunts.example.com" })).toBe(true);
+    expect(isIndexable({ env: "production", host: "www.acmehunts.example.com", productionHosts: "acmehunts.example.com" })).toBe(false);
+    expect(isIndexable({ env: "production", host: "staging.acmehunts.example.com", productionHosts: ["acmehunts.example.com"] })).toBe(false);
     expect(isIndexable({ env: "production", host: "my-app.vercel.app", productionHosts: ["my-app.vercel.app"] })).toBe(true);
   });
 });

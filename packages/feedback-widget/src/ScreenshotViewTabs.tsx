@@ -8,8 +8,8 @@ import type { ScreenshotView } from "./types.js";
  * screen, a number off to the side of a wide table, the top and the bottom of
  * a long list. The whole page is taken once the window is open, so its tab
  * waits until it's ready. Each picture keeps its own marks; only the one
- * showing when the person presses Continue (or Skip) is sent. Ported from a
- * sibling app's fix.
+ * showing when the person presses Continue (or Skip) is sent. Ported from an
+ * earlier app's ScreenshotViewTabs.
  */
 
 /** The ids of the two tabs and of the picture they control, from one `useId()`. */

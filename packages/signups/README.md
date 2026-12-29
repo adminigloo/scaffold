@@ -40,11 +40,11 @@ export async function signUp(input: { email: string; website: string }) {
 
 `defineSignupTables({ prefix })` — default prefix `""`, giving plain
 `subscribers` and `email_suppressions`. They are **kept separate on
-purpose**: one client app's first design put `isActive`/`unsubscribedAt` directly
+purpose**: an earlier app's first design put `isActive`/`unsubscribedAt` directly
 on the subscriber row, and its own public sign-up form "helpfully" switched
 it back to active on a fresh submit — silently reactivating a real
 unsubscribe, because anyone can type anyone else's address into a public
-form (since fixed in that app). With two tables that mistake can't
+form (since fixed later in that app). With two tables that mistake can't
 be reintroduced by accident: the public sign-up path never writes
 `emailSuppressions`, and `isSuppressed`/`suppress` never read or write
 `subscribers` beyond the display-only `unsubscribedAt` column. See

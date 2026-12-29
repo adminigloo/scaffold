@@ -52,7 +52,7 @@ describe("auditPage", () => {
   });
 
   // A page's hero photo behind the headline and a band along the bottom,
-  // marked as decoration the way Stonelight marks them: empty alt, inside an
+  // marked as decoration the way the reference site marks them: empty alt, inside an
   // element hidden from screen readers (0.4.1).
   const DECORATED = (content: string) =>
     `<html><head><title>A perfectly reasonable title</title></head><body>

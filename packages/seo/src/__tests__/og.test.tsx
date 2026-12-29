@@ -54,7 +54,7 @@ describe("loadFont: cached, with a fallback", () => {
 
 describe("ShareImage", () => {
   it("is a satori-shaped tree: every box with several children is display:flex", () => {
-    const element = ShareImage({ title: "Bridal shower hunt", brand: "Riddler Go", eyebrow: "Template", badge: "12 PUZZLES", description: "A themed hunt.", footer: "riddlergo.com/templates/bridal", image: null });
+    const element = ShareImage({ title: "Bridal shower hunt", brand: "Acme Hunts", eyebrow: "Template", badge: "12 PUZZLES", description: "A themed hunt.", footer: "acmehunts.example.com/templates/bridal", image: null });
     const offenders: string[] = [];
     const walk = (node: unknown): void => {
       if (!node || typeof node !== "object") return;
@@ -72,7 +72,7 @@ describe("shareImageResponse: a real PNG through next/og", () => {
   it("renders 1200×630 with the default font when the font cannot be loaded", async () => {
     const fetch = fontFetch([new Error("offline")]);
     const response = await shareImageResponse(
-      { title: "Puzzle events for any occasion", brand: "Riddler Go", description: "Guests join with a QR code.", footer: "riddlergo.com" },
+      { title: "Puzzle events for any occasion", brand: "Acme Hunts", description: "Guests join with a QR code.", footer: "acmehunts.example.com" },
       { fonts: [{ name: "Display", url: "https://fonts.example.com/display.ttf" }], fetch },
     );
     expect(response.headers.get("content-type")).toBe("image/png");
@@ -87,7 +87,7 @@ describe("shareImageResponse: a real PNG through next/og", () => {
     const fetch = fontFetch([new Error("must not be called")]);
     const gradient = "linear-gradient(135deg, #101418 0%, #1d2a33 100%)";
     const response = await shareImageResponse(
-      { title: "Puzzle events for any occasion", brand: "Riddler Go", theme: { backgroundImage: gradient } },
+      { title: "Puzzle events for any occasion", brand: "Acme Hunts", theme: { backgroundImage: gradient } },
       { fonts: [{ name: "Geist", data, weight: 400 }], fetch },
     );
     expect(fetch).not.toHaveBeenCalled();
@@ -98,7 +98,7 @@ describe("shareImageResponse: a real PNG through next/og", () => {
   });
 
   it("renders the split layout with its lettered panel", async () => {
-    const response = await shareImageResponse({ title: "Delicate Arch", brand: "Traildek", badge: "3 MILES", image: null, theme: { background: "#f7f4ed", foreground: "#2f2a22" } });
+    const response = await shareImageResponse({ title: "Delicate Arch", brand: "Acmetrek", badge: "3 MILES", image: null, theme: { background: "#f7f4ed", foreground: "#2f2a22" } });
     expect(pngSize(new Uint8Array(await response.arrayBuffer()))).toEqual(SHARE_IMAGE_SIZE);
   });
 });
