@@ -9,10 +9,10 @@ export interface RequestCache<T> {
 /**
  * Memoise async lookups for the lifetime of one request.
  *
- * askLou resolved the caller's access row ~60 times for a single request — one
- * `forecastCFF` call fanning out to ten `forecastBS` calls fanning out to five
- * `forecastIS` calls, each router hop re-reading the same row. One lookup would
- * have done. Nothing was wrong with any individual query; the cost only exists
+ * One earlier app resolved the caller's access row ~60 times for a single
+ * request — one `forecastCFF` call fanning out to ten `forecastBS` calls
+ * fanning out to five `forecastIS` calls, each router hop re-reading the same
+ * row. One lookup would have done. Nothing was wrong with any individual query; the cost only exists
  * because the hops could not see each other.
  *
  * Two properties make the difference between this and a plain `Map`:

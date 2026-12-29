@@ -1,6 +1,6 @@
-**AdminIgloo SEO/AEO inventory and how much of it can go into Riddler Go**
+**AdminIgloo SEO/AEO inventory and how much of it can go into the event app**
 
-**The premise is wrong.** Riddler Go already has a large SEO/AEO stack, ported from trailcards as "Section 22". I checked that the files exist; how deep each one goes is for the Riddler Go piece of this review to confirm.
+**The premise is wrong.** The event app already has a large SEO/AEO stack, ported from the card shop as "Section 22". I checked that the files exist; how deep each one goes is for the event app piece of this review to confirm.
 - **Pages and files:** `app/sitemap.ts`, `app/robots.ts` (one group per AI crawler, line 41), `app/llms.txt`, `app/llms-full.txt`, plus share images for the site, each event and each participant.
 - **Libraries:**
   - `lib/aeo/*` (1,863 lines): four engines (chatgpt, perplexity, gemini, claude) with live web search (`engines.ts:432`), sentiment, cost per call, a monthly budget, competitors and query categories.
@@ -9,7 +9,7 @@
 - **Scheduled jobs** (`vercel.json`): `aeo-citations` weekly, `gsc-pull` daily, `site-audit` weekly, `analytics-digest` weekly.
 - **Already uses AdminIgloo:** `@adminigloo/feedback` 0.9.1, display-only. It imports `/board` with an adapter over its own tables (`app/admin/tickets/board/board-view.ts`). That is the pattern to reuse here.
 
-So for AEO in particular, AdminIgloo's package would be a step down for Riddler Go, not a step up.
+So for AEO in particular, AdminIgloo's package would be a step down for the event app, not a step up.
 
 ## 1. `@adminigloo/aeo` (local 0.1.1; registry has 0.1.0 and 0.1.1)
 
@@ -63,7 +63,7 @@ So for AEO in particular, AdminIgloo's package would be a step down for Riddler 
 - Canonical is only checked for presence. No check that it points at the page itself.
 - No checks for: X-Robots-Tag header, llms-full.txt, JSON-LD `@type`, FAQ or Speakable markup, duplicate titles or descriptions, `lang`, hreflang, orphan pages.
 - Fetches pages one at a time.
-- No record of findings between runs, unlike Riddler Go's `audit_findings`.
+- No record of findings between runs, unlike the event app's `audit_findings`.
 
 **Tests:** 9 unit tests with a fake fetch.
 
@@ -92,7 +92,7 @@ So for AEO in particular, AdminIgloo's package would be a step down for Riddler 
 - AI crawlers: `getCrawlers`, `getRecentAiReads`, `getAiCoverage`.
 - Housekeeping: `getPipelineHealth`, annotations, and `getPublicSnapshot`, a public summary that only names allowed pages.
 
-**Display components:** `dashboard.tsx:221-785`. They take plain data and fetch nothing, so they would work in Riddler Go's server-action setup.
+**Display components:** `dashboard.tsx:221-785`. They take plain data and fetch nothing, so they would work in the event app's server-action setup.
 
 **Tables:**
 - `analytics_sessions` (`schema.ts:19`), `analytics_page_views` (`:69`), `analytics_events` (`:92`), `analytics_crawler_hits` (`:127`)
@@ -100,25 +100,25 @@ So for AEO in particular, AdminIgloo's package would be a step down for Riddler 
 
 **Tests:** about 30 unit tests in `pure.test.ts`, plus 6 against Postgres in the testbed (`src/server/__tests__/analytics.integration.test.ts`).
 
-## 4. Table collisions with Riddler Go (checked against its schema)
+## 4. Table collisions with the event app (checked against its schema)
 
-| Package table | Riddler Go table | Result |
+| Package table | The event app table | Result |
 |---|---|---|
 | `aeo_queries` | `db/schema/aeo.ts:34` (different columns) | **Collides** |
 | `analytics_sessions` | `db/schema/analytics.ts:12` (cookie-based) | **Collides** |
 | `analytics_annotations` | `db/schema/annotations.ts:20` (`date` column vs package's `day` text + `tenant_id`) | **Collides** |
 | `seo_reports`, `aeo_checks`, `analytics_page_views`, `analytics_events`, `analytics_crawler_hits`, `analytics_salts`, `analytics_rate`, `analytics_sites` | none | Free |
 
-- The TypeScript export names collide too (`aeoQueries`, `analyticsSessions`, `analyticsAnnotations`), so `export *` of the package schemas into Riddler Go's `db/schema/index.ts` would fail.
+- The TypeScript export names collide too (`aeoQueries`, `analyticsSessions`, `analyticsAnnotations`), so `export *` of the package schemas into the event app's `db/schema/index.ts` would fail.
 - No index names collide.
-- Riddler Go's `audit_findings`, `admin_audit_log`, `ai_citation_log`, `ai_crawler_hits` and `gsc_daily` do not clash with these three packages.
+- The event app's `audit_findings`, `admin_audit_log`, `ai_citation_log`, `ai_crawler_hits` and `gsc_daily` do not clash with these three packages.
 
 **None of the tables can be renamed or prefixed.** Every name is a fixed string (`aeo/src/schema.ts:11,26`; `seo-reports/src/schema.ts:19`; `analytics/src/schema.ts:20,70,93,128,155,166,179,189`), and every function imports the table objects directly (`aeo/index.ts:5`, `analytics/ingest.ts:4-12`, `reports.ts:3-10`, `seo-reports/index.ts:4`). The workarounds:
-- Riddler Go renames its own tables, or
-- Riddler Go exports only the non-colliding package tables (for example `analyticsCrawlerHits` and `analyticsSites`), or
+- The event app renames its own tables, or
+- The event app exports only the non-colliding package tables (for example `analyticsCrawlerHits` and `analyticsSites`), or
 - the packages get a prefix or schema-namespace option, which is a refactor.
 
-Version fit (not install-tested): Riddler Go has `drizzle-orm ^0.45.2`, `zod ^3.25.76`, Next 16.2.12, React 19.2.4, `web-vitals ^6.2.1`. Its `.npmrc` already points `@adminigloo` at GitHub Packages.
+Version fit (not install-tested): the event app has `drizzle-orm ^0.45.2`, `zod ^3.25.76`, Next 16.2.12, React 19.2.4, `web-vitals ^6.2.1`. Its `.npmrc` already points `@adminigloo` at GitHub Packages.
 
 ## 5. SEO/AEO that lives only in the testbed (not packaged)
 
@@ -160,29 +160,29 @@ Version fit (not install-tested): Riddler Go has `drizzle-orm ^0.45.2`, `zod ^3.
 
 **Analytics:** there is no flag or overlay at all.
 
-**`add` command:** it needs `adminigloo.json`, which Riddler Go does not have, so it cannot add these features to Riddler Go.
+**`add` command:** it needs `adminigloo.json`, which the event app does not have, so it cannot add these features to the event app.
 
-## 7. What AdminIgloo can deliver to Riddler Go today
+## 7. What AdminIgloo can deliver to the event app today
 
-1. **`@adminigloo/seo-reports@0.1.0`, in full.** No table collision, and it adds the AEO checks Riddler Go's `audit_findings` lacks: llms.txt, AI-crawler access, sections, social cards, alt text, scores, a full saved report per run. You would need to write your own server action or scheduled job and admin page; the tRPC overlay page does not carry over. Fix the robots.txt parser first.
-2. **`@adminigloo/aeo`.** Only `detectCitation` is worth using, and Riddler Go's own `lib/aeo/detect.ts` already does more (`brandPatterns`, `preferredCitedUrl`). The rest collides and is weaker.
+1. **`@adminigloo/seo-reports@0.1.0`, in full.** No table collision, and it adds the AEO checks the event app's `audit_findings` lacks: llms.txt, AI-crawler access, sections, social cards, alt text, scores, a full saved report per run. You would need to write your own server action or scheduled job and admin page; the tRPC overlay page does not carry over. Fix the robots.txt parser first.
+2. **`@adminigloo/aeo`.** Only `detectCitation` is worth using, and the event app's own `lib/aeo/detect.ts` already does more (`brandPatterns`, `preferredCitedUrl`). The rest collides and is weaker.
 3. **`@adminigloo/analytics`.** Nothing can be installed from the registry until it is published. Once it is:
    - The crawler half can go in with no collision: proxy-wide logging, IP verification, the bot categories, 10-minute buckets, the AI-coverage and recent-reads reports, `CrawlerPanel`. Export only `analyticsCrawlerHits` and `analyticsSites`.
    - The standalone helpers need no tables: `/crawlers`, `classifySource`, `normalizePath`, `parseUserAgent`, the Web Vitals ratings, the date-range helpers, and the dashboard components through an adapter (the same pattern as the feedback board).
-   - The visitor half (no-cookie collector, sessions, annotations) is blocked by the collisions and would also mean migrating Riddler Go's cookie-based data.
+   - The visitor half (no-cookie collector, sessions, annotations) is blocked by the collisions and would also mean migrating the event app's cookie-based data.
 4. **Patterns to copy as code, not packages:** the single indexing decision, crawler logging in the proxy, `x-robots-tag` on private links, page lists driven by one registry, separate production and non-production data, the production-only daily audit, and the public "AI read this page" panel.
 
-## 8. Missing to match a full trailcards-class stack
+## 8. Missing to match a full card-shop-class stack
 
-1. **No JSON-LD helper package.** Trailcards' `src/utils/seo.ts` (599 lines) has 13 builders: Organization, Product, Article, WebPage, Breadcrumb, FAQ, Speakable, Person, LocalBusiness, TouristAttraction, Place, ItemList and a script helper. AdminIgloo has two one-off emitters with no escaping.
-2. **No metadata helper package** (trailcards' `generateMetadata`). It exists only as the generated template.
+1. **No JSON-LD helper package.** The card shop's `src/utils/seo.ts` (599 lines) has 13 builders: Organization, Product, Article, WebPage, Breadcrumb, FAQ, Speakable, Person, LocalBusiness, TouristAttraction, Place, ItemList and a script helper. AdminIgloo has two one-off emitters with no escaping.
+2. **No metadata helper package** (the card shop's `generateMetadata`). It exists only as the generated template.
 3. **No llms.txt / llms-full.txt, sitemap, robots or share-image packages.** These are templates and hand code only. Missing within them: named AI-crawler groups in robots, lastmod, and image share cards generated per page.
-4. **No Google Search Console import.** Trailcards and Riddler Go both have `gsc_daily` plus a daily job.
-5. **No weekly digest email or daily rollup** (trailcards has `analytics-digest` and `analytics-rollup`, the latter feeding `content_attribution_daily`).
+4. **No Google Search Console import.** The card shop and the event app both have `gsc_daily` plus a daily job.
+5. **No weekly digest email or daily rollup** (the card shop has `analytics-digest` and `analytics-rollup`, the latter feeding `content_attribution_daily`).
 6. **AEO engine work is missing:** ChatGPT, Perplexity, Gemini and Claude adapters with web search, cited URL, sentiment, cost and budget, competitor tracking, query categories and seed lists, model overrides, a scheduled job, and a trend function.
 7. **No failure history in audits** ("failing since", resolved).
-8. **No blog or content system** (trailcards has `(shop)/blog` and `admin/content/blog`).
+8. **No blog or content system** (the card shop has `(shop)/blog` and `admin/content/blog`).
 9. **No table prefix or namespace option** in any of the three packages, which any app with existing tables will hit.
 10. **Release state:** analytics needs publishing plus a README and CHANGELOG; aeo has no README or CHANGELOG; none of the three has license-key enforcement (INFERRED: no `@adminigloo/license` dependency).
-11. **Admin pages are tRPC-only.** Riddler Go uses server actions, so only the analytics display components carry over unchanged.
-12. **IndexNow or Bing pings:** neither AdminIgloo nor trailcards has them (grep found nothing).
+11. **Admin pages are tRPC-only.** The event app uses server actions, so only the analytics display components carry over unchanged.
+12. **IndexNow or Bing pings:** neither AdminIgloo nor the card shop has them (grep found nothing).

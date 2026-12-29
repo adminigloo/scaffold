@@ -20,8 +20,8 @@
  * about thinking, so a model keeps its own default and every request from
  * before the field is byte-identical.
  *
- * PROMPT CACHING, two breakpoints (Anthropic allows four), the way Ben cut Ask
- * Lou's chat from about 25 cents a turn to 5 or 6:
+ * PROMPT CACHING, two breakpoints (Anthropic allows four), the way an earlier
+ * app cut its chat from about 25 cents a turn to 5 or 6:
  *
  *   1. the end of `system`: a company's sections only, the same for every
  *      conversation in that company (house rules, glossary and knowledge ride

@@ -8,8 +8,8 @@ export const DEFAULT_SECTIONS_SIGNER = "seed";
 /**
  * The personality and the guardrails a fresh install boots with.
  *
- * The guardrail sections are Ben Anderson's year of tuning, distilled: each
- * rule below is one his commits added in reaction to a real bad answer, now
+ * The guardrail sections are an earlier app's year of tuning, distilled: each
+ * rule below is one its commits added in reaction to a real bad answer, now
  * shipped as a default so a buyer inherits the scar tissue without the scars.
  * They seed `isCore` — an owner can edit them, but the editor flags the
  * weight, and publish refuses to strip the identity phrases.

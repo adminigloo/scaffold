@@ -22,7 +22,7 @@ function deferred<T>(): Deferred<T> {
 
 describe("createRequestCache — the stampede", () => {
   it("runs the factory once for callers that all arrive before it settles", async () => {
-    // The askLou shape: forecastCFF fans out to ten forecastBS calls, each of
+    // One earlier app's shape: forecastCFF fans out to ten forecastBS calls, each of
     // which fans out again, and every one of them wants the same access row.
     // They start together, so a cache of settled values would catch none of
     // them.

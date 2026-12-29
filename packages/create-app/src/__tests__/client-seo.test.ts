@@ -1,5 +1,5 @@
 /**
- * SEARCH, AS HINDERSTAP NEEDED IT (create-app 0.43): one address in search
+ * SEARCH, AS A FAN SITE NEEDED IT (create-app 0.43): one address in search
  * (the proxy's 308 from www. and the *.vercel.app aliases, INDEXABLE only at a
  * real app URL), the engines' verification tokens, IndexNow's key file and
  * announce script, a disclaimer for a site about somebody else's work, the
