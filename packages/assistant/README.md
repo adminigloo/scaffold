@@ -66,6 +66,28 @@ export { handle as GET, handle as POST };
 
 Then put `<AssistantLauncher config={{ baseUrl: `/api/app/${company.id}/assistant` }} />` on the company's pages, and `<AssistantSettings baseUrl={…} />` on its settings page.
 
+### Your own site's assistant: a second handler
+
+Your staff's assistant is the same `createAssistantHandlers`, built a second time with a fixed company instead of `resolveTenant`: `tenantId: ASSISTANT_PLATFORM` (`"*"`). It has its own sections, conversations and answers under `"*"`, never a company's, and its own `authorize` (your staff's permission keys, not a company's roles). Mount it on a route of its own:
+
+```ts
+// app/api/admin/assistant/[...path]/route.ts
+import { ASSISTANT_PLATFORM, createAssistantHandlers } from "@adminigloo/assistant";
+
+const { handle } = createAssistantHandlers({
+  db,
+  tenantId: ASSISTANT_PLATFORM, // pass this OR resolveTenant, never both
+  authorize: staffAuthorize, // (req, permission, tenantId) → { userId } | false | Response, on your staff keys
+  provider,
+  tools: createToolRegistry([rememberSiteAnswer]),
+  allowance: async ({ tenantId }) => toVerdict(await checkAiAllowance(db, { tenantId, operations: ["assistant_chat"], allowance: { monthlyMessages: 300, monthlyCents: 2_100 }, siteDailyCents: 500 })),
+  recordUsage,
+});
+export { handle as GET, handle as POST };
+```
+
+Point the staff chat at it: `<AssistantChat config={{ baseUrl: "/api/admin/assistant" }} />`. A project made with create-app has both handlers in `src/server/assistant.ts` (`buildAssistantHandlers` for each company, `buildPlatformAssistantHandlers` for the site's own); a single business has only the second.
+
 ### The order, and who may do what
 
 Every request: the company (the path) → `authorize` for the route's one permission → an FAQ the owner already answered (answered word for word, **no model call**, free) → a model switched on → the month's allowance (`allowance`; a throw is refused — **it fails closed**) → only then the model. A refused question never spends a token.

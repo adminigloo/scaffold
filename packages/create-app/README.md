@@ -433,24 +433,71 @@ installed features' own reads with the asker's own permissions
 (`src/server/assistant-tools.ts`: the schedule, overdue invoices, the price
 book) and asks before it changes anything (the one change it offers: saving an
 answer). With `--ai` it answers on Claude Haiku 4.5 (`ASSISTANT_MODEL`), each
-company has a month of questions (`ASSISTANT_MONTHLY_MESSAGES` /
-`ASSISTANT_MONTHLY_CENTS`, or "AI assistant messages a month" on its plan when
-you sell plans), the whole site stops for the day at `AI_SITE_DAILY_CENTS`, and
-every question is recorded in `ai_usage`; without `--ai` the settings work and
-the chat says it isn't switched on. This site's own assistant stays at
-`/admin/assistant` (its chat at `/admin/assistant/chat`), on `staff.assistant.*`.
-A single business keeps one assistant, with the feature tools on its staff keys.
-`upgrade`: then run `pnpm db:generate` and replace the assistant statements with
-`@adminigloo/assistant/sql/upgrade-0.8-to-0.9.sql`, and `pnpm db:seed` for the
-new keys.
+company has a month of questions (`ASSISTANT_MONTHLY_MESSAGES` in
+`src/server/assistant.ts`, 300, or "AI assistant messages a month" on its plan
+when you sell plans), with a cents cap that follows from it rather than a
+number of its own (`assistantCentsCap`: the month's questions times
+`ASSISTANT_WORST_CASE_CENTS`, 7¢, or `ASSISTANT_UNLIMITED_CENTS`, $50, for an
+unlimited plan) and a daily share of the site's day
+(`ASSISTANT_DAILY_SHARE_CENTS`), the whole site stops for the day at
+`AI_SITE_DAILY_CENTS`, and every question is recorded in `ai_usage`; without
+`--ai` the settings work and the chat says it isn't switched on.
+
+`--assistant` generates the ROUTES as well as the settings, on two handlers
+from `@adminigloo/assistant`'s one `createAssistantHandlers` (built in
+`src/server/assistant.ts`): each company's (`buildAssistantHandlers`, the
+company read off the path by `resolveTenant`, mounted at
+`/api/app/{id}/assistant`), and this site's own for its staff
+(`buildPlatformAssistantHandlers`, a fixed `tenantId: ASSISTANT_PLATFORM`,
+`"*"`, mounted at `/api/admin/assistant` and used by `/admin/assistant` and its
+chat at `/admin/assistant/chat`, on `staff.assistant.*`). A single business
+has only the second. `upgrade`: then run `pnpm db:generate` and replace the
+assistant statements with `@adminigloo/assistant/sql/upgrade-0.8-to-0.9.sql`, and
+`pnpm db:seed` for the new keys.
 
 `--ai` also changed: Claude Haiku 4.5 by default, answers capped at 2,000
 tokens, usage recorded through `@adminigloo/ai/server`, and `/api/ai/chat`
 checks the company's month (`AI_CHAT_MONTHLY_CENTS`) and the site's day too.
 
-Not included: the assistant answering customers on a public page, changing
-records beyond saving an answer, vector search (keyword only unless you add
-the optional table).
+Not included: the assistant answering visitors on a public page (that's
+`--site-assistant`, below), changing records beyond saving an answer, vector
+search (keyword only unless you add the optional table).
+
+### The public site assistant, and owning its code (create-app 0.50)
+
+`--site-assistant` (with `--ai`; `create-app add site-assistant` later) puts a
+visitor's chat on the public pages: the corner launcher from
+`@adminigloo/assistant-widget/site` (drawn by the (site) layout's
+`src/components/SiteAssistantSlot.tsx`), over `/api/assistant`, one JSON route
+on `@adminigloo/site-assistant`'s `createSiteAssistantRoute`. It answers from the
+site's own pages, and every answer is checked against them before it's shown.
+What it is told and says is in `src/assistant/` (`persona.ts`, `facts.ts` with
+"what we don't do (yet)", `capabilities.ts`, `lines.ts`, put together in
+`profile.ts`, and the launcher's words in `launcher.ts`); what it's given is in
+`src/server/site-assistant.ts` (the switch, the signing key, Claude Sonnet 5,
+the fail-closed limiter, the network key, the booking in `ai_usage`).
+
+- **It ships dark.** `SITE_ASSISTANT_PUBLIC` is unset, so `/api/assistant`
+  answers 503 and the launcher is hidden until it is exactly `on`.
+  `SITE_ASSISTANT_SECRET` (32+ characters) is required, with no fallback on any
+  host; `.env.local` gets a random one for the laptop, and a deployment needs
+  its own. A deployment without the Upstash pair counts its limits per
+  instance, and the route logs a warning saying so.
+- **It describes a made-up demo business** until `src/assistant/` is yours.
+  Its tests run on the fake provider (`src/assistant/__tests__/profile.test.ts`,
+  `src/server/__tests__/site-assistant.test.ts`), `pnpm assistant:prompt` prints
+  the prompt, and `docs/assistant-testing.md` says how to test it without
+  spending anything, and how a paid check is approved first.
+- **Untested** until it has run on your own pages: say so wherever it's described.
+
+`pnpm dlx @adminigloo/create-app eject site-assistant` copies the installed
+package's source into `src/vendor/adminigloo/site-assistant/`, points every
+import at the copy, takes the package out of `package.json`, writes
+`src/vendor/adminigloo/VENDORED.md` (the version, the date, what is lost) and
+runs `next build`. The copy still imports `@adminigloo/ai` and
+`@adminigloo/provider` from the private registry: owning the code means the
+assistant's source, not a registry-free app. The license the copy carries is
+the owner's decision and isn't chosen yet.
 
 ### Website visits and search basics per company (Tenancy 2b-4a, create-app 0.30)
 
