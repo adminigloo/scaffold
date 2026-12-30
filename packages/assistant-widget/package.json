@@ -1,6 +1,6 @@
 {
   "name": "@adminigloo/assistant-widget",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "The assistant's screens. For the staff assistant (@adminigloo/assistant): a launcher (a floating button and a slide-over chat, full screen on a phone) with streamed answers, Stop, starter questions, history, safely rendered Markdown and an \"ask before acting\" card; the owner's settings screen under ./admin. For the public site assistant (@adminigloo/site-assistant), under ./site: an inline panel and a corner launcher (expand, minimize) speaking its JSON wire, plain text with the server's link chips and card, docked starters, follow-ups, answers left, a visitor's error copy with retry-after and a watchdog, and the headless thread core underneath for a site with its own look. Follows the host's light or dark theme; React is its only peer.",
   "license": "UNLICENSED",
   "type": "module",

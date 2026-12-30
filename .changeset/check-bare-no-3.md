@@ -1,5 +1,0 @@
----
-"@adminigloo/site-assistant": patch
----
-
-The four-sentence cap no longer cuts a later paragraph whole to keep an earlier sentence that only denies a promise: when the paragraph's opening sentence would go, the latest kept sentence that names a promise only to deny it in its own part ("I wouldn't want to promise the patch holds", "the quote leaves out any promise the crew shouldn't make"), or one pointing straight back at it ("That's on purpose."), makes room for it, never the first sentence, never one the next sentence leans on, never the only link. A sentence that passes the promise rule on a negation elsewhere ("...never skipped, a record rather than a promise") isn't one. And an outcome word a bare "no", "wouldn't", "shouldn't" or "couldn't" governs is claimed again when the sentence carries its list over to the visitor's case ("The same booking page (open hours, no double-booking, reminders) would work for your clinic"); "won't", "can't", "not" and the rest of the old negations still deny it, as before.
