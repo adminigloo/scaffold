@@ -151,7 +151,9 @@ export {
 export type { UpgradeLosses, DroppedTables } from "./upgrade-losses.js";
 export type { UpgradePlan, PreviousGenerator, PackFn, AnswerOverrides } from "./upgrade.js";
 export { upgradeNotesFor, switchNotesFor, compareVersions } from "./upgrade-notes.js";
-export { EJECTABLE, EjectError, VENDOR_DIR, applyEject, buildWithoutPackage, ejectNextSteps, importsLeft, planEject, renderVendoredRecord, withoutJsExtensions } from "./eject.js";
+export { EJECTABLE, EjectError, VENDOR_DIR, applyEject, buildWithoutPackage, ejectNextSteps, importsLeft, licenseParties, planEject, renderVendoredRecord, withoutJsExtensions } from "./eject.js";
+export type { EjectOptions, LicenseParties, LicenseValueSource } from "./eject.js";
+export { DEFAULT_LICENSOR, LICENSE_FILENAME, renderSourceCopyLicense } from "./eject-license.js";
 export type { EjectBuild, EjectPlan, Ejectable } from "./eject.js";
 export { pointAtCopy, throughEjected, withEjected, withoutPackages } from "./ejected.js";
 export type { EjectedRecord } from "./ejected.js";
@@ -356,6 +358,7 @@ const EJECT_HELP = `
 create-adminigloo-app eject site-assistant — own the public site assistant's code.
 
   pnpm dlx @adminigloo/create-app eject site-assistant [--dir <path>] [--no-build]
+      [--licensee <name>] [--licensor <name>]
 
   Copies the INSTALLED @adminigloo/site-assistant's source into
   src/vendor/adminigloo/site-assistant/, points every import of it in the
@@ -363,26 +366,37 @@ create-adminigloo-app eject site-assistant — own the public site assistant's c
   refused, named), points the generated docs at the copy, records the eject
   in adminigloo.json (so upgrade and add leave the package out), takes the
   package out of package.json, writes src/vendor/adminigloo/VENDORED.md (the
-  version, the date, what is lost), refuses if anything outside the copy
-  still names the package, and runs \`next build\` with the package moved out
-  of node_modules, to prove the copy builds without it (it's put back if the
-  build fails).
+  version, the date, what is lost) and the copy's license, refuses if
+  anything outside the copy still names the package, and runs \`next build\`
+  with the package moved out of node_modules, to prove the copy builds
+  without it (it's put back if the build fails).
 
   The copy still imports @adminigloo/ai and @adminigloo/provider from the private
   registry: owning the code means the assistant's source, not a registry-free
-  app. Its license is the owner's decision and isn't chosen yet; VENDORED.md
-  says so.
+  app.
 
-  --dir <path>  The project. Defaults to the current directory.
-  --no-build    Skip \`next build\` (run it yourself before you commit).
-  --help, -h    Show this.
+  The license is src/vendor/adminigloo/site-assistant/LICENSE.md, the Igloo
+  source copy license (a DRAFT a lawyer should review before the first paid
+  copy): for the licensee's own business only, changes allowed, no resale,
+  sharing or sublicensing, updates billed by the hour. Eject fills in the
+  version, the date and both parties: the licensee is the project's name in
+  words, and the licensor is "the licensor named in your agreement", unless
+  the flags below or package.json's "adminigloo": { "licensee": "...",
+  "licensor": "..." } name them.
+
+  --dir <path>        The project. Defaults to the current directory.
+  --no-build          Skip \`next build\` (run it yourself before you commit).
+  --licensee <name>   The business the copy is licensed to.
+  --licensor <name>   Who licenses it.
+  --help, -h          Show this.
 `.trimStart();
 
-/** `eject` reads one target, --dir and --no-build. */
+/** `eject` reads one target, --dir, --no-build, --licensee and --licensor. */
 async function ejectMain(rawArgs: readonly string[]): Promise<number> {
   let target: string | undefined;
   let dir: string | undefined;
   let build = true;
+  const parties: { licensee?: string; licensor?: string } = {};
   for (let i = 0; i < rawArgs.length; i += 1) {
     const arg = rawArgs[i];
     if (arg === undefined) continue;
@@ -390,10 +404,17 @@ async function ejectMain(rawArgs: readonly string[]): Promise<number> {
       stdout.write(EJECT_HELP);
       return 0;
     }
+    const valued = (["--dir", "--licensee", "--licensor"] as const).find((flag) => arg === flag || arg.startsWith(`${flag}=`));
     if (arg === "--no-build") build = false;
-    else if (arg === "--dir" || arg.startsWith("--dir=")) {
-      dir = arg === "--dir" ? rawArgs[i + 1] : arg.slice("--dir=".length);
-      if (arg === "--dir") i += 1;
+    else if (valued !== undefined) {
+      const value = arg === valued ? rawArgs[i + 1] : arg.slice(valued.length + 1);
+      if (arg === valued) i += 1;
+      if (value === undefined) {
+        stderr.write(`\n${valued} needs a value. See eject --help.\n`);
+        return 1;
+      }
+      if (valued === "--dir") dir = value;
+      else parties[valued === "--licensee" ? "licensee" : "licensor"] = value;
     } else if (!arg.startsWith("-")) target ??= arg;
     else {
       stderr.write(`\neject doesn't take "${arg}". See eject --help.\n`);
@@ -406,7 +427,7 @@ async function ejectMain(rawArgs: readonly string[]): Promise<number> {
   }
   try {
     const projectDir = resolve(cwd(), dir ?? ".");
-    const plan = await planEject(projectDir, target);
+    const plan = await planEject(projectDir, target, parties);
     await applyEject(plan);
     let built: EjectBuild | null = null;
     if (build) {

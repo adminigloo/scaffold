@@ -10,8 +10,9 @@ import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } 
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { applyEject, buildWithoutPackage, EjectError, importsLeft, planEject, withoutJsExtensions } from "../eject.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyEject, buildWithoutPackage, EjectError, ejectNextSteps, importsLeft, licenseParties, planEject, withoutJsExtensions } from "../eject.js";
+import { DEFAULT_LICENSOR, renderSourceCopyLicense } from "../eject-license.js";
 import { docThroughEjected, pointAtCopy, throughEjected } from "../ejected.js";
 
 describe("create-app eject site-assistant", () => {
@@ -127,7 +128,7 @@ describe("create-app eject site-assistant", () => {
     expect(await importsLeft(dir, "@adminigloo/site-assistant")).toEqual([]);
   });
 
-  it("writes VENDORED.md: the version, the date, what is lost, what it still imports, that upgrade leaves it out, and no license of its own", async () => {
+  it("writes VENDORED.md: the version, the date, what is lost, what it still imports, that upgrade leaves it out, and where its license is", async () => {
     const plan = await planEject(dir, "site-assistant", { now: new Date("2026-12-29T12:00:00Z") });
     const record = plan.creates.get(join("src", "vendor", "adminigloo", "VENDORED.md"))!;
     expect(record).toContain(`## @adminigloo/site-assistant ${plan.version}`);
@@ -138,8 +139,136 @@ describe("create-app eject site-assistant", () => {
     expect(record).toContain("### Upgrades leave it out");
     expect(record).toContain("don't put @adminigloo/site-assistant back in package.json");
     expect(record).not.toContain("adds @adminigloo/site-assistant back");
-    expect(record).toContain("the owner's decision and has not been chosen yet");
+    expect(record).toContain("### License");
+    expect(record).toContain("the Igloo source copy license, in [`site-assistant/LICENSE.md`](site-assistant/LICENSE.md)");
+    expect(record).toContain("for the licensee's own business only, with no resale, sharing or sublicensing");
+    expect(record).toContain("It is a DRAFT, and a lawyer should review it before the first paid copy.");
+    expect(record).not.toContain("has not been chosen yet");
     expect(record).not.toMatch(/\b(?:MIT|Apache|BSD|GPL|ISC)\b/);
+  });
+
+  const LICENSE = join("src", "vendor", "adminigloo", "site-assistant", "LICENSE.md");
+
+  it("writes the license inside the copy: the DRAFT marker, the licensee, version and date filled in, and the kit's neutral licensor", async () => {
+    const plan = await planEject(dir, "site-assistant", { now: new Date("2026-12-29T12:00:00Z") });
+    const license = plan.creates.get(LICENSE)!;
+    expect(license.startsWith("# Igloo source copy license\n\n**DRAFT: a lawyer should review this license before the first paid copy is made under it.**\n")).toBe(true);
+    // Filled in by eject: the project's name in words (adminigloo.json has none here, so package.json's), the version, the day.
+    expect(license).toContain('- **Licensee:** Kit Garden ("you")');
+    expect(license).toContain(`- **The copy:** @adminigloo/site-assistant ${plan.version}, the source in this folder (\`src/vendor/adminigloo/site-assistant/\`)`);
+    expect(license).toContain("- **Date:** 2026-12-29");
+    // The kit names no licensor: the default wording, and the body says "the licensor" throughout.
+    expect(DEFAULT_LICENSOR).toBe("the licensor named in your agreement");
+    expect(license).toContain("- **Licensor:** the licensor named in your agreement\n");
+    expect(plan.license).toEqual({ path: "src/vendor/adminigloo/site-assistant/LICENSE.md", licensee: "Kit Garden", licenseeFrom: "default", licensor: DEFAULT_LICENSOR, licensorFrom: "default" });
+    // The owner's terms, each its own section.
+    for (const heading of ["## You may", "## You may not", "## Who owns it", "## Updates", "## No warranty", "## Limit of liability", "## When this license ends"]) {
+      expect(license).toContain(`\n${heading}\n`);
+    }
+    expect(license).toContain("Change it as you like, for your own use.");
+    expect(license).toContain("Sell, rent or lease the copy");
+    expect(license).toContain("License or sublicense it to anyone else.");
+    expect(license).toContain("Share it with, give it to, or publish it for anyone outside your business");
+    expect(license).toContain("The licensor keeps ownership of the Igloo");
+    expect(license).toContain("billed by the hour");
+    expect(license).toContain("The copy is provided as is.");
+    expect(license).toContain("capped at the fees you paid for the copy");
+    expect(license).toContain("This license ends automatically if you break any of its terms.");
+    // One page: well under 600 words.
+    expect(license.split(/\s+/).filter(Boolean).length).toBeLessThan(600);
+    // It's the only file beside the source, and the count of copied files doesn't include it or the record.
+    expect(plan.copied).toBe([...plan.creates.keys()].filter((path) => /\.tsx?$/.test(path)).length);
+    expect(plan.creates.size).toBe(plan.copied + 2);
+    await applyEject(plan);
+    expect(await readFile(join(dir, LICENSE), "utf8")).toBe(license);
+  });
+
+  it("takes the licensee from adminigloo.json's project name, and both parties from package.json's adminigloo settings, which survive the eject", async () => {
+    const manifest = JSON.parse(await readFile(join(dir, "adminigloo.json"), "utf8")) as { answers: Record<string, unknown> };
+    manifest.answers["projectName"] = "maple-co";
+    await writeFile(join(dir, "adminigloo.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    const byName = await planEject(dir, "site-assistant");
+    expect(byName.creates.get(LICENSE)).toContain('- **Licensee:** Maple Co ("you")');
+
+    const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
+    pkg["adminigloo"] = { licensee: "  Maple   Co LLC ", licensor: "Example Studio LLC" };
+    await writeFile(join(dir, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
+    const plan = await planEject(dir, "site-assistant");
+    const license = plan.creates.get(LICENSE)!;
+    expect(license).toContain('- **Licensee:** Maple Co LLC ("you")');
+    expect(license).toContain("- **Licensor:** Example Studio LLC\n");
+    expect(license).not.toContain(DEFAULT_LICENSOR);
+    expect(plan.license).toMatchObject({ licenseeFrom: "package.json", licensorFrom: "package.json" });
+    // The project's own settings stay in package.json.
+    expect((JSON.parse(plan.packageJson) as Record<string, unknown>)["adminigloo"]).toEqual({ licensee: "  Maple   Co LLC ", licensor: "Example Studio LLC" });
+
+    // The flags win over package.json.
+    const flagged = await planEject(dir, "site-assistant", { licensee: "Maple Holdings", licensor: "Another Studio" });
+    expect(flagged.creates.get(LICENSE)).toContain('- **Licensee:** Maple Holdings ("you")');
+    expect(flagged.creates.get(LICENSE)).toContain("- **Licensor:** Another Studio\n");
+    expect(flagged.license).toMatchObject({ licenseeFrom: "flag", licensorFrom: "flag" });
+  });
+
+  it("refuses a party's name that isn't one line of words, from a flag or package.json, and changes nothing", async () => {
+    const before = await snapshot();
+    await expect(planEject(dir, "site-assistant", { licensor: "Example\nStudio" })).rejects.toThrow(/--licensor must be one line/);
+    await expect(planEject(dir, "site-assistant", { licensee: "   " })).rejects.toThrow(/--licensee is empty/);
+    await expect(planEject(dir, "site-assistant", { licensee: "x".repeat(121) })).rejects.toThrow(/at most 120/);
+    expect(await snapshot()).toEqual(before);
+    expect(() => licenseParties({ flags: {}, settings: { licensor: 42 }, projectName: "Kit Garden" })).toThrow(/package.json's adminigloo.licensor must be a name in words/);
+    expect(() => licenseParties({ flags: {}, settings: "Example Studio", projectName: "Kit Garden" })).toThrow(/"adminigloo" must be an object/);
+    expect(() => licenseParties({ flags: {}, settings: { licensee: "" }, projectName: "Kit Garden" })).toThrow(/adminigloo.licensee is empty/);
+    // Nothing set: the defaults, never a name of the kit's own.
+    expect(licenseParties({ flags: {}, settings: undefined, projectName: "Kit Garden" })).toEqual({ licensee: "Kit Garden", licenseeFrom: "default", licensor: DEFAULT_LICENSOR, licensorFrom: "default" });
+  });
+
+  it("says in the next steps who the license names, where each name came from, and that it is a draft", async () => {
+    const plan = await planEject(dir, "site-assistant");
+    const steps = ejectNextSteps(plan, null);
+    expect(steps).toContain(`(${plan.copied} files).`);
+    expect(steps).toContain("src/vendor/adminigloo/site-assistant/LICENSE.md licenses the copy (the Igloo source copy license, a DRAFT for a lawyer to review before the first paid copy)");
+    expect(steps).toContain("licensee: Kit Garden (the project's name); licensor: the licensor named in your agreement (the default wording).");
+    expect(steps).toContain("change the Licensee line there");
+    expect(steps).toContain("To name the licensor, change the Licensor line there");
+    expect(steps).not.toContain("not yet chosen");
+    const named = ejectNextSteps(await planEject(dir, "site-assistant", { licensee: "Maple Co LLC", licensor: "Example Studio LLC" }), null);
+    expect(named).toContain("licensee: Maple Co LLC (--licensee); licensor: Example Studio LLC (--licensor).");
+    expect(named).not.toContain("change the Licensee line");
+    expect(named).not.toContain("To name the licensor");
+  });
+
+  it("the CLI takes --licensee and --licensor (either spelling), and refuses a flag with no value, changing nothing", async () => {
+    const guard = process.env["ADMINIGLOO_CREATE_APP_NO_AUTORUN"];
+    process.env["ADMINIGLOO_CREATE_APP_NO_AUTORUN"] = "1";
+    const { main } = await import("../index.js");
+    const out: string[] = [];
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => (out.push(String(chunk)), true));
+    const fail = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => (out.push(String(chunk)), true));
+    try {
+      const before = await snapshot();
+      expect(await main(["eject", "site-assistant", "--dir", dir, "--no-build", "--licensor"])).toBe(1);
+      expect(out.join("")).toContain("--licensor needs a value.");
+      expect(await snapshot()).toEqual(before);
+
+      expect(await main(["eject", "site-assistant", "--dir", dir, "--no-build", "--licensee=Maple Co LLC", "--licensor", "Example Studio LLC"])).toBe(0);
+      const license = await readFile(join(dir, LICENSE), "utf8");
+      expect(license).toContain('- **Licensee:** Maple Co LLC ("you")');
+      expect(license).toContain("- **Licensor:** Example Studio LLC\n");
+      expect(out.join("")).toContain("licensee: Maple Co LLC (--licensee); licensor: Example Studio LLC (--licensor).");
+    } finally {
+      write.mockRestore();
+      fail.mockRestore();
+      if (guard === undefined) delete process.env["ADMINIGLOO_CREATE_APP_NO_AUTORUN"];
+      else process.env["ADMINIGLOO_CREATE_APP_NO_AUTORUN"] = guard;
+    }
+  });
+
+  it("renders the same license for the same inputs, every party's name only where it is given", () => {
+    const input = { packageName: "@adminigloo/site-assistant", version: "0.2.0", date: "2026-12-29", into: "src/vendor/adminigloo/site-assistant", licensee: "Maple Co", licensor: "Example Studio" };
+    const text = renderSourceCopyLicense(input);
+    expect(renderSourceCopyLicense(input)).toBe(text);
+    expect(text.split("Maple Co").length - 1).toBe(1);
+    expect(text.split("Example Studio").length - 1).toBe(1);
   });
 
   it("writes it all, and a second eject says it's done already", async () => {

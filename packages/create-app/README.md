@@ -499,16 +499,29 @@ export, like `/dist/x.js`, is refused and named), points the generated docs
 at the copy (README.md, SCAFFOLD.md, `docs/assistant-testing.md`), records
 the eject in `adminigloo.json` (`ejected`), takes the package out of
 `package.json`, and writes `src/vendor/adminigloo/VENDORED.md` (the version,
-the date, what is lost). It then looks once more and refuses if anything
-outside the copy still names the package (a stylesheet's `@import`,
-tsconfig's `paths`, a YAML override), and runs `next build` with the package
-moved out of `node_modules`, so the build proves the copy works without it
-(the package is put back if the build fails). `upgrade` and `add` read the
-record: they leave the package out of `package.json`, say so, and point what
-they write at the copy. The copy still imports `@adminigloo/ai` and
-`@adminigloo/provider` from the private registry: owning the code means the
-assistant's source, not a registry-free app. The license the copy carries is
-the owner's decision and isn't chosen yet.
+the date, what is lost) and the copy's license. It then looks once more and
+refuses if anything outside the copy still names the package (a
+stylesheet's `@import`, tsconfig's `paths`, a YAML override), and runs
+`next build` with the package moved out of `node_modules`, so the build
+proves the copy works without it (the package is put back if the build
+fails). `upgrade` and `add` read the record: they leave the package out of
+`package.json`, say so, and point what they write at the copy. The copy
+still imports `@adminigloo/ai` and `@adminigloo/provider` from the private
+registry: owning the code means the assistant's source, not a
+registry-free app.
+
+The copy's license is `src/vendor/adminigloo/site-assistant/LICENSE.md`, the
+Igloo source copy license, marked DRAFT: a lawyer should review it before the
+first paid copy. In plain English, on one page: the licensee may use and
+change the copy for its own business only; no resale, sharing or
+sublicensing; the licensor keeps ownership of the Igloo; updates after the
+eject are billed by the hour; no warranty; liability capped at the fees paid;
+it ends on a breach. Eject fills in the version, the date and both parties.
+The kit names no licensor: set `"adminigloo": { "licensor": "...", "licensee":
+"..." }` in the project's `package.json`, or pass `--licensor` and
+`--licensee` (the flags win). Without them, the licensee is the project's
+name in words and the licensor is "the licensor named in your agreement", and
+eject's next steps say so.
 
 ### Website visits and search basics per company (Tenancy 2b-4a, create-app 0.30)
 

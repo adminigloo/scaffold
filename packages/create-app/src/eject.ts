@@ -23,8 +23,11 @@
  *      pnpm.overrides), and adds any package the source imports that the
  *      project didn't depend on directly (@scope/ai and @scope/provider);
  *   6. writes src/vendor/adminigloo/VENDORED.md: the version, the date, what is
- *      lost, what it still imports from the private registry, and that its
- *      license is the owner's decision, not yet chosen;
+ *      lost, what it still imports from the private registry, and where its
+ *      license is; and the license itself, LICENSE.md in the copy's folder
+ *      (eject-license.ts: the owner's "internal source copy" terms, a DRAFT
+ *      for a lawyer to review, the licensee, licensor, version and date filled
+ *      in; the kit names no licensor);
  *   7. scans the project once more, as it will be written (everything but
  *      src/vendor/: code, styles, JSON and YAML alike), and refuses if
  *      anything still names the package as an import;
@@ -40,7 +43,9 @@
 import { existsSync, realpathSync } from "node:fs";
 import { lstat, readFile, readdir, rename, rm, stat, unlink } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
+import { DEFAULT_LICENSOR, LICENSE_FILENAME, renderSourceCopyLicense } from "./eject-license.js";
 import { CODE_FILE, DOC_FILE, docThroughEjected, specifierPattern, withoutPackages } from "./ejected.js";
+import { displayNameOf } from "./emit.js";
 import { MANIFEST_FILENAME, manifestWithEjected, renderManifest, type EjectedPackage, type ProjectManifest } from "./manifest.js";
 
 /** What can be ejected, spelled as the CLI takes it. */
@@ -61,8 +66,12 @@ export interface EjectPlan {
   readonly packageName: string;
   /** The installed version that was copied. */
   readonly version: string;
-  /** Files to write (new), relative to the project: the vendored source and VENDORED.md. */
+  /** Files to write (new), relative to the project: the vendored source, its LICENSE.md and VENDORED.md. */
   readonly creates: ReadonlyMap<string, string>;
+  /** How many source files were copied (`creates` also holds the license and the record). */
+  readonly copied: number;
+  /** The license written beside the copy (its path from the project's root), and who it is between. */
+  readonly license: { readonly path: string } & LicenseParties;
   /** The project's own code whose imports change, relative to the project. */
   readonly rewrites: ReadonlyMap<string, string>;
   /** The docs that name the package, pointed at the copy, and adminigloo.json with the eject recorded. */
@@ -77,6 +86,74 @@ export interface EjectPlan {
   readonly specifiers: ReadonlyMap<string, string>;
   /** What the copy still imports from the registry (the package's own dependencies). */
   readonly stillImports: readonly string[];
+}
+
+/** Where a party's name came from, said back by eject's next steps. */
+export type LicenseValueSource = "flag" | "package.json" | "default";
+
+export interface LicenseParties {
+  readonly licensee: string;
+  readonly licenseeFrom: LicenseValueSource;
+  readonly licensor: string;
+  readonly licensorFrom: LicenseValueSource;
+}
+
+/** What eject takes besides the target: the day (tests), and the license's parties (`--licensee`, `--licensor`). */
+export interface EjectOptions {
+  readonly now?: Date;
+  readonly licensee?: string;
+  readonly licensor?: string;
+}
+
+/** The longest name a party may have: a business's legal name fits, a paragraph doesn't. */
+const MAX_PARTY_NAME = 120;
+
+/** A party's name, trimmed, or refused: one line of words, at most MAX_PARTY_NAME characters. */
+function partyName(value: unknown, where: string): string {
+  if (typeof value !== "string") throw new EjectError(`${where} must be a name in words (a string). Nothing was changed.`);
+  const name = value.trim().replace(/[ \t]+/g, " ");
+  if (name === "") throw new EjectError(`${where} is empty. Give the name, or leave it out. Nothing was changed.`);
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(name)) throw new EjectError(`${where} must be one line, with no control characters. Nothing was changed.`);
+  if (name.length > MAX_PARTY_NAME) throw new EjectError(`${where} is ${name.length} characters; a name is at most ${MAX_PARTY_NAME}. Nothing was changed.`);
+  return name;
+}
+
+/**
+ * Who the copy's license is between. Each party: the flag, else
+ * package.json's `adminigloo` settings (`{ "licensor": "...", "licensee":
+ * "..." }`, the project's own), else the default: the licensee is the
+ * project's name in words, the licensor DEFAULT_LICENSOR. The kit names no
+ * licensor. A value that is there but isn't a one-line name is refused, never
+ * quietly replaced by the default.
+ */
+export function licenseParties(input: {
+  readonly flags: Pick<EjectOptions, "licensee" | "licensor">;
+  /** package.json's `adminigloo` field, as it was read. */
+  readonly settings: unknown;
+  /** The project's name in words: the licensee when nothing names one. */
+  readonly projectName: string;
+}): LicenseParties {
+  const { flags, settings } = input;
+  if (settings !== undefined && (settings === null || typeof settings !== "object" || Array.isArray(settings))) {
+    throw new EjectError(`package.json's "adminigloo" must be an object, like { "licensor": "...", "licensee": "..." }. Nothing was changed.`);
+  }
+  const set = (settings ?? {}) as Record<string, unknown>;
+  const pick = (key: "licensee" | "licensor", fallback: string): [string, LicenseValueSource] => {
+    if (flags[key] !== undefined) return [partyName(flags[key], `--${key}`), "flag"];
+    if (set[key] !== undefined) return [partyName(set[key], `package.json's adminigloo.${key}`), "package.json"];
+    return [fallback, "default"];
+  };
+  const [licensee, licenseeFrom] = pick("licensee", input.projectName);
+  const [licensor, licensorFrom] = pick("licensor", DEFAULT_LICENSOR);
+  return { licensee, licenseeFrom, licensor, licensorFrom };
+}
+
+/** The project's name in words: adminigloo.json's `projectName`, else package.json's name (its scope off). */
+function projectNameInWords(manifest: ProjectManifest | null, packageName: unknown): string {
+  const fromManifest = (manifest?.answers as { projectName?: unknown } | undefined)?.projectName;
+  const name = typeof fromManifest === "string" && fromManifest !== "" ? fromManifest : typeof packageName === "string" ? packageName.replace(/^@[^/]+\//, "") : "";
+  return name === "" ? "the business named in your agreement" : displayNameOf(name);
 }
 
 /** Folders never read for imports to rewrite. */
@@ -194,8 +271,11 @@ export function renderVendoredRecord(input: {
   readonly files: readonly string[];
   readonly specifiers: ReadonlyMap<string, string>;
   readonly stillImports: readonly string[];
+  /** The copy's license, from VENDORED.md's folder: `site-assistant/LICENSE.md` unless given. */
+  readonly licensePath?: string;
 }): string {
   const { packageName, version, date, scope } = input;
+  const licensePath = input.licensePath ?? `${packageName.slice(packageName.indexOf("/") + 1)}/${LICENSE_FILENAME}`;
   return `# Vendored packages
 
 ## ${packageName} ${version}
@@ -224,12 +304,12 @@ Owning this code means owning the assistant's source, not an app free of the reg
 
 ### License
 
-${packageName} is published UNLICENSED. The license this copy may be used under is the owner's decision and has not been chosen yet: until it is, this copy carries no license of its own, and it isn't to be published or passed on.
+This copy is licensed under the Igloo source copy license, in [\`${licensePath}\`](${licensePath}): for the licensee's own business only, with no resale, sharing or sublicensing. It is a DRAFT, and a lawyer should review it before the first paid copy. ${packageName} itself is published UNLICENSED, so the copy carries no other license, and it isn't to be published or passed on.
 `;
 }
 
 /** Plan the eject. Reads the project and the installed package; writes nothing. */
-export async function planEject(projectDir: string, target: string, options: { readonly now?: Date } = {}): Promise<EjectPlan> {
+export async function planEject(projectDir: string, target: string, options: EjectOptions = {}): Promise<EjectPlan> {
   if (!(EJECTABLE as readonly string[]).includes(target)) {
     throw new EjectError(`"${target}" isn't something eject can copy into the project. One of: ${EJECTABLE.join(", ")}.`);
   }
@@ -254,6 +334,7 @@ export async function planEject(projectDir: string, target: string, options: { r
   if (!(packageName in deps)) {
     throw new EjectError(`${packageName} isn't a dependency of this project, so there is nothing to eject. It comes with --site-assistant (\`create-app add site-assistant\`).`);
   }
+  const parties = licenseParties({ flags: options, settings: pkg["adminigloo"], projectName: projectNameInWords(manifest, pkg["name"]) });
 
   const installedPath = installedPackageJson(projectDir, packageName);
   if (installedPath === null) {
@@ -335,6 +416,13 @@ export async function planEject(projectDir: string, target: string, options: { r
   if (out.dependencies) out.dependencies = Object.fromEntries(Object.entries(out.dependencies).sort(([a], [b]) => a.localeCompare(b)));
   const packageJson = `${JSON.stringify(out, null, 2)}\n`;
 
+  // The license, beside the copied source: who it is between, the version and the day filled in.
+  const licensePath = join(vendorRoot, LICENSE_FILENAME);
+  creates.set(
+    licensePath,
+    renderSourceCopyLicense({ packageName, version: installed.version, date: record.on, into: posix(vendorRoot), licensee: parties.licensee, licensor: parties.licensor }),
+  );
+
   // The record of the copy, beside any other vendored package's.
   const recordPath = join(VENDOR_DIR, "VENDORED.md");
   const vendored = renderVendoredRecord({
@@ -345,6 +433,7 @@ export async function planEject(projectDir: string, target: string, options: { r
     files,
     specifiers,
     stillImports,
+    licensePath: posix(relative(VENDOR_DIR, licensePath)),
   });
   const existing = existsSync(join(projectDir, recordPath)) ? await readFile(join(projectDir, recordPath), "utf8") : null;
   creates.set(recordPath, existing === null ? vendored : `${existing.trimEnd()}\n\n${vendored.replace(/^# Vendored packages\n\n/, "")}`);
@@ -368,6 +457,8 @@ export async function planEject(projectDir: string, target: string, options: { r
     packageName,
     version: installed.version,
     creates,
+    copied: files.length,
+    license: { path: posix(licensePath), ...parties },
     rewrites,
     docs,
     record,
@@ -484,17 +575,35 @@ export async function buildWithoutPackage(projectDir: string, packageName: strin
   return { ran: true, ok };
 }
 
+/** The license's lines in the next steps: who it names, where each name came from, and that it is a draft. */
+function licenseLines(license: EjectPlan["license"]): string[] {
+  const from = (source: LicenseValueSource, key: "licensee" | "licensor") =>
+    source === "flag" ? `--${key}` : source === "package.json" ? `package.json's adminigloo.${key}` : key === "licensee" ? "the project's name" : "the default wording";
+  const lines = [
+    `  ${license.path} licenses the copy (the Igloo source copy license, a DRAFT for a lawyer to review before the first paid copy):`,
+    `    licensee: ${license.licensee} (${from(license.licenseeFrom, "licensee")}); licensor: ${license.licensor} (${from(license.licensorFrom, "licensor")}).`,
+  ];
+  if (license.licenseeFrom === "default") {
+    lines.push("    If the business's legal name is different, change the Licensee line there (--licensee, or adminigloo.licensee in package.json, sets it at eject).");
+  }
+  if (license.licensorFrom === "default") {
+    lines.push("    To name the licensor, change the Licensor line there (--licensor, or adminigloo.licensor in package.json, sets it at eject).");
+  }
+  return lines;
+}
+
 /** What the person does next, and nothing they don't. */
 export function ejectNextSteps(plan: EjectPlan, build: EjectBuild | null): string {
   const docs = [...plan.docs.keys()].map(posix).sort();
   const lines = [
     "",
-    `Ejected ${plan.packageName} ${plan.version} into src/vendor/adminigloo/${plan.target}/ (${[...plan.creates.keys()].length - 1} files).`,
+    `Ejected ${plan.packageName} ${plan.version} into src/vendor/adminigloo/${plan.target}/ (${plan.copied} files).`,
     `  ${plan.rewrites.size} file${plan.rewrites.size === 1 ? "" : "s"} of yours now import the copy; ${plan.packageName} is out of package.json.`,
     ...(docs.length > 0 ? [`  Pointed at the copy: ${docs.join(", ")}${docs.includes(MANIFEST_FILENAME) ? " (which records the eject, so upgrade and add leave the package out)" : ""}.`] : []),
     ...(plan.addedDependencies.length > 0 ? [`  Added to package.json, because the copy imports them: ${plan.addedDependencies.join(", ")}.`] : []),
     "  src/vendor/adminigloo/VENDORED.md says what was copied, what is lost, and that the copy still imports",
-    `  ${plan.stillImports.join(" and ") || "nothing"} from the private registry. Its license is the owner's decision, not yet chosen.`,
+    `  ${plan.stillImports.join(" and ") || "nothing"} from the private registry.`,
+    ...licenseLines(plan.license),
     "",
     ...(build === null
       ? ["next build was not run (--no-build). Before you commit: pnpm install (it takes the package out of node_modules), then pnpm exec next build."]
