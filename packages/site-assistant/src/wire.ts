@@ -43,6 +43,13 @@ export interface CallTimesCardWire {
   times: { start: string; end: string }[];
   /** Where the visitor picks and confirms a time themselves. */
   bookHref: string;
+  /**
+   * Present when one of these times can be booked right in the card: the
+   * booking type's key, and nothing else. Where the booking API is, and so
+   * where a visitor's name and email are sent, is the page's own to know,
+   * never an answer's. Absent: the card is the link-only one.
+   */
+  booking?: { typeKey: string };
 }
 
 export type SiteAssistantCardWire = CallTimesCardWire;

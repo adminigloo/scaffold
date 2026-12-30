@@ -20,7 +20,7 @@ import {
   type SiteAssistantSettlement,
 } from "../server.js";
 import { worstCaseCents } from "../test.js";
-import { VISITOR_COOKIE, deriveKey } from "../visitor.js";
+import { VISITOR_COOKIE, deriveKey, readVisitor, signReply, visitorKey } from "../visitor.js";
 import type { CallTimesCardWire } from "../wire.js";
 import { LINES, knowledge } from "./harness.js";
 import { PROFILE } from "./synthetic-site.js";
@@ -749,5 +749,84 @@ describe("the seam's request", () => {
     const haiku = knowledge.buildRequest([{ role: "user", content: "hi" }], { model: "claude-haiku-4-5", system: "S" });
     expect(toProviderRequest(haiku)).not.toHaveProperty("thinking");
     expect(toProviderRequest(haiku)).not.toHaveProperty("signal");
+  });
+});
+
+describe("the card's booking field (0.3): passed through, never read back", () => {
+  const times = [{ start: "2026-12-29T16:00:00.000Z", end: "2026-12-29T16:20:00.000Z" }];
+  const linkOnly: CallTimesCardWire = { kind: "call_times", typeName: "First call", durationMinutes: 20, times, bookHref: "/book" };
+  const bookable: CallTimesCardWire = { ...linkOnly, booking: { typeKey: "first-call" } };
+  const wants = () => fakes({ scripts: [says(`Happy to. I can show open first-call times.
+${CALL_TIMES_MARKER}`), says("Glad to help.")] });
+
+  it("a card with `booking` goes out as the app built it", async () => {
+    const f = wants();
+    const route = createSiteAssistantRoute({ ...f.config, cards: { call_times: async () => bookable } });
+    const res = await ask(route, q("Can we set up a call?"));
+    expect(res.status).toBe(200);
+    expect(res.json.reply.card).toEqual({ kind: "call_times", typeName: "First call", durationMinutes: 20, times, bookHref: "/book", booking: { typeKey: "first-call" } });
+  });
+
+  it("a card without it is byte for byte the 0.2 card: no `booking` key at all", async () => {
+    const f = wants();
+    const route = createSiteAssistantRoute({ ...f.config, cards: { call_times: async () => linkOnly } });
+    const raw = await route.POST(
+      new Request("http://localhost/api/agent/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": newNetwork() },
+        body: JSON.stringify(q("Can we set up a call?")),
+      }),
+    );
+    const text = await raw.text();
+    expect(text).toContain(`"card":${JSON.stringify({ kind: "call_times", typeName: "First call", durationMinutes: 20, times, bookHref: "/book" })}`);
+    expect(text).not.toContain('"booking"');
+  });
+
+  it("the signature covers the reply's text only, not the card", async () => {
+    const f = wants();
+    const route = createSiteAssistantRoute({ ...f.config, cards: { call_times: async () => bookable } });
+    const res = await ask(route, q("Can we set up a call?"));
+    const key = visitorKey(SECRET)!;
+    const visitorId = readVisitor(key, res.cookie)!;
+    expect(visitorId).toBeTruthy();
+    expect(res.json.reply.sig).toBe(signReply(key, { visitorId, chatId: res.json.chatId, index: 1, text: res.json.reply.text }));
+    // The next question sends the answer back as text and sig alone, and is answered.
+    const next = await ask(
+      route,
+      {
+        chatId: res.json.chatId,
+        messages: [
+          { role: "user", content: "Can we set up a call?" },
+          { role: "assistant", content: res.json.reply.text, sig: res.json.reply.sig },
+          { role: "user", content: "Thanks." },
+        ],
+      },
+      { cookie: res.cookie },
+    );
+    expect(next.status).toBe(200);
+  });
+
+  it("a chat request carrying a card, or a name and email, is refused before the model is asked", async () => {
+    const f = wants();
+    const route = createSiteAssistantRoute({ ...f.config, cards: { call_times: async () => bookable } });
+    const res = await ask(route, q("Can we set up a call?"));
+    expect(f.provider.calls()).toBe(1);
+    for (const extra of [{ card: bookable }, { booking: { name: "Ada", email: "ada@example.com" } }]) {
+      const sent = await ask(
+        route,
+        {
+          chatId: res.json.chatId,
+          messages: [
+            { role: "user", content: "Can we set up a call?" },
+            { role: "assistant", content: res.json.reply.text, sig: res.json.reply.sig, ...extra },
+            { role: "user", content: "Booked it." },
+          ],
+        },
+        { cookie: res.cookie },
+      );
+      expect(sent.status).toBe(400);
+      expect(sent.json.error).toBe("bad_request");
+    }
+    expect(f.provider.calls()).toBe(1);
   });
 });

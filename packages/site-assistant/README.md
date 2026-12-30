@@ -147,6 +147,7 @@ const route = createSiteAssistantRoute({
       allowance: { monthlyMessages: null, monthlyCents: 1_500 }, operationsDailyCents: 75, siteDailyCents: 500 }),
   settle: (id, { usage, status, latencyMs, error }) => settleAiReservation(db, MODEL_RATES, id, { usage, status, latencyMs, error }).then(() => undefined),
   // Real open first-call times from the app's booking code. Without this, `card` is null.
+  // Add `booking: { typeKey }` to let the page book one in the card (see "Not included").
   cards: { call_times: proposeCallTimes },
   // Never in production. An app may send the codes and the raw reply on a preview deployment only.
   diagnostics: () => process.env.VERCEL_ENV === "preview",
@@ -201,5 +202,5 @@ It says whether your prompt leads stand-ins to answers the check and the voice r
 
 - No key, no environment reads, no default secret, no default model, no transcript table.
 - No panel. The wire is written down in `./wire`; the widget that speaks it is `@adminigloo/assistant-widget`'s to add.
-- No booking. The card builder is the app's (`@adminigloo/booking`'s `listOpenSlots`, or your own); the model never writes a time.
+- No booking by the assistant. The model never writes a time and never books or holds one; the card builder is the app's (`@adminigloo/booking`'s `proposeCallTimes`, or your own), run after the check. A card may carry `booking: { typeKey }` (0.3): the page can then book one of its times in place (`@adminigloo/assistant-widget`'s `renderBooking` with `@adminigloo/booking-widget`'s `<QuickBook>`). The browser talks to the booking API itself, the one the booking page uses, at the URL the page already knows: the card names only the type, so an answer never chooses where a name and email are posted. Nothing a visitor types into the card is in a chat request (a message carrying anything but `role`, `content` and `sig` is refused), the signature covers the reply's text only, and the route stores nothing new. The vetted lines, the capabilities and the prompt are unchanged by it.
 - No quality claim. Replay what you record, read the answers, and call it untested until you have.
