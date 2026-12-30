@@ -309,7 +309,7 @@ a.aia-link-chip:hover { border-color: var(--aia-accent); background: var(--aia-a
 .aia-public .aia-msg, .aia-public .aia-ended, .aia-public .aia-error, .aia-public .aia-followups { animation: aia-rise .16s ease-out; }
 @keyframes aia-rise { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .aia-public .aia-msg, .aia-public .aia-ended, .aia-public .aia-error, .aia-public .aia-followups, .aia-pub-frame { animation: none; }
+  .aia-public .aia-msg, .aia-public .aia-ended, .aia-public .aia-error, .aia-public .aia-followups { animation: none; }
 }
 @media (max-width: 639px) {
   .aia-dock { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
@@ -322,6 +322,8 @@ a.aia-link-chip:hover { border-color: var(--aia-accent); background: var(--aia-a
   border: 1px solid var(--aia-line); border-radius: var(--aia-radius); overflow: hidden; background: var(--aia-surface); box-shadow: var(--aia-shadow-lg);
   animation: aia-rise .18s ease-out;
 }
+/* After the rule it undoes: at the same specificity, the later one wins (before it, the frame rose under reduced motion too). */
+@media (prefers-reduced-motion: reduce) { .aia-pub-frame { animation: none; } }
 .aia-pub-frame[data-size="expanded"] { width: min(640px, 90vw); height: min(90vh, calc(100vh - 40px)); }
 .aia-pub-frame > .aia-public { flex: 1; min-width: 0; }
 .aia-pub-pill {

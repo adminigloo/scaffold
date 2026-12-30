@@ -9,5 +9,6 @@
 - **The phone keyboard:** when focus is on a field inside the log (a card's form), the visible viewport's resize no longer scrolls the log to its end; the focused field is brought into view inside the log instead (`revealInLog`, exported).
 - **Locale-aware times:** `formatCallTime(start, { locale?, timeZone? })` and the panel's `locale` prop; the default is now the browser's own locale (it was always en-US). `runtimeLocale()` is exported.
 - New copy: `callTimesBookingNote` (under the newest bookable card), `bookedKept`, `bookedManage`, `bookedByEmail`. New types: `BookableCallTimesCard`, `SiteAssistantBooked`, `SiteAssistantCardContext`.
+- **Fix, reduced motion:** the launcher's frame no longer rises into view under `prefers-reduced-motion`. Its reduced-motion rule came before the frame's own `animation` and lost to it (same specificity, later in the sheet), at every width since 0.4. A stylesheet test now holds every animation to a reduced-motion rule after it.
 
 Tests for what was already true: the log is no live region, answer keys are stable (a card keeps what was typed across turns), and Enter in a card's field never sends the chat.
