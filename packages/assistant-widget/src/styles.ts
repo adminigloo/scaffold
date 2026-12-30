@@ -114,6 +114,20 @@ function declareTokens(tokens: Record<string, string>): string {
     .join(" ");
 }
 
+/**
+ * THE PANEL'S OWN ELEMENTS, NOT THE CARD'S BOOKING SLOT. Appended to every
+ * rule here that reaches elements by tag (the resets, the answer's
+ * paragraphs, the card's list): `.aia-card-book` holds what the app draws
+ * with `renderBooking` (@adminigloo/booking-widget's <QuickBook>, say), which
+ * brings its own styles. Those are one class each, the same as these resets
+ * (`.aia-root :where(input) { font: inherit }`), so before 0.5 whichever
+ * sheet the page loaded last decided the card's look: with the booking
+ * sheet first, its fields lost their 16px (a phone zooms in on focus) and
+ * Confirm its weight. `:where()` keeps it at zero specificity, so each rule
+ * weighs what it did and the panel's own elements are styled as before.
+ */
+const OWN = ":not(:where(.aia-card-book *))";
+
 const CSS_TEXT = `
 :where(.aia-root) { ${declareTokens(LIGHT_TOKENS)} }
 @media (prefers-color-scheme: dark) {
@@ -128,10 +142,10 @@ const CSS_TEXT = `
 .aia-root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) { .aia-root:not([data-theme="light"]) { color-scheme: dark; } }
 .aia-root *, .aia-root *::before, .aia-root *::after { box-sizing: border-box; }
-.aia-root :where(h2, h3, h4, p, ul, ol, fieldset, legend) { margin: 0; padding: 0; }
-.aia-root :where(fieldset) { border: 0; min-width: 0; }
-.aia-root :where(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
-.aia-root :where(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--aia-focus); outline-offset: 2px; }
+.aia-root :where(h2, h3, h4, p, ul, ol, fieldset, legend)${OWN} { margin: 0; padding: 0; }
+.aia-root :where(fieldset)${OWN} { border: 0; min-width: 0; }
+.aia-root :where(button, input, select, textarea)${OWN} { font: inherit; color: inherit; letter-spacing: inherit; }
+.aia-root :where(a, button, input, select, textarea, [tabindex])${OWN}:focus-visible { outline: 2px solid var(--aia-focus); outline-offset: 2px; }
 .aia-root [tabindex="-1"]:focus { outline: none; }
 .aia-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 
@@ -273,8 +287,8 @@ const CSS_TEXT = `
   height: var(--aia-public-height, 560px); max-height: 100%; overflow: hidden;
 }
 .aia-intro { padding: 10px 16px 0; font-size: 13px; color: var(--aia-muted); }
-.aia-public .aia-assistant p { white-space: pre-line; }
-.aia-public .aia-assistant p + p { margin-top: 8px; }
+.aia-public .aia-assistant p${OWN} { white-space: pre-line; }
+.aia-public .aia-assistant p + p${OWN} { margin-top: 8px; }
 .aia-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .aia-link-chip {
   display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border: 1px solid var(--aia-line-strong); border-radius: 999px;
@@ -298,7 +312,7 @@ a.aia-link-chip:hover { border-color: var(--aia-accent); background: var(--aia-a
 .aia-error-actions { display: flex; gap: 8px; }
 .aia-error-actions .aia-btn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 .aia-card-times { margin-top: 10px; padding: 12px; display: grid; gap: 6px; border: 1px solid var(--aia-accent); border-radius: 12px; background: var(--aia-accent-soft); color: var(--aia-ink); }
-.aia-card-times ul { list-style: none; display: grid; gap: 4px; }
+.aia-card-times ul${OWN} { list-style: none; display: grid; gap: 4px; }
 .aia-card-title { font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--aia-accent); }
 .aia-card-type { font-weight: 600; }
 .aia-card-note { font-size: 12.5px; color: var(--aia-muted); }

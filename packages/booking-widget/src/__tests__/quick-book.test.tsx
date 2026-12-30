@@ -464,6 +464,9 @@ describe("QuickBook: look and links", () => {
     expect(css).toContain(".aibk-root.aibk-quick { container: aibk-quick / inline-size;");
     expect(css).toContain("@container aibk-quick (max-width: 420px)");
     expect(css).toMatch(/\.aibk-input \{[^}]*font-size: 16px/);
+    // Held at two classes too, so a host's own one-class reset (a chat panel's `font: inherit`) can't shrink a field
+    // whichever sheet loads last. The kit's e2e measures the card in Chromium with the sheets in both orders.
+    expect(css).toContain(".aibk-root .aibk-input { font-size: 16px; }");
   });
 
   it("links only to a same-site path or http(s), and adds nothing but the start", () => {

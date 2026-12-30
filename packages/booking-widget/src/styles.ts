@@ -290,6 +290,10 @@ const CSS_TEXT = `
   font-size: 16px; border: 1px solid var(--aibk-line-strong); border-radius: var(--aibk-radius-sm);
   background: var(--aibk-surface); color: var(--aibk-ink);
 }
+/* The 16px again, under the root's class too: a host's own reset of one
+   class (a chat panel setting its inputs' font to inherit, say) would
+   otherwise shrink a field whenever its sheet loads after this one. */
+.aibk-root .aibk-input { font-size: 16px; }
 .aibk-input::placeholder { color: var(--aibk-faint); }
 /* The honeypot: off-screen, not display:none (some bots skip hidden fields). */
 .aibk-hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
