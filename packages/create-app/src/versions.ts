@@ -274,8 +274,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // site-assistant` copies.
   // site-assistant 0.2.0: the voice kit in ./test, the minor released with
   // create-app 0.50; ^0.1.0 would leave a new project on the line before it.
+  // 0.3.0: the voice kit's majority mode (each case answered by three
+  // stand-ins, graded by its majority), its minor released beside this pin.
   provider: "0.1.1",
-  "site-assistant": "0.2.0",
+  "site-assistant": "0.3.0",
   // 0.6.0 for the onEvent producer hook (optional, so the emitted route
   // needs no change); 0.5.0 was the column editor and unread marks. The emitted router imports
   // `createStatus`, `deleteStatus`, `markTicketRead` and friends; none exist

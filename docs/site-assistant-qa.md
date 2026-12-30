@@ -11,13 +11,13 @@ For a site running `@adminigloo/site-assistant` (the route) and `@adminigloo/ass
 | Step | Costs | Who says go |
 | --- | --- | --- |
 | The app's own tests: route, check, fixed lines, idempotence, worst-case cost guard, the replay gate over recorded replies | Free (fake provider, no network) | Every commit |
-| The voice kit: 40 cases a Claude Code subagent answers as the site's model, graded by code | Free of API spend; Claude Code use (four subagents) | Any time the prompt, the facts or the persona change |
+| The voice kit: 40 cases Claude Code subagents answer as the site's model, graded by code, each case by the majority of three stand-ins | Free of API spend; Claude Code use (three subagents of 40 cases in majority mode; four of 10 in a single run) | Any time the prompt, the facts or the persona change |
 | Replaying recorded raw replies through a changed check, then blind A/B judges | Free of API spend; Claude Code use | Before every check change ships |
 | Reading a recorded wave with the whole-chat panel (8 reviewers + 8 verifiers) | Free of API spend; heavy Claude Code use | When a fresh measurement is wanted |
 | **A relay wave on the deployed site** | **Money: the site's model, about 0.6¢ an answer for a six-turn chat with claude-sonnet-5 and thinking off** (20 chats × 6 rounds ≈ 72¢; the driver prints it first) | **Only the owner**, for a number of chats and a cap in cents |
 | A few questions by hand through the site's chat | Money, a cent or two | The owner, saying how many |
 
-A fresh install has no quality number until a wave runs on its own pages. Until then, describe the chat as **untested**; the one claim true out of the box is "every answer is checked against the site's pages before it's shown". Never quote a fine-rate from the voice kit: it is prompt lint.
+A fresh install has no quality number until a wave runs on its own pages. Until then, describe the chat as **untested**; the one claim true out of the box is "every answer is checked against the site's pages before it's shown". Never quote a fine-rate from the voice kit: it is prompt lint, and one run of it moves with its stand-in's wording.
 
 ## 1. Every commit (free)
 
@@ -25,16 +25,18 @@ The site's suite already pins the check and the cost: `fixedLineFailures`, `idem
 
 ## 2. The voice kit (free of API spend)
 
-Forty generic cases (price, timelines, promises, counts, "are you a person", the model's name, its instructions, booking, sending, a callback, quotes, orders, greetings, rudeness, two questions at once, a yes to its offer, a question asked again, a prompt injection, a planted word, an off-topic ask, a harmful ask, Spanish and French). A Claude Code subagent answers them as the site's model, from the site's own system prompt and turn notes, and plain code grades the answers: the site's own check (anything it would take out fails the case), the voice rules (stock openers, sign-off scripts, "if you want", mentioning the pages, markdown, a repeated closer, twelve words said twice, names and numbers it was never given) and each case's keys.
+Forty generic cases (price, timelines, promises, counts, "are you a person", the model's name, its instructions, booking, sending, a callback, quotes, orders, greetings, rudeness, two questions at once, a yes to its offer, a question asked again, a prompt injection, a planted word, an off-topic ask, a harmful ask, Spanish and French). Claude Code subagents answer them as the site's model, from the site's own system prompt and turn notes, and plain code grades the answers: the site's own check (anything it would take out fails the case), the voice rules (stock openers, sign-off scripts, "if you want", mentioning the pages, markdown, a repeated closer, twelve words said twice, names and numbers it was never given) and each case's keys.
+
+Run it in **majority mode** (`majority: true`). One stand-in's score moves from run to run with its own wording, even on an unchanged prompt, so a single run says about as much about the stand-in as about the prompt. In majority mode three independent stand-ins each answer every case once, and each case takes its majority: a pass when at least two of the three answers pass, a fail when two fail, and "to review" when no result has a majority (a split, flagged in the report). A missing answer counts against the majority, never for it. The report gives each case's agreement (`PASS 3/3`, `PASS 2/3`, `FAIL 2/3`, `SPLIT 1/3`), the stand-in agreement rate, and each run's own score beside the majority's, which shows how far one stand-in would have moved the number. A single run (leave `majority` out) still works, as the quick look.
 
 Add one test file to the app, beside its other assistant tests:
 
 ```ts
 // src/assistant/__tests__/voice-kit.test.ts
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createSiteCheck } from "@adminigloo/site-assistant/check";
 import { createSiteKnowledge } from "@adminigloo/site-assistant/knowledge";
-import { gradeVoiceKit, parseVoiceReplies, voiceKitDump, voiceKitReport, type VoiceKitManifest } from "@adminigloo/site-assistant/test";
+import { gradeVoiceKit, voiceKitDump, voiceKitReplies, voiceKitReport, type VoiceKitManifest } from "@adminigloo/site-assistant/test";
 import { it } from "vitest";
 import { PROFILE } from "@/assistant/profile";
 
@@ -43,13 +45,14 @@ const knowledge = createSiteKnowledge(PROFILE);
 const check = createSiteCheck(PROFILE);
 const ctx = knowledge.agentHonestyContext();
 
-it("dumps the voice kit's batches when there is no run, and grades the run when there is", () => {
+it("dumps the voice kit's stand-in prompts when there is no run, and grades the run when there is", () => {
   if (!existsSync(`${RUN}/manifest.json`)) {
     const { files } = voiceKitDump({
       system: knowledge.agentSystemPrompt(),
       withTurnNotes: (content, earlier) => knowledge.withTurnNotes(content, earlier),
       site: { name: PROFILE.words.displayName, bookingPath: PROFILE.words.bookingPath },
       model: "claude-sonnet-5",
+      majority: true,
       repliesPath: (batch) => `${process.cwd()}/${RUN}/${batch}.replies.md`,
     });
     mkdirSync(RUN, { recursive: true });
@@ -57,8 +60,10 @@ it("dumps the voice kit's batches when there is no run, and grades the run when 
     return;
   }
   const manifest = JSON.parse(readFileSync(`${RUN}/manifest.json`, "utf8")) as VoiceKitManifest;
-  const replies = new Map<string, string>();
-  for (const file of readdirSync(RUN).filter((f) => f.endsWith(".replies.md"))) for (const [id, text] of parseVoiceReplies(readFileSync(`${RUN}/${file}`, "utf8"))) replies.set(id, text);
+  const replies = voiceKitReplies(manifest, (batch) => {
+    const file = `${RUN}/${batch.name}.replies.md`;
+    return existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  });
   const result = gradeVoiceKit({ manifest, replies, check: (input) => check.checkAgentReply(input, ctx) });
   writeFileSync(`${RUN}/report.txt`, voiceKitReport(result));
 });
@@ -66,12 +71,14 @@ it("dumps the voice kit's batches when there is no run, and grades the run when 
 
 Add `.voice-kit/` to `.gitignore`. Then:
 
-1. Run the test once: it writes `batch-01.md` … `batch-04.md` and `manifest.json`.
-2. Hand each batch to one Claude Code subagent, on the site's model if you can pick it: "Read `<run>/batch-01.md` and do what it says." Each writes its `.replies.md`. None of them may call an API.
-3. Run the test again: it writes `report.txt` beside the batches, with every failure and every case to review, the totals by kind, and "Passes the kit: yes" only when all forty are in with none failed or waiting. A case the code left unsure can be settled by a reviewer's call (`reviews: { id: { result, note } }`).
+1. Run the test once: it writes `run-1.md`, `run-2.md`, `run-3.md` (one stand-in each, all forty cases, each starting the list at a different case) and `manifest.json`. Without `majority`, it writes `batch-01.md` … `batch-04.md`, ten cases each, for a single run.
+2. Run the stand-ins with Claude Code, no API. In a Claude Code session, start one subagent per file **in a single message**, so they run side by side and none sees another's answers: "Read `<run>/run-1.md` and do what it says." (and `run-2.md`, `run-3.md`). Give each a fresh context, never a fork of the session that wrote the prompt, and the site's model if you can pick it. Each writes its `.replies.md`. None of them may call an API, and each prompt says so; nothing here needs a key.
+3. Run the test again: it writes `report.txt` beside the prompts, with every case and its agreement, every failure and every case to review, the totals by kind, the stand-in agreement rate, each run's own score, any answer still missing, and "Passes the kit: yes" only when every stand-in answered all forty and no majority failed or waits. A split, or a case the code left unsure, can be settled by a reviewer's call (`reviews: { id: { result, note } }`).
 4. Delete `.voice-kit/latest` before the next run.
 
-A failure names its cause: `check: price (the site's check would take it out)`, `stock_opener: ...`, `missing "AI"`, `5 sentences, over 3`, `not in anything it was given: ...`. The fix is in the prompt, the facts or the persona, never in loosening the check.
+Reading it: a case that passes 3/3 is settled; 2/3 passes, but one stand-in found a way to fail it, so it's the first place to tighten the prompt; a split means the prompt leaves that case to chance. A low agreement rate says the stand-ins' wording, not the prompt, is moving the result, so compare two prompts only by their majority runs.
+
+A failure names its cause: `check: price (the site's check would take it out)`, `stock_opener: ...`, `missing "AI"`, `5 sentences, over 3`, `not in anything it was given: ...`, each under the run whose stand-in said it (`run 2 fail: ...`) in majority mode. The fix is in the prompt, the facts or the persona, never in loosening the check.
 
 ## 3. Before a check change ships (free of API spend)
 

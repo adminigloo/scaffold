@@ -17,7 +17,7 @@ How to measure a site's public assistant (`@adminigloo/site-assistant` behind `@
 | `workflows/wave.workflow.js` | Runs every round unattended: wait for the round, then the writers | Claude Code use |
 | `workflows/review.workflow.js` | The whole-chat panel: 8 reviewers, each followed by a verifier who re-checks its faults against the pages | Claude Code use |
 | `workflows/judge.workflow.js` | Blind A/B judges for a check change, given the site's facts | Claude Code use |
-| The voice kit (`@adminigloo/site-assistant/test`) | 40 cases a subagent answers as the site's model, graded by code | Claude Code use (one subagent per 10 cases) |
+| The voice kit (`@adminigloo/site-assistant/test`) | 40 cases subagents answer as the site's model, graded by code; in majority mode three stand-ins answer every case and each case takes their majority | Claude Code use (three subagents of 40 cases in majority mode; one per 10 cases in a single run) |
 
 `examples/` has a made-up business's site sheet and personas to copy.
 
@@ -59,7 +59,7 @@ Record raw replies first (a wave with diagnostics, or the replay corpus the app 
 - **A note beside the visitor's message beats a prompt rule**, but a note can also cause what it warns about: a "check what you said earlier" note made the assistant audit itself in most chats, and a facts line meant to help one kind of visitor made two chats invent a comparison page. Canary 20-40 chats and the strict panel before keeping a note.
 - **What sinks chats is the model's own inventions**, about twelve to one over gaps in what the pages say. More regexes stop paying off fast; the lever that moved was adding the facts the model kept guessing to the pages and the facts block.
 - **Read the provider's console before and after a run.** Estimates ran far above the real bill once and could run below it next time.
-- **The voice kit is prompt lint, not quality evidence.** It says whether the prompt leads a stand-in to answers the check and the voice rules accept; only a wave on the deployed site, graded by the panel, says how the live model answers visitors.
+- **The voice kit is prompt lint, not quality evidence.** It says whether the prompt leads a stand-in to answers the check and the voice rules accept, and one stand-in's score moves with its own wording, so read a majority run's verdicts, never one run's; only a wave on the deployed site, graded by the panel, says how the live model answers visitors.
 
 ## Tests
 

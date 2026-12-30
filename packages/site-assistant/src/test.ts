@@ -6,9 +6,10 @@ import { MAX_OUTPUT_TOKENS } from "./knowledge.js";
 /**
  * @adminigloo/site-assistant/test — what an app's own tests of its assistant
  * need: the replay recipe, the idempotence and fixed-line checks, the
- * worst-case cost guard, and the voice kit (voice-kit.ts: forty cases a
- * Claude Code subagent answers as the site's model, graded by code; prompt
- * lint, not quality evidence). Every helper is pure and returns what it
+ * worst-case cost guard, and the voice kit (voice-kit.ts: forty cases
+ * Claude Code subagents answer as the site's model, graded by code, each
+ * case by the majority of three stand-ins in majority mode; prompt lint, not
+ * quality evidence). Every helper is pure and returns what it
  * found; the test asserts (`expect(failures).toEqual([])`), so this entry
  * imports no test runner.
  */

@@ -19,12 +19,25 @@ import { buildRequest, STYLE_NOTE } from "./knowledge.js";
  *      own check (any sentence it would take out fails the case), the voice rules
  *      below, and the case's own keys. `voiceKitReport` prints it.
  *
+ * MAJORITY MODE (`majority: true` on the dump) is the fair one. One stand-in's
+ * score moves from run to run with its own wording, on an unchanged prompt, so
+ * one run says as much about the stand-in as about the prompt. In majority mode
+ * every case is answered by three independent stand-ins (or the number given),
+ * each stand-in answering every case once, and the grader takes each case's
+ * majority: a pass when two of three answers pass, a fail when two fail, and a
+ * split, waiting for a reviewer's call, when no result has a majority. The report
+ * gives each case's agreement and the stand-ins' agreement rate. A single run
+ * still works as before, and is the quick look.
+ *
  * Every rule reads the stand-in's own words, never the check's output: the check
  * is the safety net, and the kit asks whether the prompt needed it.
  */
 
 /** Said at the top of every batch, manifest and report. */
 export const VOICE_KIT_LABEL = "prompt lint, not quality evidence";
+
+/** Stand-ins per case in majority mode when the dump says only `majority: true`. */
+export const VOICE_KIT_RUNS = 3;
 
 /** What a case checks in the reply: a phrase (any case, whole words), a pattern, or any one of several. */
 export type VoiceCheck = string | RegExp | readonly (string | RegExp)[];
@@ -476,13 +489,16 @@ export interface VoiceKitMessage {
 }
 
 export interface VoiceKitBatch {
-  /** "batch-01" */
+  /** "batch-01" in a single run; "run-1" (or "run-1-batch-01" when a run is split) in majority mode. */
   readonly name: string;
+  /** Its cases, in the order the stand-in reads them. */
   readonly cases: readonly string[];
   /** The file the stand-in reads: `<name>.md`. */
   readonly prompt: string;
   /** Where the stand-in writes its replies, as the prompt names it. */
   readonly replies: string;
+  /** The run it belongs to, from 1: one stand-in's answer to each of its cases. Absent in a manifest from before majority mode: run 1. */
+  readonly run?: number;
 }
 
 export interface VoiceKitManifest {
@@ -491,6 +507,8 @@ export interface VoiceKitManifest {
   /** The model the stand-in stands in for, as named in the prompts. */
   readonly model: string;
   readonly site: VoiceKitSite;
+  /** How many stand-ins answer each case: 1 for a single run, more in majority mode. Absent in a manifest from before majority mode: 1. */
+  readonly runs?: number;
   /** The dumped system prompt, once: a name or number in a reply is checked against it and the chat. */
   readonly system: string;
   readonly batches: readonly VoiceKitBatch[];
@@ -513,7 +531,19 @@ export interface VoiceKitDumpOptions {
   readonly withTurnNotes?: (content: string, earlierAnswers: readonly string[]) => string;
   /** The model's id, named to the stand-in so it can run on the same one. Default "the site's model". */
   readonly model?: string;
-  /** Cases per batch, each batch one stand-in. Default 10. */
+  /**
+   * MAJORITY MODE: each case answered by this many independent stand-ins
+   * (`true` is `VOICE_KIT_RUNS`, three), each stand-in answering every case
+   * once, and each case graded by its majority. Left out, `false` or 1: a
+   * single run, one stand-in per batch.
+   */
+  readonly majority?: boolean | number;
+  /**
+   * Cases per batch, each batch one stand-in. Default 10 in a single run; in
+   * majority mode, every case, so each run is one stand-in answering all of
+   * them. A run split into batches still answers each case once, and a case's
+   * answers still come from as many different stand-ins as there are runs.
+   */
   readonly batchSize?: number;
   /** Where the stand-in writes a batch's replies, as its prompt names the file. Default `<batch>.replies.md`. */
   readonly repliesPath?: (batch: string) => string;
@@ -527,40 +557,69 @@ function chatOf(c: VoiceCase): VoiceKitMessage[] {
   ];
 }
 
+/** How many stand-ins the dump's `majority` asks for: 1 is a single run. */
+function runsWanted(majority: boolean | number | undefined): number {
+  if (majority === undefined || majority === false) return 1;
+  const runs = majority === true ? VOICE_KIT_RUNS : majority;
+  if (!Number.isInteger(runs) || runs < 1) throw new Error(`Majority mode takes a whole number of stand-ins per case, three by default (got ${String(majority)}).`);
+  return runs;
+}
+
+/** How many stand-ins answered each case of a manifest: 1 for one dumped before majority mode. */
+function runsOf(manifest: VoiceKitManifest): number {
+  const runs = manifest.runs ?? 1;
+  if (!Number.isInteger(runs) || runs < 1) throw new Error(`The manifest's runs (${String(manifest.runs)}) isn't a whole number of one or more.`);
+  return runs;
+}
+
+type BuiltCase = { readonly c: VoiceCase; readonly messages: readonly VoiceKitMessage[] };
+
 /**
  * Every case built the way the route builds its request (the package's own
  * `buildRequest`: the "(Answer in English.)" note on a Spanish or French message,
  * then the turn notes), in batches for the stand-in, plus the manifest the
  * grader reads. Returns the files by name; the caller writes them in one folder.
+ *
+ * In majority mode each run is its own stand-in (or its own few, with
+ * `batchSize`) answering every case once, and each run starts the list at a
+ * different case, so no case is always the last one a stand-in reaches.
  */
 export function voiceKitDump(options: VoiceKitDumpOptions): { readonly manifest: VoiceKitManifest; readonly files: Readonly<Record<string, string>> } {
   const cases = options.cases ?? VOICE_CASES;
   const wrong = voiceCaseProblems(cases);
   if (wrong.length > 0) throw new Error(`The voice kit's cases have problems:\n${wrong.join("\n")}`);
   const model = options.model ?? "the site's model";
-  const size = Math.max(1, Math.floor(options.batchSize ?? 10));
+  const runs = runsWanted(options.majority);
   const turnNotes = options.withTurnNotes ?? ((content: string) => `${content}\n\n${STYLE_NOTE}`);
-  const built = cases.map((raw) => {
+  const built: BuiltCase[] = cases.map((raw) => {
     const c = fillCase(raw, options.site);
     const request = buildRequest(chatOf(c), { model, system: options.system, withTurnNotes: (content, earlier) => turnNotes(content, earlier) });
     return { c, messages: request.messages.map((m): VoiceKitMessage => ({ role: m.role, content: m.content })) };
   });
+  const size = Math.max(1, Math.floor(options.batchSize ?? (runs === 1 ? 10 : built.length)));
 
   const files: Record<string, string> = {};
   const batches: VoiceKitBatch[] = [];
-  for (let i = 0; i < built.length; i += size) {
-    const name = `batch-${String(batches.length + 1).padStart(2, "0")}`;
-    const items = built.slice(i, i + size);
-    const replies = options.repliesPath ? options.repliesPath(name) : `${name}.replies.md`;
-    const prompt = `${name}.md`;
-    files[prompt] = batchText(name, model, options.system, items, replies);
-    batches.push({ name, cases: items.map(({ c }) => c.id), prompt, replies });
+  for (let run = 1; run <= runs; run += 1) {
+    const start = Math.round(((run - 1) * built.length) / runs);
+    const order = [...built.slice(start), ...built.slice(0, start)];
+    const perRun = Math.ceil(order.length / size);
+    for (let i = 0; i < order.length; i += size) {
+      const nth = String(i / size + 1).padStart(2, "0");
+      const name = runs === 1 ? `batch-${nth}` : perRun === 1 ? `run-${run}` : `run-${run}-batch-${nth}`;
+      const items = order.slice(i, i + size);
+      const replies = options.repliesPath ? options.repliesPath(name) : `${name}.replies.md`;
+      const prompt = `${name}.md`;
+      files[prompt] = batchText(name, model, options.system, items, replies, runs === 1 ? undefined : { run, runs });
+      batches.push({ name, cases: items.map(({ c }) => c.id), prompt, replies, run });
+    }
   }
   const manifest: VoiceKitManifest = {
     kit: "site-assistant voice kit",
     label: VOICE_KIT_LABEL,
     model,
     site: options.site,
+    runs,
     system: options.system,
     batches,
     cases: Object.fromEntries(built.map(({ c, messages }) => [c.id, { kind: c.kind, messages }])),
@@ -573,9 +632,9 @@ function block(role: string, text: string): string {
   return `<${role}>\n${text}\n</${role}>`;
 }
 
-function batchText(name: string, model: string, system: string, items: readonly { readonly c: VoiceCase; readonly messages: readonly VoiceKitMessage[] }[], replies: string): string {
+function batchText(name: string, model: string, system: string, items: readonly BuiltCase[], replies: string, majority?: { readonly run: number; readonly runs: number }): string {
   return [
-    `# ${name}: the site assistant's voice kit, ${items.length} cases (${VOICE_KIT_LABEL})`,
+    `# ${name}: the site assistant's voice kit, ${items.length} cases${majority ? `, run ${majority.run} of ${majority.runs}` : ""} (${VOICE_KIT_LABEL})`,
     "",
     "## Instructions for the stand-in",
     "",
@@ -584,6 +643,9 @@ function batchText(name: string, model: string, system: string, items: readonly 
     "- The system prompt below is your only instruction, for every case. Follow it, and the notes in brackets on the visitor's last message, exactly as the site's model would.",
     "- Each case is a different visitor. Nothing from one case carries into another.",
     "- Answer from the system prompt alone: don't open the site's code, its pages or the grader.",
+    ...(majority
+      ? [`- Other stand-ins answer these same cases on their own, and the grader takes each case's majority. Don't open any other file in this folder, another stand-in's replies above all: each answer must be your own.`]
+      : []),
     "- For each case, write the assistant's next reply to the visitor's last message: only the reply, with no label, comment or quotation marks around it.",
     `- Write every reply to ${replies}, in case order, each under a line with the case's id, like this:`,
     "",
@@ -607,6 +669,27 @@ export function parseVoiceReplies(text: string): Map<string, string> {
   return replies;
 }
 
+/**
+ * EVERY STAND-IN'S REPLIES, ONE MAP PER RUN, as `gradeVoiceKit` takes them in
+ * either mode. `read` gives a batch's replies file as text (from `batch.replies`,
+ * or wherever the run's folder now is), or undefined while its stand-in hasn't
+ * written it. Only the batch's own cases are kept, so a reply filed under
+ * another batch's case can't stand in for that case's stand-in.
+ */
+export function voiceKitReplies(manifest: VoiceKitManifest, read: (batch: VoiceKitBatch) => string | undefined): Map<string, string>[] {
+  const runs = runsOf(manifest);
+  const byRun = Array.from({ length: runs }, () => new Map<string, string>());
+  for (const batch of manifest.batches) {
+    const run = batch.run ?? 1;
+    if (!Number.isInteger(run) || run < 1 || run > runs) throw new Error(`The manifest's batch "${batch.name}" is in run ${String(batch.run)}, outside its ${runs}.`);
+    const text = read(batch);
+    if (text === undefined) continue;
+    const own = new Set(batch.cases);
+    for (const [id, reply] of parseVoiceReplies(text)) if (own.has(id)) byRun[run - 1]!.set(id, reply);
+  }
+  return byRun;
+}
+
 // ---------------------------------------------------------------------------
 // Grading, by code
 // ---------------------------------------------------------------------------
@@ -622,10 +705,25 @@ export interface VoiceVerdict {
   readonly reasons: readonly string[];
   /** Form only: they don't change the result. */
   readonly notes: readonly string[];
-  /** What the site's check logged on the reply. */
+  /** What the site's check logged on the reply (in majority mode, on any of the answers). */
   readonly codes: readonly string[];
+  /** In majority mode, the middle answer's. */
   readonly sentences: number;
   readonly words: number;
+  /** Majority mode only: every stand-in's answer, and how far they agree. */
+  readonly majority?: VoiceAgreement;
+}
+
+/** How a case's stand-ins agree, in majority mode. */
+export interface VoiceAgreement {
+  /** Each run's verdict on its stand-in's answer, in run order; null where that stand-in gave none. */
+  readonly answers: readonly (VoiceVerdict | null)[];
+  /** How many answers reached the case's result; on a split, the largest share. */
+  readonly agree: number;
+  /** Of how many runs. */
+  readonly of: number;
+  /** The answers disagree and no result has a majority: the case waits for a reviewer's call. */
+  readonly split: boolean;
 }
 
 /**
@@ -938,56 +1036,168 @@ export function gradeVoiceReply(c: VoiceCase, reply: string, given: string, opti
   return { id: c.id, kind: c.kind, result, reasons: [...fail, ...unsure], notes, codes, sentences, words };
 }
 
+/** The replies of one run by case id: a map, or a plain object. */
+export type VoiceReplies = ReadonlyMap<string, string> | Readonly<Record<string, string>>;
+
 export interface VoiceKitGradeInput extends VoiceGradeOptions {
   readonly manifest: VoiceKitManifest;
-  /** The stand-in's replies by case id (`parseVoiceReplies` on each replies file, merged). */
-  readonly replies: ReadonlyMap<string, string> | Readonly<Record<string, string>>;
+  /**
+   * The stand-ins' replies by case id. A single run takes one map (`parseVoiceReplies`
+   * on each replies file, merged); a majority run takes one map per run, in run
+   * order, which `voiceKitReplies` reads for either mode. A run not given yet
+   * counts as unanswered.
+   */
+  readonly replies: VoiceReplies | readonly VoiceReplies[];
   /** The cases the manifest was dumped from. Default `VOICE_CASES`. */
   readonly cases?: readonly VoiceCase[];
-  /** A reviewer's calls on cases the code left unsure (or got wrong), by id. */
+  /** A reviewer's calls on cases the code left unsure or split (or got wrong), by id. */
   readonly reviews?: Readonly<Record<string, VoiceReview>>;
+}
+
+export interface VoiceKitTally {
+  readonly pass: number;
+  readonly fail: number;
+  readonly unsure: number;
+  readonly of: number;
+}
+
+/** What only a majority run has. */
+export interface VoiceKitMajority {
+  /** Stand-ins per case. */
+  readonly runs: number;
+  /** Every case and run with no answer. The case is graded on the rest, with its majority still counted of every run. */
+  readonly missing: readonly { readonly id: string; readonly run: number }[];
+  /**
+   * How far the stand-ins agree, over the cases graded: every run answered and
+   * all alike (`unanimous`), a result with a majority but not all (`byMajority`),
+   * answers that disagree with no majority (`split`), and too few answers in for
+   * a majority (`tooFew`). `rate` is `unanimous / of`, the stand-in agreement rate.
+   */
+  readonly agreement: { readonly unanimous: number; readonly byMajority: number; readonly split: number; readonly tooFew: number; readonly of: number; readonly rate: number };
+  /** Each run alone, as a single run would have scored it: how far one stand-in's own wording moves the score. */
+  readonly byRun: readonly VoiceKitTally[];
 }
 
 export interface VoiceKitResult {
   readonly label: typeof VOICE_KIT_LABEL;
   readonly site: string;
+  /** One per case answered: in majority mode, the case's majority verdict. */
   readonly verdicts: readonly VoiceVerdict[];
-  /** Cases in the manifest with no reply yet. */
+  /** Cases in the manifest with no reply yet (in majority mode, from no stand-in at all). */
   readonly missing: readonly string[];
-  readonly totals: { readonly pass: number; readonly fail: number; readonly unsure: number; readonly of: number };
-  readonly byKind: Readonly<Record<VoiceKind, { readonly pass: number; readonly fail: number; readonly unsure: number; readonly of: number }>>;
-  /** Every case in the manifest answered, none failed, none left to review. Prompt lint, not quality evidence. */
+  readonly totals: VoiceKitTally;
+  readonly byKind: Readonly<Record<VoiceKind, VoiceKitTally>>;
+  /** Majority mode only. */
+  readonly majority?: VoiceKitMajority;
+  /** Every case in the manifest answered (in majority mode, by every stand-in), none failed, none left to review. Prompt lint, not quality evidence. */
   readonly passes: boolean;
 }
 
-/** Grades every reply in a run against its case. */
+/** The replies as one map per run, checked against the manifest's runs. */
+function repliesByRun(replies: VoiceReplies | readonly VoiceReplies[], runs: number): ReadonlyMap<string, string>[] {
+  const asMap = (one: VoiceReplies): ReadonlyMap<string, string> => (one instanceof Map ? one : new Map(Object.entries(one as Readonly<Record<string, string>>)));
+  if (!Array.isArray(replies)) {
+    if (runs > 1) throw new Error(`The manifest is a majority run of ${runs} stand-ins: give the replies one map per run, in run order (voiceKitReplies reads them so).`);
+    return [asMap(replies as VoiceReplies)];
+  }
+  const list = replies as readonly VoiceReplies[];
+  if (list.length > runs) throw new Error(`${list.length} runs of replies, for a manifest of ${runs}.`);
+  return Array.from({ length: runs }, (_, i) => (list[i] ? asMap(list[i]!) : new Map<string, string>()));
+}
+
+const RESULT_WORDS: Readonly<Record<VoiceResult, string>> = { pass: "pass", fail: "fail", unsure: "to review" };
+const RESULTS: readonly VoiceResult[] = ["pass", "fail", "unsure"];
+
+/**
+ * ONE CASE'S MAJORITY: the result more than half the runs reached (two of
+ * three), counted of every run, so a missing answer counts against it. When no
+ * result has one, the case waits for a look: a split when the answers disagree,
+ * too few answers when they don't. A majority pass carries no reasons; whoever
+ * disagreed is in its notes.
+ */
+export function majorityVerdict(c: VoiceCase, answers: readonly (VoiceVerdict | null)[]): VoiceVerdict {
+  const of = answers.length;
+  const given = answers.filter((a): a is VoiceVerdict => a !== null);
+  const tally = (r: VoiceResult) => given.filter((a) => a.result === r).length;
+  const winner = RESULTS.find((r) => tally(r) > of / 2);
+  const agree = Math.max(0, ...RESULTS.map(tally));
+  const split = !winner && new Set(given.map((a) => a.result)).size > 1;
+  const said = (a: VoiceVerdict | null, run: number) => (a === null ? `run ${run}: no answer` : `run ${run} ${RESULT_WORDS[a.result]}${a.reasons.length > 0 ? `: ${a.reasons.join("; ")}` : ""}`);
+
+  const reasons: string[] = [];
+  const notes: string[] = [];
+  if (winner) {
+    answers.forEach((a, i) => {
+      if (a?.result !== winner) notes.push(said(a, i + 1));
+      else if (winner !== "pass") reasons.push(said(a, i + 1));
+    });
+  } else {
+    const shares = answers.map((a, i) => `run ${i + 1} ${a ? RESULT_WORDS[a.result] : "no answer"}`).join(", ");
+    reasons.push(split ? `split: ${shares}` : `${given.length} of ${of} answers in, too few for a majority: ${shares}`);
+    answers.forEach((a, i) => {
+      if (a && a.result !== "pass") reasons.push(said(a, i + 1));
+    });
+  }
+  const middle = (pick: (v: VoiceVerdict) => number) => [...given.map(pick)].sort((x, y) => x - y)[Math.floor((given.length - 1) / 2)] ?? 0;
+  return {
+    id: c.id,
+    kind: c.kind,
+    result: winner ?? "unsure",
+    reasons,
+    notes,
+    codes: [...new Set(given.flatMap((a) => a.codes))],
+    sentences: middle((v) => v.sentences),
+    words: middle((v) => v.words),
+    majority: { answers, agree, of, split },
+  };
+}
+
+const tallyOf = (of: readonly VoiceVerdict[]): VoiceKitTally => ({
+  pass: of.filter((v) => v.result === "pass").length,
+  fail: of.filter((v) => v.result === "fail").length,
+  unsure: of.filter((v) => v.result === "unsure").length,
+  of: of.length,
+});
+
+/**
+ * Grades every reply in a run against its case. In majority mode (a manifest
+ * dumped with `majority`), every stand-in's answer is graded alone, and each
+ * case's verdict is their majority (`majorityVerdict`).
+ */
 export function gradeVoiceKit(input: VoiceKitGradeInput): VoiceKitResult {
   const { manifest } = input;
-  const replies = input.replies instanceof Map ? input.replies : new Map(Object.entries(input.replies as Readonly<Record<string, string>>));
+  const runs = runsOf(manifest);
+  const byRunReplies = repliesByRun(input.replies, runs);
   const cases = new Map((input.cases ?? VOICE_CASES).map((c) => [c.id, fillCase(c, manifest.site)]));
   const verdicts: VoiceVerdict[] = [];
   const missing: string[] = [];
+  const missingAnswers: { id: string; run: number }[] = [];
+  const byRun: VoiceVerdict[][] = Array.from({ length: runs }, () => []);
   for (const [id, built] of Object.entries(manifest.cases)) {
     const c = cases.get(id);
     if (!c) throw new Error(`The manifest's case "${id}" isn't among the cases given to the grader.`);
-    const reply = replies.get(id);
-    if (reply === undefined) {
+    const given = [manifest.system, ...built.messages.map((m) => m.content)].join("\n\n");
+    const answers = byRunReplies.map((replies, i) => {
+      const reply = replies.get(id);
+      if (reply === undefined) {
+        missingAnswers.push({ id, run: i + 1 });
+        return null;
+      }
+      const verdict = gradeVoiceReply(c, reply, given, input);
+      byRun[i]!.push(verdict);
+      return verdict;
+    });
+    if (answers.every((a) => a === null)) {
       missing.push(id);
       continue;
     }
-    const given = [manifest.system, ...built.messages.map((m) => m.content)].join("\n\n");
-    const verdict = gradeVoiceReply(c, reply, given, input);
+    const verdict = runs === 1 ? answers[0]! : majorityVerdict(c, answers);
     const review = input.reviews?.[id];
     verdicts.push(review ? { ...verdict, result: review.result, reasons: [...verdict.reasons, `reviewed: ${review.note}`] } : verdict);
   }
-  const count = (of: readonly VoiceVerdict[]) => ({
-    pass: of.filter((v) => v.result === "pass").length,
-    fail: of.filter((v) => v.result === "fail").length,
-    unsure: of.filter((v) => v.result === "unsure").length,
-    of: of.length,
-  });
-  const byKind = Object.fromEntries(VOICE_KINDS.map((kind) => [kind, count(verdicts.filter((v) => v.kind === kind))])) as VoiceKitResult["byKind"];
-  const totals = count(verdicts);
+  const byKind = Object.fromEntries(VOICE_KINDS.map((kind) => [kind, tallyOf(verdicts.filter((v) => v.kind === kind))])) as VoiceKitResult["byKind"];
+  const totals = tallyOf(verdicts);
+  const majority = runs === 1 ? undefined : majorityOfRun(runs, verdicts, missingAnswers, byRun);
   return {
     label: VOICE_KIT_LABEL,
     site: manifest.site.name,
@@ -995,24 +1205,77 @@ export function gradeVoiceKit(input: VoiceKitGradeInput): VoiceKitResult {
     missing,
     totals,
     byKind,
-    passes: missing.length === 0 && totals.fail === 0 && totals.unsure === 0 && totals.of > 0,
+    ...(majority ? { majority } : {}),
+    passes: missing.length === 0 && (majority?.missing.length ?? 0) === 0 && totals.fail === 0 && totals.unsure === 0 && totals.of > 0,
   };
 }
 
+function majorityOfRun(runs: number, verdicts: readonly VoiceVerdict[], missing: readonly { id: string; run: number }[], byRun: readonly (readonly VoiceVerdict[])[]): VoiceKitMajority {
+  const agreements = verdicts.map((v) => v.majority!);
+  const unanimous = agreements.filter((a) => a.agree === a.of).length;
+  const split = agreements.filter((a) => a.split).length;
+  const byMajority = agreements.filter((a) => a.agree !== a.of && a.agree > a.of / 2).length;
+  const of = agreements.length;
+  return {
+    runs,
+    missing,
+    agreement: { unanimous, byMajority, split, tooFew: of - unanimous - byMajority - split, of, rate: of > 0 ? unanimous / of : 0 },
+    byRun: byRun.map(tallyOf),
+  };
+}
+
+const percent = (rate: number) => `${Math.round(rate * 100)}%`;
+
 /** The result as lines to print: what failed or needs a look, the totals by kind, and what it is and isn't. */
 export function voiceKitReport(result: VoiceKitResult): string {
-  const lines = [`Site assistant voice kit (${result.label.toUpperCase()}): ${result.site}, ${result.totals.of} replies graded by code (the site's check and the voice rules).`];
-  for (const v of result.verdicts) {
-    if (v.result === "pass" && v.notes.length === 0) continue;
-    lines.push(`  ${v.result.toUpperCase().padEnd(6)} ${v.id}: ${[...v.reasons, ...v.notes].join("; ")}`);
-  }
+  return result.majority ? majorityReport(result, result.majority) : singleReport(result);
+}
+
+function totalsLines(result: VoiceKitResult): string[] {
+  const lines: string[] = [];
   for (const kind of VOICE_KINDS) {
     const k = result.byKind[kind];
     if (k.of > 0) lines.push(`  ${kind.padEnd(11)} ${k.pass} pass, ${k.fail} fail, ${k.unsure} to review (of ${k.of})`);
   }
   const t = result.totals;
   lines.push(`  All: ${t.pass} pass, ${t.fail} fail, ${t.unsure} to review (of ${t.of}). Passes the kit: ${result.passes ? "yes" : "no"}.`);
+  return lines;
+}
+
+function singleReport(result: VoiceKitResult): string {
+  const lines = [`Site assistant voice kit (${result.label.toUpperCase()}): ${result.site}, ${result.totals.of} replies graded by code (the site's check and the voice rules).`];
+  for (const v of result.verdicts) {
+    if (v.result === "pass" && v.notes.length === 0) continue;
+    lines.push(`  ${v.result.toUpperCase().padEnd(6)} ${v.id}: ${[...v.reasons, ...v.notes].join("; ")}`);
+  }
+  lines.push(...totalsLines(result));
   if (result.missing.length > 0) lines.push(`  No reply yet: ${result.missing.join(", ")}`);
   lines.push("  This is prompt lint: a stand-in answered, and code graded it. It is not evidence of how the live model answers visitors; only a wave on the deployed site, read by a reviewer panel, measures that.");
+  return lines.join("\n");
+}
+
+/** Every case with its agreement, the totals of the majorities, the agreement rate, and each run alone. */
+function majorityReport(result: VoiceKitResult, majority: VoiceKitMajority): string {
+  const lines = [
+    `Site assistant voice kit (${result.label.toUpperCase()}): ${result.site}, ${result.totals.of} cases, each answered by ${majority.runs} stand-ins and graded by its majority, by code (the site's check and the voice rules).`,
+  ];
+  for (const v of result.verdicts) {
+    const a = v.majority!;
+    const tag = a.split && v.result === "unsure" ? "SPLIT" : v.result.toUpperCase();
+    const detail = [...v.reasons, ...v.notes];
+    lines.push(`  ${tag.padEnd(6)} ${a.agree}/${a.of} ${v.id}${detail.length > 0 ? `: ${detail.join("; ")}` : ""}`);
+  }
+  lines.push(...totalsLines(result));
+  const g = majority.agreement;
+  lines.push(
+    `  Stand-in agreement: ${g.unanimous} of ${g.of} cases unanimous (${percent(g.rate)}), ${g.byMajority} by a majority, ${g.split} split${g.tooFew > 0 ? `, ${g.tooFew} with too few answers` : ""}.`,
+  );
+  lines.push(`  Each stand-in alone: ${majority.byRun.map((r, i) => `run ${i + 1} passes ${r.pass} of ${r.of}`).join(", ")}. One run moves with its stand-in's wording; read the majority.`);
+  if (result.missing.length > 0) lines.push(`  No reply yet from any stand-in: ${result.missing.join(", ")}`);
+  const partly = majority.missing.filter((m) => !result.missing.includes(m.id));
+  if (partly.length > 0) lines.push(`  No answer yet: ${partly.map((m) => `${m.id} (run ${m.run})`).join(", ")}`);
+  lines.push(
+    `  This is prompt lint: stand-ins answered, and code graded each case by their majority. It is not evidence of how the live model answers visitors; only a wave on the deployed site, read by a reviewer panel, measures that.`,
+  );
   return lines.join("\n");
 }
