@@ -116,10 +116,22 @@ export type NoticeTone = "info" | "ok" | "warn" | "error";
  * they are inserted — the visitor's attention is on the time they just clicked,
  * not on a box that appeared above it.
  */
-export function Notice({ tone, children }: { tone: NoticeTone; children: ReactNode }) {
+export function Notice({
+  tone,
+  children,
+  announce = true,
+}: {
+  tone: NoticeTone;
+  children: ReactNode;
+  /**
+   * False: drawn, not announced (no role). For a component that says what
+   * happened through its own status line instead, so it is heard once.
+   */
+  announce?: boolean;
+}) {
   const urgent = tone === "warn" || tone === "error";
   return (
-    <div className={`aibk-notice aibk-notice-${tone}`} role={urgent ? "alert" : "status"}>
+    <div className={`aibk-notice aibk-notice-${tone}`} role={announce ? (urgent ? "alert" : "status") : undefined}>
       {children}
     </div>
   );
@@ -461,7 +473,16 @@ export function TimeGroups({
 // The hold
 // ---------------------------------------------------------------------------
 
-export function HoldCountdown({ deadline, now }: { deadline: number; now: number }) {
+export function HoldCountdown({
+  deadline,
+  now,
+  announce = true,
+}: {
+  deadline: number;
+  now: number;
+  /** False: no live region of its own (the caller announces the hold's thresholds itself). */
+  announce?: boolean;
+}) {
   const remaining = deadline - now;
   return (
     <span className={`aibk-timer${remaining <= 60_000 ? " aibk-timer-low" : ""}`}>
@@ -471,9 +492,11 @@ export function HoldCountdown({ deadline, now }: { deadline: number; now: number
       <span role="timer">
         Held for <span className="aibk-timer-n">{formatCountdown(remaining)}</span>
       </span>
-      <span className="aibk-sr" aria-live="polite" aria-atomic="true">
-        {holdAnnouncement(remaining)}
-      </span>
+      {announce ? (
+        <span className="aibk-sr" aria-live="polite" aria-atomic="true">
+          {holdAnnouncement(remaining)}
+        </span>
+      ) : null}
     </span>
   );
 }

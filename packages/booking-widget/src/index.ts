@@ -15,6 +15,16 @@ export { BookingWidget, type BookingWidgetProps } from "./BookingWidget.js";
 export { ManageBooking, type ManageBookingProps } from "./ManageBooking.js";
 export { Confirmation, defaultConfirmationNote, type ConfirmationProps } from "./Confirmation.js";
 export { Picker, type PickerProps } from "./Picker.js";
+export {
+  DEFAULT_QUICKBOOK_COPY,
+  QuickBook,
+  quickTimeLabels,
+  safeHref,
+  withStart,
+  type QuickBookBooking,
+  type QuickBookCopy,
+  type QuickBookProps,
+} from "./QuickBook.js";
 
 export {
   BookingClient,
@@ -53,6 +63,7 @@ export {
   reachHostText,
   scrubSource,
   sourceFromSearch,
+  startFromSearch,
   toBookingError,
   validateBookForm,
   type BookField,
@@ -101,6 +112,7 @@ export {
   sameInstant,
   SLOT_WINDOW_DAYS,
   slotWindow,
+  spreadOverDays,
   startOfDateIn,
   stripStartDay,
   timeLabels,

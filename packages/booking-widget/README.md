@@ -12,6 +12,8 @@ here too, as a second entry.
 <BookingWidget baseUrl="/api/booking" />            the public booking flow
 <ManageBooking baseUrl="/api/booking" token={t} />  the page behind the manage link
 <BookingAdmin adapter={adapter} />                  the host's admin  (@adminigloo/booking-widget/admin)
+<QuickBook baseUrl="/api/booking" typeKey="intro" times={times} fallbackHref="/book" />
+                                                    a few times and a short form, booking in place (a chat card)
 ```
 
 React (18 or 19) is the only peer. Everything styles itself — no Tailwind, no CSS
@@ -175,9 +177,69 @@ calendar.
 | `typeKey` | | Preselect a booking type when there are several. |
 | `title` | | Override the heading — e.g. `"Pick a time"` on a page that already pitches the call. |
 | `hideDescription` | | Leave the type's description out of the header, so a page that already says it doesn't repeat it. |
+| `initialStart` | | Open on this start (ISO), held, when it is one of the type's open times; otherwise the picker says it isn't open any more. Default: the page URL's `?start=`, read in the browser after load (the page stays static, with one canonical URL); `null` ignores the URL. |
 | `locale` | | Date/time formatting locale. Default `en-US` (the copy is English). |
 | `theme` | | `"auto"` (default, follows `prefers-color-scheme`), `"light"` or `"dark"`. |
 | `className`, `style` | | On the widget's root (`.aibk-root`). |
+
+## `<QuickBook>`: booking in place, in a narrow column
+
+A few times (say three, one a day, from `@adminigloo/booking`'s
+`proposeCallTimes`) as buttons in the visitor's zone, named once. A tap holds
+the time for ten minutes with a countdown and opens a short form: name, email,
+how to meet (only when there is a choice), the phone number only for a phone
+call, and notes, with the same honeypot and checks as `<BookingWidget>`.
+Confirm books it, and the card shows the server's own confirmation. It talks
+to the same handlers as `<BookingWidget>` (`/v1/config`, `/v1/hold`,
+`/v1/book`, `/v1/slots` for fresh times, `/v1/hold/release`), so it adds no
+new way in.
+
+```tsx
+<QuickBook
+  baseUrl="/api/booking"        // the app's own route, never a server's answer
+  typeKey={card.typeKey}
+  times={card.times}
+  fallbackHref="/book"
+  theme="light"
+  onBooked={(booking) => remember(booking)}
+/>
+```
+
+- **A time taken meanwhile** (`slot_taken`): "That time was just taken", fresh
+  times from the slots route spread over days (`spreadOverDays`, in the host's
+  zone), and the form keeps what was typed.
+- **A hold refused for anything else** (too many tries, closed, the service
+  down, offline): no form. The reason, and "Finish on the booking page", a link
+  to `fallbackHref?start=<the time>`, which `<BookingWidget>` opens on. Booking
+  requires a hold, so going on without one would only end in "time expired".
+- **A booking refused** the same way: the form stays as typed, with the reason
+  and the same link. No URL anywhere carries a name, an email or a phone number.
+- **A hold that lapsed** and was cleared is taken again once, at Confirm.
+- **The same form twice** (`already_booked`): the first one worked; it says
+  where the confirmation is. Confirm is disabled while a booking is in flight.
+- **One hold at a time across cards:** `readOnly` shows the times as text and
+  gives back the hold; `booked={{ start, manageUrl }}` (a booking made
+  elsewhere on the page) shows "You're booked for … · manage or move it"
+  instead of times. Unmounting, or leaving the page, releases the hold.
+- **Screen readers** hear one status line per event (held, taken, booked, an
+  error, the last two minutes of the hold): through `onStatus(message)` when
+  the host has a live region of its own (one outside a busy chat log), else the
+  card's. Focus moves only when the visitor acts.
+- **Layout** follows the card's own width (container queries), not the
+  window's; text fields are 16px, so iOS Safari doesn't zoom on focus. Pass
+  `theme="light"` inside a light-only frame (`"auto"` turns dark at night).
+
+| prop | | |
+| --- | --- | --- |
+| `baseUrl`, `typeKey`, `times`, `fallbackHref` | required | The handlers, the type, the times to offer (`{ start, end }[]`, ISO), and the booking page (a same-site path or an http(s) URL; anything else draws no link). |
+| `readOnly` | | Times as text, no hold (an older card). |
+| `booked` | | `{ start, manageUrl? }`: a booking already made on this page, shown instead of times. |
+| `onBooked(booking)` | | Once, with `{ start, manageUrl, sandbox, result? }`. After `already_booked`, `manageUrl` is `""` and `result` is absent (the confirmation email has the link). |
+| `onStatus(message)` | | Where status lines go. Default: the card's own polite live region. |
+| `source` | | Attribution on the booking. Default `"assistant"`. |
+| `locale`, `theme`, `defaultTimezone`, `defaultCallingCode`, `clientKey`, `className`, `style` | | As on `<BookingWidget>`. |
+| `count` | | How many fresh times after one is taken. Default 3. |
+| `copy` | | Any of `DEFAULT_QUICKBOOK_COPY`'s words. |
 
 ## `<ManageBooking>` props
 
@@ -427,7 +489,10 @@ zone math (`zonedParts`, `zoneOffsetMinutes`, `zoneDisplayName`,
 `stripStartDay`, `timeLabels`), the horizon (`horizonEndMs`, `lastBookableDay`,
 `startOfDateIn`), the hold countdown (`holdDeadline`, `formatCountdown`,
 `holdAnnouncement`), the form (`validateBookForm`, `normalizePhone`,
-`phoneProblem`, `normalizeCallingCode`, `buildBookRequest`, `sourceFromSearch`),
+`phoneProblem`, `normalizeCallingCode`, `buildBookRequest`, `sourceFromSearch`,
+`startFromSearch`), a few times to offer (`spreadOverDays`: the first open
+start on each of the next days, a day in the host's zone; `@adminigloo/booking`
+runs a word-for-word copy, held to it by a parity test),
 email honesty (`emailsOn`, `reachHost`, `alreadyBookedMessage`,
 `defaultConfirmationNote`), error mapping (`toBookingError`, `friendlyError`,
 `issuesToFieldErrors`), the `BookingClient` transport, the `Picker` (over any

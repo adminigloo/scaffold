@@ -370,6 +370,31 @@ textarea.aibk-input { min-height: 92px; resize: vertical; }
 .aibk-list li::marker { color: var(--aibk-accent); }
 
 .aibk-foot { font-size: 12.5px; color: var(--aibk-faint); }
+
+/* QuickBook: a few times and a short form inside someone else's narrow
+   column (a chat's answer). It lays out by ITS OWN width, not the window's:
+   at 1280px wide a chat column is still a phone's width, which the 480px
+   media rules above never see. The fields stay .aibk-input, 16px. */
+.aibk-root.aibk-quick { container: aibk-quick / inline-size; box-shadow: none; }
+.aibk-quick-body { padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.aibk-quick-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.aibk-quick-times .aibk-time { padding: 8px 10px; }
+.aibk-quick-list { display: grid; gap: 4px; padding-left: 20px; list-style: disc; }
+.aibk-quick-zone { font-size: 13.5px; color: var(--aibk-muted); }
+.aibk-quick-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.aibk-quick-privacy { margin: 0; }
+.aibk-quick-links { font-size: 14px; }
+.aibk-quick-booked { overflow-wrap: anywhere; }
+.aibk-quick-already { display: grid; gap: 10px; }
+@container aibk-quick (max-width: 420px) {
+  .aibk-quick-body { padding: 12px; gap: 10px; }
+  .aibk-quick-times { grid-template-columns: minmax(0, 1fr); }
+  .aibk-quick-body .aibk-row2 { grid-template-columns: minmax(0, 1fr); }
+  .aibk-quick-body .aibk-fact { grid-template-columns: minmax(0, 1fr); }
+  .aibk-quick-body .aibk-done-title { font-size: 18px; }
+  .aibk-quick-body .aibk-actions > .aibk-btn { flex-basis: 100%; }
+  .aibk-quick-body .aibk-picked { padding: 10px 12px; }
+}
 `;
 
 export function injectStyles(): void {

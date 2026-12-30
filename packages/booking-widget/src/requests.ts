@@ -359,6 +359,23 @@ export function scrubSource(raw: string): string | undefined {
   return cleaned || undefined;
 }
 
+/**
+ * The `?start=` a link carries (a chat card's "finish on the booking page"):
+ * an ISO instant, or undefined for anything that isn't one. Whether it is an
+ * OPEN time is the booking server's to say; this only reads the URL.
+ */
+export function startFromSearch(search: string): string | undefined {
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(search);
+  } catch {
+    return undefined;
+  }
+  const raw = params.get("start")?.trim();
+  if (!raw || raw.length > 40 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(raw)) return undefined;
+  return Number.isFinite(Date.parse(raw)) ? raw : undefined;
+}
+
 /** `?src=` wins; else the UTM trio joined, e.g. "newsletter/email/october". */
 export function sourceFromSearch(search: string): string | undefined {
   let params: URLSearchParams;

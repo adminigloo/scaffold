@@ -34,6 +34,7 @@ import {
   normalizePhone,
   orderedMedia,
   sourceFromSearch,
+  startFromSearch,
   validateBookForm,
   type BookField,
   type BookFormValues,
@@ -115,6 +116,15 @@ export interface BookingWidgetProps {
   onBooked?: (result: BookResponse) => void;
   /** Preselect this booking type. */
   typeKey?: string;
+  /**
+   * Open on this start (an ISO instant), held, as if the visitor had picked
+   * it, when it is one of the type's open times; when it isn't, the picker
+   * says so and offers the rest. Default: the page URL's `?start=`, read in
+   * the browser after load, so a page that links here (a chat card's
+   * "finish on the booking page") stays a static page with one canonical
+   * URL. `null` ignores the URL.
+   */
+  initialStart?: string | null;
   /** Override the card's heading. */
   title?: string;
   /**
@@ -288,6 +298,34 @@ export function BookingWidget(props: BookingWidgetProps) {
   };
 
   const pickSlot = (slot: LocalSlot) => void takeHold(slot.start, slot.end);
+
+  // The start a link asked for (?start=), tried once the type is known. Only
+  // an open slot is accepted: the type's own slot list, asked for that
+  // minute, must offer it; then it is held like a pick.
+  const startTried = useRef(false);
+  const takeHoldRef = useRef(takeHold);
+  takeHoldRef.current = takeHold;
+  const typeKeyReady = config && type ? type.key : null;
+  useEffect(() => {
+    if (startTried.current || !typeKeyReady || typeof window === "undefined") return;
+    startTried.current = true;
+    const wanted = props.initialStart !== undefined ? props.initialStart : startFromSearch(window.location.search);
+    const at = wanted ? Date.parse(wanted) : Number.NaN;
+    if (!wanted || !Number.isFinite(at)) return;
+    let alive = true;
+    void client
+      .slots({ type: typeKeyReady, from: new Date(at).toISOString(), to: new Date(at + 60_000).toISOString() })
+      .then((res) => {
+        if (!alive) return;
+        const open = res.ok ? res.data.slots.find((slot) => sameInstant(slot.start, wanted)) : undefined;
+        if (open) void takeHoldRef.current(open.start, open.end);
+        else setPickNotice("That time isn't open any more. Please pick another.");
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeKeyReady, client]);
 
   const focusField = (field: BookField | null) => {
     if (!field || typeof document === "undefined") return;

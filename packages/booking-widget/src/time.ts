@@ -595,6 +595,63 @@ export function chooseDay(
 }
 
 // ---------------------------------------------------------------------------
+// A few times, spread over days
+// ---------------------------------------------------------------------------
+
+/*
+ * The block between the SPREAD markers is COPIED, word for word, into
+ * @adminigloo/booking's src/spread.ts, which proposes the same times on the
+ * server (proposeCallTimes). Its parity test fails when the two copies drift,
+ * and both packages run the cases in src/__tests__/spread-cases.ts.
+ */
+// SPREAD:BEGIN
+/**
+ * A few open times to offer as a choice rather than a calendar: the first
+ * open start on each of the next days that have one, up to `count`. A day is
+ * a calendar date on the clock in `zone` (the HOST's: a 10:30 PM start is
+ * that evening's, not the next morning's in UTC), so the times read as
+ * different days to the person they belong to. Starts are taken in instant
+ * order, so a list merged from two fetches or a host pool spreads the same;
+ * one that can't be read is skipped. An unknown zone reads as UTC and a count
+ * below one gives nothing: never throws.
+ */
+export function spreadOverDays(
+  slots: ReadonlyArray<{ readonly start: string; readonly end: string }>,
+  options: { readonly zone: string; readonly count: number },
+): { start: string; end: string }[] {
+  const count = Number.isFinite(options.count) ? Math.floor(options.count) : 0;
+  if (count < 1) return [];
+  const parts = { year: "numeric", month: "2-digit", day: "2-digit" } as const;
+  let calendar: Intl.DateTimeFormat;
+  try {
+    calendar = new Intl.DateTimeFormat("en-US", { ...parts, timeZone: options.zone || "UTC" });
+  } catch {
+    calendar = new Intl.DateTimeFormat("en-US", { ...parts, timeZone: "UTC" });
+  }
+  const dayOf = (instant: number) =>
+    calendar
+      .formatToParts(new Date(instant))
+      .filter((part) => part.type === "year" || part.type === "month" || part.type === "day")
+      .map((part) => `${part.type}:${part.value}`)
+      .join(" ");
+  const ordered = slots
+    .map((slot) => ({ slot, at: typeof slot?.start === "string" ? Date.parse(slot.start) : Number.NaN }))
+    .filter((entry) => Number.isFinite(entry.at))
+    .sort((a, b) => a.at - b.at);
+  const days = new Set<string>();
+  const out: { start: string; end: string }[] = [];
+  for (const { slot, at } of ordered) {
+    const day = dayOf(at);
+    if (days.has(day)) continue;
+    days.add(day);
+    out.push({ start: slot.start, end: slot.end });
+    if (out.length >= count) break;
+  }
+  return out;
+}
+// SPREAD:END
+
+// ---------------------------------------------------------------------------
 // The horizon
 // ---------------------------------------------------------------------------
 

@@ -83,3 +83,64 @@ describe("first paint (server render), whole", () => {
     expect(renderToStaticMarkup(<BookingWidget baseUrl="/api/booking" sandbox realBookingHref="/book" theme="dark" />)).toMatchSnapshot();
   });
 });
+
+describe("?start= (a link that finishes a time picked elsewhere)", () => {
+  const wanted = SLOTS[2]!.start;
+
+  it("opens held on that time when it is open: the type's slots for that minute are asked, then it is held", async () => {
+    window.history.replaceState({}, "", `/book?start=${encodeURIComponent(wanted)}`);
+    server = fakeServer(SLOTS);
+    const m = await mount(<BookingWidget baseUrl="/api/calls" defaultTimezone="America/Denver" />);
+    const check = server.of("slots").find((r) => new URL(r.url, "https://example.com").searchParams.get("from") === wanted);
+    expect(check).toBeDefined();
+    expect(new URL(check!.url, "https://example.com").searchParams.get("to")).toBe("2027-03-03T16:01:00.000Z");
+    expect(server.of("hold").map((r) => r.body)).toEqual([{ type: "first-call", start: wanted }]);
+    expect(m.container.querySelector("[data-aibk-step]")?.getAttribute("data-aibk-step")).toBe("details");
+    expect(m.container.querySelector(".aibk-picked-when")?.textContent).toBe("Wednesday, March 3 at 9:00 AM MST");
+    await m.unmount();
+  });
+
+  it("a time that isn't open is not held: the picker says so and offers the rest", async () => {
+    window.history.replaceState({}, "", `/book?start=${encodeURIComponent("2027-03-03T18:15:00.000Z")}`);
+    server = fakeServer(SLOTS);
+    server.on("slots", (request) => {
+      const from = new URL(request.url, "https://example.com").searchParams.get("from");
+      return { status: 200, body: { slots: from === "2027-03-03T18:15:00.000Z" ? [] : SLOTS, busySync: "off" } };
+    });
+    const m = await mount(<BookingWidget baseUrl="/api/calls" defaultTimezone="America/Denver" />);
+    expect(server.of("hold")).toHaveLength(0);
+    expect(m.container.querySelector("[data-aibk-step]")?.getAttribute("data-aibk-step")).toBe("pick");
+    expect(m.container.textContent).toContain("That time isn't open any more. Please pick another.");
+    await m.unmount();
+  });
+
+  it("anything that isn't an instant is ignored without a request; null ignores the URL; a prop wins over it", async () => {
+    for (const junk of ["tomorrow", "2027-03-03", "<script>", "2027-03-03T16:00:00.000Z%22"]) {
+      window.history.replaceState({}, "", `/book?start=${encodeURIComponent(junk)}`);
+      server = fakeServer(SLOTS);
+      const m = await mount(<BookingWidget baseUrl="/api/calls" />);
+      expect(server.of("slots")).toHaveLength(1);
+      expect(server.of("hold")).toHaveLength(0);
+      expect(m.container.textContent).not.toContain("isn't open any more");
+      await m.unmount();
+      server.restore();
+    }
+    window.history.replaceState({}, "", `/book?start=${encodeURIComponent(wanted)}`);
+    server = fakeServer(SLOTS);
+    const ignored = await mount(<BookingWidget baseUrl="/api/calls" initialStart={null} />);
+    expect(server.of("hold")).toHaveLength(0);
+    await ignored.unmount();
+    server.restore();
+    server = fakeServer(SLOTS);
+    const given = await mount(<BookingWidget baseUrl="/api/calls" initialStart={SLOTS[1]!.start} />);
+    expect(server.of("hold").map((r) => r.body!.start)).toEqual([SLOTS[1]!.start]);
+    await given.unmount();
+  });
+
+  it("without ?start= nothing extra is asked (negative control)", async () => {
+    server = fakeServer(SLOTS);
+    const m = await mount(<BookingWidget baseUrl="/api/calls" />);
+    expect(server.requests.map((r) => r.path)).toEqual(["/api/calls/v1/config", "/api/calls/v1/slots"]);
+    await m.unmount();
+  });
+});
