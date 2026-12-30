@@ -752,19 +752,51 @@ describe("the seam's request", () => {
   });
 });
 
-describe("the card's booking field (0.3): passed through, never read back", () => {
+describe("the card's booking field (0.3): the type's key alone, never read back", () => {
   const times = [{ start: "2026-12-29T16:00:00.000Z", end: "2026-12-29T16:20:00.000Z" }];
   const linkOnly: CallTimesCardWire = { kind: "call_times", typeName: "First call", durationMinutes: 20, times, bookHref: "/book" };
   const bookable: CallTimesCardWire = { ...linkOnly, booking: { typeKey: "first-call" } };
   const wants = () => fakes({ scripts: [says(`Happy to. I can show open first-call times.
 ${CALL_TIMES_MARKER}`), says("Glad to help.")] });
+  /** The answer's raw body for a card builder that returns `card` (as a JS app could, past the type). */
+  const rawAnswer = async (card: unknown) => {
+    const f = wants();
+    const route = createSiteAssistantRoute({ ...f.config, cards: { call_times: async () => card as CallTimesCardWire } });
+    const raw = await route.POST(
+      new Request("http://localhost/api/agent/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": newNetwork() },
+        body: JSON.stringify(q("Can we set up a call?")),
+      }),
+    );
+    expect(raw.status).toBe(200);
+    return raw.text();
+  };
 
-  it("a card with `booking` goes out as the app built it", async () => {
+  it("a card with `booking` goes out with the type's key", async () => {
     const f = wants();
     const route = createSiteAssistantRoute({ ...f.config, cards: { call_times: async () => bookable } });
     const res = await ask(route, q("Can we set up a call?"));
     expect(res.status).toBe(200);
     expect(res.json.reply.card).toEqual({ kind: "call_times", typeName: "First call", durationMinutes: 20, times, bookHref: "/book", booking: { typeKey: "first-call" } });
+  });
+
+  it("sends exactly { typeKey }: anything else an app's builder put in `booking` never rides on an answer", async () => {
+    const extra = { ...linkOnly, booking: { typeKey: "first-call", baseUrl: "https://elsewhere.example/api/calls", hostId: "host_42", token: "tok_secret" } };
+    const text = await rawAnswer(extra);
+    // Byte for byte: the card as built, its `booking` cut to the key, in its place.
+    expect(text).toContain(`"card":${JSON.stringify({ ...linkOnly, booking: { typeKey: "first-call" } })}`);
+    for (const leaked of ["baseUrl", "elsewhere.example", "hostId", "host_42", "tok_secret"]) expect(text).not.toContain(leaked);
+    // The app's own object is left as it built it.
+    expect(extra.booking).toHaveProperty("baseUrl");
+  });
+
+  it("a `booking` without a usable key goes out link-only: no `booking` key at all", async () => {
+    for (const booking of [{}, { typeKey: "" }, { typeKey: 42 }, { typeKey: null }, { url: "/api/calls" }, null, "first-call"]) {
+      const text = await rawAnswer({ ...linkOnly, booking });
+      expect(text, JSON.stringify(booking)).toContain(`"card":${JSON.stringify(linkOnly)}`);
+      expect(text, JSON.stringify(booking)).not.toContain('"booking"');
+    }
   });
 
   it("a card without it is byte for byte the 0.2 card: no `booking` key at all", async () => {

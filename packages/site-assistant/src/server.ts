@@ -63,6 +63,23 @@ import type { CallTimesCardWire, SiteAssistantAnswerWire, SiteAssistantErrorCode
  * in; the package has no key, no default secret and no default model.
  */
 
+/**
+ * The app's card as it goes out, its `booking` cut to `{ typeKey }` and
+ * nothing else (0.3). Where the booking API is, and so where a visitor's
+ * name and email are posted, is the page's own to know: anything more an
+ * app's card builder put there (a base URL, a host's id, a token) would ride
+ * on every answer to anyone who asks. A key that isn't a non-empty string
+ * leaves the card link-only. A card without `booking` goes out as the app
+ * built it, byte for byte the 0.2 card.
+ */
+function cardOnTheWire(card: CallTimesCardWire): CallTimesCardWire {
+  // Not an object (a JS builder's null, say): out as it was, as before 0.3.
+  if (!card || typeof card !== "object" || !("booking" in card)) return card;
+  const { booking, ...linkOnly } = card;
+  const typeKey: unknown = booking && typeof booking === "object" ? (booking as { typeKey?: unknown }).typeKey : undefined;
+  return typeof typeKey === "string" && typeKey.length > 0 ? { ...card, booking: { typeKey } } : linkOnly;
+}
+
 export interface RateLimitPolicy {
   /** Requests permitted per window. */
   readonly limit: number;
@@ -591,7 +608,7 @@ export function createSiteAssistantRoute<Pre>(config: SiteAssistantRouteConfig<P
       },
       honesty,
     );
-    const card = checked.callTimes && config.cards?.call_times ? await config.cards.call_times() : null;
+    const card = checked.callTimes && config.cards?.call_times ? cardOnTheWire(await config.cards.call_times()) : null;
     const index = messages.length;
     log.info(
       {
