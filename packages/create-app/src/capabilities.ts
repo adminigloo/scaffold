@@ -538,6 +538,19 @@ export const CAPABILITY_EVIDENCE: readonly CapabilityEvidence[] = [
       mentions(plan, ["src", "components", "SiteAssistantSlot.tsx"], "<SiteAssistantLauncher", "siteAssistantAvailable()") &&
       exists(plan, "src", "assistant", "profile.ts"),
   },
+  {
+    capability: "site-assistant.chat-booking",
+    why:
+      "The public assistant's card books a call in place (create-app 0.51, " +
+      "--booking, one business): a few of the booking page's own open times " +
+      "from proposeCallTimes on the booking glue's context, marked bookable by " +
+      "their type's key alone, and <QuickBook> in the launcher holding and " +
+      "booking one over the booking page's own API.",
+    provenBy: (plan) =>
+      mentions(plan, ["src", "server", "site-assistant.ts"], "proposeCallTimes(bookingContext()", "booking: { typeKey: proposed.type.key }") &&
+      mentions(plan, ["src", "server", "booking.ts"], "export function bookingContext(): BookingContext") &&
+      mentions(plan, ["src", "components", "SiteAssistantLauncher.tsx"], "renderBooking={renderBooking}", "<QuickBook", 'baseUrl="/api/calls"', 'source="assistant"'),
+  },
   // Tenancy 2b-4a: website visits.
   {
     capability: "analytics.visits",

@@ -284,7 +284,7 @@ jobs:
         run: node .github/scripts/report-job-failure.mjs "what the published API gained and lost"
 
   generate:
-    name: generate a project, build it, and run its suite
+    name: generate a project (${{ matrix.id }}), build it, and run its suite
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: check
@@ -295,6 +295,24 @@ jobs:
     permissions:
       contents: read
       packages: read
+
+    # TWO PROJECTS, because the public site assistant is written two ways
+    # (create-app 0.51). `full` is a companies project with the assistant's
+    # link-only card (every --site-assistant project but one is that one).
+    # `chat-booking` is the one that differs: one business with --booking,
+    # where the card books in place — the card builder on proposeCallTimes,
+    # <QuickBook> in the launcher. Both are otherwise the full shape, so every
+    # step below (the live Stripe key, the 14-table migration) applies to each.
+    # Each runs only when the generator changed, as before; together they are
+    # twice this job's minutes.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: full
+            flags: --model both --admin full --ai --site-assistant --email --feedback
+          - id: chat-booking
+            flags: --tenant-noun none --model both --admin full --ai --site-assistant --booking --email --feedback
 
     # `shell: bash` rather than the default, and the difference is `pipefail`.
     # GitHub runs an unqualified `run:` as `bash -e`, where `cmd | tee log`
@@ -370,7 +388,7 @@ jobs:
         run: |
           mkdir -p /tmp/e2e && cd /tmp/e2e
           node "$GITHUB_WORKSPACE/packages/create-app/dist/index.js" \
-            e2e-app --yes --model both --admin full --ai --site-assistant --email --feedback \
+            e2e-app --yes ${{ matrix.flags }} \
             2>&1 | tee "$RUNNER_TEMP/generate.log"
 
       - name: Install the generated project
@@ -625,7 +643,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: generated-e2e-app
+          name: generated-e2e-app-${{ matrix.id }}
           if-no-files-found: warn
           retention-days: 7
           path: |
@@ -643,5 +661,5 @@ jobs:
           STEPS: ${{ toJSON(steps) }}
           LOG_DIR: ${{ runner.temp }}
           REPRODUCE: |
-            node scripts/verify-generated.mjs /tmp/verify e2e-app -- --model both --admin full --ai --site-assistant --email --feedback
-        run: node .github/scripts/report-job-failure.mjs "generate a project, build it, and run its suite"
+            node scripts/verify-generated.mjs /tmp/verify e2e-app -- ${{ matrix.flags }}
+        run: node .github/scripts/report-job-failure.mjs "generate a project (${{ matrix.id }}), build it, and run its suite"

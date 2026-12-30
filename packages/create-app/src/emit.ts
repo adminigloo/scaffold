@@ -103,7 +103,7 @@ import {
 import { renderDeploymentFeedback, renderFeedbackCron, renderFeedbackGlue } from "./feedback-emit.js";
 import { assistantChats, renderAssistantGlue, renderAssistantLauncherSlot, renderAssistantTools } from "./assistant-emit.js";
 import { renderAnalyticsCron, renderSiteAnalyticsSlot, renderWebsiteGlue, websitesQuota } from "./website-emit.js";
-import { renderSiteAssistantSlot } from "./site-assistant-emit.js";
+import { chatBooking, renderSiteAssistantBookingTest, renderSiteAssistantSlot, withBookableCard, withBookingIntro, withQuickBook } from "./site-assistant-emit.js";
 import { renderAnswerEngineGuide, renderIndexNowKeyRoute, renderIndexNowScript, renderSeoPackageModule, renderSeoRobots, renderSeoSitemap } from "./seo-emit.js";
 import {
   renderAppleIcon,
@@ -590,6 +590,22 @@ export async function planEmit(
   // emailed are questions about OTHER answers. See booking-emit.ts.
   if (answers.includeBooking) {
     for (const [path, body] of bookingFiles(answers)) files.set(join(...path.split("/")), body);
+  }
+  // IN-CHAT BOOKING (create-app 0.51): --site-assistant with --booking, one
+  // business. Three of the site-assistant overlay's files, changed in named
+  // places (the card builder, the launcher's renderBooking, the intro), and a
+  // test of the card. Any other configuration has the overlay's files exactly
+  // as they are: link-only. See site-assistant-emit.ts.
+  if (chatBooking(answers)) {
+    const at = (...segments: string[]): string => {
+      const text = files.get(join(...segments));
+      if (text === undefined) throw new Error(`create-app: in-chat booking needs ${segments.join("/")} from the site-assistant overlay`);
+      return text;
+    };
+    files.set(join("src", "server", "site-assistant.ts"), withBookableCard(at("src", "server", "site-assistant.ts"), answers));
+    files.set(join("src", "components", "SiteAssistantLauncher.tsx"), withQuickBook(at("src", "components", "SiteAssistantLauncher.tsx"), answers));
+    files.set(join("src", "assistant", "launcher.ts"), withBookingIntro(at("src", "assistant", "launcher.ts")));
+    files.set(join("src", "server", "__tests__", "site-assistant-booking.test.ts"), renderSiteAssistantBookingTest(answers));
   }
   // Getting paid, part 1: Pay now on invoices — each company's own Stripe
   // account (Connect) or the one business's own keys, the webhook, the
@@ -9665,7 +9681,14 @@ export function renderLegalRecord(answers: Answers): string {
         "conversation, and a closed tab ends it. A cookie with a random visitor " +
         "number counts your questions against the chat's limits, and each " +
         "answer's cost is recorded with no words. Please don't share personal " +
-        "details in the chat.",
+        "details in the chat." +
+        // create-app 0.51: with --booking, a card under an answer books a call.
+        (chatBooking(answers)
+          ? " A call you book in the card under an answer is booked like one on " +
+            "the booking page: the name, email and anything else you give the " +
+            "card go to this site's booking system and are kept with the call. " +
+            "They are never part of the chat, and never sent to Anthropic."
+          : ""),
     });
   }
   // create-app 0.45: every photo sent to be read is logged at the route

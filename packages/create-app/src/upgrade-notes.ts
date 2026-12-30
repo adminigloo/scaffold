@@ -1,6 +1,7 @@
 import { adsOn, consumerProduct, personEmails, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
 import { cardPaymentsSetup } from "./payments-emit.js";
 import { personalPlans } from "./personal-plans-emit.js";
+import { chatBooking } from "./site-assistant-emit.js";
 
 /** "1.2.3" → [1, 2, 3]; anything else → null. */
 export function parseVersion(text: string): readonly [number, number, number] | null {
@@ -33,6 +34,16 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
   const companies = answers.tenantNoun !== "none";
   const noun = tenantLabel(answers).toLowerCase();
   const crossed = (version: string) => (compareVersions(fromVersion, version) ?? -1) < 0;
+  // 0.51.0 — in-chat booking: the site assistant's card books in place, with --booking, one business.
+  if (crossed("0.51.0") && chatBooking(answers)) {
+    notes.push(
+      "The public site assistant's card now books in place (booking 0.6's proposeCallTimes, booking-widget 0.7's <QuickBook>): " +
+        "src/server/site-assistant.ts's siteAssistantCallTimes offers three of /book's open times on src/server/booking.ts's new bookingContext(), " +
+        "src/components/SiteAssistantLauncher.tsx draws <QuickBook> over /api/calls for it, and src/assistant/launcher.ts's intro and the privacy page's " +
+        "chat paragraph say where a booking's name and email go. If you edited any of them, fold their .new: until site-assistant.ts and the launcher both have it, the card stays link-only. " +
+        "src/server/__tests__/site-assistant-booking.test.ts is new.",
+    );
+  }
   // 0.50.0 — the public site assistant, and the slot every (site) layout renders for it.
   if (crossed("0.50.0")) {
     notes.push(

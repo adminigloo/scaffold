@@ -1514,6 +1514,9 @@ export function capabilitiesFor(answers: Answers): readonly string[] {
   // create-app 0.50: the public site assistant, a visitor's chat checked
   // against the site's pages (dark until SITE_ASSISTANT_PUBLIC=on).
   if (answers.includeSiteAssistant) keys.push("site-assistant.public-chat");
+  // create-app 0.51: and with --booking, one business, its card books in place
+  // (site-assistant-emit.ts, chatBooking: a companies project stays link-only).
+  if (answers.includeSiteAssistant && answers.includeBooking && answers.tenantNoun === "none") keys.push("site-assistant.chat-booking");
 
   // Field service. Split the way the other suite features are: the server half
   // (handlers/schema) on the answer, the staff screen where there is one to

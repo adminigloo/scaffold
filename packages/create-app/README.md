@@ -492,6 +492,23 @@ the fail-closed limiter, the network key, the booking in `ai_usage`).
   spending anything, and how a paid check is approved first.
 - **Untested** until it has run on your own pages: say so wherever it's described.
 
+**Booking in the chat (create-app 0.51).** With `--booking` too, for one
+business (`--tenant-noun none`), the card under a "let's book" answer books
+the call in place. `siteAssistantCallTimes()` offers up to three of the
+booking page's own open times, one a day (`@adminigloo/booking`'s
+`proposeCallTimes` on `bookingContext()` from `src/server/booking.ts`), and
+marks the card `booking: { typeKey }`, the type's key and nothing else. The
+launcher passes `renderBooking`: `@adminigloo/booking-widget`'s `<QuickBook>`
+over `/api/calls`, the booking page's own API with its own limits, with
+`source="assistant"` and `/book` to finish on. Only the chat's newest card may
+hold a time, and a booked call shows on later cards with its manage link. A
+visitor's name and email never go into a chat request. With nothing to offer
+the card is the link-only one. A companies project stays link-only: booking
+there is per company, and the public assistant is the platform's own page.
+Every other `--site-assistant` project is 0.50.0's, byte for byte. The demo's
+vetted lines (`src/assistant/lines.ts`, `callTimes` and `book`) still say to
+choose a time on the booking page.
+
 `pnpm dlx @adminigloo/create-app eject site-assistant` copies the installed
 package's source into `src/vendor/adminigloo/site-assistant/`, points every
 import of it at the copy (any depth: one of a path the package doesn't

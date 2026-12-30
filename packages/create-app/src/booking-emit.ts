@@ -26,6 +26,7 @@
 
 import { tenantLabel, type Answers } from "./answers.js";
 import { plansEnforced } from "./plans-emit.js";
+import { chatBooking } from "./site-assistant-emit.js";
 import { companiesMode } from "./tenancy-emit.js";
 
 /** "People taking calls" is sold only where plans are enforced and booking exists. */
@@ -121,6 +122,7 @@ function renderBookingGlue(answers: Answers): string {
     "releaseReminder",
     ...(email && !companies ? ["bookingEmailTemplate", "bookingEmailVars", "renderBookingTemplate"] : []),
     ...(email && companies ? ["platformBookingEmails"] : []),
+    ...(chatBooking(answers) ? ["type BookingContext"] : []),
     "type BookingEvent",
     "type BookingPermission",
     "type CreateBookingAdminHandlersOptions",
@@ -491,7 +493,21 @@ export function buildBookingPublicHandlers() {
     emailsEnabled: bookingEmailsConfigured,
   });
 }
-`;
+${
+  chatBooking(answers)
+    ? `
+/**
+ * The one business's booking as the package's services read it: the booking
+ * page's own database, tenant and calendar reader. The site assistant's card
+ * proposes its times from it (src/server/site-assistant.ts, proposeCallTimes):
+ * read-only, the open times /book shows, no hold and no email.
+ */
+export function bookingContext(): BookingContext {
+  return { db, tenantId: BOOKING_TENANT, busySource };
+}
+`
+    : ""
+}`;
 
   const reminders = email
     ? `

@@ -11,6 +11,7 @@
 import { adsOn, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
 import { cardPaymentsSetup } from "./payments-emit.js";
 import type { ProjectManifest } from "./manifest.js";
+import { chatBooking } from "./site-assistant-emit.js";
 
 /**
  * Tenancy 1's "Not included" items (contract 14.2) that are STILL true after
@@ -209,10 +210,19 @@ export const SITE_ASSISTANT_NOT_INCLUDED: readonly string[] = [
  */
 export function siteAssistantSection(answers: ProjectManifest["answers"]): string[] {
   if (!answers.includeSiteAssistant) return [];
+  // create-app 0.51: with --booking (one business), the card books in place.
+  const booking = chatBooking(answers);
   return [
     "### Public site assistant",
     "",
-    "- **What it is**: a visitor's chat on the public pages (the corner launcher, over `/api/assistant`). It answers from the site's own pages, and **every answer is checked against them before it's shown**: plain code drops a price, a timeline, a promise, an invented client, a number the pages don't hold, an unknown link or a claim to do what it can't. Nothing a visitor types is stored.",
+    booking
+      ? "- **What it is**: a visitor's chat on the public pages (the corner launcher, over `/api/assistant`). It answers from the site's own pages, and **every answer is checked against them before it's shown**: plain code drops a price, a timeline, a promise, an invented client, a number the pages don't hold, an unknown link or a claim to do what it can't. Nothing a visitor types into the chat is stored (a call booked in its card is kept like one booked on /book)."
+      : "- **What it is**: a visitor's chat on the public pages (the corner launcher, over `/api/assistant`). It answers from the site's own pages, and **every answer is checked against them before it's shown**: plain code drops a price, a timeline, a promise, an invented client, a number the pages don't hold, an unknown link or a claim to do what it can't. Nothing a visitor types is stored.",
+    ...(booking
+      ? [
+          "- **Booking in the chat**: a visitor who wants a call gets a card under the answer with up to three of /book's own open times, one a day (`siteAssistantCallTimes` in src/server/site-assistant.ts, on `@adminigloo/booking`'s `proposeCallTimes`), and books one right there: `<QuickBook>` from `@adminigloo/booking-widget` (src/components/SiteAssistantLauncher.tsx) holds the time for 10 minutes, takes a name and email, and confirms over `/api/calls`, the booking page's own API with its own limits. Only the chat's newest card may hold a time, and a booked call shows on later cards with its manage link. The name and email never go into a chat request. With nothing to offer (no call type with someone taking calls, nothing open, a database that can't be read) the card is the link-only one, and a time it can't hold or book sends the visitor to /book with it.",
+        ]
+      : []),
     "- **It ships OFF**: `/api/assistant` answers 503 and the launcher is hidden until `SITE_ASSISTANT_PUBLIC=on`. It also needs `SITE_ASSISTANT_SECRET` (32+ characters; .env.local has a random one for this laptop, a deployment needs its own: without it the route answers 503 on every host, and one shorter than 32 characters fails src/env.ts's check, so the build and the server refuse to start) and the deployment's model key.",
     "- **It answers about a MADE-UP demo business** until `src/assistant/` is yours: `facts.ts` (your pages, the facts they leave out, what you don't do yet), `persona.ts`, `capabilities.ts`, `lines.ts`, and the launcher's words in `launcher.ts`.",
     "- **What it costs**: Claude Sonnet 5 (`SITE_ASSISTANT_MODEL` to change it), one short answer per question; each answer's worst case is booked in ai_usage before the model is asked, against `SITE_ASSISTANT_DAILY_CENTS` and `SITE_ASSISTANT_MONTHLY_CENTS` (src/server/site-assistant.ts) inside the site's `AI_SITE_DAILY_CENTS`. 6 answers a chat; 4 a minute and 12 a day per visitor; 10 and 30 per network. Set the Upstash pair before it goes live, so every instance shares one count.",
@@ -220,10 +230,22 @@ export function siteAssistantSection(answers: ProjectManifest["answers"]): strin
     "",
     "Not included:",
     "",
-    ...SITE_ASSISTANT_NOT_INCLUDED.map((line) => `- ${line}`),
+    ...(booking ? SITE_ASSISTANT_BOOKING_NOT_INCLUDED : SITE_ASSISTANT_NOT_INCLUDED).map((line) => `- ${line}`),
     "",
   ];
 }
+
+/**
+ * What the public site assistant doesn't do when its card books in place
+ * (create-app 0.51, --booking, one business): the list above, with "real
+ * open times" no longer missing, and what's still the demo's.
+ */
+export const SITE_ASSISTANT_BOOKING_NOT_INCLUDED: readonly string[] = [
+  SITE_ASSISTANT_NOT_INCLUDED[0]!,
+  "**The assistant booking anything itself.** The model never names, holds or books a time: the card does, through the booking page's API. The demo's vetted lines (src/assistant/lines.ts, `callTimes` and `book`) still say to choose a time on the booking page; make them yours with the rest of src/assistant/.",
+  "**A transcript.** Nothing a visitor types into the chat is stored; the ledger row has the cost and no words.",
+  SITE_ASSISTANT_NOT_INCLUDED[3]!,
+];
 
 /** What website visits and search basics don't do (Tenancy 2b-4a), said plainly. */
 export const WEBSITE_2B4A_NOT_INCLUDED: readonly string[] = [
