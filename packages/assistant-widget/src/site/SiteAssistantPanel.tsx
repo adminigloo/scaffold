@@ -508,7 +508,7 @@ export function SiteAssistantPanel(props: SiteAssistantPanelProps) {
   const boxOff = ended || off;
   const leftId = `${base}-left`;
   const showLeft = total !== null && !ended;
-  const locale = props.locale ?? runtimeLocale();
+  const locale = useMemo(() => props.locale ?? runtimeLocale(), [props.locale]);
   // Only the newest card may hold a time: the last answer that carries one.
   const newestCard = messages.reduce((last, turn, i) => (turn.role === "assistant" && turn.card ? i : last), -1);
   const contextFor = (turn: SiteAssistantTurn, i: number): SiteAssistantCardContext => ({

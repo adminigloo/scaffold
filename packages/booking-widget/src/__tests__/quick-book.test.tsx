@@ -24,7 +24,7 @@ const SLOTS: Slot[] = [
 ];
 /** What the card proposed: one a day. */
 const CARD: Slot[] = [SLOTS[0]!, SLOTS[2]!, SLOTS[3]!];
-const PERSON = { name: "Ada Lovelace", email: "ada@example.com", phone: "801 555 0143", notes: "About a new site." };
+const PERSON = { name: "Ada Lovelace", email: "ada@example.com", phone: "212 555 0143", notes: "About a new site." };
 
 let server: FakeServer | null = null;
 afterEach(() => {
@@ -117,7 +117,7 @@ describe("QuickBook: pick, hold, form, book", () => {
     await fill(m.container);
     await type(phone, PERSON.phone);
     await submit(m.container.querySelector("form"));
-    expect(server.of("book")[0]!.body).toMatchObject({ medium: "phone", phone: "+18015550143" });
+    expect(server.of("book")[0]!.body).toMatchObject({ medium: "phone", phone: "+12125550143" });
     await m.unmount();
   });
 
