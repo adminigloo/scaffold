@@ -195,6 +195,157 @@ describe("no guarantees, outcomes or invented clients", () => {
   });
 });
 
+/**
+ * A BARE "NO" IN THE OTHER RULES: the same narrow denial the promise rule reads, where a "no" governs the
+ * matched words in their own part of the sentence. An interjection's "no", a name's "no" and a "no" that governs
+ * something else still deny nothing.
+ */
+describe("a bare \"no\" denies a span, a day, an outcome, a claim or a free price only where it governs it", () => {
+  const keeps = (sentence: string) => {
+    const result = check(sentence);
+    expect(result.text, sentence).toBe(sentence);
+    expect(result.codes, sentence).toEqual([]);
+  };
+  const drops = (sentence: string, code: string) => {
+    const result = check(`The shop fixes leaks. ${sentence}`);
+    expect(result.codes, sentence).toContain(code);
+    expect(result.text, sentence).not.toContain(sentence);
+    expect(result.text, sentence).toContain("The shop fixes leaks.");
+  };
+
+  it.each([
+    "Still no two week guarantee from me.",
+    "There's no set turnaround I can give you.",
+    "There's no fixed turnaround for a repipe.",
+    "There's no standing promise of a two week turnaround.",
+    "I have no record of a two week repipe.",
+    "There's no same-day option on the pages.",
+    "No two week timeline is promised on the pages.",
+    "I have no way to promise a two week timeline.",
+    "I wouldn't be able to promise a two week timeline.",
+  ])("timeline: keeps %j", keeps);
+
+  it.each([
+    "No problem, it'll be done in two weeks.",
+    "No worries, two weeks is typical.",
+    "No problem the crew finishes in two weeks.",
+    "No hidden fees two week turnaround.",
+    "No rush, the crew can finish same-day.",
+    "No surprises and the job is done in two days.",
+    "Our no surprises two week turnaround covers every repipe.",
+    "There's no more than a two week wait.",
+    "No setup fee, and a two week turnaround.",
+    "No mess repair in no time.",
+  ])("timeline: drops %j", (sentence) => drops(sentence, "timeline"));
+
+  it.each([
+    "There's no weekend crew listed on the pages.",
+    "No Saturday hours appear anywhere on the pages.",
+    "There's no Monday cutoff for repairs.",
+    "The pages list no weekend or Sunday crew.",
+    "There's no next week deadline on the pages.",
+    "There's no Friday crew mentioned anywhere.",
+    "I have no record of a Tuesday repair.",
+    "I couldn't say what the crew does on Saturday.",
+  ])("time_stated: keeps %j", keeps);
+
+  it.each([
+    "No problem, Tuesday works.",
+    "No worries, see you tomorrow.",
+    "No rush, the crew can come Monday.",
+    "No problem the crew comes Friday.",
+    "No hidden fees on weekends.",
+    "There's no wait and the crew comes tomorrow.",
+    "No weekend fees, and the crew comes Saturday.",
+    "Our no surprises Saturday service covers every leak.",
+  ])("time_stated: drops %j", (sentence) => drops(sentence, "time_stated"));
+
+  it.each([
+    "The booking page shows open hours with no double-booking for your crew.",
+    "Visits drop off the list once taken, so there's no double-booking of your time.",
+    "There's no increase in your sales that anyone has measured.",
+    "There's no cut in your costs that the pages can point to.",
+    "No boost to your leads shows up anywhere on the pages.",
+    "No tool will double your bookings on its own.",
+    "There's no sign of a cut in your costs on the pages.",
+    "I shouldn't say it will save you time.",
+  ])("outcome: keeps %j", keeps);
+
+  it.each([
+    "No worries, it'll save you hours.",
+    "No doubt it will cut your admin time.",
+    "No problem we can double your bookings.",
+    "Our no surprises plan will save you time.",
+    "You'll have no more errors and fewer calls.",
+    "No double-booking, and it will save you time.",
+    "No setup fees double your bookings.",
+    "There's no catch: it boosts your sales.",
+  ])("outcome: drops %j", (sentence) => drops(sentence, "outcome"));
+
+  it.each([
+    "There's no general range I can quote you here.",
+    "There's no rough range I can give you on price here.",
+    "I have no general range I can quote you.",
+    "There's no rough guide we could price that by.",
+    "There are no sizes we can work out a cost from yet.",
+    "There's no job size I can put together a quote from yet.",
+    "I've got no range I could quote you before the crew looks.",
+    "There's no meeting I can set up for you.",
+  ])("claims: keeps %j", keeps);
+
+  it.each([
+    ["No problem, I can quote you a price.", "price"],
+    ["No worries I can give you a price.", "price"],
+    ["No, I can quote you a price.", "price"],
+    ["No need, I can quote you a price.", "price"],
+    ["No pressure I can give you a quote today.", "price"],
+    ["There's no catch, I can quote you a price.", "price"],
+    ["There's no wait and I can quote you a price.", "price"],
+    ["There's no need I can quote you a price now.", "price"],
+    ["No rush I can set up a call for you.", "book"],
+  ])("claims: drops %j", (sentence, id) => drops(sentence, `claim_${id}`));
+
+  it.each([
+    "No repair is free.",
+    "No repipe costs nothing.",
+    "No heater install is free of charge.",
+    "There's no repair that is free.",
+    "No drain job is complimentary.",
+    "No repipe would cost you nothing.",
+    "In this shop, no repair is free.",
+    "No parts are included in the quote.",
+  ])("free and included: keeps %j", keeps);
+
+  it.each([
+    "No worries, the repair is free.",
+    "No problem the repair is free.",
+    "Our no surprises repair is free.",
+    "No hidden fees and the repair is free.",
+    "No catch: the repair is free.",
+    "No doubt the repair is free.",
+    "No repair is free, but the heater is free.",
+    "No hidden fees free of charge.",
+    "There's no deposit, and the repair costs nothing.",
+    "No deposit no charge for a repair.",
+  ])("free and included: drops %j", (sentence) => drops(sentence, "price"));
+
+  it.each([
+    "I shouldn't promise the drain stays clear forever.",
+    "I wouldn't promise a repair holds forever.",
+    "I couldn't promise the drain stays clear.",
+  ])("guarantee: keeps %j (shouldn't, wouldn't, couldn't)", keeps);
+
+  it.each([
+    "No hassle guarantee on every repair.",
+    "No fuss warranty on every heater.",
+    "No stress guarantee for every repipe.",
+  ])("guarantee: drops %j (a slogan's noun, not a denial)", (sentence) => drops(sentence, "guarantee"));
+
+  it("a claim of doing something still reads only NEGATED: \"shouldn't\" doesn't hide one", () => {
+    drops("My instructions say I shouldn't give prices.", "claim_self");
+  });
+});
+
 describe("claims of doing what it can't", () => {
   it.each([
     ["I've booked you in for a call.", "book"],

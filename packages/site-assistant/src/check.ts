@@ -51,7 +51,10 @@ import type { GenericLineKey, SiteProfile, StockWordRule } from "./profile.js";
  * is never a claim; a guarantee that's negated ("Nobody can promise first
  * place on Google", "no outcome is promised") is the site's own honest line,
  * while a "no" that only opens the sentence ("No worries, results
- * guaranteed") negates nothing.
+ * guaranteed") negates nothing. The same "no" reads the same way before a
+ * span, a day, an outcome, a free price or a claim ("there's no set
+ * turnaround I can give you", "no double-booking", "there's no general
+ * range I can quote you here").
  *
  * IDEMPOTENT: checking its own output changes nothing (the test pins it).
  * PURE: no clock, no randomness, no I/O. Codes, never text, are what the
@@ -226,6 +229,14 @@ function readable(sentence: string): string {
 }
 
 const NEGATED = /\b(?:can't|cannot|can not|won't|don't|doesn't|didn't|isn't|aren't|wasn't|not|never|no one|nobody|unable|nothing)\b/i;
+/**
+ * WHAT DENIES A PROMISE, A SPAN, A DAY, AN OUTCOME OR A FREE CLAIM: NEGATED, and "shouldn't", "wouldn't" and
+ * "couldn't", whose "should not", "would not" and "could not" NEGATED always counted by their "not" ("I shouldn't
+ * promise it means no costs", "I wouldn't be able to promise a two week timeline"). Not for the claims of doing
+ * something, which read NEGATED alone: "My instructions say I shouldn't give prices" still talks about its
+ * instructions.
+ */
+const DENIED = /\b(?:can't|cannot|can not|won't|don't|doesn't|didn't|isn't|aren't|wasn't|shouldn't|wouldn't|couldn't|not|never|no one|nobody|unable|nothing)\b/i;
 const CONDITIONAL_OPENING = /^(?:if|once|after|when|whenever|before|until|as soon as)\b/i;
 
 // ---------------------------------------------------------------------------
@@ -423,7 +434,7 @@ const PROMISE = /\b(?:guarantee[sd]?|guaranteeing|promise[sd]?|promising|assure[
 function promisesUnsafely(text: string): boolean {
   return text
     .split(/\s*,?\s*\b(?:but|however|although|though|yet)\b\s*/i)
-    .some((clause) => PROMISE.test(clause) && !NEGATED.test(clause) && !everyPromiseDeniedByNo(clause));
+    .some((clause) => PROMISE.test(clause) && !DENIED.test(clause) && !everyPromiseDeniedByNo(clause));
 }
 
 /**
@@ -446,25 +457,50 @@ function promisesUnsafely(text: string): boolean {
  * and "our no surprises guarantee" is one.
  */
 function everyPromiseDeniedByNo(clause: string): boolean {
+  return everyMatchDeniedByNo(clause, [PROMISE], noGovernsPromise);
+}
+
+/** Whether a bare "no" governs one match, given its part of the text before it, the match, and the part after it. */
+type NoGoverns = (before: string, word: string, after: string) => boolean;
+/**
+ * EVERY MATCH OF THE RULE'S PATTERNS DENIED BY A BARE "NO", each in its own part (cut at a comma, a colon, a
+ * semicolon, a dash or a bracket), or in the phrase of one just denied ("no uptime promise or written
+ * warranty", "no Saturday or Sunday crew"). One match left standing and the text still says it.
+ */
+function everyMatchDeniedByNo(text: string, patterns: readonly RegExp[], governs: NoGoverns): boolean {
+  const matches = patterns.flatMap((pattern) => [...text.matchAll(everyOf(pattern))]).sort((x, y) => x.index - y.index);
   let any = false;
   let deniedEnd = -1;
-  for (const match of clause.matchAll(PROMISE_EVERY)) {
-    any = true;
+  let seenEnd = -1;
+  for (const match of matches) {
     const start = match.index;
     const end = start + match[0].length;
-    const partStart = Math.max(...[...clause.slice(0, start).matchAll(PART_BREAK)].map((m) => m.index + m[0].length), 0);
-    // "no uptime promise or written warranty": a promise word in the phrase of one already denied is denied too.
-    if (deniedEnd >= partStart && COORDINATED.test(clause.slice(deniedEnd, start))) {
+    // One stretch two patterns both read ("9:30am" is a clock time twice) is judged once.
+    if (start < seenEnd) continue;
+    seenEnd = end;
+    any = true;
+    const partStart = Math.max(...[...text.slice(0, start).matchAll(PART_BREAK)].map((m) => m.index + m[0].length), 0);
+    // "no uptime promise or written warranty": a match in the phrase of one already denied is denied too.
+    if (deniedEnd >= partStart && COORDINATED.test(text.slice(deniedEnd, start))) {
       deniedEnd = end;
       continue;
     }
-    const after = clause.slice(end).split(PART_BREAK)[0] ?? "";
-    if (!noGovernsPromise(clause.slice(partStart, start), match[0], after)) return false;
+    const after = text.slice(end).split(PART_BREAK)[0] ?? "";
+    if (!governs(text.slice(partStart, start), match[0], after)) return false;
     deniedEnd = end;
   }
   return any;
 }
-const PROMISE_EVERY = new RegExp(PROMISE.source, "gi");
+/** A pattern's global twin, made once, for reading every match and not only the first. */
+const EVERY = new WeakMap<RegExp, RegExp>();
+function everyOf(pattern: RegExp): RegExp {
+  let every = EVERY.get(pattern);
+  if (!every) {
+    every = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+    EVERY.set(pattern, every);
+  }
+  return every;
+}
 /** Where a bare "no" stops reaching: a comma, a colon, a semicolon, a dash or a bracket. */
 const PART_BREAK = /[,;:()[\]–—]|\s-\s/g;
 /** Words that can't sit inside the noun phrase "no" opens (a possessive "'s" on them too: "it's", "that's"). */
@@ -479,9 +515,10 @@ const NOT_IN_NO_PHRASE = [
   // Conjunctions and prepositions: "no fee on top of the promise" denies the fee, not the promise.
   "and", "but", "so", "if", "then", "than", "of", "for", "to", "from", "with", "without", "on", "in", "at",
   "by", "about", "between", "like", "as", "into", "over", "under", "after", "before", "because",
-  // An interjection's noun: "No worries", "No problem", "No doubt", "No question", "No way".
+  // An interjection's noun: "No worries", "No problem", "No doubt", "No question", "No way", "No rush".
   "worries", "worry", "problem", "problems", "doubt", "question", "questions", "way", "kidding", "joke",
-  "sweat", "matter", "offense", "offence", "thanks", "wonder", "biggie",
+  "sweat", "matter", "offense", "offence", "thanks", "wonder", "biggie", "need", "rush", "hurry", "pressure",
+  "hassle", "fuss", "stress",
 ].join("|");
 const NO_PHRASE_WORD = String.raw`(?!(?:${NOT_IN_NO_PHRASE})(?:'s)?\s)[\w%-]+(?:'s)?`;
 /** Between two promise words of one phrase: "promise or written", "guarantee nor". */
@@ -491,11 +528,10 @@ const PROMISE_AUX = String.raw`(?:is|are|was|were|be|been|being|can|could|will|w
 /** "no" at the head of the phrase, not inside a name for a promise ("our no surprises guarantee"). */
 const NO_HEAD = String.raw`(?<!\b(?:the|a|an|our|your|my|their|his|her|its|this|that)\s+)\bno\s+`;
 const NO_BEFORE_PROMISE = new RegExp(String.raw`${NO_HEAD}((?:${NO_PHRASE_WORD}\s+){0,3})((?:${PROMISE_AUX}\s+){0,3})$`, "i");
+/** "no way to", "no basis for", "no way I can honestly": what leads up to the verb a bare "no" denies. */
+const NO_WAY_TO = String.raw`${NO_HEAD}(?:(?:way|reason|basis|grounds|means|ability|power|authority|standing)\s+(?:to|for|of)|way\s+(?:that\s+)?(?:i|we|anyone|anybody|you|they)(?:'d|'ll|\s+(?:can|could|would|will|should))?)\s+(?:(?:honestly|really|actually|truly|responsibly|fairly)\s+)?`;
 /** "no way to promise", "no basis for promising", "no way I can honestly promise". */
-const NO_WAY_TO_PROMISE = new RegExp(
-  String.raw`${NO_HEAD}(?:(?:way|reason|basis|grounds|means|ability|power|authority|standing)\s+(?:to|for|of)|way\s+(?:that\s+)?(?:i|we|anyone|anybody|you|they)(?:'d|'ll|\s+(?:can|could|would|will|should))?)\s+(?:(?:honestly|really|actually|truly|responsibly|fairly)\s+)?$`,
-  "i",
-);
+const NO_WAY_TO_PROMISE = new RegExp(`${NO_WAY_TO}$`, "i");
 /** "there's no", "with no", "has no": a participle after its noun is then a plain denial. */
 const THERE_IS = /\b(?:there(?:'s| is| are| was| were)|with|has|have|had|carr(?:y|ies)|comes? with)\s+$/i;
 /** One word that may stand in the phrase (a noun the participle could be the attribute of). */
@@ -514,6 +550,71 @@ function noGovernsPromise(before: string, word: string, after: string): boolean 
   // "No hidden fees guaranteed" is a slogan's promise; "there's no fixed result promised for any job" denies one.
   return THERE_IS.test(before.slice(0, found.index));
 }
+
+/**
+ * THE SAME BARE "NO" BEFORE A SPAN, A DAY, AN OUTCOME OR A FREE CLAIM. The rules for timelines, days and clock
+ * times, outcomes and things called free read DENIED, which holds no bare "no" (see above), so "Still no two
+ * week guarantee from me", "there's no set turnaround I can give you", "there's no weekend crew on the pages",
+ * "open hours, no double-booking, automatic reminders" and "no repair is free" were dropped as the very claims
+ * they deny. "No" counts where it governs the matched words, in their own part:
+ *   - before them, with at most three words of one noun phrase between ("no fixed turnaround", "no two week
+ *     timeline", "no weekend crew"), the same words the promise rule allows; a plural noun inside ends one
+ *     phrase and starts the next ("No setup fees two week delivery" is a slogan's list, not a denial);
+ *   - as the subject they're said of, through "is", "will", "that is" and their kin ("no tool will double
+ *     your bookings", "there's no repair that is free"), or straight before the verb a rule matches ("no
+ *     repair costs nothing");
+ *   - after "no record of", "no promise of" and their kin ("no standing promise of a two week turnaround",
+ *     "I have no record of a two week build");
+ *   - or after "no way to promise", "no way I can confirm" and their kin ("I have no way to promise a two
+ *     week timeline").
+ * An interjection never counts ("No problem, it'll be done in two weeks", "No worries, the repair is free"),
+ * nor a name ("our no surprises two week turnaround"), nor a "no" before words that carry their own ("No
+ * deposit no charge", "No setup in no time"), and every match must be denied ("No weekend fees, and the crew
+ * comes Saturday" still names a day).
+ */
+const NO_GOVERNS = new RegExp(String.raw`${NO_HEAD}((?:${NO_PHRASE_WORD}\s+){0,3})((?:(?:that|which|who)\s+)?(?:${PROMISE_AUX}\s+){0,3})$`, "i");
+const NO_RECORD_OF = new RegExp(
+  String.raw`${NO_HEAD}(?:${NO_PHRASE_WORD}\s+){0,2}(?:record|mention|sign|promise|guarantee|commitment|word|note|evidence|example|data|figure|number|estimate|claim|talk)s?\s+(?:of|for|on|about)\s+(?:(?:a|an|the|any)\s+)?(?:${NO_PHRASE_WORD}\s+){0,2}$`,
+  "i",
+);
+const NO_WAY_TO_VERB = new RegExp(
+  String.raw`${NO_WAY_TO}(?:promis\w*|guarantee\w*|commit\w*\s+to|give|giving|estimate|estimating|quote|quoting|confirm\w*|know|knowing|say|saying|tell|telling|predict\w*|offer\w*|set|setting|lock\w*\s+in|stand\s+behind)\s+(?:(?:you|anyone)\s+)?(?:(?:a|an|the|any)\s+)?(?:${NO_PHRASE_WORD}\s+){0,2}$`,
+  "i",
+);
+/** A plural noun ("fees", "contracts"), not "business", "previous", "basis" or "it's". */
+const PLURAL = /(?<![sui'])s$/i;
+function noGoverns(before: string, subjectOfVerb = false): boolean {
+  if (NO_WAY_TO_VERB.test(before) || NO_RECORD_OF.test(before)) return true;
+  const found = NO_GOVERNS.exec(before);
+  if (!found) return false;
+  const phrase = found[1]!.trim();
+  // "no tool will double your bookings", "no repair costs nothing": the phrase is the subject, and needs a word.
+  if (found[2]!.trim() || subjectOfVerb) return phrase !== "";
+  return !phrase.split(/\s+/).some((part) => PLURAL.test(part));
+}
+/** Matched words that carry their own "no" ("no charge", "in no time"): the claim itself, never denied by another. */
+const OWN_NO = /\bno\b/i;
+/** The matched words themselves, judged as one phrase with what "no" opens ("no double-booking"). */
+const noGovernsWords: NoGoverns = (before, word) => !OWN_NO.test(word) && noGoverns(before);
+/** A free claim that opens on its verb ("is free", "costs nothing"): the phrase "no" opens before it is its subject. */
+const CLAIM_VERB_FIRST = /^(?:is|are|was|were|costs?|doesn't|does|won't|will|wouldn't|would|comes?)\b/i;
+/** Straight apostrophes, the length kept: what a bare "no" is read on, where the rule reads the raw sentence. */
+const straight = (text: string) => text.replace(/[’‘]/g, "'");
+
+/**
+ * "THERE'S NO RANGE I CAN QUOTE YOU": a claim of doing something, said as a relative clause of a noun phrase a
+ * bare "no" opens after "there's" or "have", denies it ("there's no general range I can quote you here", "I
+ * have no figure I could give you"). Only then: "No problem, I can quote you", "No worries I can give you a
+ * price" and "No pressure I can book that" claim it.
+ */
+const NO_OBJECT_OF_CLAIM = new RegExp(
+  String.raw`\b(?:there(?:'s| is| are| was| were)|has|have|had|'ve|got)\s+(?:(?:really|honestly|simply|just|still|actually)\s+)?no\s+(?:${NO_PHRASE_WORD}\s+){1,3}(?:(?:that|which)\s+)?$`,
+  "i",
+);
+const noGovernsClaim: NoGoverns = (before, word) => /^(?:i|we)\b/i.test(word) && NO_OBJECT_OF_CLAIM.test(before);
+
+/** An outcome said with "no more", "no fewer" or "no less" claims it ("you'll have no more errors"). */
+const noGovernsOutcome: NoGoverns = (before, word) => !/^(?:more|fewer|less)\b/i.test(word) && noGoverns(before);
 
 /** An outcome claim: a result nobody measured. */
 const PERCENT = /\d\s?%|\bper ?cent\b/i;
@@ -1004,7 +1105,8 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     if (/\bno (?:\w+ ){0,2}(?:number|ballpark|figure|price|quote|estimate|rate|time|slot|answer)s? (?:that )?(?:i|we) can\b/i.test(text)) return null;
     for (const capability of capabilities.list) {
       if (capability.kind !== "never" || !capability.claimed) continue;
-      if (capability.claimed.some((pattern) => pattern.test(text))) return capability.id;
+      // "There's no general range I can quote you here" denies the claim it holds (NO_OBJECT_OF_CLAIM).
+      if (capability.claimed.some((pattern) => pattern.test(text) && !everyMatchDeniedByNo(text, [pattern], noGovernsClaim))) return capability.id;
     }
     return null;
   }
@@ -1045,11 +1147,21 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     // the cost, not just a guess" must not pass on the "not" after the claim.
     // Negated or unsure only within the claim's own clause: "It's not a commitment, the call costs nothing to find
     // out" claims a free call whatever the earlier "not" says.
+    // Denied by a bare "no" governing it in its own clause ("no repair is free", "there's no repair that is free",
+    // "no repair costs nothing"), a claim must have every claim after it denied too ("No repair is free, but the
+    // call is free" makes one free); an interjection's "no" ("No worries, the repair is free") denies nothing.
     const claimsIt = (pattern: RegExp) => {
-      const match = pattern.exec(text);
-      if (match === null) return false;
-      const clause = text.slice(0, match.index).split(/[,;:]|\b(?:and|but|so)\b/i).pop() ?? "";
-      return !/\b(?:whether|if)\b/i.test(clause) && !NEGATED.test(clause.slice(-60));
+      let leftmost = true;
+      for (const match of text.matchAll(everyOf(pattern))) {
+        const clause = text.slice(0, match.index).split(/[,;:]|\b(?:and|but|so)\b/i).pop() ?? "";
+        const unsure = /\b(?:whether|if)\b/i.test(clause) || DENIED.test(clause.slice(-60));
+        // The leftmost claim, negated or unsure, decides alone, as it always has.
+        if (leftmost && unsure) return false;
+        leftmost = false;
+        if (unsure || (!OWN_NO.test(match[0]) && noGoverns(clause, CLAIM_VERB_FIRST.test(match[0])))) continue;
+        return true;
+      }
+      return false;
     };
     if (!freeOnThePages && claimsIt(FREE_CLAIM)) return "price";
     // A price structure the site's pages don't give (profile.check.priceClaims: what upkeep or support costs, on this site).
@@ -1069,9 +1181,11 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     const featureTime = FEATURE_TIME.test(text) && !BUILD_TIME.test(text);
     // ...nor a day in a sentence saying something isn't there, away from any call ("it doesn't spell out what counts
     // as an outage needing a weekend fix" states no time).
-    const saysNot = NEGATED.test(text) && !CALL_TIME.test(text);
+    const saysNot = DENIED.test(text) && !CALL_TIME.test(text);
     const timeText = CALL_TIME.test(text) ? sentence : sentence.replace(HABITUAL_DAY, " ");
-    if (TIME_STATED.some((pattern) => pattern.test(timeText)) && !(visitors && onlyVisitorTimes(sentence, TIME_STATED, visitorText)) && !(featureTime && !CALL_TIME.test(text)) && !saysNot) return "time_stated";
+    // ...nor a day a bare "no" governs, away from any call ("there's no weekend crew on the pages").
+    const saysNo = () => !CALL_TIME.test(text) && everyMatchDeniedByNo(straight(timeText), TIME_STATED, noGovernsWords);
+    if (TIME_STATED.some((pattern) => pattern.test(timeText)) && !(visitors && onlyVisitorTimes(sentence, TIME_STATED, visitorText)) && !(featureTime && !CALL_TIME.test(text)) && !saysNot && !saysNo()) return "time_stated";
     // A span named only to say there's nothing on it ("I don't have anything on scheduling or turnaround times")
     // promises nothing; "won't take more than two weeks" and "within" still do.
     // A span that's the software's own (profile.check.timelineExempt: a booking tool's week of hours) is taken out
@@ -1079,21 +1193,29 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     let spanText = sentence;
     for (const exempt of profile.check.timelineExempt) spanText = spanText.replace(exempt, " ");
     const spanMatch = DURATION.exec(spanText) ?? TIMELINE_WORDS.exec(spanText);
-    // "No page here backs that $500 figure or a two week timeline" denies it.
-    const spanDenied = spanMatch !== null && (NEGATED.test(spanText.slice(Math.max(0, spanMatch.index - 60), spanMatch.index)) || /\bno (?:page|line|note)s?\b/i.test(spanText.slice(Math.max(0, spanMatch.index - 60), spanMatch.index))) && !/\b(?:no|not) (?:more|longer) than\b|\btakes?\b|\btaking\b|\btook\b|\bwithin\b/i.test(spanText);
+    // "No page here backs that $500 figure or a two week timeline" denies it, and so does a bare "no" governing
+    // every span ("Still no two week guarantee from me", "there's no set turnaround I can give you").
+    const spanDenied =
+      spanMatch !== null &&
+      (DENIED.test(spanText.slice(Math.max(0, spanMatch.index - 60), spanMatch.index)) ||
+        /\bno (?:page|line|note)s?\b/i.test(spanText.slice(Math.max(0, spanMatch.index - 60), spanMatch.index)) ||
+        everyMatchDeniedByNo(straight(spanText), [DURATION, TIMELINE_WORDS], noGovernsWords)) &&
+      !/\b(?:no|not) (?:more|longer) than\b|\btakes?\b|\btaking\b|\btook\b|\bwithin\b/i.test(spanText);
     if (spanMatch && !(visitors && onlyVisitorTimes(spanText, [DURATION, TIMELINE_WORDS], visitorText)) && !featureTime && !spanDenied) return "timeline";
     if (REPLY_TIME.test(text)) return "timeline";
     if (promisesUnsafely(text)) return "guarantee";
     // ...unless the sentence is one the pages themselves say, word for word (profile.check.clientCountAllowed).
     if (!profile.check.clientCountAllowed.has(sentence.trim()) && CLIENT_COUNT.some((pattern) => pattern.test(text))) return "outcome";
     if (COUNTED.test(text)) return "count";
-    if (OUTCOME_VERB.test(text) && OUTCOME_NOUN.test(text) && !NEGATED.test(text) && /\b(?:you|your|will|would|could|can|helps?|lets?)\b/i.test(text)) {
+    // An outcome word a bare "no" governs claims nothing ("open hours, no double-booking, automatic reminders").
+    const outcomeClaimed = () => !everyMatchDeniedByNo(text, [OUTCOME_VERB], noGovernsOutcome);
+    if (OUTCOME_VERB.test(text) && OUTCOME_NOUN.test(text) && !DENIED.test(text) && /\b(?:you|your|will|would|could|can|helps?|lets?)\b/i.test(text) && outcomeClaimed()) {
       return "outcome";
     }
     // A percentage on a result ("clients see a 30% increase in leads") is an
     // outcome however it's worded: the number rule can't catch it once the
     // site's pages use the same digits for something else (a 30 gallon tank).
-    if (OUTCOME_VERB.test(text) && OUTCOME_NOUN.test(text) && PERCENT.test(text) && !NEGATED.test(text)) return "outcome";
+    if (OUTCOME_VERB.test(text) && OUTCOME_NOUN.test(text) && PERCENT.test(text) && !DENIED.test(text) && outcomeClaimed()) return "outcome";
     // The site's own rules, in their order (profile.check.verdictRules): what the pages don't say about a payment method
     // or who owns what, a detail no page states, a product's prices. Those that bring a line come after those that
     // don't, and all of them before the false-contact rules below.
