@@ -174,10 +174,11 @@ calendar.
 | `defaultCallingCode` | | Country calling code (`"1"`) for a phone number typed without `+`. `801 555 0143` is sent as `+18015550143`. Default: the server's `defaultCallingCode` from its config. With neither, the `+` and country code are required. See **Phone numbers** below. |
 | `source` | | Attribution. Default: `?src=`, else the UTM tags, from the page URL. |
 | `onBooked(result)` | | Called once per booking with `{ booking, manageToken, manageUrl }`. |
-| `typeKey` | | Preselect a booking type when there are several. |
+| `typeKey` | | Preselect a booking type when there are several. A link's type (`initialType`, `?type=`) the server offers comes first. |
 | `title` | | Override the heading — e.g. `"Pick a time"` on a page that already pitches the call. |
 | `hideDescription` | | Leave the type's description out of the header, so a page that already says it doesn't repeat it. |
 | `initialStart` | | Open on this start (ISO), held, when it is one of the type's open times; otherwise the picker says it isn't open any more. Default: the page URL's `?start=`, read in the browser after load (the page stays static, with one canonical URL); `null` ignores the URL. |
+| `initialType` | | Open on this booking type when the server offers it (its config's list); anything else is ignored, and the page opens as it would without it. Default: the page URL's `?type=` (a type key's shape, or nothing), read in the browser after load; `null` ignores the URL. `<QuickBook>`'s "Finish on the booking page" link carries it beside `?start=`, so the time is checked on its own type. The visitor's own pick of a type still wins. |
 | `locale` | | Date/time formatting locale. Default `en-US` (the copy is English). |
 | `theme` | | `"auto"` (default, follows `prefers-color-scheme`), `"light"` or `"dark"`. |
 | `className`, `style` | | On the widget's root (`.aibk-root`). |
@@ -210,10 +211,12 @@ new way in.
   zone), and the form keeps what was typed.
 - **A hold refused for anything else** (too many tries, closed, the service
   down, offline): no form. The reason, and "Finish on the booking page", a link
-  to `fallbackHref?start=<the time>`, which `<BookingWidget>` opens on. Booking
+  to `fallbackHref?start=<the time>&type=<typeKey>`, which `<BookingWidget>`
+  opens on (the type only when it offers it). Booking
   requires a hold, so going on without one would only end in "time expired".
 - **A booking refused** the same way: the form stays as typed, with the reason
-  and the same link. No URL anywhere carries a name, an email or a phone number.
+  and the same link. No URL anywhere carries a name, an email or a phone number:
+  the start and the type's key are the only values a link here adds.
 - **A hold that lapsed** and was cleared is taken again once, at Confirm.
 - **The same form twice** (`already_booked`): the first one worked; it says
   where the confirmation is. Confirm is disabled while a booking is in flight.
@@ -490,7 +493,7 @@ zone math (`zonedParts`, `zoneOffsetMinutes`, `zoneDisplayName`,
 `startOfDateIn`), the hold countdown (`holdDeadline`, `formatCountdown`,
 `holdAnnouncement`), the form (`validateBookForm`, `normalizePhone`,
 `phoneProblem`, `normalizeCallingCode`, `buildBookRequest`, `sourceFromSearch`,
-`startFromSearch`), a few times to offer (`spreadOverDays`: the first open
+`startFromSearch`, `typeFromSearch`), a few times to offer (`spreadOverDays`: the first open
 start on each of the next days, a day in the host's zone; `@adminigloo/booking`
 runs a word-for-word copy, held to it by a parity test),
 email honesty (`emailsOn`, `reachHost`, `alreadyBookedMessage`,

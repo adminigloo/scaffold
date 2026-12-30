@@ -35,6 +35,7 @@ import {
   orderedMedia,
   sourceFromSearch,
   startFromSearch,
+  typeFromSearch,
   validateBookForm,
   type BookField,
   type BookFormValues,
@@ -114,8 +115,17 @@ export interface BookingWidgetProps {
   source?: string;
   /** Called once a booking is made (sandbox bookings included). */
   onBooked?: (result: BookResponse) => void;
-  /** Preselect this booking type. */
+  /** Preselect this booking type. A link's type (`initialType`, `?type=`) the server offers comes first. */
   typeKey?: string;
+  /**
+   * Open on this booking type when the booking server offers it (its
+   * config's list); anything else is ignored. Default: the page URL's
+   * `?type=`, read in the browser after load, which a chat card's "finish on
+   * the booking page" link carries beside `?start=` (the type that time
+   * belongs to). `null` ignores the URL. The visitor's own pick of a type
+   * still wins.
+   */
+  initialType?: string | null;
   /**
    * Open on this start (an ISO instant), held, as if the visitor had picked
    * it, when it is one of the type's open times; when it isn't, the picker
@@ -165,6 +175,9 @@ export function BookingWidget(props: BookingWidgetProps) {
   const [configState, setConfigState] = useState<ConfigState>({ status: "loading" });
   const [configReload, setConfigReload] = useState(0);
   const [chosenType, setChosenType] = useState<string | null>(null);
+  // The type a link asked for (?type=), read after load like ?start=, so the
+  // first paint is the same on the server and in the browser.
+  const [linkedType, setLinkedType] = useState<string | null>(null);
   const [zoneChoice, setZoneChoice] = useState<string | null>(null);
   const [browserZone] = useState(() => browserTimeZone());
   const [step, setStep] = useState<Step>("pick");
@@ -213,10 +226,22 @@ export function BookingWidget(props: BookingWidgetProps) {
     };
   }, [client, configReload]);
 
+  useEffect(() => {
+    if (props.initialType !== undefined || typeof window === "undefined") return;
+    setLinkedType(typeFromSearch(window.location.search) ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const config = configState.status === "ready" ? configState.config : null;
   const types = config?.types ?? [];
+  // A link's type only when the server offers it; otherwise it falls through to the preselected one.
+  const wantedType = props.initialType !== undefined ? props.initialType : linkedType;
   const type =
-    types.find((t) => t.key === chosenType) ?? types.find((t) => t.key === props.typeKey) ?? types[0] ?? null;
+    types.find((t) => t.key === chosenType) ??
+    (wantedType ? types.find((t) => t.key === wantedType) : undefined) ??
+    types.find((t) => t.key === props.typeKey) ??
+    types[0] ??
+    null;
   const media = type ? orderedMedia(type.media) : [];
   const medium: Medium | null = form.medium && media.includes(form.medium) ? form.medium : (media[0] ?? null);
   const sandbox = Boolean(props.sandbox || config?.sandbox);

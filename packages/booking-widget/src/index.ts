@@ -64,6 +64,7 @@ export {
   scrubSource,
   sourceFromSearch,
   startFromSearch,
+  typeFromSearch,
   toBookingError,
   validateBookForm,
   type BookField,

@@ -49,8 +49,9 @@ import type { BookingConfig, BookResponse, Medium, Slot } from "./types.js";
  * It talks to the same booking routes as <BookingWidget>, with the same
  * hold, honeypot and cross-site check, so it adds no new way in: nothing it
  * sends goes anywhere else, and no URL it builds carries anything a person
- * typed. The one link it adds a value to, the booking page's, carries only
- * the picked start (`?start=`), which <BookingWidget> reads to open on it.
+ * typed. The one link it adds values to, the booking page's, carries only
+ * the picked start and its type (`?start=…&type=…`), which <BookingWidget>
+ * reads to open on that time of that type.
  *
  * WHEN IT CAN'T BOOK HERE, IT SAYS SO AND HANDS OVER THE BOOKING PAGE. A
  * time taken meanwhile (`slot_taken`) brings fresh times from the slots
@@ -152,7 +153,7 @@ export interface QuickBookProps {
   typeKey: string;
   /** The times to offer, as ISO instants (a few, on different days). */
   times: readonly Slot[];
-  /** The booking page: "More times", and (with `?start=`) where to finish when this card can't. Same-site path or http(s) URL. */
+  /** The booking page: "More times", and (with `?start=` and `&type=`) where to finish when this card can't. Same-site path or http(s) URL. */
   fallbackHref: string;
   /** Formatting locale for dates and times. Default "en-US" (the copy is English). */
   locale?: string;
@@ -200,12 +201,18 @@ export function safeHref(href: string | null | undefined): string | null {
   return /^https?:\/\//i.test(value) ? value : null;
 }
 
-/** `href` with the picked start as `?start=` (the only value any link here carries), before any #fragment. */
-export function withStart(href: string, start: string): string {
+/**
+ * `href` with the picked start as `?start=` and, given, its booking type as
+ * `&type=` (the only values any link here carries), before any #fragment.
+ * <BookingWidget> opens on that time of that type (without the type, it
+ * checks the time against the page's preselected or first type).
+ */
+export function withStart(href: string, start: string, typeKey?: string): string {
   const hashAt = href.indexOf("#");
   const base = hashAt === -1 ? href : href.slice(0, hashAt);
   const hash = hashAt === -1 ? "" : href.slice(hashAt);
-  return `${base}${base.includes("?") ? "&" : "?"}start=${encodeURIComponent(start)}${hash}`;
+  const type = typeKey ? `&type=${encodeURIComponent(typeKey)}` : "";
+  return `${base}${base.includes("?") ? "&" : "?"}start=${encodeURIComponent(start)}${type}${hash}`;
 }
 
 /** "Tue, Mar 2 · 9:00 AM" for each time, with the zone's short name where two would read the same (a fall-back night). */
@@ -542,7 +549,7 @@ export function QuickBook(props: QuickBookProps) {
   const at = offered[0] ? new Date(offered[0].start) : new Date();
   const finishLink = (start: string | null) =>
     fallbackHref ? (
-      <a className="aibk-quick-finish" href={start ? withStart(fallbackHref, start) : fallbackHref} data-aibk-finish="">
+      <a className="aibk-quick-finish" href={start ? withStart(fallbackHref, start, props.typeKey) : fallbackHref} data-aibk-finish="">
         {copy.finish}
       </a>
     ) : null;

@@ -2,8 +2,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { BookingWidget } from "../BookingWidget.js";
-import type { Slot } from "../types.js";
-import { button, click, fakeServer, mount, submit, type, type FakeServer } from "./dom.js";
+import { typeFromSearch } from "../requests.js";
+import type { BookingConfig, Slot } from "../types.js";
+import { button, click, CONFIG, fakeServer, mount, submit, type, type FakeServer } from "./dom.js";
 
 /**
  * <BookingWidget> in a DOM, against a fake booking server. The first block
@@ -142,5 +143,94 @@ describe("?start= (a link that finishes a time picked elsewhere)", () => {
     const m = await mount(<BookingWidget baseUrl="/api/calls" />);
     expect(server.requests.map((r) => r.path)).toEqual(["/api/calls/v1/config", "/api/calls/v1/slots"]);
     await m.unmount();
+  });
+});
+
+describe("?type= (the type the linked time belongs to, beside ?start=)", () => {
+  const wanted = SLOTS[2]!.start;
+  const TWO_TYPES: BookingConfig = {
+    ...CONFIG,
+    types: [
+      CONFIG.types[0]!,
+      { key: "deep-dive", name: "Deep dive", description: "An hour on your project.", durationMinutes: 60, media: ["video"], minNoticeMinutes: 240, horizonDays: 21 },
+    ],
+  };
+  /** The type every slots request asked for, in order. */
+  const slotTypes = (s: FakeServer) => s.of("slots").map((r) => new URL(r.url, "https://example.com").searchParams.get("type"));
+  const pressedType = (root: ParentNode) => root.querySelector('.aibk-type[aria-pressed="true"] .aibk-type-name')?.textContent ?? null;
+
+  it("opens on that type when the server offers it: its slots asked from the first request, the linked time held on it", async () => {
+    window.history.replaceState({}, "", `/book?start=${encodeURIComponent(wanted)}&type=deep-dive`);
+    server = fakeServer(SLOTS, { config: TWO_TYPES });
+    const m = await mount(<BookingWidget baseUrl="/api/calls" defaultTimezone="America/Denver" />);
+    // Never the first type's slots first: the link's type is read before the config arrives.
+    expect(new Set(slotTypes(server))).toEqual(new Set(["deep-dive"]));
+    expect(server.of("hold").map((r) => r.body)).toEqual([{ type: "deep-dive", start: wanted }]);
+    expect(m.container.querySelector("[data-aibk-step]")?.getAttribute("data-aibk-step")).toBe("details");
+    await m.unmount();
+  });
+
+  it("with no ?start=, it opens the picker on that type; the visitor's own pick of a type still wins", async () => {
+    window.history.replaceState({}, "", "/book?type=deep-dive");
+    server = fakeServer(SLOTS, { config: TWO_TYPES });
+    const m = await mount(<BookingWidget baseUrl="/api/calls" />);
+    expect(pressedType(m.container)).toMatch(/^Deep dive/);
+    expect(slotTypes(server)).toEqual(["deep-dive"]);
+    expect(server.of("hold")).toHaveLength(0);
+    await click([...m.container.querySelectorAll<HTMLButtonElement>(".aibk-type")].find((b) => b.textContent?.startsWith("First call")) ?? null);
+    expect(pressedType(m.container)).toMatch(/^First call/);
+    expect(slotTypes(server).at(-1)).toBe("first-call");
+    await m.unmount();
+  });
+
+  it("comes before the page's preselected typeKey, but only when offered", async () => {
+    window.history.replaceState({}, "", "/book?type=deep-dive");
+    server = fakeServer(SLOTS, { config: TWO_TYPES });
+    const linked = await mount(<BookingWidget baseUrl="/api/calls" typeKey="first-call" />);
+    expect(pressedType(linked.container)).toMatch(/^Deep dive/);
+    await linked.unmount();
+    server.restore();
+    window.history.replaceState({}, "", "/book?type=retired-call");
+    server = fakeServer(SLOTS, { config: TWO_TYPES });
+    const preselected = await mount(<BookingWidget baseUrl="/api/calls" typeKey="deep-dive" />);
+    expect(pressedType(preselected.container)).toMatch(/^Deep dive/);
+    await preselected.unmount();
+  });
+
+  it("a type the server doesn't offer, or anything that isn't a type key, is ignored: the page opens as without it", async () => {
+    for (const junk of ["retired-call", "<script>", "-dash-first", "a".repeat(65), "deep dive", ""]) {
+      window.history.replaceState({}, "", `/book?start=${encodeURIComponent(wanted)}&type=${encodeURIComponent(junk)}`);
+      server = fakeServer(SLOTS, { config: TWO_TYPES });
+      const m = await mount(<BookingWidget baseUrl="/api/calls" />);
+      expect(pressedType(m.container), junk).toBeNull();
+      expect(new Set(slotTypes(server)), junk).toEqual(new Set(["first-call"]));
+      // The time is still tried, on the type the page opens on.
+      expect(server.of("hold").map((r) => r.body), junk).toEqual([{ type: "first-call", start: wanted }]);
+      await m.unmount();
+      server.restore();
+    }
+    server = null;
+  });
+
+  it("null ignores the URL; a prop wins over it", async () => {
+    window.history.replaceState({}, "", "/book?type=deep-dive");
+    server = fakeServer(SLOTS, { config: TWO_TYPES });
+    const ignored = await mount(<BookingWidget baseUrl="/api/calls" initialType={null} />);
+    expect(pressedType(ignored.container)).toMatch(/^First call/);
+    await ignored.unmount();
+    server.restore();
+    window.history.replaceState({}, "", "/book?type=first-call");
+    server = fakeServer(SLOTS, { config: TWO_TYPES });
+    const given = await mount(<BookingWidget baseUrl="/api/calls" initialType="deep-dive" />);
+    expect(pressedType(given.container)).toMatch(/^Deep dive/);
+    await given.unmount();
+  });
+
+  it("reads the URL only: a type key's shape, or nothing", () => {
+    expect(typeFromSearch("?start=2027-03-03T16%3A00%3A00.000Z&type=first-call")).toBe("first-call");
+    expect(typeFromSearch("?type=%20intro_30%20")).toBe("intro_30");
+    expect(typeFromSearch("?type=Deep-Dive")).toBe("Deep-Dive");
+    for (const junk of ["", "?type=", "?type=-x", "?type=a%20b", "?type=a%26b", `?type=${"a".repeat(65)}`, "?start=x"]) expect(typeFromSearch(junk), junk).toBeUndefined();
+    expect(typeFromSearch(`?type=${"a".repeat(64)}`)).toBe("a".repeat(64));
   });
 });

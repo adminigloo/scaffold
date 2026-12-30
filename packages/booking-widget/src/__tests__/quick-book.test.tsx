@@ -289,7 +289,7 @@ describe("QuickBook: everything else ends at the booking page, with nothing pers
     expect(m.container.querySelector("form")).toBeNull();
     const finish = m.container.querySelector<HTMLAnchorElement>("a[data-aibk-finish]")!;
     expect(finish.textContent).toBe("Finish on the booking page");
-    expect(finish.getAttribute("href")).toBe(`/book?start=${encodeURIComponent(SLOTS[0]!.start)}`);
+    expect(finish.getAttribute("href")).toBe(`/book?start=${encodeURIComponent(SLOTS[0]!.start)}&type=first-call`);
     expect(m.container.querySelector(".aibk-notice-error")).not.toBeNull();
     expect(status(m.container)).not.toBe("");
     expect(server.of("book")).toHaveLength(0);
@@ -307,7 +307,7 @@ describe("QuickBook: everything else ends at the booking page, with nothing pers
     expect(field(m.container, "name")?.value).toBe("Ada Lovelace");
     expect(m.container.querySelector("textarea")?.value).toBe("About a new site.");
     const finish = m.container.querySelector<HTMLAnchorElement>("form a[data-aibk-finish]")!;
-    expect(finish.getAttribute("href")).toBe(`/book?start=${encodeURIComponent(SLOTS[0]!.start)}`);
+    expect(finish.getAttribute("href")).toBe(`/book?start=${encodeURIComponent(SLOTS[0]!.start)}&type=first-call`);
     expect(m.container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
     noPersonalDataInUrls(m.container, server);
     await m.unmount();
@@ -469,12 +469,32 @@ describe("QuickBook: look and links", () => {
     expect(css).toContain(".aibk-root .aibk-input { font-size: 16px; }");
   });
 
-  it("links only to a same-site path or http(s), and adds nothing but the start", () => {
+  it("links only to a same-site path or http(s), and adds nothing but the start and its type", () => {
     expect(safeHref("/book")).toBe("/book");
     expect(safeHref("https://example.com/book")).toBe("https://example.com/book");
     for (const bad of ["javascript:alert(1)", "//evil.example/book", "/\\evil", " ", "/book\nx", null, undefined]) expect(safeHref(bad)).toBeNull();
     expect(withStart("/book", "2027-03-02T16:00:00.000Z")).toBe("/book?start=2027-03-02T16%3A00%3A00.000Z");
     expect(withStart("/book?src=chat#top", "2027-03-02T16:00:00.000Z")).toBe("/book?src=chat&start=2027-03-02T16%3A00%3A00.000Z#top");
+    expect(withStart("/book", "2027-03-02T16:00:00.000Z", "first-call")).toBe("/book?start=2027-03-02T16%3A00%3A00.000Z&type=first-call");
+    expect(withStart("/book?src=chat#top", "2027-03-02T16:00:00.000Z", "intro_30")).toBe("/book?src=chat&start=2027-03-02T16%3A00%3A00.000Z&type=intro_30#top");
+    // A key is encoded like any value: nothing in it can add a parameter or a fragment.
+    expect(withStart("/book", "2027-03-02T16:00:00.000Z", "a&b=c#d")).toBe("/book?start=2027-03-02T16%3A00%3A00.000Z&type=a%26b%3Dc%23d");
+    expect(withStart("/book", "2027-03-02T16:00:00.000Z", "")).toBe("/book?start=2027-03-02T16%3A00%3A00.000Z");
+  });
+
+  it("the finish link carries the card's own type; the link that carries no time carries nothing", async () => {
+    server = fakeServer(SLOTS);
+    server.on("hold", () => ({ status: 429, body: { error: { code: "rate_limited", message: "Too many tries." } } }));
+    const m = await mount(<QuickBook {...props({ fallbackHref: "/book?src=chat" })} />);
+    await click(timeButton(m.container, SLOTS[2]!.start));
+    const finish = m.container.querySelector<HTMLAnchorElement>("a[data-aibk-finish]")!;
+    const url = new URL(finish.getAttribute("href")!, "https://example.com");
+    expect(url.pathname).toBe("/book");
+    expect([...url.searchParams.keys()]).toEqual(["src", "start", "type"]);
+    expect(url.searchParams.get("start")).toBe(SLOTS[2]!.start);
+    expect(url.searchParams.get("type")).toBe("first-call");
+    expect(m.container.querySelector("a[data-aibk-more]")?.getAttribute("href")).toBe("/book?src=chat");
+    await m.unmount();
   });
 
   it("an unsafe fallback draws no link at all", async () => {

@@ -376,6 +376,24 @@ export function startFromSearch(search: string): string | undefined {
   return Number.isFinite(Date.parse(raw)) ? raw : undefined;
 }
 
+/**
+ * The `?type=` a link carries beside `?start=` (the booking type that time
+ * belongs to): a type key's shape (letters, digits, dashes and underscores,
+ * at most 64), or undefined for anything else. Whether it names a type the
+ * booking server OFFERS is the config's to say; this only reads the URL.
+ */
+export function typeFromSearch(search: string): string | undefined {
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(search);
+  } catch {
+    return undefined;
+  }
+  const raw = params.get("type")?.trim();
+  if (!raw || raw.length > 64 || !/^[a-z0-9][a-z0-9_-]*$/i.test(raw)) return undefined;
+  return raw;
+}
+
 /** `?src=` wins; else the UTM trio joined, e.g. "newsletter/email/october". */
 export function sourceFromSearch(search: string): string | undefined {
   let params: URLSearchParams;
