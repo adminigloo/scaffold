@@ -60,7 +60,7 @@ describe("the system prompt", () => {
   it("the rules text the leak check reads is the rules block and the never list, nothing else", () => {
     const rules = knowledge.agentRules();
     expect(rules.startsWith(PROFILE.prompt.rules)).toBe(true);
-    expect(rules).toContain("- Book, hold, move or confirm a call.");
+    expect(rules).toContain("- Book, hold, move or confirm a call, or say one is booked.");
     expect(rules).not.toContain("WHO YOU ARE");
     expect(rules).not.toContain("## About the shop");
   });

@@ -148,7 +148,7 @@ export function defaultCapabilities({ displayName, selfNoun, bookingPath, linkEx
     {
       id: "book",
       kind: "never",
-      prompt: "Book, hold, move or confirm a call. The visitor picks and confirms a time on the booking page themselves.",
+      prompt: "Book, hold, move or confirm a call, or say one is booked. The visitor picks and confirms a time themselves, never through you.",
       /**
        * "Book me in for Tuesday": a request to be booked, which gets this line
        * and the real open times. "Book the earliest available call", "confirm
@@ -208,7 +208,7 @@ export function defaultCapabilities({ displayName, selfNoun, bookingPath, linkEx
     {
       id: "contact",
       kind: "never",
-      prompt: `Send an email or message, pass a note to the ${selfNoun}, or say that someone will contact the visitor. Nothing typed in this chat reaches anyone.`,
+      prompt: `Send an email or message, pass a note to the ${selfNoun}, or say that someone will contact the visitor. Nothing asked in this chat reaches anyone.`,
       // Asked of the assistant only: "Crews text me when a job's done", "when you tell someone something wrong"
       // and "do you have someone who..." ask nothing of it, and would otherwise bring "I can't send messages".
       asked:
