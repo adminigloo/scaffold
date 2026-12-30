@@ -67,7 +67,7 @@ export function chatBooking(answers: Pick<Answers, "includeSiteAssistant" | "inc
 /**
  * `text` with `anchor` replaced, where it occurs EXACTLY once, or an error
  * naming the file. The overlay's files are copied as they are, and in-chat
- * booking changes three of them in a few named places: an overlay edit that
+ * booking changes four of them in a few named places: an overlay edit that
  * moves one of those places fails every plan that needs it, rather than
  * writing a project that is half wired.
  */
@@ -232,6 +232,43 @@ export function withBookingIntro(words: string): string {
     "nothing you type is kept here. Please don't share personal details in a question. " +
       "A call you book in the card under an answer goes to the booking system, with the name and email you give it there, as on the booking page.`,\n",
   );
+}
+
+/**
+ * The two vetted lines that say where a time is picked (src/assistant/lines.ts,
+ * `callTimes` and `book`) as the overlay has them: the booking page only, as
+ * every project without in-chat booking keeps them. The anchors
+ * withBookingLines replaces.
+ */
+export const BOOKING_PAGE_LINES = {
+  callTimes: "Open first-call times are on the booking page at /book: choose one there and confirm it. Until you confirm, nothing is booked.",
+  book: "I can't book a call or hold a time for you. Choose one of the open times on the booking page, then confirm it; nothing is booked before that.",
+} as const;
+
+/**
+ * ...and as a --booking project has them (create-app 0.51): the card under
+ * the answer books too, so they name it beside /book. The assistant itself
+ * still books and holds nothing, and `book` still says so first. The check
+ * sends the card with either line. Each passes the check unchanged and
+ * covers its own topic (src/__tests__/site-assistant-lines.test.ts here; the
+ * project's own src/assistant/__tests__/profile.test.ts there).
+ */
+export const CHAT_BOOKING_LINES = {
+  callTimes: "You can pick an open first-call time in the card under this answer, or on the booking page at /book, and confirm it there. Until you confirm, nothing is booked.",
+  book: "I can't book a call or hold a time for you myself. Pick one of the open times in the card under this answer, or on the booking page at /book, and confirm it; nothing is booked before that.",
+} as const;
+
+/** src/assistant/lines.ts with the two lines saying a time is picked and confirmed in the card or at /book. */
+export function withBookingLines(lines: string): string {
+  const file = "overlays/site-assistant/src/assistant/lines.ts";
+  const out = replaceOnce(
+    file,
+    lines,
+    `    callTimes: ${JSON.stringify(BOOKING_PAGE_LINES.callTimes)},\n`,
+    "    // In-chat booking (create-app 0.51, --booking): a time is picked and confirmed in the card or at /book.\n" +
+      `    callTimes: ${JSON.stringify(CHAT_BOOKING_LINES.callTimes)},\n`,
+  );
+  return replaceOnce(file, out, `    book: ${JSON.stringify(BOOKING_PAGE_LINES.book)},\n`, `    book: ${JSON.stringify(CHAT_BOOKING_LINES.book)},\n`);
 }
 
 /**

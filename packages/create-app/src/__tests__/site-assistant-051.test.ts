@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { capabilitiesFor, DEFAULT_ANSWERS, packagesFor, type Answers } from "../answers.js";
 import { planEmit, type EmitPlan } from "../emit.js";
-import { chatBooking, withBookableCard, withBookingIntro, withQuickBook } from "../site-assistant-emit.js";
+import { chatBooking, withBookableCard, withBookingIntro, withBookingLines, withQuickBook } from "../site-assistant-emit.js";
 import { upgradeNotesFor } from "../upgrade-notes.js";
 import { TEMPLATE_DIR } from "./configurations.js";
 import { DIGESTED, digestLines, planFor } from "./plan-digest.js";
@@ -65,6 +65,8 @@ const BOOKING_CHANGES = [
   "SCAFFOLD.md",
   "adminigloo.json",
   "src/assistant/launcher.ts",
+  // The two vetted lines that say where a time is picked: in the card or at /book (site-assistant-lines.test.ts).
+  "src/assistant/lines.ts",
   "src/components/SiteAssistantLauncher.tsx",
   "src/server/__tests__/site-assistant-booking.test.ts",
   "src/server/booking.ts",
@@ -190,13 +192,14 @@ describe("--site-assistant --booking, one business: the card books in place", ()
   });
 });
 
-describe("the three overlay edits are anchored: a moved anchor fails the plan loudly", () => {
+describe("the four overlay edits are anchored: a moved anchor fails the plan loudly", () => {
   const answers: Answers = { ...DEFAULT_ANSWERS, tenantNoun: "none", includeAi: true, includeSiteAssistant: true, includeBooking: true };
 
   it("each refuses a file without its anchor, naming the overlay file", () => {
     expect(() => withBookableCard("export const nothing = 1;\n", answers)).toThrow(/overlays\/site-assistant\/src\/server\/site-assistant\.ts/);
     expect(() => withQuickBook("export const nothing = 1;\n", answers)).toThrow(/SiteAssistantLauncher\.tsx/);
     expect(() => withBookingIntro("export const nothing = 1;\n")).toThrow(/launcher\.ts/);
+    expect(() => withBookingLines("export const nothing = 1;\n")).toThrow(/assistant\/lines\.ts/);
   });
 
   it("refuses a card builder whose stub changed, rather than leaving the old one beside the new", async () => {

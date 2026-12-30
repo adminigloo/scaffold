@@ -242,7 +242,7 @@ export function siteAssistantSection(answers: ProjectManifest["answers"]): strin
  */
 export const SITE_ASSISTANT_BOOKING_NOT_INCLUDED: readonly string[] = [
   SITE_ASSISTANT_NOT_INCLUDED[0]!,
-  "**The assistant booking anything itself.** The model never names, holds or books a time: the card does, through the booking page's API. The demo's vetted lines (src/assistant/lines.ts, `callTimes` and `book`) still say to choose a time on the booking page; make them yours with the rest of src/assistant/.",
+  "**The assistant booking anything itself.** The model never names, holds or books a time: the card does, through the booking page's API. The demo's vetted lines (src/assistant/lines.ts, `callTimes` and `book`) say a time is picked and confirmed in the card under the answer or at /book, and `book` that the assistant can't book one itself; make them yours with the rest of src/assistant/.",
   "**A transcript.** Nothing a visitor types into the chat is stored; the ledger row has the cost and no words.",
   SITE_ASSISTANT_NOT_INCLUDED[3]!,
 ];

@@ -505,9 +505,11 @@ hold a time, and a booked call shows on later cards with its manage link. A
 visitor's name and email never go into a chat request. With nothing to offer
 the card is the link-only one. A companies project stays link-only: booking
 there is per company, and the public assistant is the platform's own page.
-Every other `--site-assistant` project is 0.50.0's, byte for byte. The demo's
-vetted lines (`src/assistant/lines.ts`, `callTimes` and `book`) still say to
-choose a time on the booking page.
+The demo's vetted lines (`src/assistant/lines.ts`, `callTimes` and `book`) say
+a time is picked and confirmed in the card under the answer or at `/book`; the
+assistant still books nothing itself, and `book` says so first. Every other
+`--site-assistant` project is 0.50.0's, byte for byte, those two lines included
+(they name the booking page only).
 
 `pnpm dlx @adminigloo/create-app eject site-assistant` copies the installed
 package's source into `src/vendor/adminigloo/site-assistant/`, points every

@@ -103,7 +103,7 @@ import {
 import { renderDeploymentFeedback, renderFeedbackCron, renderFeedbackGlue } from "./feedback-emit.js";
 import { assistantChats, renderAssistantGlue, renderAssistantLauncherSlot, renderAssistantTools } from "./assistant-emit.js";
 import { renderAnalyticsCron, renderSiteAnalyticsSlot, renderWebsiteGlue, websitesQuota } from "./website-emit.js";
-import { chatBooking, renderSiteAssistantBookingTest, renderSiteAssistantSlot, withBookableCard, withBookingIntro, withQuickBook } from "./site-assistant-emit.js";
+import { chatBooking, renderSiteAssistantBookingTest, renderSiteAssistantSlot, withBookableCard, withBookingIntro, withBookingLines, withQuickBook } from "./site-assistant-emit.js";
 import { renderAnswerEngineGuide, renderIndexNowKeyRoute, renderIndexNowScript, renderSeoPackageModule, renderSeoRobots, renderSeoSitemap } from "./seo-emit.js";
 import {
   renderAppleIcon,
@@ -592,9 +592,9 @@ export async function planEmit(
     for (const [path, body] of bookingFiles(answers)) files.set(join(...path.split("/")), body);
   }
   // IN-CHAT BOOKING (create-app 0.51): --site-assistant with --booking, one
-  // business. Three of the site-assistant overlay's files, changed in named
-  // places (the card builder, the launcher's renderBooking, the intro), and a
-  // test of the card. Any other configuration has the overlay's files exactly
+  // business. Four of the site-assistant overlay's files, changed in named
+  // places (the card builder, the launcher's renderBooking, the intro, the two
+  // vetted lines that say where a time is picked), and a test of the card. Any other configuration has the overlay's files exactly
   // as they are: link-only. See site-assistant-emit.ts.
   if (chatBooking(answers)) {
     const at = (...segments: string[]): string => {
@@ -605,6 +605,7 @@ export async function planEmit(
     files.set(join("src", "server", "site-assistant.ts"), withBookableCard(at("src", "server", "site-assistant.ts"), answers));
     files.set(join("src", "components", "SiteAssistantLauncher.tsx"), withQuickBook(at("src", "components", "SiteAssistantLauncher.tsx"), answers));
     files.set(join("src", "assistant", "launcher.ts"), withBookingIntro(at("src", "assistant", "launcher.ts")));
+    files.set(join("src", "assistant", "lines.ts"), withBookingLines(at("src", "assistant", "lines.ts")));
     files.set(join("src", "server", "__tests__", "site-assistant-booking.test.ts"), renderSiteAssistantBookingTest(answers));
   }
   // Getting paid, part 1: Pay now on invoices — each company's own Stripe

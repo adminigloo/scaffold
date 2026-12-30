@@ -39,8 +39,9 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
     notes.push(
       "The public site assistant's card now books in place (booking 0.6's proposeCallTimes, booking-widget 0.7's <QuickBook>): " +
         "src/server/site-assistant.ts's siteAssistantCallTimes offers three of /book's open times on src/server/booking.ts's new bookingContext(), " +
-        "src/components/SiteAssistantLauncher.tsx draws <QuickBook> over /api/calls for it, and src/assistant/launcher.ts's intro and the privacy page's " +
-        "chat paragraph say where a booking's name and email go. If you edited any of them, fold their .new: until site-assistant.ts and the launcher both have it, the card stays link-only. " +
+        "src/components/SiteAssistantLauncher.tsx draws <QuickBook> over /api/calls for it, src/assistant/launcher.ts's intro and the privacy page's " +
+        "chat paragraph say where a booking's name and email go, and src/assistant/lines.ts's `callTimes` and `book` lines say a time is picked and confirmed in the card or at /book. " +
+        "If you edited any of them, fold their .new: until site-assistant.ts and the launcher both have it, the card stays link-only. " +
         "src/server/__tests__/site-assistant-booking.test.ts is new.",
     );
   }
