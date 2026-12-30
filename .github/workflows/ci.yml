@@ -284,7 +284,7 @@ jobs:
         run: node .github/scripts/report-job-failure.mjs "what the published API gained and lost"
 
   generate:
-    name: generate a project (${{ matrix.id }}), build it, and run its suite
+    name: generate a project, build it, and run its suite
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: check
@@ -295,24 +295,6 @@ jobs:
     permissions:
       contents: read
       packages: read
-
-    # TWO PROJECTS, because the public site assistant is written two ways
-    # (create-app 0.51). `full` is a companies project with the assistant's
-    # link-only card (every --site-assistant project but one is that one).
-    # `chat-booking` is the one that differs: one business with --booking,
-    # where the card books in place — the card builder on proposeCallTimes,
-    # <QuickBook> in the launcher. Both are otherwise the full shape, so every
-    # step below (the live Stripe key, the 14-table migration) applies to each.
-    # Each runs only when the generator changed, as before; together they are
-    # twice this job's minutes.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - id: full
-            flags: --model both --admin full --ai --site-assistant --email --feedback
-          - id: chat-booking
-            flags: --tenant-noun none --model both --admin full --ai --site-assistant --booking --email --feedback
 
     # `shell: bash` rather than the default, and the difference is `pipefail`.
     # GitHub runs an unqualified `run:` as `bash -e`, where `cmd | tee log`
@@ -355,6 +337,19 @@ jobs:
 
     env:
       APP_DIR: /tmp/e2e/e2e-app
+      # ONE PROJECT, so this job's Actions minutes stay what they were (the
+      # org's monthly budget is small, and ran out once). It is the one
+      # --site-assistant configuration whose output differs from create-app
+      # 0.50.0's (0.51): one business with --booking, where the assistant's
+      # card books in place (the card builder on proposeCallTimes, <QuickBook>
+      # in the launcher, the vetted lines that name the card). Every other
+      # --site-assistant project, the companies shape with its link-only card
+      # among them, is held to 0.50.0's own output file by file in the unit
+      # suite (create-app's site-assistant-051.test.ts), and the nightly
+      # generator matrix still generates other shapes. Otherwise the full
+      # shape, so every step below (the live Stripe key, the 14-table
+      # migration) applies.
+      GENERATE_FLAGS: --tenant-noun none --model both --admin full --ai --site-assistant --booking --email --feedback
 
     steps:
       - uses: actions/checkout@v4
@@ -388,7 +383,7 @@ jobs:
         run: |
           mkdir -p /tmp/e2e && cd /tmp/e2e
           node "$GITHUB_WORKSPACE/packages/create-app/dist/index.js" \
-            e2e-app --yes ${{ matrix.flags }} \
+            e2e-app --yes $GENERATE_FLAGS \
             2>&1 | tee "$RUNNER_TEMP/generate.log"
 
       - name: Install the generated project
@@ -643,7 +638,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: generated-e2e-app-${{ matrix.id }}
+          name: generated-e2e-app
           if-no-files-found: warn
           retention-days: 7
           path: |
@@ -661,5 +656,5 @@ jobs:
           STEPS: ${{ toJSON(steps) }}
           LOG_DIR: ${{ runner.temp }}
           REPRODUCE: |
-            node scripts/verify-generated.mjs /tmp/verify e2e-app -- ${{ matrix.flags }}
-        run: node .github/scripts/report-job-failure.mjs "generate a project (${{ matrix.id }}), build it, and run its suite"
+            node scripts/verify-generated.mjs /tmp/verify e2e-app -- ${{ env.GENERATE_FLAGS }}
+        run: node .github/scripts/report-job-failure.mjs "generate a project, build it, and run its suite"
