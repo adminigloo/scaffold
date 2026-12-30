@@ -25,7 +25,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DEFAULT_ANSWERS, type Answers } from "../answers.js";
@@ -52,8 +52,17 @@ export const DIGESTED: Readonly<Record<string, Answers>> = {
 export function masked(path: string, text: string): string {
   let out = text.replace(/(@adminigloo\/[a-z0-9-]+(?:"|`)?:?\s*"?)\^\d+\.\d+\.\d+/g, "$1^x.y.z");
   if (path === ".env.local") out = out.replace(/^([A-Z0-9_]*SECRET=).+$/gm, "$1(random)");
+  // The generator's own version ("Made by create-app 0.51.0", adminigloo.json's generator) moves with
+  // every release; it reads as the release the digests were taken from, so nothing else may move.
+  if (GENERATOR_STAMPED.has(path)) out = out.split(GENERATOR_VERSION).join(DIGEST_RELEASE);
   return out;
 }
+
+/** The create-app release the stored digests were taken from. */
+export const DIGEST_RELEASE = "0.50.0";
+/** The files that print the generator's own version. */
+const GENERATOR_STAMPED = new Set(["README.md", "SCAFFOLD.md", "adminigloo.json"]);
+const GENERATOR_VERSION: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 
 /** `<hash>  <path>` per file, sorted by path. */
 export function digestLines(plan: EmitPlan): string[] {
