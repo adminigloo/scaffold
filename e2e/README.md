@@ -574,6 +574,45 @@ call (`fixtures/assistant-scenario-server.ts`, on a free port the system picks).
 
 Needs `packages/assistant`, `packages/assistant-widget` and `packages/ai` built.
 
+## What `site-assistant-booking.spec.ts` proves
+
+In-chat booking as a `--site-assistant --booking` project has it (create-app
+0.51). The launcher is the GENERATED one: `fixtures/site-assistant-booking-server.ts`
+runs create-app's `planEmit` for a one-business project and bundles its
+`src/components/SiteAssistantLauncher.tsx` (the `renderBooking` and the
+`<QuickBook>` props as written) with `@adminigloo/assistant-widget`'s and
+`@adminigloo/booking-widget`'s source. The chat is `@adminigloo/site-assistant`'s
+real route with the generated demo profile and its honesty check, and a FAKE
+model (`@adminigloo/provider`'s `fakeProvider`: never a real call). The booking
+API is faked in the spec with `page.route`. At 390 and 1280:
+
+- Asking for a call brings the card: the type and its length, three times in
+  the visitor's zone, stacked in one column (container queries: the chat
+  column is narrow at any window width). A pick holds the time and opens the
+  form, saying so through the panel's live region; the inputs are 16px or
+  more. Name, email, Confirm: the booking server's own confirmation. Asked
+  again ("Show me more times"), the new card shows "You're booked for …"
+  with the manage link, not new times, and no second hold is taken.
+- axe (WCAG 2.x AA) finds nothing in the chat at the card, the form and the
+  confirmation; nothing scrolls sideways.
+- Keyboard only (1280): Tab to the launcher, type the question, Tab to a time,
+  Enter; focus moves to the held time's heading, then Name, Email, and Enter
+  in the card books it without sending anything to the chat; focus lands on
+  "You're booked".
+- With `prefers-reduced-motion`, nothing under the launcher animates or
+  transitions, at rest, with the form and at the confirmation (the control:
+  without it, the chat does). This caught the launcher frame still rising
+  under reduced motion (assistant-widget 0.5's fix).
+- No chat request's body carries the name, the email, the hold token or the
+  manage token, and has nothing but the chat wire's fields; every request the
+  page makes is to its own origin, and every API call is the chat route or
+  `/api/calls/v1/…`. The booking request carries the name and email, the
+  hold token, `source: "assistant"` and the visitor's zone.
+
+Bundles the workspace's SOURCE, so only `packages/ai` must be built (the
+route's cost reader imports it). The generated files and bundles are written
+under `test-results/.site-assistant-booking/`.
+
 ## What `estimator-widget.spec.ts` proves
 
 `@adminigloo/estimator-widget` on its own, against a fake server answered with
