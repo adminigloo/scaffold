@@ -19,7 +19,7 @@
  *
  * TO WRITE THE 0.50.0 DIGESTS AGAIN (never to make a failing test pass: only
  * for the record of what 0.50.0 generated, from 0.50.0's own source, e.g. a
- * checkout of 01225f8):
+ * checkout of 82152db, this repository's create-app 0.50.0 release):
  *
  *   pnpm exec tsx src/__tests__/plan-digest.ts --write <dir>
  */
