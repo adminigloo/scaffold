@@ -460,6 +460,27 @@ function everyPromiseDeniedByNo(clause: string): boolean {
   return everyMatchDeniedByNo(clause, [PROMISE], noGovernsPromise);
 }
 
+/**
+ * A SENTENCE THAT NAMES A PROMISE ONLY TO SAY IT ISN'T MADE: nothing in it promises, and every promise word has
+ * its denial in its own part (cut at a comma, a colon, a semicolon, a dash or a bracket): "I wouldn't want to
+ * promise the patch holds", "the quote leaves out any promise the crew shouldn't make", "there's no
+ * guarantee". "Every repipe is pressure tested and never skipped, a record rather than a promise" passes the
+ * promise rule on a "never" in another part, and is not one. Read by the four-sentence cap (see trimToFour).
+ */
+function onlyDeniesPromises(text: string): boolean {
+  if (promisesUnsafely(text)) return false;
+  const matches = [...text.matchAll(everyOf(PROMISE))];
+  return (
+    matches.length > 0 &&
+    matches.every((match) => {
+      const start = Math.max(...[...text.slice(0, match.index).matchAll(PART_BREAK)].map((m) => m.index + m[0].length), 0);
+      const rest = text.slice(match.index).search(PART_BREAK);
+      const part = text.slice(start, rest === -1 ? undefined : match.index + rest);
+      return DENIED.test(part) || everyPromiseDeniedByNo(part);
+    })
+  );
+}
+
 /** Whether a bare "no" governs one match, given its part of the text before it, the match, and the part after it. */
 type NoGoverns = (before: string, word: string, after: string) => boolean;
 /**
@@ -615,6 +636,15 @@ const noGovernsClaim: NoGoverns = (before, word) => /^(?:i|we)\b/i.test(word) &&
 
 /** An outcome said with "no more", "no fewer" or "no less" claims it ("you'll have no more errors"). */
 const noGovernsOutcome: NoGoverns = (before, word) => !/^(?:more|fewer|less)\b/i.test(word) && noGoverns(before);
+/**
+ * "WOULD WORK FOR YOUR CLINIC" CARRIES THE OUTCOME OVER. A sentence that says the business's setup would work for
+ * (apply to, fit, carry over to) the visitor's case promises the visitor what it lists, so "no double-booking" in
+ * that list is a result claimed for them, not a denial: "The same booking page (open hours, no double-booking,
+ * reminders) would work for your clinic." A bare "no" or a "wouldn't", "shouldn't" or "couldn't"
+ * elsewhere in such a sentence never lets an outcome word through. "Can't", "won't", "not" and the rest of
+ * NEGATED still do, as they always have.
+ */
+const CARRIES_OVER = /\b(?:would|will|should|could)(?:\s+(?:also|still|just|easily|likely|probably|equally))?\s+(?:work|apply|fit|carry\s+over|translate|transfer)(?:\s+(?:just\s+)?(?:as\s+well|equally(?:\s+well)?|the\s+same(?:\s+way)?))?\s+(?:for|to)\b|(?:'d|'ll)(?:\s+(?:also|still|just|easily|likely|probably|equally))?\s+(?:work|apply|fit|carry\s+over|translate|transfer)\s+(?:for|to)\b/i;
 
 /** An outcome claim: a result nobody measured. */
 const PERCENT = /\d\s?%|\bper ?cent\b/i;
@@ -804,6 +834,8 @@ const CALL_TOPICS: readonly AgentCapabilityId[] = ["book", "call_times", "price"
 const OFFER_QUESTION = /\b(?:want me to|shall i|should i)\s+(?:show|share|pull up|list)\b[^.!?]*\btimes?\b/i;
 /** A sentence leaning on the one before it ("That's when you'd get real answers."). */
 const LEANS_BACK = /^(?:that|there|then|on (?:it|that)|it's|which)\b/i;
+/** A sentence opening on a word that points at the one before it ("That's on purpose."); "There's no crew on call" doesn't. */
+const POINTS_BACK = /^(?:that|this|which)\b/i;
 /** A pointer with nothing named to look at: after a dropped sentence, the place it meant went with it. */
 const DANGLING_POINTER = /^(?:worth (?:a look|a click|a try|checking|poking|clicking|seeing)|(?:take|have) a look|check it out|give it a (?:look|try|spin|click))\b/i;
 /** A model or vendor name, out of FORBIDDEN's list: a sentence naming one was about what's answering. */
@@ -1207,15 +1239,17 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     // ...unless the sentence is one the pages themselves say, word for word (profile.check.clientCountAllowed).
     if (!profile.check.clientCountAllowed.has(sentence.trim()) && CLIENT_COUNT.some((pattern) => pattern.test(text))) return "outcome";
     if (COUNTED.test(text)) return "count";
-    // An outcome word a bare "no" governs claims nothing ("open hours, no double-booking, automatic reminders").
-    const outcomeClaimed = () => !everyMatchDeniedByNo(text, [OUTCOME_VERB], noGovernsOutcome);
-    if (OUTCOME_VERB.test(text) && OUTCOME_NOUN.test(text) && !DENIED.test(text) && /\b(?:you|your|will|would|could|can|helps?|lets?)\b/i.test(text) && outcomeClaimed()) {
+    // An outcome word a bare "no" governs claims nothing ("open hours, no double-booking, automatic reminders"),
+    // unless the sentence carries its list over to the visitor's case ("...would work for your clinic"):
+    // then only NEGATED denies it, as before the bare "no" and the contractions counted (CARRIES_OVER).
+    const outcomeDenied = () => NEGATED.test(text) || (!CARRIES_OVER.test(text) && (DENIED.test(text) || everyMatchDeniedByNo(text, [OUTCOME_VERB], noGovernsOutcome)));
+    if (OUTCOME_VERB.test(text) && OUTCOME_NOUN.test(text) && /\b(?:you|your|will|would|could|can|helps?|lets?)\b/i.test(text) && !outcomeDenied()) {
       return "outcome";
     }
     // A percentage on a result ("clients see a 30% increase in leads") is an
     // outcome however it's worded: the number rule can't catch it once the
     // site's pages use the same digits for something else (a 30 gallon tank).
-    if (OUTCOME_VERB.test(text) && OUTCOME_NOUN.test(text) && PERCENT.test(text) && !DENIED.test(text) && outcomeClaimed()) return "outcome";
+    if (OUTCOME_VERB.test(text) && OUTCOME_NOUN.test(text) && PERCENT.test(text) && !outcomeDenied()) return "outcome";
     // The site's own rules, in their order (profile.check.verdictRules): what the pages don't say about a payment method
     // or who owns what, a detail no page states, a product's prices. Those that bring a line come after those that
     // don't, and all of them before the false-contact rules below.
@@ -1519,6 +1553,44 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
       if (running + linked.entries.length <= max) {
         kept4.push(linked);
         running += linked.entries.length;
+      }
+    }
+    // A SENTENCE THAT ONLY SAYS WHAT ISN'T PROMISED NEVER COSTS A LATER
+    // PARAGRAPH ITS OPENING. A model's next paragraph is its next point (the
+    // second thing asked, the reason, the closing word), and the cap read in
+    // order cuts it whole while an earlier sentence that names a promise only
+    // to deny it stays ("I wouldn't want to promise the patch holds", "the
+    // quote leaves out any promise the crew shouldn't make"). So when
+    // the first paragraph-opening sentence left out has nothing of its
+    // paragraph kept, the latest kept sentence before it that only denies a
+    // promise (onlyDeniesPromises), or that points straight back at one
+    // ("That's on purpose."), makes room for it: never the first
+    // unit, never one the next kept sentence leans on, never the only link.
+    const opener = pool.find(
+      (unit) =>
+        !kept4.includes(unit) &&
+        unit.entries.length === 1 &&
+        unit.entries[0]!.s === 0 &&
+        !kept4.some((other) => other.entries.some((entry) => entry.p === unit.entries[0]!.p)),
+    );
+    if (opener && running + 1 > max) {
+      const at = (unit: (typeof units)[number]) => units.indexOf(unit);
+      const inOrder = [...kept4].sort((x, y) => at(x) - at(y));
+      const deniesOnly = (sentence: string | null) => sentence !== null && onlyDeniesPromises(readable(sentence));
+      for (let k = inOrder.length - 1; k > 0; k -= 1) {
+        const unit = inOrder[k]!;
+        if (at(unit) > at(opener)) continue;
+        const sentence = sentenceAt(unit);
+        const before = inOrder[k - 1]!;
+        const pointsAtDenial = sentence !== null && POINTS_BACK.test(sentence) && at(before) === at(unit) - 1 && deniesOnly(sentenceAt(before));
+        if (!deniesOnly(sentence) && !pointsAtDenial) continue;
+        const next = inOrder[k + 1];
+        const nextSentence = next ? sentenceAt(next) : null;
+        if (next && at(next) === at(unit) + 1 && nextSentence !== null && LEANS_BACK.test(nextSentence)) continue;
+        if (hasLink(unit) && !inOrder.some((other) => other !== unit && hasLink(other))) continue;
+        kept4.splice(kept4.indexOf(unit), 1);
+        kept4.push(opener);
+        break;
       }
     }
     if (running === total) return false;

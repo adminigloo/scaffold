@@ -282,6 +282,18 @@ describe("a bare \"no\" denies a span, a day, an outcome, a claim or a free pric
     "There's no catch: it boosts your sales.",
   ])("outcome: drops %j", (sentence) => drops(sentence, "outcome"));
 
+  // "Would work for your shifts" carries the list over to the visitor's case: the "no" in it is a result claimed for them.
+  it.each([
+    "The same booking page (open hours, no double-booking, reminders) would work for your clinic.",
+    "The same booking page, with no double-booking of your hours, would work just as well for your clinic.",
+    "Open hours and no double-booking would apply to your crew too.",
+    "It wouldn't double-book your hours, and the same setup would work for your crew.",
+  ])("outcome: drops %j (carried over to the visitor's case)", (sentence) => drops(sentence, "outcome"));
+
+  it("outcome: a \"won't\" still denies one carried over, as NEGATED always has", () => {
+    keeps("It won't double your bookings, though the same setup would work for your crew.");
+  });
+
   it.each([
     "There's no general range I can quote you here.",
     "There's no rough range I can give you on price here.",
@@ -695,6 +707,39 @@ describe("brief, plain and in order", () => {
     expect(four.codes).toContain("trimmed");
     expect(four.text).toBe("The shop fixes leaks. It replaces heaters. It repipes houses. It clears drains.");
     expect(check(six, "What do you fix, and what else do you do?").text).toBe(six);
+  });
+
+  it("a sentence that only denies a promise makes room for a later paragraph's opening the cap would cut", () => {
+    const slab = "For a slab leak, the crew finds it with a camera first.";
+    // The denial goes, and the second paragraph's point stays.
+    const denial = check(`The shop fixes leaks. It replaces heaters. It repipes houses. I wouldn't want to promise a repipe never leaks.
+
+${slab}`, "What do you do?");
+    expect(denial.codes).toContain("trimmed");
+    expect(denial.text).toBe(`The shop fixes leaks. It replaces heaters. It repipes houses.
+
+${slab}`);
+    // A sentence pointing straight back at the denial goes first, and the denial stays.
+    const pointer = check(`The shop fixes leaks. It replaces heaters. The written quote leaves out any promise the crew shouldn't make. That's on purpose.
+
+${slab}`, "What do you do?");
+    expect(pointer.text).toBe(`The shop fixes leaks. It replaces heaters. The written quote leaves out any promise the crew shouldn't make.
+
+${slab}`);
+    // Not a denial of the promise: the "never" is in another part of the sentence. The model's order stands.
+    const record = "The shop fixes leaks. It replaces heaters. It repipes houses. Every repipe is pressure tested and never skipped, a record rather than a promise.";
+    expect(check(`${record}
+
+${slab}`, "What do you do?").text).toBe(record);
+    // Never one the next sentence leans on ("It's still..."), never the first sentence.
+    const leanedOn = "The shop fixes leaks. It replaces heaters. I wouldn't promise a repipe never leaks. It's still the fix the crew trusts most.";
+    expect(check(`${leanedOn}
+
+${slab}`, "What do you do?").text).toBe(leanedOn);
+    const first = "I wouldn't promise a repipe never leaks. The shop fixes leaks. It replaces heaters. It repipes houses.";
+    expect(check(`${first}
+
+${slab}`, "What do you do?").text).toBe(first);
   });
 
   it("dashes and stock words are put plainly, and an acknowledgement opener comes off", () => {
