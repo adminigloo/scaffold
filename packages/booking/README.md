@@ -563,6 +563,31 @@ The code is advertised in the config, so the widget checks numbers the same way.
 value that isn't a one-to-three-digit calling code throws when the handlers are
 created, and an empty string means unset. Hosts' own numbers always need the `+`.
 
+## A few times to propose, outside the booking page (0.6)
+
+For a card somewhere else on the site (a chat's answer, say): the booking
+page's own open times for one type, spread to the first open start on each of
+the next days, a day in the host's zone (the config's `hostTimezone`). The same
+`listOpenSlots` and the host's real calendar; read-only, no hold, no email.
+
+```ts
+import { proposeCallTimes } from "@adminigloo/booking";
+
+const proposed = await proposeCallTimes(ctx, { count: 3 }); // or { typeKey: "intro", count: 3 }
+// { type: { key, name, durationMinutes, ... }, slots: [{ start, end }, ...], hostTimezone, busySync } | null
+```
+
+It never throws. Nothing bookable (no active type with a host, an unknown or
+retired `typeKey`), a database that can't be read, or a missing tenant: `null`,
+and the caller shows its link-only card. A type with nothing open comes back
+with `slots: []`. A calendar that can't be read leaves internal bookings only
+(`busySync: "degraded"`), as the booking page does. Whether the business is
+taking bookings at all (the handlers' `admit`) is the app's to ask first.
+
+`spreadOverDays(slots, { zone, count })` is exported too. It is a word-for-word
+copy of `@adminigloo/booking-widget`'s (which the widget's `<QuickBook>` uses for
+fresh times after one is taken), held to it by a parity test and the same cases.
+
 ## Staff admin calls
 
 Every admin function takes a `BookingContext` (`{ db, tenantId, now?, busySource?,

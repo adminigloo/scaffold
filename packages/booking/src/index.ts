@@ -20,6 +20,8 @@
  *   sandbox     a per-visitor sandbox around the handlers, cookie to tenant, fenced
  *   emails      the booking emails as plain data, and their variables from onEvent
  *   emails-html the same emails designed (HTML + plain text) and the invite.ics to attach (0.5)
+ *   propose     a few open times for a card outside the booking page, one a day (0.6)
+ *   spread      spreadOverDays, the widget's pure function copied word for word (0.6)
  *   address     is a host on the public internet? (the busy reader's SSRF fence)
  *   permissions the `booking.*` staff permission fragment
  */
@@ -58,6 +60,8 @@ export * from "./services/admin.js";
 export * from "./services/resend.js";
 export * from "./services/maintenance.js";
 export * from "./services/reminders.js";
+export * from "./services/propose.js";
+export { spreadOverDays } from "./spread.js";
 export type {
   BookingActor,
   BookingEventKind,
