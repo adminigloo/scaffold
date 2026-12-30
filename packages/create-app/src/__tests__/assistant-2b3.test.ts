@@ -70,7 +70,7 @@ describe("packages, overlays and versions", () => {
     // The release line, not the patch (0.9.1 took ai 0.3's "feature" limit; 0.10 adds forgetTenant;
     // 0.11 records who wrote each version, for ensureSection and the editor's "Use the default text"; 0.12 moves the model seam to @adminigloo/provider and re-exports it).
     expect(versions.assistant).toMatch(/^0\.12\.\d+$/);
-    expect(versions["assistant-widget"]).toMatch(/^0\.4\.\d+$/); // the 0.4 line (the public panel and launcher; a patch may move it)
+    expect(versions["assistant-widget"]).toMatch(/^0\.5\.\d+$/); // the 0.5 line (0.4's public panel and launcher, and renderBooking; a patch may move it)
     expect(versions.ai).toMatch(/^0\.5\.\d+$/); // 0.4 adds forgetTenant; 0.5 adds mayCallModels ("the key pays only for the live site").
   });
 });

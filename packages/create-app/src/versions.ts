@@ -265,7 +265,9 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // card, and the settings screen (./admin) the company pages mount.
   // 0.4.0: the public panel and launcher (./site) the site assistant's
   // launcher draws (--site-assistant, create-app 0.50).
-  "assistant-widget": "0.4.0",
+  // 0.5.0: renderBooking and the panel's booking context (in-chat booking);
+  // pinned in step with the release that makes it, nothing emitted uses it yet.
+  "assistant-widget": "0.5.0",
   // create-app 0.50: first installed with --site-assistant. `provider` is
   // the model seam the public route calls through (./anthropic) and the fake
   // the project's tests answer with (./testing); `site-assistant` is the
@@ -276,6 +278,8 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // create-app 0.50; ^0.1.0 would leave a new project on the line before it.
   // 0.3.0: the voice kit's majority mode (each case answered by three
   // stand-ins, graded by its majority), its minor released beside this pin.
+  // site-assistant 0.3.0 also carries the call-times card's optional `booking`
+  // field, released beside create-app 0.51; the emitted card builder doesn't set it yet.
   provider: "0.1.1",
   "site-assistant": "0.3.0",
   // 0.6.0 for the onEvent producer hook (optional, so the emitted route
@@ -560,12 +564,16 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // the invite.ics to attach); the text templates are unchanged.
   // 0.5.1: the emailed invite asks the guest to reply (PARTSTAT=NEEDS-ACTION;
   // RSVP=TRUE); 0.5.0's form showed "Unable to load event" in Gmail.
-  booking: "0.5.3",
+  // 0.6.0: proposeCallTimes and spreadOverDays (a few open times for a card
+  // outside the booking page); no handler or wire change.
+  booking: "0.6.0",
   // 0.2.0: the fetch adapter over booking 0.2's admin routes, the honeypot and
   // the "closed" sentence; pinned in step with the workspace.
   // 0.3.0: title={false} on the calls screen (create-app 0.36).
   // 0.4.0 (polish 3): `<BookingAdmin actionsInHeader>` — the calls page puts "Open the booking page" in its own header.
-  "booking-widget": "0.6.1",
+  // 0.7.0: <QuickBook>, BookingWidget's ?start= (initialStart) and
+  // spreadOverDays; the emitted booking page is unchanged by them.
+  "booking-widget": "0.7.0",
   // First release (the customer list): one customer list per company —
   // find-or-create, the links every feature's glue writes, the timeline,
   // merge, CSV import and export, the directory seam, the backfill, the
