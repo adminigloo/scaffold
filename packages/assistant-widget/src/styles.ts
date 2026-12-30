@@ -303,6 +303,9 @@ a.aia-link-chip:hover { border-color: var(--aia-accent); background: var(--aia-a
 .aia-card-type { font-weight: 600; }
 .aia-card-note { font-size: 12.5px; color: var(--aia-muted); }
 .aia-card-times .aia-btn { justify-self: start; }
+.aia-card-book { min-width: 0; }
+.aia-booked { padding: 10px 12px; display: grid; gap: 4px; border: 1px solid var(--aia-line); border-radius: 12px; background: var(--aia-surface); font-size: 14px; }
+.aia-booked a { color: var(--aia-accent); font-weight: 600; justify-self: start; }
 .aia-public .aia-msg, .aia-public .aia-ended, .aia-public .aia-error, .aia-public .aia-followups { animation: aia-rise .16s ease-out; }
 @keyframes aia-rise { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {

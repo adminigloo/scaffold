@@ -38,6 +38,14 @@ export interface SiteAssistantCopy {
   callTimesNote: string;
   callTimesNone: string;
   callTimesCta: string;
+  /** Under a card that books in place (`renderBooking`), the newest one: what a pick does. */
+  callTimesBookingNote: string;
+  /** After Start a new chat, the booking made before it, kept: "You're booked for …". */
+  bookedKept: (when: string) => string;
+  /** The kept booking's link to its manage page. */
+  bookedManage: string;
+  /** The kept booking when this page never saw its manage link. */
+  bookedByEmail: string;
   /** The sentence for each failure code when the server sent none. */
   errors: Record<SiteAssistantFailureCode, string>;
 }
@@ -86,6 +94,10 @@ export const DEFAULT_SITE_COPY: SiteAssistantCopy = {
   callTimesNote: "Shown in your time zone. Pick and confirm one on the booking page.",
   callTimesNone: "No open times just now; the booking page has the latest.",
   callTimesCta: "Book a time",
+  callTimesBookingNote: "Shown in your time zone. Pick one and it's held for 10 minutes while you add your name and email. Nothing is booked until you confirm.",
+  bookedKept: (when) => `You're booked for ${when}.`,
+  bookedManage: "Manage or move it",
+  bookedByEmail: "Your confirmation email has the link to manage or move it.",
   errors: PUBLIC_ERROR_COPY,
 };
 

@@ -22,6 +22,21 @@ import type { CallTimesCardWire, SiteAssistantCardWire, SiteAssistantLinkWire, S
  * `renderCard`, or the built-in `CallTimesCard` draws the one kind the wire
  * knows.
  *
+ * BOOKING IN THE CARD (0.5). A call-times card that carries `booking`
+ * (`{ typeKey }`) can be booked in place: the built-in card hands it to the
+ * host's `renderBooking` (say, @adminigloo/booking-widget's `<QuickBook>`; this
+ * package depends on no booking code), with a context the panel keeps. Only
+ * the NEWEST card in the chat may hold a time; older ones are told to turn
+ * read-only and give theirs back. A booking made in any card is remembered
+ * for the page's life: later cards are told it (and show "You're booked for
+ * ... · manage or move it" instead of new times), and Start a new chat keeps a
+ * note of it with its manage link rather than wiping it. The card's status
+ * lines go through `announce`, the panel's own live region, which sits
+ * outside the log (the log is marked busy while a question is out). On a
+ * phone, a field focused inside the log stays in view when the keyboard
+ * opens: the log no longer jumps to its end then. Nothing a visitor types
+ * into a card is ever in a chat request.
+ *
  * THE VISITOR IS NOBODY'S USER. Nothing is stored here, nothing is signed
  * into, and no failure speaks of permission: each has a tone (busy, resting,
  * too long, off, trouble), the server's own sentence, the wait when it said
@@ -67,8 +82,17 @@ export interface SiteAssistantPanelProps {
   answersPerChat?: number;
   /** The longest question, in characters (the route's `maxMessageChars`). */
   maxChars?: number;
-  /** Draw a card the server sent. Default: `CallTimesCard` for `call_times`, nothing for a kind it doesn't know. */
-  renderCard?: (card: SiteAssistantCardWire) => ReactNode;
+  /** Draw a card the server sent. Default: `CallTimesCard` for `call_times`, nothing for a kind it doesn't know. The context is the one `renderBooking` gets. */
+  renderCard?: (card: SiteAssistantCardWire, context: SiteAssistantCardContext) => ReactNode;
+  /**
+   * Book a call-times card's times in place, when the server's card carries
+   * `booking`: drawn by the built-in `CallTimesCard` under its title, in place
+   * of the times list and its link. The app passes its own booking API's
+   * URL (never one from the answer). Without it, every card is link-only.
+   */
+  renderBooking?: (card: BookableCallTimesCard, context: SiteAssistantCardContext) => ReactNode;
+  /** Formatting locale for the times. Default: the browser's own. */
+  locale?: string;
   copy?: Partial<SiteAssistantCopy>;
   /** "auto" follows the host page (default); "light" / "dark" force it. */
   theme?: ThemeChoice;
@@ -92,23 +116,109 @@ const CALL_TIME_PARTS = { weekday: "long", month: "long", day: "numeric", hour: 
 
 /**
  * One open time as the card shows it, in the visitor's own zone (the server
- * sends instants), with the zone's readable name: a short one where en-US
- * has it ("MST"), the long one where it only has an offset.
+ * sends instants) and the visitor's own locale (unless one is passed), with
+ * the zone's readable name: a short one where the locale has it ("MST"), the
+ * long one where it only has an offset (en-GB's short name for Denver is
+ * "GMT-7").
  */
-export function formatCallTime(start: string, options: { timeZone?: string } = {}): string {
+export function formatCallTime(start: string, options: { locale?: string; timeZone?: string } = {}): string {
   const date = new Date(start);
   if (Number.isNaN(date.getTime())) return "";
   const zone = options.timeZone ? { timeZone: options.timeZone } : {};
-  const short = new Intl.DateTimeFormat("en-US", { ...CALL_TIME_PARTS, ...zone, timeZoneName: "short" });
+  let short: Intl.DateTimeFormat;
+  try {
+    short = new Intl.DateTimeFormat(options.locale, { ...CALL_TIME_PARTS, ...zone, timeZoneName: "short" });
+  } catch {
+    short = new Intl.DateTimeFormat("en-US", { ...CALL_TIME_PARTS, ...zone, timeZoneName: "short" });
+  }
+  const locale = short.resolvedOptions().locale;
   const name = short.formatToParts(date).find((part) => part.type === "timeZoneName")?.value ?? "";
   if (!/^(?:GMT|UTC)[+\-−]\d/.test(name)) return short.format(date);
-  return new Intl.DateTimeFormat("en-US", { ...CALL_TIME_PARTS, ...zone, timeZoneName: "long" }).format(date);
+  return new Intl.DateTimeFormat(locale, { ...CALL_TIME_PARTS, ...zone, timeZoneName: "long" }).format(date);
 }
 
-/** The one card the wire knows: real open first-call times, built by the server, with one link to where the visitor books. */
-export function CallTimesCard({ card, copy: partial }: { card: CallTimesCardWire; copy?: Partial<SiteAssistantCopy> }) {
+/** The browser's own formatting locale ("en-US" where the runtime won't say). */
+export function runtimeLocale(): string {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().locale || "en-US";
+  } catch {
+    return "en-US";
+  }
+}
+
+/** A booking made in this panel, as the card reported it: only when, and the private page to move or cancel it. */
+export interface SiteAssistantBooked {
+  /** When the call starts, an ISO instant. */
+  readonly start: string;
+  /** The private page to move or cancel it; "" or absent when this page never saw it (the confirmation email has it). */
+  readonly manageUrl?: string | null;
+}
+
+/** What the panel tells a card it draws (`renderCard`, `renderBooking`). */
+export interface SiteAssistantCardContext {
+  /** This is the chat's newest card: the only one that may hold a time. An older one turns read-only and gives its hold back. */
+  readonly newest: boolean;
+  /** A booking already made in this panel (this chat or an earlier one), or null. A card shows it instead of new times. */
+  readonly booked: SiteAssistantBooked | null;
+  /** Tell the panel a booking was made. Only `start` and `manageUrl` are kept, in memory, for the page's life. */
+  readonly onBooked: (booking: SiteAssistantBooked) => void;
+  /** Say a status line through the panel's live region (outside the log, so a busy log can't hold it back). */
+  readonly announce: (message: string) => void;
+  /** The card's booking page, checked like every link the panel draws; null when it isn't a safe one. */
+  readonly bookHref: string | null;
+  /** The panel's theme as drawn: pass it on, so a card's own theme can't turn dark inside a light panel. */
+  readonly theme: "light" | "dark";
+  /** The locale the panel formats times in. */
+  readonly locale: string;
+}
+
+/** A call-times card the server marked bookable in place. */
+export type BookableCallTimesCard = CallTimesCardWire & { readonly booking: { readonly typeKey: string } };
+
+const NO_CONTEXT: Omit<SiteAssistantCardContext, "bookHref" | "locale"> = {
+  newest: true,
+  booked: null,
+  onBooked: () => {},
+  announce: () => {},
+  theme: "light",
+};
+
+/**
+ * The one card the wire knows: real open first-call times, built by the
+ * server. Link-only (the times, a note, one link to where the visitor books),
+ * or, when the card carries `booking` and the host gave `renderBooking`, the
+ * host's booking UI in place of the list and the link.
+ */
+export function CallTimesCard({
+  card,
+  copy: partial,
+  locale,
+  renderBooking,
+  context,
+}: {
+  card: CallTimesCardWire;
+  copy?: Partial<SiteAssistantCopy>;
+  locale?: string;
+  renderBooking?: (card: BookableCallTimesCard, context: SiteAssistantCardContext) => ReactNode;
+  context?: SiteAssistantCardContext;
+}) {
   const copy = siteCopy(partial);
   const href = safeLink(card.bookHref);
+  const typeKey = card.booking && typeof card.booking.typeKey === "string" ? card.booking.typeKey : "";
+  if (renderBooking && typeKey && card.times.length > 0) {
+    const ctx: SiteAssistantCardContext = context ?? { ...NO_CONTEXT, bookHref: href, locale: locale ?? runtimeLocale() };
+    const note = ctx.booked ? null : ctx.newest ? copy.callTimesBookingNote : copy.callTimesNote;
+    return (
+      <div className="aia-card-times aia-card-booking" data-aia-card="call_times" data-aia-booking="">
+        <p className="aia-card-title">{copy.callTimesTitle}</p>
+        <p className="aia-card-type">
+          {card.typeName}, {card.durationMinutes} minutes
+        </p>
+        {note ? <p className="aia-card-note">{note}</p> : null}
+        <div className="aia-card-book">{renderBooking({ ...card, booking: { typeKey } }, ctx)}</div>
+      </div>
+    );
+  }
   return (
     <div className="aia-card-times" data-aia-card="call_times">
       <p className="aia-card-title">{copy.callTimesTitle}</p>
@@ -120,7 +230,7 @@ export function CallTimesCard({ card, copy: partial }: { card: CallTimesCardWire
           <ul>
             {card.times.map((time) => (
               <li key={time.start}>
-                <time dateTime={time.start}>{formatCallTime(time.start)}</time>
+                <time dateTime={time.start}>{formatCallTime(time.start, locale ? { locale } : {})}</time>
               </li>
             ))}
           </ul>
@@ -136,6 +246,21 @@ export function CallTimesCard({ card, copy: partial }: { card: CallTimesCardWire
       ) : null}
     </div>
   );
+}
+
+/**
+ * Bring a focused element inside the log into view, within the log only (the
+ * page around it never moves): above the phone's keyboard when the visible
+ * viewport is known.
+ */
+export function revealInLog(box: HTMLElement, element: HTMLElement, margin = 12): void {
+  const outer = box.getBoundingClientRect();
+  const inner = element.getBoundingClientRect();
+  const viewport = typeof window !== "undefined" ? window.visualViewport : null;
+  const top = Math.max(outer.top, viewport ? viewport.offsetTop : outer.top);
+  const bottom = Math.min(outer.bottom, viewport ? viewport.offsetTop + viewport.height : outer.bottom);
+  if (inner.bottom + margin > bottom) box.scrollTop += inner.bottom + margin - bottom;
+  else if (inner.top - margin < top) box.scrollTop -= top - (inner.top - margin);
 }
 
 function LinkChip({ link, copy }: { link: SiteAssistantLinkWire; copy: SiteAssistantCopy }) {
@@ -165,7 +290,19 @@ function Speaker({ name }: { name: string }) {
   );
 }
 
-function Answer({ turn, copy, renderCard }: { turn: SiteAssistantTurn; copy: SiteAssistantCopy; renderCard?: (card: SiteAssistantCardWire) => ReactNode }) {
+function Answer({
+  turn,
+  copy,
+  renderCard,
+  renderBooking,
+  context,
+}: {
+  turn: SiteAssistantTurn;
+  copy: SiteAssistantCopy;
+  renderCard?: (card: SiteAssistantCardWire, context: SiteAssistantCardContext) => ReactNode;
+  renderBooking?: (card: BookableCallTimesCard, context: SiteAssistantCardContext) => ReactNode;
+  context: SiteAssistantCardContext;
+}) {
   const paragraphs = turn.text.split(/\n{2,}/).filter((p) => p.trim().length > 0);
   const card = turn.card ?? null;
   return (
@@ -181,7 +318,13 @@ function Answer({ turn, copy, renderCard }: { turn: SiteAssistantTurn; copy: Sit
           ))}
         </nav>
       ) : null}
-      {card ? (renderCard ? renderCard(card) : card.kind === "call_times" ? <CallTimesCard card={card} copy={copy} /> : null) : null}
+      {card ? (
+        renderCard ? (
+          renderCard(card, context)
+        ) : card.kind === "call_times" ? (
+          <CallTimesCard card={card} copy={copy} locale={context.locale} renderBooking={renderBooking} context={context} />
+        ) : null
+      ) : null}
     </div>
   );
 }
@@ -214,7 +357,7 @@ function Failure({ chat, copy, onRetry }: { chat: SiteAssistant; copy: SiteAssis
 }
 
 export function SiteAssistantPanel(props: SiteAssistantPanelProps) {
-  const { endpoint, client, startersPlacement = "dock", empty, maxChars, renderCard, watchdogMs, autoFocus = false, onClose, actions, frame = "inline" } = props;
+  const { endpoint, client, startersPlacement = "dock", empty, maxChars, renderCard, renderBooking, watchdogMs, autoFocus = false, onClose, actions, frame = "inline" } = props;
   const copy = useMemo(() => siteCopy(props.copy), [props.copy]);
   useStyles(injectStyles);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -240,6 +383,16 @@ export function SiteAssistantPanel(props: SiteAssistantPanelProps) {
   copyRef.current = copy;
   // Counts the visitor's asks for the box (a starter, a follow-up, Start a new chat): focused after the render that enables it.
   const [boxWanted, setBoxWanted] = useState(0);
+  // The booking made in a card, remembered for the page's life (only when, and the manage link), with the chat it was made in.
+  const [booked, setBooked] = useState<{ booking: SiteAssistantBooked; chat: number } | null>(null);
+  const [chatNumber, setChatNumber] = useState(0);
+  const chatNumberRef = useRef(chatNumber);
+  chatNumberRef.current = chatNumber;
+  const onBooked = useCallback((booking: SiteAssistantBooked) => {
+    if (!booking || typeof booking.start !== "string") return;
+    const manageUrl = typeof booking.manageUrl === "string" ? booking.manageUrl : "";
+    setBooked({ booking: { start: booking.start, manageUrl }, chat: chatNumberRef.current });
+  }, []);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const restartRef = useRef<HTMLButtonElement>(null);
@@ -263,7 +416,16 @@ export function SiteAssistantPanel(props: SiteAssistantPanelProps) {
   }, [messages, busy, error, ended]);
   const keepEnd = useCallback(() => {
     const box = threadRef.current;
-    if (box && messages.length > 0) box.scrollTop = box.scrollHeight;
+    if (!box || messages.length === 0) return;
+    // A field inside the log has focus (a booking card's form): the phone's
+    // keyboard opening resizes the visible viewport, and jumping to the
+    // log's end would scroll that very field away. Keep IT in view instead.
+    const focused = typeof document !== "undefined" ? document.activeElement : null;
+    if (focused instanceof HTMLElement && focused !== box && box.contains(focused)) {
+      revealInLog(box, focused);
+      return;
+    }
+    box.scrollTop = box.scrollHeight;
   }, [messages.length]);
   useVisualViewport(rootRef, keepEnd);
 
@@ -313,6 +475,8 @@ export function SiteAssistantPanel(props: SiteAssistantPanelProps) {
   };
   const restart = () => {
     chat.reset();
+    // A booking outlives the chat it was made in: its note stays, with its manage link.
+    setChatNumber((n) => n + 1);
     setDraft("");
     setCopied(false);
     setBoxWanted((n) => n + 1);
@@ -344,6 +508,20 @@ export function SiteAssistantPanel(props: SiteAssistantPanelProps) {
   const boxOff = ended || off;
   const leftId = `${base}-left`;
   const showLeft = total !== null && !ended;
+  const locale = props.locale ?? runtimeLocale();
+  // Only the newest card may hold a time: the last answer that carries one.
+  const newestCard = messages.reduce((last, turn, i) => (turn.role === "assistant" && turn.card ? i : last), -1);
+  const contextFor = (turn: SiteAssistantTurn, i: number): SiteAssistantCardContext => ({
+    newest: i === newestCard,
+    booked: booked?.booking ?? null,
+    onBooked,
+    announce: say,
+    bookHref: turn.card ? safeLink(turn.card.bookHref) : null,
+    theme: theme ?? "light",
+    locale,
+  });
+  const keptBooking = booked && booked.chat !== chatNumber ? booked.booking : null;
+  const keptManage = keptBooking ? safeLink(keptBooking.manageUrl ?? "") : null;
 
   const starterButtons = (className: string) =>
     starters.map((starter) => (
@@ -376,6 +554,12 @@ export function SiteAssistantPanel(props: SiteAssistantPanelProps) {
       </div>
       {copy.intro ? <p className="aia-intro">{copy.intro}</p> : null}
       <div className="aia-thread" ref={threadRef} aria-busy={busy}>
+        {keptBooking ? (
+          <div className="aia-booked" data-aia-booked="">
+            <p>{copy.bookedKept(formatCallTime(keptBooking.start, { locale }))}</p>
+            {keptManage ? <a href={keptManage}>{copy.bookedManage}</a> : <p className="aia-card-note">{copy.bookedByEmail}</p>}
+          </div>
+        ) : null}
         {messages.length === 0 && empty ? <div className="aia-example">{empty}</div> : null}
         {startersInLog ? (
           <div className="aia-empty">
@@ -390,7 +574,7 @@ export function SiteAssistantPanel(props: SiteAssistantPanelProps) {
               {turn.text}
             </div>
           ) : (
-            <Answer key={`a${i}`} turn={turn} copy={copy} renderCard={renderCard} />
+            <Answer key={`a${i}`} turn={turn} copy={copy} renderCard={renderCard} renderBooking={renderBooking} context={contextFor(turn, i)} />
           ),
         )}
         {busy ? (

@@ -104,7 +104,31 @@ import { SiteAssistantLauncher } from "@adminigloo/assistant-widget/site";
 What the panel does, and why:
 
 - **Plain text with the server's links.** An answer is paragraphs, nothing else (no Markdown is rendered: the server already checked the words). The links the server named are chips under the answer; an external one opens in a new tab with a screen-reader note. A link that isn't `http(s)`, `mailto:`, `tel:` or a path is shown as text.
-- **A card slot.** The server's card (open first-call times, built by your booking code) is drawn by your `renderCard`, or by the built-in `CallTimesCard` in the visitor's time zone with one link to where they book.
+- **A card slot.** The server's card (open first-call times, built by your booking code) is drawn by your `renderCard(card, context)`, or by the built-in `CallTimesCard` in the visitor's time zone and locale (`locale`, default the browser's) with one link to where they book.
+- **Booking in the card (0.5).** When the server's card carries `booking: { typeKey }` and you pass `renderBooking`, the built-in card draws your booking UI under its title in place of the list and the link. This package has no booking code of its own; with `@adminigloo/booking-widget`'s `<QuickBook>`:
+
+  ```tsx
+  <SiteAssistantPanel
+    endpoint="/api/assistant"
+    renderBooking={(card, ctx) => (
+      <QuickBook
+        baseUrl="/api/booking"              // your own booking route: never one from the answer
+        typeKey={card.booking.typeKey}
+        times={card.times}
+        fallbackHref={ctx.bookHref ?? "/book"}
+        readOnly={!ctx.newest}
+        booked={ctx.booked}
+        onBooked={ctx.onBooked}
+        onStatus={ctx.announce}
+        theme={ctx.theme}
+        locale={ctx.locale}
+      />
+    )}
+  />
+  ```
+
+  The context (`SiteAssistantCardContext`) is the panel's, kept across turns: `newest` (only the chat's newest card may hold a time; an older one turns read-only and gives its hold back), `booked` (a booking made in this panel, `{ start, manageUrl }`, so later cards show it instead of new times), `onBooked` (the panel keeps only the start and the manage link, in memory, for the page's life), `announce` (the panel's live region, outside the log, which is marked busy while a question is out), `bookHref` (the card's booking page, checked like every link), `theme` (the panel's, so the card can't turn dark inside a light panel) and `locale`. **Start a new chat** after a booking keeps a note of it, "You're booked for …" with **Manage or move it**, instead of wiping the confirmation. Nothing typed into the card is ever in a chat request: the browser posts it to your booking route only.
+- **A field in the log stays in view on a phone.** When the keyboard opens on a card's field, the log no longer jumps to its end; the focused field is scrolled into the visible part of the log instead (`revealInLog`).
 - **Starters dock above the question box** and each hides once asked, so a long answer never pushes them off a phone screen. `startersPlacement="log"` puts them in the empty log instead. **Follow-up chips** appear when the server sends a `followUps` list with an answer, and nothing appears when it doesn't. `empty` shows something before the first question (a recorded example, say), never sent.
 - **Answers left, and the end.** The note under the box counts down (`answersPerChat`, or read off the first answer); at zero the chat says so, the box closes, and focus moves to **Start a new chat**. **Copy chat** puts the transcript on the clipboard.
 - **A visitor's failures.** Each code has a tone — busy (the wait until you may try again, in a visitor's words: seconds under a minute, else "in about 3 minutes", "in about 2 hours", "tomorrow"; it sits beside the sentence, outside the alert, and is said once, then once more when Retry is ready), resting (the assistant's limits are spent), too long, off, trouble — the server's own sentence (else `PUBLIC_ERROR_COPY`'s), and **Retry** where sending again can help; the question goes back into the box, after a failed Retry too. A send with no answer for 30 seconds says "No response yet" and offers Retry (`watchdogMs`).

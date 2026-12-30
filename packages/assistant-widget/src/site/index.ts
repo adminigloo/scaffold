@@ -5,7 +5,17 @@
  * thread), `jsonThreadTransport` and `createSiteAssistantClient` (the wire), and
  * `useAssistantThread` (the thread any transport can drive).
  */
-export { CallTimesCard, SiteAssistantPanel, formatCallTime, type SiteAssistantPanelProps } from "./SiteAssistantPanel.js";
+export {
+  CallTimesCard,
+  SiteAssistantPanel,
+  formatCallTime,
+  revealInLog,
+  runtimeLocale,
+  type BookableCallTimesCard,
+  type SiteAssistantBooked,
+  type SiteAssistantCardContext,
+  type SiteAssistantPanelProps,
+} from "./SiteAssistantPanel.js";
 export { SiteAssistantLauncher, type SiteAssistantLauncherProps } from "./SiteAssistantLauncher.js";
 export {
   PUBLIC_ERROR_COPY,
