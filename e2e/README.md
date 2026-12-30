@@ -603,6 +603,14 @@ API is faked in the spec with `page.route`. At 390 and 1280:
   transitions, at rest, with the form and at the confirmation (the control:
   without it, the chat does). This caught the launcher frame still rising
   under reduced motion (assistant-widget 0.5's fix).
+- The card looks the same whichever stylesheet loads first (390): measured
+  with the panel's sheet first (as the launcher injects them) and again with
+  the booking sheet moved before it (a page that drew `<BookingWidget>`
+  first), the fields, Confirm, "Pick another time", the times, their list and
+  the card's paragraphs compute the same, and as the booking widget means
+  them: 16px fields, a bold Confirm in the accent, accent times 8px apart.
+  Before assistant-widget 0.5 kept its resets out of the card's booking slot,
+  the booking sheet first left the fields at 15px and Confirm at 400.
 - No chat request's body carries the name, the email, the hold token or the
   manage token, and has nothing but the chat wire's fields; every request the
   page makes is to its own origin, and every API call is the chat route or

@@ -18,6 +18,8 @@ import { TYPE_KEY, startSiteAssistantBooking, type SiteAssistantBookingScenario 
  *   - axe (WCAG 2.x AA) finds nothing in the chat at the card, the form and
  *     the confirmation;
  *   - with prefers-reduced-motion, nothing in the chat or the card moves;
+ *   - the card looks the same whichever stylesheet (the panel's or the
+ *     booking widget's) the page loaded first: 16px fields, a bold Confirm;
  *   - NO CHAT REQUEST CARRIES THE NAME OR EMAIL, and the only API calls the
  *     page makes are the chat route and the booking API.
  *
@@ -252,6 +254,113 @@ for (const [label, viewport] of [
     });
   });
 }
+
+test("the card looks the same whichever stylesheet loads first: fields at 16px, Confirm bold, the times in their own style", async ({ browser }) => {
+  // The launcher injects the panel's sheet when it mounts and <QuickBook> its own when the card does, so the
+  // booking sheet comes second here. A page that drew <BookingWidget> first (or rendered bookingWidgetCss()
+  // itself) has it the other way round. The panel's resets (`font: inherit` on its form controls, margins and
+  // padding off its lists and paragraphs) were as specific as the card's own rules, so whichever sheet came
+  // last decided how the card looked: with the booking sheet first, its fields were 15px (a phone zooms in on
+  // focus) and Confirm wasn't bold.
+  const v = await visitor(browser, PHONE);
+  const { page } = v;
+  await askForCall(page);
+
+  /** The order of the two sheets in <head>, by id. */
+  const order = () =>
+    page.evaluate(() => [...document.head.querySelectorAll("style[id]")].map((style) => style.id).filter((id) => id === "aia-styles" || id === "aibk-styles"));
+  /** The booking sheet moved to before the panel's: as if the page had it first. */
+  const bookingSheetFirst = () =>
+    page.evaluate(() => {
+      const booking = document.getElementById("aibk-styles")!;
+      document.head.insertBefore(booking, document.getElementById("aia-styles")!);
+    });
+  /** What a visitor sees of the card in the times step, computed. */
+  const timesLook = () =>
+    page.evaluate(() => {
+      const card = document.querySelector("[data-aia-booking] .aibk-quick")!;
+      const list = getComputedStyle(card.querySelector("ul.aibk-quick-times")!);
+      // One not held: after "Pick another time" the held one is drawn pressed.
+      const time = getComputedStyle(card.querySelector("button.aibk-time:not([aria-pressed=true])")!);
+      const zone = getComputedStyle(card.querySelector(".aibk-quick-zone")!);
+      return {
+        list: { gap: list.rowGap, padding: list.paddingLeft, margin: list.marginTop },
+        time: { size: time.fontSize, weight: time.fontWeight, color: time.color, letterSpacing: time.letterSpacing },
+        zone: { whiteSpace: zone.whiteSpace, margin: zone.marginTop },
+      };
+    });
+  /** ...and in the form step. */
+  const formLook = () =>
+    page.evaluate(() => {
+      const card = document.querySelector("[data-aia-booking] .aibk-quick")!;
+      const field = (selector: string) => {
+        const style = getComputedStyle(card.querySelector(selector)!);
+        return { size: style.fontSize, color: style.color };
+      };
+      const button = (selector: string) => {
+        const style = getComputedStyle(card.querySelector(selector)!);
+        return { size: style.fontSize, weight: style.fontWeight, color: style.color, background: style.backgroundColor, lineHeight: style.lineHeight };
+      };
+      const privacy = getComputedStyle(card.querySelector(".aibk-quick-privacy")!);
+      return {
+        name: field("input[autocomplete=name]"),
+        email: field("input[autocomplete=email]"),
+        notes: field("textarea"),
+        confirm: button("button[type=submit]"),
+        changeTime: button(".aibk-picked .aibk-btn-secondary"),
+        privacy: { whiteSpace: privacy.whiteSpace, margin: privacy.marginTop },
+      };
+    });
+
+  expect(await order(), "the panel's sheet, then the card's").toEqual(["aia-styles", "aibk-styles"]);
+  const timesAfter = await timesLook();
+  await page.locator(`[data-aia-booking] button[data-start="${scenario.times[0]!.start}"]`).click();
+  await expect(page.locator(".aibk-quick-form")).toBeVisible();
+  const formAfter = await formLook();
+
+  await bookingSheetFirst();
+  expect(await order(), "the card's sheet, then the panel's").toEqual(["aibk-styles", "aia-styles"]);
+  const formFirst = await formLook();
+  await page.getByRole("button", { name: "Pick another time" }).click();
+  await expect(page.locator("[data-aia-booking] button.aibk-time")).toHaveCount(3);
+  const timesFirst = await timesLook();
+
+  // The order changes nothing...
+  expect(formFirst, "the form, the booking sheet first").toEqual(formAfter);
+  expect(timesFirst, "the times, the booking sheet first").toEqual(timesAfter);
+  // ...and it is the card's own look: 16px fields (no zoom on focus on a phone), a bold Confirm in the
+  // accent's text color, accent-colored times in a list with its own spacing.
+  for (const key of ["name", "email", "notes"] as const) expect(formAfter[key].size, key).toBe("16px");
+  expect(Number(formAfter.confirm.weight), "Confirm is bold").toBeGreaterThanOrEqual(600);
+  expect(formAfter.confirm.size).toBe("15px");
+  expect(formAfter.confirm.color, "Confirm's text, on the accent").toBe("rgb(255, 255, 255)");
+  expect(formAfter.confirm.background, "Confirm, the accent").toBe("rgb(13, 107, 100)");
+  expect(Number(formAfter.changeTime.weight)).toBeGreaterThanOrEqual(600);
+  expect(Number(timesAfter.time.weight)).toBeGreaterThanOrEqual(600);
+  expect(timesAfter.time.color, "a time, in the accent").toBe("rgb(13, 107, 100)");
+  expect(timesAfter.list.gap).toBe("8px");
+  // The panel's rules for its own answer's paragraphs and its own list of times stop at the card's booking slot.
+  expect(timesAfter.zone.whiteSpace).toBe("normal");
+  expect(formAfter.privacy.whiteSpace).toBe("normal");
+  await v.context.close();
+});
+
+test("a time the card can't hold: no form, and the booking page's link carries the time and its type, nothing else", async ({ browser }) => {
+  const v = await visitor(browser, PHONE);
+  const { page } = v;
+  // Too many tries: the booking API refuses the hold.
+  await page.route(`${scenario.origin}/api/calls/v1/hold`, (route) =>
+    route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { code: "rate_limited", message: "Too many tries." } }) }),
+  );
+  await askForCall(page);
+  const start = scenario.times[1]!.start;
+  await page.locator(`[data-aia-booking] button[data-start="${start}"]`).click();
+  const finish = page.locator("[data-aia-booking] a[data-aibk-finish]");
+  await expect(finish).toBeVisible();
+  await expect(page.locator(".aibk-quick-form")).toHaveCount(0);
+  expect(await finish.getAttribute("href")).toBe(`/book?start=${encodeURIComponent(start)}&type=${TYPE_KEY}`);
+  await v.context.close();
+});
 
 /** Tab until the element `selector` names has focus, at most `max` presses; fails naming where focus stopped. */
 async function tabTo(page: Page, what: string, selector: string, max = 40): Promise<void> {

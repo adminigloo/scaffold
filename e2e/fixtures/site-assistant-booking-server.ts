@@ -35,8 +35,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const e2eRoot = join(here, "..");
 const repo = join(e2eRoot, "..");
 const pkg = (...path: string[]) => join(repo, "packages", ...path);
-/** Where the generated files and the bundles are written (test-results is gitignored). */
-const work = join(e2eRoot, "test-results", ".site-assistant-booking");
+/**
+ * Where the generated files and the bundles are written (test-results is
+ * gitignored): a folder per worker process, since workers running the spec
+ * side by side (`--repeat-each`) would otherwise import a bundle another one
+ * is still writing ("planEmit is not a function").
+ */
+const work = join(e2eRoot, "test-results", ".site-assistant-booking", `worker-${process.pid}`);
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the bundles are imported at runtime */
 type Any = any;
