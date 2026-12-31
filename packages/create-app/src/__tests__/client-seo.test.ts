@@ -114,7 +114,8 @@ describe("the engines' tokens and IndexNow (--seo)", () => {
 
   it("asks for the seo package that has disclaimer, verification and creativeWork", () => {
     // 0.6 (create-app 0.49): and pricingPlanProduct, the IndexNow admin handler and ./testing's title and claims checks.
-    expect(versionRangeFor("@adminigloo/seo")).toBe("^0.6.1");
+    // 0.7: facebookDomain/pinterest verification tokens and ./catalog-feed. None imported by a generated project yet.
+    expect(versionRangeFor("@adminigloo/seo")).toBe("^0.7.0");
   });
 });
 

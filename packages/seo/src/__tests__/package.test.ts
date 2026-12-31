@@ -37,7 +37,7 @@ describe("tree-shaking (after build)", () => {
 
 describe("package.json", () => {
   it("gives `require` the CommonJS types (.d.cts) and `import` the ESM types (.d.ts), for every entry", () => {
-    expect(Object.keys(pkg.exports).sort()).toEqual([".", "./og", "./react", "./testing"]);
+    expect(Object.keys(pkg.exports).sort()).toEqual([".", "./catalog-feed", "./og", "./react", "./testing"]);
     for (const [entry, conditions] of Object.entries(pkg.exports)) {
       const base = entry === "." ? "index" : entry.slice(2);
       expect([entry, conditions]).toEqual([

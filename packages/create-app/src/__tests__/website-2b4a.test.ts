@@ -63,10 +63,11 @@ describe("packages, overlays, versions and capabilities", () => {
     const versions = packageVersions();
     // The release lines (analytics 0.8: ./qr, printedQrPaths and fbclid read as social, create-app 0.49;
     // audience 0.3: forgetTenant; seo 0.6: pricingPlanProduct, the IndexNow admin handler and ./testing's
-    // title and claims checks, create-app 0.49).
+    // title and claims checks, create-app 0.49; seo 0.7: facebookDomain/pinterest verification and
+    // ./catalog-feed, create-app 0.52).
     expect(versions.analytics).toMatch(/^0\.8\.\d+$/);
     expect(versions.audience).toMatch(/^0\.3\.\d+$/);
-    expect(versions.seo).toMatch(/^0\.6\.\d+$/);
+    expect(versions.seo).toMatch(/^0\.7\.\d+$/);
   });
 
   it("selects the analytics overlays by their conditions", () => {

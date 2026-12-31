@@ -555,7 +555,11 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // JSON-LD), indexNowSubmitAllHandler (the admin IndexNow button) and
   // ./testing's expectTitlesFit and expectNoBannedClaims, which emitted files
   // import. None in 0.5.x.
-  seo: "0.6.1",
+  // 0.7.0: `defineSite({ verification: { facebookDomain, pinterest } })` and
+  // the new `./catalog-feed` subpath. Pinned so `^0.6.1` doesn't exclude it;
+  // no generated file imports either piece yet, so nothing a project does
+  // changes.
+  seo: "0.7.0",
   // 0.2.0 (Tenancy 2b-4c): book a call per company — the admin and public
   // handlers and their route tables, the open/closed gate, the company caps,
   // reminders and the pinned calendar reader. 0.1 had none of these.

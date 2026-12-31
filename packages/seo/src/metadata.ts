@@ -299,7 +299,11 @@ export interface SiteMetadata {
   openGraph: { type: "website"; siteName: string; locale: string; title: string; description?: string; images: OgImage[] };
   twitter: { card: "summary_large_image" | "summary"; title: string; description?: string; images: OgImage[]; site?: string; creator?: string };
   robots: RobotsMeta;
-  /** The site's ownership tokens (0.4), as Next's `verification` writes them: Bing's under its meta name. */
+  /**
+   * The site's ownership tokens (0.4; 0.7 adds Meta and Pinterest), as
+   * Next's `verification` writes them: Google and Yandex by name, Bing,
+   * Meta and Pinterest each under their own meta name in `other`.
+   */
   verification?: { google?: string; yandex?: string; other?: Record<string, string> };
 }
 
@@ -341,11 +345,19 @@ export function siteMetadata(site: Site, options: { homeTitle?: string } = {}): 
   };
 }
 
-/** Site verification as Next's metadata takes it: Google and Yandex by name, Bing as msvalidate.01. */
+/**
+ * Site verification as Next's metadata takes it: Google and Yandex by name;
+ * Bing, Meta Business and Pinterest each as their own named meta tag under
+ * `other` (Next has no dedicated field for any of the three).
+ */
 function verificationMeta(tokens: NonNullable<Site["verification"]>): NonNullable<SiteMetadata["verification"]> {
+  const other: Record<string, string> = {};
+  if (tokens.bing) other["msvalidate.01"] = tokens.bing;
+  if (tokens.facebookDomain) other["facebook-domain-verification"] = tokens.facebookDomain;
+  if (tokens.pinterest) other["p:domain_verify"] = tokens.pinterest;
   return {
     ...(tokens.google ? { google: tokens.google } : {}),
     ...(tokens.yandex ? { yandex: tokens.yandex } : {}),
-    ...(tokens.bing ? { other: { "msvalidate.01": tokens.bing } } : {}),
+    ...(Object.keys(other).length > 0 ? { other } : {}),
   };
 }
