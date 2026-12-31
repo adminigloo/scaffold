@@ -21,7 +21,7 @@ const pkg = JSON.parse(readFileSync(`${PACKAGE_ROOT}/package.json`, "utf8")) as 
 
 describe("package.json", () => {
   it("gives `require` the CommonJS types (.d.cts) and `import` the ESM types (.d.ts), for every entry", () => {
-    expect(Object.keys(pkg.exports).sort()).toEqual([".", "./ad-spend", "./ads", "./client", "./crawlers", "./dashboard", "./qr", "./schema", "./server-conversions"]);
+    expect(Object.keys(pkg.exports).sort()).toEqual([".", "./ad-platforms", "./ad-spend", "./ads", "./client", "./crawlers", "./dashboard", "./qr", "./schema", "./server-conversions"]);
     for (const [entry, conditions] of Object.entries(pkg.exports)) {
       const base = entry === "." ? "index" : entry.slice(2);
       expect([entry, conditions]).toEqual([

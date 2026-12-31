@@ -3,6 +3,7 @@ import { classifySource, clickIdKindOf, isPaidClickIdKind, isSocialClickIdKind, 
 import { classifyCrawler, isAiCrawlerKind } from "../crawlers.js";
 import { contentOf, hmacHex, isEngaged, looksLikeToken, normalizePath, parseUserAgent } from "../visitor.js";
 import { dayIn, scrubLabel, scrubUtm } from "../ingest.js";
+import { cleanUtmValue } from "../utm.js";
 import { createCrawlerVerifier, extractPrefixes, ipInRange, parseCidr } from "../verify.js";
 import { rateWebVital, summarizeWebVitals } from "../vitals.js";
 import { daysIn, deltaPct, kpi, lastDays, priorPeriod, zeroFill } from "../periods.js";
@@ -212,6 +213,29 @@ describe("scrubbing", () => {
     expect(scrubUtm("sub_9fK2mQ7xLp3RtV8wZy4B6nD1")).toBeNull();
     expect(scrubUtm("<script>alert(1)</script>")).toBe("scriptalert1/script");
     expect(scrubUtm("x".repeat(300))?.length).toBe(100);
+  });
+
+  it("reads a double-encoded ad tag as its name (a phone's in-app browser)", () => {
+    expect(cleanUtmValue("Utah+Deck+-+IG+post+60+hikes+-+Sales")).toBe("Utah Deck - IG post 60 hikes - Sales");
+    expect(cleanUtmValue("UT+-+Hikers+-+Advantage%2B")).toBe("UT - Hikers - Advantage+");
+    expect(cleanUtmValue("Advantage%2B")).toBe("Advantage+");
+    expect(cleanUtmValue("IG+post+-+60+hikes")).toBe("IG post - 60 hikes");
+    // Real names are left alone: they have spaces, or one "+", or nothing to decode.
+    for (const name of ["Utah Deck - IG post 60 hikes - Sales", "UT - Hikers - Advantage+", "Advantage+", "facebook", "paid_social", "52503271871158"]) {
+      expect(cleanUtmValue(name)).toBe(name);
+    }
+    expect(cleanUtmValue(null)).toBeNull();
+    expect(cleanUtmValue(undefined)).toBeUndefined();
+    expect(cleanUtmValue("")).toBe("");
+    expect(() => cleanUtmValue("bad%E0%A4%A")).not.toThrow();
+    expect(cleanUtmValue("bad%E0%A4%A")).toBe("bad%E0%A4%A");
+
+    // scrubUtm stores the name, not the encoding: before, "%" was stripped and "Advantage%2B" became "Advantage2B".
+    expect(scrubUtm("Utah+Deck+-+IG+post+60+hikes+-+Sales")).toBe("Utah Deck - IG post 60 hikes - Sales");
+    expect(scrubUtm("UT+-+Hikers+-+Advantage%2B")).toBe("UT - Hikers - Advantage+");
+    expect(scrubUtm("Advantage+")).toBe("Advantage+");
+    // An email hidden behind an escape is still refused once decoded.
+    expect(scrubUtm("someone%40example.com")).toBeNull();
   });
 
   it("redacts the app's real token shapes from paths (invoice and invite)", () => {

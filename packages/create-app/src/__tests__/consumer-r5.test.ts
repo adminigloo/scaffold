@@ -208,8 +208,11 @@ describe("each person's own emails: what they do", () => {
     expect(notes).toContain("proxy.ts.new");
     // Past 0.40 nothing about its digests is said again (later releases have notes of their own).
     expect(upgradeNotesFor(CONSUMER, "0.40.0").join("\n")).not.toContain("digest_sends");
-    // A project already on the newest release (0.50.0 since the public site assistant) is told nothing.
-    expect(upgradeNotesFor(CONSUMER, "0.50.0")).toEqual([]);
+    // A project already on the newest release that has a note for it (0.53.1: the Meta pixel's
+    // automatic advanced matching, for a project running ad tags) is told nothing.
+    expect(upgradeNotesFor(CONSUMER, "0.53.1")).toEqual([]);
+    // One on 0.50 running ad tags hears only about the Meta switch.
+    expect(upgradeNotesFor(CONSUMER, "0.50.0").join(" ")).toMatch(/automatic advanced matching/i);
     // One on 0.49 is told about the (site) layout's new slot, and nothing older.
     expect(upgradeNotesFor(CONSUMER, "0.49.0").join(" ")).toContain("SiteAssistantSlot.tsx");
     expect(upgradeNotesFor(CONSUMER, "0.49.0").join(" ")).not.toContain("force-dynamic");

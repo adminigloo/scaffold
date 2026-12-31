@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import type { AnalyticsDb } from "./context.js";
 import { analyticsTables, type AnalyticsTables } from "./schema.js";
-import { AD_CHOICE_COOKIE, adEventId, adRuleFor, type AdConversionKind } from "./ad-shared.js";
-import { AD_TAG_FIELDS, adTagFieldErrors, toAdPrivacySettings, toPublicAdIds, type AdPrivacySettings, type AdTagField, type PublicAdTagIds } from "./ad-tags.js";
+import { AD_AUTO_ALLOW_COOKIE, AD_CHOICE_COOKIE, ANALYTICS_PLATFORM_SITE, adEventId, adRuleFor, type AdConversionKind } from "./ad-shared.js";
+import { AD_TAG_FIELDS, adTagFieldErrors, NO_AD_TAG_IDS, toAdPrivacySettings, toPublicAdIds, type AdPrivacySettings, type AdTagField, type PublicAdTagIds } from "./ad-tags.js";
 
 /**
  * Server-side ad conversions — the `./server-conversions` entry (0.9, w1).
@@ -53,7 +53,12 @@ import { AD_TAG_FIELDS, adTagFieldErrors, toAdPrivacySettings, toPublicAdIds, ty
  * often because it's only in the hosting provider's env, correctly never on
  * this machine), "internal-or-test" (the caller marked this conversion as
  * staff, a sample or a test order), "too-old" (`CONVERSION_MAX_AGE_MS`,
- * matching Meta's own 7-day acceptance window).
+ * matching Meta's own 7-day acceptance window), "no-source-url" (0.9.3:
+ * Meta only, no `sourceUrl` given — Meta requires `event_source_url` for a
+ * "website" event and would reject one with none), "ga4-double-count"
+ * (0.9.3: GA4 only, a "sign_up"/"lead" with no `webhookOnly` — GA4 dedupes a
+ * server copy against the browser's own gtag copy only for a purchase, by
+ * `transaction_id`; anything else would be counted twice).
  *
  * IDEMPOTENT, WITH A LEASE. One `analytics_ad_conversions` row per
  * `(tenant_id, conversion_key, platform, event_name)` — the critics' fix on
@@ -91,7 +96,7 @@ import { AD_TAG_FIELDS, adTagFieldErrors, toAdPrivacySettings, toPublicAdIds, ty
 export type ServerConversionPlatform = "meta" | "tiktok" | "ga4";
 export const SERVER_CONVERSION_PLATFORMS: readonly ServerConversionPlatform[] = ["meta", "tiktok", "ga4"];
 
-export type SkipReason = "no-consent" | "no-public-id" | "no-secret" | "internal-or-test" | "too-old";
+export type SkipReason = "no-consent" | "no-public-id" | "no-secret" | "internal-or-test" | "too-old" | "no-source-url" | "ga4-double-count";
 
 export type AdConsent = "allowed" | "refused" | "pending";
 
@@ -172,6 +177,26 @@ export interface ServerConversionInput {
   readonly internalOrTest?: boolean;
   /** A GA4 client id to use ONLY when the request had no `_ga` cookie (a webhook with no browser context) — e.g. a hash of the account id. Never used when the visitor's own cookie is present. */
   readonly ga4ClientIdFallback?: string | null;
+  /**
+   * The confirmation/landing page's address, without its query (it may carry
+   * a payment id) — Meta's `event_source_url`, REQUIRED for a "website"
+   * event (0.9.3). With none given, Meta is skipped ("no-source-url")
+   * rather than sent an event Meta itself would call invalid; TikTok and
+   * GA4 don't need it and are unaffected. Derive it from the request this
+   * conversion happened on (its own page, never a referer header someone
+   * else controls) — e.g. `new URL(request.url).origin + request.nextUrl.pathname`.
+   */
+  readonly sourceUrl?: string | null;
+  /**
+   * This event has NO browser-side copy at all — a webhook, a cron job, an
+   * admin action, anything `trackAdConversion`/`<AdConversion>` never ran
+   * for (0.9.3). Only `kind: "purchase"` dedupes against a browser copy in
+   * GA4 on its own (by `transaction_id`); a "sign_up"/"lead" GA4 send with a
+   * real browser copy would be counted TWICE in GA4's reports, so the
+   * default (false) skips GA4 for those ("ga4-double-count") — pass `true`
+   * only when you are certain no browser ever fires this same event.
+   */
+  readonly webhookOnly?: boolean;
 }
 
 export type SendResult = { readonly ok: true; readonly receipt: Readonly<Record<string, unknown>> } | { readonly ok: false; readonly error: string; readonly receipt: Readonly<Record<string, unknown>> | null };
@@ -209,7 +234,7 @@ export const CONVERSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** The error a row holds while its send is under way, same trick as TrailDek's SENDING_NOTE. */
 export const SENDING_NOTE = "Sending (not finished yet)";
 
-export const META_API_VERSION = "v21.0";
+export const META_API_VERSION = "v25.0";
 export const TIKTOK_EVENTS_URL = "https://business-api.tiktok.com/open_api/v1.3/event/track/";
 export const GA4_COLLECT_URL = "https://www.google-analytics.com/mp/collect";
 
@@ -229,8 +254,26 @@ const EVENT_NAMES: Readonly<Record<ServerConversionPlatform, Readonly<Record<AdC
 };
 
 // Re-exported so a caller never needs to reach into two subpaths for one id.
-export { AD_CHOICE_COOKIE, adEventId, adRuleFor };
+export { AD_AUTO_ALLOW_COOKIE, AD_CHOICE_COOKIE, adEventId, adRuleFor, ANALYTICS_PLATFORM_SITE };
 export type { AdConversionKind };
+// The pure ad-tag helpers for server code (an admin page's read, a server
+// action, a layout turning saved IDs into public ones). `./ads` re-exports
+// them too, but `./ads` is a "use client" entry: in the app router a server
+// module that imports a VALUE from it gets a client reference, not the value,
+// and `AD_TAG_FIELDS.map` or `toPublicAdIds(...)` throws at request time.
+export {
+  AD_TAG_FIELD_RULES,
+  AD_TAG_FIELDS,
+  adTagFieldErrors,
+  GOOGLE_ADS_LABEL_FIELD_FOR_KIND,
+  LABEL_NEEDS_ADS_ID_MESSAGE,
+  NO_AD_PRIVACY_SETTINGS,
+  NO_AD_TAG_IDS,
+  toAdPrivacySettings,
+  toGoogleAdsConversions,
+  toPublicAdIds,
+} from "./ad-tags.js";
+export type { AdPrivacySettings, AdTagField, PublicAdTagIds } from "./ad-tags.js";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -362,20 +405,35 @@ export interface AdRequestFactsOptions {
  * Where the visitor stands, and their ids, read from the request's headers
  * the way `./ads` decides it in the browser: a saved choice (the
  * `AD_CHOICE_COOKIE`) wins; otherwise a privacy signal (Sec-GPC, DNT) refuses
- * outright; otherwise `adRuleFor`'s country-based default decides allowed vs.
- * PENDING (not refused — a visitor who simply hasn't been asked yet, where
- * the rule is opt-in, might still say yes, so a caller may choose to try
- * again later rather than treat "pending" exactly like "refused"). No id is
- * read at all unless the visitor is "allowed": `platformSkipReason` reads a
- * non-"allowed" consent before a single cookie's value is ever touched.
+ * outright; otherwise, with NO explicit choice yet, allowed only when the
+ * SAME BROWSER already recorded its own automatic allow (`AD_AUTO_ALLOW_COOKIE`
+ * — `<AdTags>` writes it the moment it actually loads the tags under the
+ * opt-out default), else PENDING (not refused — a visitor who simply hasn't
+ * been asked yet, where the rule is opt-in, might still say yes, so a caller
+ * may choose to try again later rather than treat "pending" exactly like
+ * "refused"). No id is read at all unless the visitor is "allowed":
+ * `platformSkipReason` reads a non-"allowed" consent before a single
+ * cookie's value is ever touched.
+ *
+ * BEFORE 0.9.3, the "no explicit choice" case asked `adRuleFor` for the
+ * SERVER's own guess instead — the request's `country` header (Vercel's
+ * `x-vercel-ip-country`), the one signal a server has that a browser making
+ * the SAME decision from its own TIME ZONE does not. The two can disagree
+ * (a traveler, a VPN), and when they did, this function could say "allowed"
+ * for a visitor whose own browser decided "opt-in, not yet asked" and never
+ * loaded a single tag — a server-side send with no browser pixel behind it
+ * at all. Reading the browser's own recorded decision instead of guessing
+ * again removes that gap; an explicit "granted"/"denied" still wins over
+ * either, exactly as before.
  */
 export function adRequestFacts(headers: HeaderSource, options: AdRequestFactsOptions = {}): AdRequestFacts {
   const cookies = parseCookieHeader(headers.get("cookie"));
   const saved = cookies.get(AD_CHOICE_COOKIE);
   const choice = saved === "granted" || saved === "denied" ? saved : null;
+  const autoAllowed = choice === null && adCookieValue(cookies.get(AD_AUTO_ALLOW_COOKIE)) !== null;
   const privacySignal = headers.get("sec-gpc") === "1" || headers.get("dnt") === "1";
   const country = options.country?.trim().toUpperCase() || headers.get("x-vercel-ip-country")?.trim().toUpperCase() || null;
-  const consent: AdConsent = privacySignal || choice === "denied" ? "refused" : choice === "granted" ? "allowed" : adRuleFor({ country, timeZone: null }) === "opt-out" ? "allowed" : "pending";
+  const consent: AdConsent = privacySignal || choice === "denied" ? "refused" : choice === "granted" || autoAllowed ? "allowed" : "pending";
   if (consent !== "allowed") return { consent, country, ...NOTHING_READ };
   const measurementId = ga4MeasurementIdFromTag(options.googleTagId);
   const userAgent = headers.get("user-agent");
@@ -402,6 +460,27 @@ export function platformSkipReason(input: { consentAllowed: boolean; publicId: s
   if (!input.consentAllowed) return "no-consent";
   if (!input.publicId) return "no-public-id";
   if (!input.secret) return "no-secret";
+  return null;
+}
+
+/**
+ * The two skip reasons that are specific to ONE platform rather than shared
+ * by all three (0.9.3) — checked only once consent is already allowed, so
+ * "no-consent" still wins when it applies:
+ *
+ *   - Meta REQUIRES `event_source_url` for a "website" event; with none
+ *     given, Meta would reject it outright, so it is never even attempted
+ *     ("no-source-url").
+ *   - GA4 dedupes a Measurement Protocol copy against the browser's own gtag
+ *     copy ONLY for a purchase (by `transaction_id`) — a "sign_up"/"lead"
+ *     copy with no dedupe key would be counted TWICE in GA4's reports
+ *     whenever the browser also ran, so GA4 is skipped unless this is a
+ *     purchase OR the caller marked it `webhookOnly` (no browser copy exists
+ *     to double with) ("ga4-double-count").
+ */
+function extraSkipReason(platform: ServerConversionPlatform, input: Pick<ServerConversionInput, "kind" | "sourceUrl" | "webhookOnly">): SkipReason | null {
+  if (platform === "meta" && !input.sourceUrl) return "no-source-url";
+  if (platform === "ga4" && input.kind !== "purchase" && !input.webhookOnly) return "ga4-double-count";
   return null;
 }
 
@@ -453,15 +532,23 @@ export interface BuildPayloadOptions {
 /**
  * Meta Conversions API body. `event_id` is exactly `input.eventId`, so Meta
  * pairs it with the pixel's `eventID` and counts the sale once.
+ * `event_source_url` is REQUIRED by Meta for a "website" `action_source`
+ * (0.9.3) — `sendServerConversion` never calls this at all without one; see
+ * `ServerConversionInput.sourceUrl`'s own doc comment.
  *
- * `em`/`client_ip_address`/`client_user_agent` are OPT-IN, all three tied to
- * ONE switch (`emailMatchAllowed`): this bundle's privacy clause names
- * "hashed email, IP, user agent" as a single disclosure, not three separate
- * ones, so IP/UA follow the email switch rather than sending
- * unconditionally — the conservative reading when the policy text doesn't
- * spell out each one on its own. `fbp`/`fbc` (Meta's own first-party
- * browser/click-id cookies) are NOT gated here: they identify a visit the
- * pixel itself already disclosed, not a new piece of contact information.
+ * `em`/`client_ip_address` are OPT-IN, tied to ONE switch
+ * (`emailMatchAllowed`): this bundle's privacy clause names "hashed email,
+ * IP, user agent" as a single disclosure, not three separate ones — but
+ * `client_user_agent` is ALWAYS sent regardless (0.9.3), because Meta
+ * requires it for a "website" event (an event with none of it is accepted
+ * but scored for much weaker match quality, and Meta's own docs call it
+ * out as expected on every web event) — a user agent string identifies a
+ * BROWSER, not a person, the same reasoning that already left `fbp`/`fbc`
+ * (Meta's own first-party browser/click-id cookies) ungated below. The IP
+ * address is the one field that stays privacy-gated: unlike a user agent
+ * string, an IP address routinely identifies a specific HOUSEHOLD, which is
+ * why this bundle's privacy clause calls it out by name and ties it to the
+ * same opt-in switch as the hashed email.
  */
 export function buildMetaPayload(input: ServerConversionInput, options: BuildPayloadOptions): Record<string, unknown> {
   const money = moneyOf(input.value, input.currency);
@@ -476,7 +563,7 @@ export function buildMetaPayload(input: ServerConversionInput, options: BuildPay
     user_data: present({
       em: emailHash ? [emailHash] : null,
       client_ip_address: matching ? input.facts.ip : null,
-      client_user_agent: matching ? input.facts.userAgent : null,
+      client_user_agent: input.facts.userAgent,
       fbp: input.facts.fbp,
       fbc: input.facts.fbc,
     }),
@@ -649,18 +736,41 @@ async function postJson(fetchFn: typeof fetch, url: string, body: unknown, heade
   return { status: res.status, body: json };
 }
 
-function describeFetchError(platformName: string, err: unknown): string {
+function describeFetchError(platformName: string, err: unknown, secret: string): string {
   const fields = (typeof err === "object" && err !== null ? err : {}) as { name?: unknown; message?: unknown };
-  if (fields.name === "TimeoutError" || fields.name === "AbortError") return `${platformName} didn't answer within ${FETCH_TIMEOUT_MS / 1000} seconds`;
-  return `Couldn't reach ${platformName}: ${typeof fields.message === "string" ? fields.message : String(err)}`.slice(0, 300);
+  const message =
+    fields.name === "TimeoutError" || fields.name === "AbortError"
+      ? `${platformName} didn't answer within ${FETCH_TIMEOUT_MS / 1000} seconds`
+      : `Couldn't reach ${platformName}: ${typeof fields.message === "string" ? fields.message : String(err)}`.slice(0, 300);
+  return redactSecret(message, secret);
+}
+
+/**
+ * Strips a platform's own access token/secret — raw or URL-encoded — from a
+ * message before it is ever stored or shown (0.9.3). Meta's and TikTok's no
+ * longer travel in a URL at all (the access token moves to the POST body
+ * below, same reasoning as `./ad-spend`'s `redactToken` for Meta's Marketing
+ * API); GA4's Measurement Protocol gives `api_secret` no home but the query
+ * string, so its URL still carries it. Applied to every platform's error
+ * message regardless, so a future network layer that happens to echo a
+ * request URL back can never leak one through this file.
+ */
+function redactSecret(text: string, secret: string): string {
+  if (!secret) return text;
+  return text.split(secret).join("[redacted]").split(encodeURIComponent(secret)).join("[redacted]");
 }
 
 async function sendToPlatform(platform: ServerConversionPlatform, input: ServerConversionInput, publicId: string, secret: string, config: ServerConversionConfig, now: Date, fetchFn: typeof fetch): Promise<SendResult> {
-  const options: BuildPayloadOptions = { now, testEventCode: testEventCodeFor(platform, config) };
+  const options: BuildPayloadOptions = { now, testEventCode: testEventCodeFor(platform, config), sourceUrl: input.sourceUrl ?? null };
   try {
     if (platform === "meta") {
-      const body = buildMetaPayload(input, options);
-      const res = await postJson(fetchFn, `${metaEventsUrl(publicId)}?access_token=${encodeURIComponent(secret)}`, body);
+      // The access token in the POST BODY (0.9.3), never the URL query
+      // string: a URL is far more likely to end up in a log line, a proxy's
+      // access log or (before this fix) an error message than a JSON body
+      // ever is. `access_token` sits beside `data`/`test_event_code`, which
+      // is exactly how Meta's own server SDKs send it.
+      const body = { ...buildMetaPayload(input, options), access_token: secret };
+      const res = await postJson(fetchFn, metaEventsUrl(publicId), body);
       return readMetaResponse(res.status, res.body);
     }
     if (platform === "tiktok") {
@@ -676,7 +786,7 @@ async function sendToPlatform(platform: ServerConversionPlatform, input: ServerC
     const res = await fetchFn(url.toString(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     return readGa4Response(res.status, await res.text().catch(() => ""));
   } catch (err) {
-    return { ok: false, error: describeFetchError(platform === "meta" ? "Meta" : platform === "tiktok" ? "TikTok" : "GA4", err), receipt: null };
+    return { ok: false, error: describeFetchError(platform === "meta" ? "Meta" : platform === "tiktok" ? "TikTok" : "GA4", err, secret), receipt: null };
   }
 }
 
@@ -701,7 +811,7 @@ export async function sendServerConversion(db: AnalyticsDb, input: ServerConvers
           const eventName = EVENT_NAMES[platform][input.kind];
           const publicId = input.ids[platform] ?? null;
           const secret = secretFor(platform, config);
-          const reason = gateReason ?? platformSkipReason({ consentAllowed, publicId, secret });
+          const reason = gateReason ?? (consentAllowed ? extraSkipReason(platform, input) : null) ?? platformSkipReason({ consentAllowed, publicId, secret });
           if (reason) {
             await recordSkip(db, tables, { tenantId: input.tenantId, conversionKey: input.conversionKey, platform, eventName, eventId: input.eventId, kind: input.kind, reason });
             return { platform, status: "skipped", skipReason: reason };
@@ -812,27 +922,75 @@ export interface GetAdTagIdsOptions {
   readonly env?: Record<string, string | undefined>;
   /** Local dev and previews must never send test traffic to the ad accounts: true forces every ID to null (and `sendHashedEmail` to false), exactly like `./ad-tags`' `toPublicAdIds`/`toAdPrivacySettings`. Pass `isLocalRun()` from `@adminigloo/env`, or your own check. Default false. */
   readonly nonProduction?: boolean;
+  /**
+   * Opt-in (0.9.3). Default: `tenantId === ANALYTICS_PLATFORM_SITE`, i.e.
+   * automatic for the ONE tenant that is this deployment's own site — never
+   * a customer company — and off for every other tenant id. Pass `true`
+   * explicitly only for a caller that is certain this IS that same site (a
+   * customer tenant must never get env fallback; see this option's own two
+   * effects below).
+   *
+   * TWO EFFECTS, not one, because env is also what `./ads`' `<AdTags>` (the
+   * browser pixels) and a `/privacy-choices`-style page read for THIS site:
+   *
+   *   1. A blank DB field falls back to env, field by field — the ORIGINAL
+   *      behaviour, so a single-tenant app that never writes a row keeps
+   *      working on env alone.
+   *   2. For the five platform ID fields (not the three Google Ads
+   *      conversion LABELS, which have no browser tag of their own to
+   *      diverge from), a SAVED id is only used when that SAME platform's
+   *      env var is also set. Without this, an admin typing a Meta Pixel ID
+   *      into the form with no `NEXT_PUBLIC_META_PIXEL_ID` set would turn on
+   *      a real server-side send to Meta for a platform the browser pixel
+   *      never loaded and a privacy page that reads only env never named —
+   *      exactly the mismatch this guards against.
+   *
+   * Off (the default for any other tenant id), NEITHER effect applies: a
+   * customer tenant's saved row is trusted (and re-validated) entirely on
+   * its own, with no env involved at all — env is this deployment's, never a
+   * customer's.
+   */
+  readonly envFallback?: boolean;
 }
 
 /** `getAdTagIds`' result: the public ID set, plus the one tenant-level privacy setting that lives on the same row — whether `sendServerConversion` may send a hashed email (and, tied to the same switch, IP/user agent) for match quality. OFF unless the tenant's own admin form turned it on. */
 export type AdTagIdsAndSettings = PublicAdTagIds & AdPrivacySettings;
 
+/** The five fields that correspond to a BROWSER pixel/tag env var (`envAdTagIds`) — never the three Google Ads conversion LABEL fields, which have no env var and no browser tag of their own. */
+const BROWSER_GATED_FIELDS: ReadonlySet<AdTagField> = new Set(["metaPixelId", "ga4MeasurementId", "googleAdsId", "tiktokPixelId", "pinterestTagId"]);
+
 /**
- * The ad tag IDs for a tenant: the admin-saved row first, falling back to the
- * environment field by field (so a `businessModel: "companies"` app can set
- * IDs per company while a single-tenant app that never writes a row keeps
- * working on env alone) — then RE-VALIDATED against `AD_TAG_FIELD_RULES`
- * regardless of where each came from, and all nulled out under
- * `nonProduction`. A row is never trusted just because it is in the
- * database. `sendHashedEmail` has NO env fallback (it's a privacy-policy
- * decision, never a deployment default): with no saved row it is false.
+ * The ad tag IDs for a tenant: the admin-saved row first, re-validated
+ * against `AD_TAG_FIELD_RULES` regardless of where each came from, and all
+ * nulled out under `nonProduction`. A row is never trusted just because it
+ * is in the database. `sendHashedEmail` has NO env fallback ever (it's a
+ * privacy-policy decision, never a deployment default): with no saved row
+ * it is false.
+ *
+ * ENV FALLBACK (`envFallback`, see its own doc comment) applies ONLY to the
+ * platform's own site tenant, by default, or when a caller explicitly opts
+ * in — never to an arbitrary tenant id (0.9.3; before this, ANY tenant with
+ * no row at all inherited the SITE's env-configured pixel IDs, which for a
+ * `businessModel: "companies"` app meant a customer company with nothing
+ * saved yet silently ran this deployment's own ad pixels).
  */
 export async function getAdTagIds(db: AnalyticsDb, tenantId: string, options: GetAdTagIdsOptions = {}): Promise<AdTagIdsAndSettings> {
   const tables = options.tables ?? analyticsTables;
-  const envIds = envAdTagIds(options.env);
+  const envFallback = options.envFallback ?? tenantId === ANALYTICS_PLATFORM_SITE;
+  const envIds = envFallback ? envAdTagIds(options.env) : NO_AD_TAG_IDS;
   const nonProduction = options.nonProduction ?? false;
   const [row] = await db.select().from(tables.adTags).where(eq(tables.adTags.tenantId, tenantId)).limit(1);
-  const merged = Object.fromEntries(AD_TAG_FIELDS.map((field) => [field, (row?.[field as keyof typeof row] as string | null | undefined) ?? envIds[field] ?? ""])) as Record<AdTagField, string>;
+  const merged = Object.fromEntries(
+    AD_TAG_FIELDS.map((field) => {
+      const dbValue = (row?.[field as keyof typeof row] as string | null | undefined) ?? "";
+      if (!envFallback) return [field, dbValue];
+      const envValue = envIds[field] ?? "";
+      // A saved value for a browser-gated field only counts once env also
+      // names that platform — see GetAdTagIdsOptions.envFallback.
+      if (dbValue) return [field, BROWSER_GATED_FIELDS.has(field) && !envValue ? "" : dbValue];
+      return [field, envValue];
+    }),
+  ) as Record<AdTagField, string>;
   const ids = toPublicAdIds({ enabled: true, ...merged }, { nonProduction });
   const privacy = toAdPrivacySettings({ enabled: true, sendHashedEmail: row?.sendHashedEmail }, { nonProduction });
   return { ...ids, ...privacy };

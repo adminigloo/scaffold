@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import {
+  ANALYTICS_PLATFORM_SITE,
   CONVERSION_MAX_AGE_MS,
   getAdTagIds,
   getServerConversionStatus,
@@ -30,7 +31,20 @@ const FULL_CONFIG: ServerConversionConfig = { metaAccessToken: "meta-token", met
 const IDS = { meta: "123456789012", tiktok: "ABCDEFGHIJKLMNOPQRST", ga4: "G-ABC123XY" };
 
 function baseInput(tenantId: string, overrides: Partial<ServerConversionInput> = {}): ServerConversionInput {
-  return { tenantId, conversionKey: "order-1", kind: "purchase", eventId: "purchase-order-1", value: 10, currency: "USD", email: "buyer@example.com", facts: ALLOWED, ids: IDS, occurredAt: NOW, ...overrides };
+  return {
+    tenantId,
+    conversionKey: "order-1",
+    kind: "purchase",
+    eventId: "purchase-order-1",
+    value: 10,
+    currency: "USD",
+    email: "buyer@example.com",
+    facts: ALLOWED,
+    ids: IDS,
+    occurredAt: NOW,
+    sourceUrl: "https://example.com/checkout/success", // 0.9.3: Meta now requires one for a "website" event — see the dedicated "no-source-url" tests below.
+    ...overrides,
+  };
 }
 
 /** A fetch stub: 200 OK with each platform's own accepted shape, unless told otherwise. */
@@ -166,6 +180,101 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
   });
 });
 
+describe("0.9.3: Meta requires a source URL; GA4 never double-counts a copy the browser also sends", () => {
+  it('REGRESSION: with no sourceUrl at all, Meta is skipped "no-source-url" — TikTok and GA4 are unaffected', async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const outcomes = await sendServerConversion(db, baseInput(t, { sourceUrl: undefined }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(outcomes.find((o) => o.platform === "meta")).toEqual({ platform: "meta", status: "skipped", skipReason: "no-source-url" });
+    expect(outcomes.find((o) => o.platform === "tiktok")!.status).toBe("sent");
+    expect(outcomes.find((o) => o.platform === "ga4")!.status).toBe("sent");
+    await close();
+  });
+
+  it("with a sourceUrl, Meta sends normally", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const outcomes = await sendServerConversion(db, baseInput(t), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(outcomes.find((o) => o.platform === "meta")!.status).toBe("sent");
+    await close();
+  });
+
+  it('REGRESSION: a "lead" with no webhookOnly is skipped for GA4 ("ga4-double-count") — a real browser copy of the same lead would otherwise be counted twice', async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const outcomes = await sendServerConversion(db, baseInput(t, { kind: "lead", eventId: "lead-1", conversionKey: "lead-1" }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(outcomes.find((o) => o.platform === "ga4")).toEqual({ platform: "ga4", status: "skipped", skipReason: "ga4-double-count" });
+    // Meta and TikTok dedupe by event id either way, so they still send.
+    expect(outcomes.find((o) => o.platform === "meta")!.status).toBe("sent");
+    expect(outcomes.find((o) => o.platform === "tiktok")!.status).toBe("sent");
+    await close();
+  });
+
+  it('webhookOnly: true lets GA4 send a "lead"/"sign_up" — there is no browser copy to double with', async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const outcomes = await sendServerConversion(db, baseInput(t, { kind: "sign_up", eventId: "sign_up-1", conversionKey: "sign_up-1", webhookOnly: true }), {
+      now: NOW,
+      config: FULL_CONFIG,
+      fetchFn: fetchStub(),
+    });
+    expect(outcomes.find((o) => o.platform === "ga4")!.status).toBe("sent");
+    await close();
+  });
+
+  it('a "purchase" always sends to GA4 regardless of webhookOnly — transaction_id is its own dedupe key', async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const outcomes = await sendServerConversion(db, baseInput(t, { kind: "purchase" }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(outcomes.find((o) => o.platform === "ga4")!.status).toBe("sent");
+    await close();
+  });
+});
+
+describe("0.9.3: Meta's access token travels in the POST body, never the URL", () => {
+  it("the request URL carries no access_token, and the token sits in the JSON body instead", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    let capturedUrl = "";
+    let capturedBody: Record<string, unknown> | null = null;
+    const capturing: typeof fetch = async (url, init) => {
+      const href = String(url);
+      if (href.includes("facebook.com")) {
+        capturedUrl = href;
+        capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return new Response(JSON.stringify({ events_received: 1, fbtrace_id: "fb1" }), { status: 200 });
+      }
+      return fetchStub()(url, init);
+    };
+    await sendServerConversion(db, baseInput(t), { now: NOW, config: FULL_CONFIG, fetchFn: capturing });
+    expect(capturedUrl).toBe("https://graph.facebook.com/v25.0/123456789012/events");
+    expect(capturedUrl).not.toContain("meta-token");
+    expect(capturedBody).not.toBeNull();
+    expect((capturedBody as unknown as Record<string, unknown>).access_token).toBe("meta-token");
+    await close();
+  });
+
+  it("REGRESSION: GA4's api_secret still travels in its request URL (Google's Measurement Protocol gives it no other way) — a network error echoing that URL back must never surface the secret in the stored/reported error", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    // A realistic stand-in for a network layer that names the URL it failed
+    // to reach — GA4's own URL is the one of the three that still carries a
+    // secret (as a query param), so this is the one real leak path left.
+    const brokenFetch: typeof fetch = async (url) => {
+      throw new Error(`network down while fetching ${String(url)}`);
+    };
+    const outcomes = await sendServerConversion(db, baseInput(t), { now: NOW, config: FULL_CONFIG, fetchFn: brokenFetch });
+    const ga4 = outcomes.find((o) => o.platform === "ga4")!;
+    expect(ga4.status).toBe("failed");
+    expect((ga4 as { error: string }).error).not.toContain("ga4-secret");
+    expect((ga4 as { error: string }).error).toContain("[redacted]");
+    // Also stored in the row, not only in the returned outcome.
+    const status = await getServerConversionStatus(db, t, { config: FULL_CONFIG, ids: IDS });
+    expect(JSON.stringify(status)).not.toContain("ga4-secret");
+    await close();
+  });
+});
+
 describe("getServerConversionStatus: never leaks a secret's value", () => {
   it("reports set/unset for each token, the public id and the test-event-code flag, plus the recent rows", async () => {
     const { db, close } = await createTestDb();
@@ -196,12 +305,78 @@ describe("getServerConversionStatus: never leaks a secret's value", () => {
 });
 
 describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-validated", () => {
-  it("with no row at all, falls back field by field to the environment", async () => {
+  it("with no row at all, falls back field by field to the environment — ONLY for a caller that opts in (0.9.3: never for an arbitrary tenant id by default)", async () => {
     const { db, close } = await createTestDb();
-    const ids = await getAdTagIds(db, tenant(), { env: { NEXT_PUBLIC_META_PIXEL_ID: "123456789012", NEXT_PUBLIC_GOOGLE_TAG_ID: "G-ABC123XY" } });
+    const ids = await getAdTagIds(db, tenant(), { env: { NEXT_PUBLIC_META_PIXEL_ID: "123456789012", NEXT_PUBLIC_GOOGLE_TAG_ID: "G-ABC123XY" }, envFallback: true });
     expect(ids.metaPixelId).toBe("123456789012");
     expect(ids.ga4MeasurementId).toBe("G-ABC123XY");
     expect(ids.tiktokPixelId).toBeNull();
+    await close();
+  });
+
+  it('0.9.3 REGRESSION: a customer tenant (no envFallback option at all) gets NO env fallback — before this fix, ANY tenant with no row inherited the deployment\'s own env-configured pixel IDs', async () => {
+    const { db, close } = await createTestDb();
+    const ids = await getAdTagIds(db, tenant(), { env: { NEXT_PUBLIC_META_PIXEL_ID: "123456789012", NEXT_PUBLIC_GOOGLE_TAG_ID: "G-ABC123XY", NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST" } });
+    expect(ids.metaPixelId).toBeNull();
+    expect(ids.ga4MeasurementId).toBeNull();
+    expect(ids.tiktokPixelId).toBeNull();
+    await close();
+  });
+
+  it("the platform's own site tenant (ANALYTICS_PLATFORM_SITE) gets env fallback AUTOMATICALLY, with no option needed", async () => {
+    const { db, close } = await createTestDb();
+    const ids = await getAdTagIds(db, ANALYTICS_PLATFORM_SITE, { env: { NEXT_PUBLIC_META_PIXEL_ID: "123456789012" } });
+    expect(ids.metaPixelId).toBe("123456789012");
+    await close();
+  });
+
+  it("0.9.3: for the site tenant, a SAVED id for one of the five platform fields is used only when that platform's env var is ALSO set — otherwise the browser pixel never loaded and the privacy page never named it, so the server must not send to it either", async () => {
+    const { db, close } = await createTestDb();
+    const t = ANALYTICS_PLATFORM_SITE;
+    await saveAdTagIds(db, t, {
+      metaPixelId: "123456789012",
+      ga4MeasurementId: "",
+      googleAdsId: "",
+      googleAdsPurchaseLabel: "",
+      googleAdsSignUpLabel: "",
+      googleAdsLeadLabel: "",
+      tiktokPixelId: "ABCDEFGHIJKLMNOPQRST",
+      pinterestTagId: "",
+    });
+    // No env at all for either platform: both saved ids are gated off.
+    const noEnv = await getAdTagIds(db, t, { env: {} });
+    expect(noEnv.metaPixelId).toBeNull();
+    expect(noEnv.tiktokPixelId).toBeNull();
+    // Once NEXT_PUBLIC_META_PIXEL_ID exists (any value — the browser pixel is
+    // now loading for Meta), the SAVED Meta id is used; TikTok, still with
+    // no env var at all, stays gated off even though it has its own saved id.
+    const metaEnvOnly = await getAdTagIds(db, t, { env: { NEXT_PUBLIC_META_PIXEL_ID: "999999999999" } });
+    expect(metaEnvOnly.metaPixelId).toBe("123456789012"); // the saved id, not the env placeholder
+    expect(metaEnvOnly.tiktokPixelId).toBeNull();
+    await close();
+  });
+
+  it("0.9.3: the Google Ads conversion LABEL fields are never env-gated (they have no env var or browser tag of their own)", async () => {
+    const { db, close } = await createTestDb();
+    const t = ANALYTICS_PLATFORM_SITE;
+    await saveAdTagIds(db, t, {
+      metaPixelId: "",
+      ga4MeasurementId: "",
+      googleAdsId: "AW-123456789",
+      googleAdsPurchaseLabel: "AbCdEf",
+      googleAdsSignUpLabel: "",
+      googleAdsLeadLabel: "",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+    });
+    // No NEXT_PUBLIC_GOOGLE_TAG_ID at all: googleAdsId (browser-gated) is nulled, so the label — which needs it — is null too, but NOT because the label itself was gated.
+    const noEnv = await getAdTagIds(db, t, { env: {} });
+    expect(noEnv.googleAdsId).toBeNull();
+    expect(noEnv.googleAdsPurchaseLabel).toBeNull();
+    // With the matching env var set, googleAdsId survives and the label rides along — read straight from the row, gated by nothing of its own.
+    const withEnv = await getAdTagIds(db, t, { env: { NEXT_PUBLIC_GOOGLE_TAG_ID: "AW-999999999" } });
+    expect(withEnv.googleAdsId).toBe("AW-123456789");
+    expect(withEnv.googleAdsPurchaseLabel).toBe("AbCdEf");
     await close();
   });
 
@@ -216,11 +391,11 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
     await close();
   });
 
-  it("a saved row beats the environment field by field, and upserting again replaces it (not appends)", async () => {
+  it("a saved row beats the environment field by field, and upserting again replaces it (not appends) — envFallback opted in", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
     await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { updatedBy: "owner@example.com" });
-    const first = await getAdTagIds(db, t, { env: { NEXT_PUBLIC_META_PIXEL_ID: "999999999999", NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST" } });
+    const first = await getAdTagIds(db, t, { env: { NEXT_PUBLIC_META_PIXEL_ID: "999999999999", NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST" }, envFallback: true });
     expect(first.metaPixelId).toBe("123456789012"); // the DB row wins over env for the field it set
     expect(first.tiktokPixelId).toBe("ABCDEFGHIJKLMNOPQRST"); // env still fills in the field the row left blank
     await saveAdTagIds(db, t, { metaPixelId: "222222222222", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" });

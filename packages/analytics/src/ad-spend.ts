@@ -391,10 +391,27 @@ export interface ManualAdSpendInput {
   currency?: string;
 }
 
+/**
+ * True only for a day that exists on the calendar: round-tripped through
+ * `Date.UTC` and read back, so "2027-02-30" or "2027-04-31" — both matching
+ * `DAY_PATTERN`'s shape — are refused rather than silently rolled forward
+ * into March or May the way `Date.UTC` itself would turn them.
+ */
+function isRealCalendarDate(date: string): boolean {
+  if (!DAY_PATTERN.test(date)) return false;
+  const parts = date.split("-");
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  const asDate = new Date(Date.UTC(year, month - 1, day));
+  return asDate.getUTCFullYear() === year && asDate.getUTCMonth() === month - 1 && asDate.getUTCDate() === day;
+}
+
 /** A hand-entered total's day is a real calendar day, and its amount isn't negative. */
 export function manualAdSpendErrors(input: ManualAdSpendInput): string[] {
   const errors: string[] = [];
   if (!DAY_PATTERN.test(input.date)) errors.push("Give a date (YYYY-MM-DD).");
+  else if (!isRealCalendarDate(input.date)) errors.push("That date doesn't exist on the calendar.");
   if (!Number.isFinite(input.spendCents) || input.spendCents < 0) errors.push("Spend can't be negative.");
   return errors;
 }

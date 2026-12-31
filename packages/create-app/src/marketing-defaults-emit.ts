@@ -1656,8 +1656,9 @@ import {
   sendServerConversion,
   type AdConversionKind,
   type AdRequestFacts,
+  AD_TAG_FIELDS,
+  type AdTagField,
 } from "${answers.scope}/analytics/server-conversions";
-import { AD_TAG_FIELDS, type AdTagField } from "${answers.scope}/analytics/ads";
 import { resolveMetaAdSpendConfig } from "${answers.scope}/analytics/ad-spend";
 import { db } from "@/db";
 import { env } from "@/env";
@@ -1689,6 +1690,10 @@ export async function sendSiteConversion(input: {
   readonly email?: string | null | false;
   readonly facts: AdRequestFacts;
   readonly internalOrTest?: boolean;
+  /** Meta requires one for a "website" event (analytics 0.9.3); default this site's own home page address (env.NEXT_PUBLIC_APP_URL) when the caller has no more specific page to give. */
+  readonly sourceUrl?: string | null;
+  /** When the conversion actually happened, if not now — e.g. an order's own \`placedAt\`, so a replayed old id is still caught by \`sendServerConversion\`'s own 7-day age gate rather than looking fresh because it was only just reported. */
+  readonly occurredAt?: Date;
 }) {
   const ids = await getAdTagIds(db, MARKETING_PRO_TENANT);
   return sendServerConversion(db, {
@@ -1704,6 +1709,8 @@ export async function sendSiteConversion(input: {
     facts: input.facts,
     ids: { meta: ids.metaPixelId, tiktok: ids.tiktokPixelId, ga4: ids.ga4MeasurementId },
     internalOrTest: input.internalOrTest,
+    sourceUrl: input.sourceUrl ?? (env.NEXT_PUBLIC_APP_URL ? new URL("/", env.NEXT_PUBLIC_APP_URL).toString() : null),
+    occurredAt: input.occurredAt,
   });
 }
 
@@ -1729,10 +1736,35 @@ export async function getAdSpendImportStatus(): Promise<{ configured: boolean; l
 `;
 }
 
-/** app/api/tracking/conversion/route.ts: a server-side copy of a browser ad conversion, posted from wherever the app already fires one on the client. */
+/**
+ * app/api/tracking/conversion/route.ts: a server-side copy of a browser ad
+ * conversion, posted from wherever the app already fires one on the client.
+ *
+ * SERVER-VERIFIED (review, 0.9.3/0.53.2): this used to trust \`value\`,
+ * \`email\` and \`conversionKey\` straight from the POST body — any caller
+ * could report any amount for any address, with no auth and no rate limit.
+ * Now the browser may only NAME a conversion (\`kind\` and the SAME
+ * \`eventId\` its own tag used); this route looks up the real record that id
+ * names and takes \`email\`/\`value\` from THAT, never the body. A kind this
+ * project has no record to check — \`"sign_up"\`/\`"lead"\` always (a lead's
+ * own server action sends its server-side copy directly, see
+ * src/server/signup-action.ts, never through this open route) or
+ * \`"purchase"\` with no catalog to sell from — is refused outright rather
+ * than trusted. \`occurredAt\` is the order's own \`placedAt\`, so
+ * \`sendServerConversion\`'s existing 7-day age gate also catches a replayed
+ * old id, and its own claim-before-send row stops a repeat POST sending
+ * twice. A same-origin check refuses anything not sent by this site's own
+ * page.
+ */
 export function renderTrackingConversionRoute(answers: Answers): string {
+  const catalog = hasCatalog(answers);
   return `import { NextResponse } from "next/server";
-import { adRequestFacts } from "${answers.scope}/analytics/server-conversions";
+import { adRequestFacts } from "${answers.scope}/analytics/server-conversions";${catalog ? `
+import { and, eq, inArray } from "drizzle-orm";
+import { orders } from "${answers.scope}/commerce/schema";
+import { FIRM_WIDE } from "${answers.scope}/permissions";
+import { db } from "@/db";` : ""}
+import { env } from "@/env";
 import { log } from "@/server/logger";
 import { sendSiteConversion } from "@/server/marketing-pro";
 
@@ -1746,41 +1778,105 @@ export const runtime = "nodejs";
  *
  *   await fetch("/api/tracking/conversion", {
  *     method: "POST",
- *     body: JSON.stringify({ conversionKey, kind: "purchase", eventId, value, currency, email }),
+ *     body: JSON.stringify({ kind: "purchase", eventId }),
  *   });
  *
- * \`kind\` is "purchase" | "sign_up" | "lead". Never throws past this route —
- * a bad body answers 400; a platform send failure is logged and still
- * answers 200, because the browser's own copy may still have gotten through.
+ * \`kind\` is "purchase" | "sign_up" | "lead" — and \`eventId\` is the ONLY
+ * other thing the browser gets to say. \`email\` and \`value\` are read from
+ * this project's own record for that id${catalog ? ", never the body" : "; this project has no such record for any kind, so every call is refused"}.
+ * Never throws past this route — a bad body, a cross-origin call or a
+ * conversion this route can't verify all answer 4xx; a platform send
+ * failure is logged and still answers 200, because the browser's own copy
+ * may still have gotten through.
  */
+function fromThisSite(request: Request): boolean {
+  if (request.headers.get("sec-fetch-site")?.trim().toLowerCase() === "same-origin") return true;
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const app = new URL(env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000");
+    const from = new URL(origin);
+    return from.host === app.host || from.host === new URL(request.url).host;
+  } catch {
+    return false;
+  }
+}
+${
+  catalog
+    ? `
+/**
+ * The real order that eventId names — SINGLE BUSINESS ONLY (this site's own
+ * FIRM_WIDE tenant, the same scope app/feeds/catalog.csv/route.ts uses; a
+ * companies project's own orders live under each company's own tenant, not
+ * this one, so this simply finds no row for them and the caller gets
+ * "unverified" rather than a cross-tenant guess). Only a PAID order counts,
+ * so a cart that was never paid for can't be reported as a sale.
+ */
+async function verifiedPurchase(eventId: string): Promise<{ email: string; value: number | null; currency: string; occurredAt: Date } | null> {
+  const prefix = "purchase-";
+  if (!eventId.startsWith(prefix)) return null;
+  const orderNumber = eventId.slice(prefix.length);
+  if (!orderNumber) return null;
+  const [order] = await db
+    .select({ email: orders.email, totalMinor: orders.totalMinor, currency: orders.currency, placedAt: orders.placedAt, createdAt: orders.createdAt })
+    .from(orders)
+    .where(and(eq(orders.tenantId, FIRM_WIDE), eq(orders.orderNumber, orderNumber), inArray(orders.status, ["paid", "fulfilled", "refunded"])))
+    .limit(1);
+  if (!order) return null;
+  return { email: order.email, value: order.totalMinor == null ? null : order.totalMinor / 100, currency: order.currency, occurredAt: order.placedAt ?? order.createdAt };
+}
+`
+    : ""
+}
 async function handle(request: Request): Promise<Response> {
+  if (!fromThisSite(request)) {
+    return NextResponse.json({ error: "cross-origin" }, { status: 403 });
+  }
   let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
   }
-  const input = body as Partial<{ conversionKey: string; kind: string; eventId: string; value: number; currency: string; email: string }>;
-  if (typeof input.conversionKey !== "string" || !input.conversionKey) {
-    return NextResponse.json({ error: "conversionKey is required" }, { status: 400 });
-  }
+  const input = body as Partial<{ kind: string; eventId: string }>;
   if (input.kind !== "purchase" && input.kind !== "sign_up" && input.kind !== "lead") {
     return NextResponse.json({ error: 'kind must be "purchase", "sign_up" or "lead"' }, { status: 400 });
   }
+  const eventId = input.eventId;
+  if (typeof eventId !== "string" || eventId.length === 0 || eventId.length > 140) {
+    return NextResponse.json({ error: "eventId is required" }, { status: 400 });
+  }
+  ${
+    catalog
+      ? `if (input.kind !== "purchase") {
+    return NextResponse.json({ error: \`\${input.kind} isn't verified by this route — it is sent directly, server-side, where it happens\` }, { status: 400 });
+  }
+  const verified = await verifiedPurchase(eventId);
+  if (!verified) {
+    return NextResponse.json({ error: "no matching paid order to verify this conversion against" }, { status: 404 });
+  }
   try {
     const outcomes = await sendSiteConversion({
-      conversionKey: input.conversionKey,
-      kind: input.kind,
-      eventId: input.eventId,
-      value: input.value ?? null,
-      currency: input.currency ?? null,
-      email: input.email ?? null,
+      conversionKey: eventId.slice("purchase-".length),
+      kind: "purchase",
+      eventId,
+      value: verified.value,
+      currency: verified.currency,
+      email: verified.email,
+      occurredAt: verified.occurredAt,
       facts: adRequestFacts(request.headers),
     });
     return NextResponse.json({ ok: true, outcomes });
   } catch (error) {
     log.error({ err: error }, "marketing-pro: /api/tracking/conversion failed");
     return NextResponse.json({ ok: false }, { status: 200 });
+  }`
+      : `// No catalog/commerce here (no --store, and no --model one-time/both): this
+  // project keeps no order this route could verify a "purchase" against, and
+  // "sign_up"/"lead" conversions are always sent directly, server-side, from
+  // wherever they happen (never through this open route) — so there is
+  // nothing this route can ever confirm. Refuse rather than trust the body.
+  return NextResponse.json({ error: "this project has no record to verify a conversion against" }, { status: 404 });`
   }
 }
 

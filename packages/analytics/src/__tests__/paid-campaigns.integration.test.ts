@@ -85,6 +85,28 @@ describe("getPaidCampaigns", () => {
     expect(campaign!.ads[0]!.visits).toBe(1);
   });
 
+  it("a double-encoded tag stored before ingest cleaned them still joins its spend, under the platform's name", async () => {
+    const t = tenant("paid");
+    await spend(t, { campaignName: "Utah Deck - IG post 60 hikes - Sales", adName: "IG post - 60 hikes", spendCents: 2500 });
+    await session(t, { utmCampaign: "Utah+Deck+-+IG+post+60+hikes+-+Sales", utmContent: "IG+post+-+60+hikes" });
+
+    const report = await analytics.getPaidCampaigns({ tenantId: t, ...RANGE });
+    const campaigns = report.platforms[0]!.campaigns;
+    expect(campaigns).toHaveLength(1);
+    expect(campaigns[0]!.name).toBe("Utah Deck - IG post 60 hikes - Sales");
+    expect(campaigns[0]!.spendCents).toBe(2500);
+    expect(campaigns[0]!.visits).toBe(1);
+    expect(campaigns[0]!.ads).toHaveLength(1);
+    expect(campaigns[0]!.ads[0]!.visits).toBe(1);
+  });
+
+  it("a visits-only campaign from an old double-encoded tag shows its readable name", async () => {
+    const t = tenant("paid");
+    await session(t, { utmCampaign: "Spring+Shades+-+Retarget" });
+    const report = await analytics.getPaidCampaigns({ tenantId: t, ...RANGE });
+    expect(report.platforms[0]!.campaigns.map((c) => c.name)).toEqual(["Spring Shades - Retarget"]);
+  });
+
   it("a mismatched campaign name shows as two separate rows — spend never silently dropped or wrongly merged", async () => {
     const t = tenant("paid");
     await spend(t, { campaignName: "Winter Sale", spendCents: 1500 });

@@ -34,6 +34,26 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
   const companies = answers.tenantNoun !== "none";
   const noun = tenantLabel(answers).toLowerCase();
   const crossed = (version: string) => (compareVersions(fromVersion, version) ?? -1) < 0;
+  // 0.53.2 — analytics 0.9.3: app/api/tracking/conversion now verifies
+  // server-side (review) instead of trusting value/email/conversionKey from
+  // the body.
+  if (crossed("0.53.2") && answers.includeMarketingPro) {
+    notes.push(
+      "app/api/tracking/conversion (marketing-pro) now VERIFIES a conversion server-side instead of trusting the body: the browser may only send `kind` and the SAME `eventId` its own ad tag used, " +
+        "and the route looks up the real record that id names (this site's own paid order, for a \"purchase\" — \"sign_up\"/\"lead\" are refused here; they're sent directly, server-side, from src/server/signup-action.ts, never through this open route), " +
+        "taking `email`/`value` from THAT row. Before this, any caller could POST any amount for any address, with no auth and no rate limit, and have it reported to Meta/TikTok/GA4 as a real sale. " +
+        "Re-run `create-app` (or `create-app add marketing-pro` into a fresh folder) to regenerate the route, or hand-apply the same check if you've edited it: a same-origin check, a body of only `{ kind, eventId }`, and a lookup of the real order before any send.",
+    );
+  }
+  // 0.53.1 — analytics 0.9.2: the Meta pixel's automatic setup is off in code;
+  // automatic advanced matching is a separate switch only the ad account has.
+  if (crossed("0.53.1") && adsOn(answers)) {
+    notes.push(
+      "The Meta pixel now starts with automatic setup off (no button clicks or page metadata of its own). " +
+        "Automatic advanced matching, where the pixel hashes what people type into forms, is a separate switch in Meta Events Manager: " +
+        "open the pixel's Settings and turn it off. This project's privacy text tells visitors Meta gets the pages they visit and what they do (a purchase, a sign-up), not what they type into forms.",
+    );
+  }
   // 0.52.0 — marketing pro: server-side ad conversions, ad spend + Paid
   // Campaigns/ROAS, the catalog feed, and Meta/Pinterest verification tags.
   if (crossed("0.52.0") && answers.includeMarketingPro) {

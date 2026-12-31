@@ -102,6 +102,16 @@
         "types": "./dist/ad-spend.d.cts",
         "default": "./dist/ad-spend.cjs"
       }
+    },
+    "./ad-platforms": {
+      "import": {
+        "types": "./dist/ad-platforms.d.ts",
+        "default": "./dist/ad-platforms.js"
+      },
+      "require": {
+        "types": "./dist/ad-platforms.d.cts",
+        "default": "./dist/ad-platforms.cjs"
+      }
     }
   },
   "files": [

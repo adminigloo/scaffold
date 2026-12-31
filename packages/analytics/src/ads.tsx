@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
-import { AD_CHOICE_COOKIE, adEventId, adRuleFor as adRuleForFacts, US_TIME_ZONES, type AdConversionKind, type AdRule } from "./ad-shared.js";
+import { AD_AUTO_ALLOW_COOKIE, AD_CHOICE_COOKIE, adEventId, adRuleFor as adRuleForFacts, US_TIME_ZONES, type AdConversionKind, type AdRule } from "./ad-shared.js";
 
 /**
  * Ad tags — the `./ads` entry (0.7). The Meta, Google, TikTok and Pinterest
@@ -40,7 +40,7 @@ export type AdChoice = "granted" | "denied";
 // without either pulling the other's dependencies (React here; node:crypto
 // and drizzle-orm there) into its bundle. Re-exported under their original
 // names so nothing importing `./ads` sees a difference.
-export { AD_CHOICE_COOKIE, adEventId, US_TIME_ZONES } from "./ad-shared.js";
+export { AD_AUTO_ALLOW_COOKIE, AD_CHOICE_COOKIE, adEventId, US_TIME_ZONES } from "./ad-shared.js";
 export type { AdConversionKind, AdRule } from "./ad-shared.js";
 
 // 0.9 (w5): the ad-tag ID format rules and the admin-DB → public-ID
@@ -157,6 +157,18 @@ export function adsAllowed(where: { country?: string | null } = {}): boolean {
 }
 
 /**
+ * Written ONLY by the effect below, the moment the tags actually load with no
+ * EXPLICIT "granted"/"denied" cookie yet (the opt-out default for a US
+ * visitor, by THIS BROWSER's own time zone). See `AD_AUTO_ALLOW_COOKIE`'s own
+ * doc comment (./ad-shared.js) for why the server's `adRequestFacts` reads it.
+ */
+function markAutoAllow(): void {
+  if (typeof document === "undefined") return;
+  const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${AD_AUTO_ALLOW_COOKIE}=1; Max-Age=${CHOICE_MAX_AGE_S}; Path=/; SameSite=Lax${secure}`;
+}
+
+/**
  * Save the visitor's answer. "denied" after tags have loaded tells each
  * platform, clears their first-party cookies and reloads the page, so nothing
  * from them keeps running.
@@ -170,6 +182,9 @@ export function setAdChoice(choice: AdChoice): void {
     pending = [];
     revokePlatforms();
     clearAdCookies();
+    // An explicit "No thanks" always wins; drop any earlier automatic allow
+    // rather than leave a stale record of it behind.
+    document.cookie = `${AD_AUTO_ALLOW_COOKIE}=; Max-Age=0; Path=/`;
     notify();
     if (wasRunning) {
       try {
@@ -285,7 +300,14 @@ function loadMeta(ids: readonly string[]): void {
     if (!win._fbq) win._fbq = fbq;
     inject("https://connect.facebook.net/en_US/fbevents.js");
   }
-  for (const id of ids) win.fbq("init", id);
+  // Meta's documented switch, before init: the pixel stops sending button
+  // clicks and page metadata on its own, so it sends only what this app
+  // sends. Automatic advanced matching is a separate switch in Events
+  // Manager (Settings), which only the ad account's owner can turn off.
+  for (const id of ids) {
+    win.fbq("set", "autoConfig", false, id);
+    win.fbq("init", id);
+  }
   win.fbq("track", "PageView");
 }
 
@@ -620,6 +642,12 @@ export function AdTags(props: AdTagsProps): ReactElement | null {
       // Global Privacy Control, while this was waiting for the page to go
       // quiet — so nothing loads for an opt-out that arrived in between.
       if (config !== current || !adsAllowed({ country: current.country })) return;
+      // RECORD AN AUTOMATIC ALLOW (0.9.3): only when the visitor hasn't given
+      // an explicit answer — this IS that default running. The server's own
+      // "no explicit choice" case then matches what this browser actually
+      // decided, rather than the server's own (possibly different)
+      // country-based guess. See AD_AUTO_ALLOW_COOKIE's doc comment.
+      if (readAdChoice() === null) markAutoAllow();
       for (const platform of PLATFORMS) {
         const ids = current.ids[platform];
         if (ids.length === 0 || loaded.has(platform)) continue;

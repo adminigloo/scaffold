@@ -31,6 +31,13 @@
 //      for hashed-email matching with no code change at all — an admin can
 //      flip that switch on at any time).
 //
+// CHECKS 2 AND 5 READ TWO KINDS OF "PRIVACY CONTENT": `src/legal.ts` (the
+// generated DATA record — derived, pinned to the packages installed) AND
+// every rendered `page.*` under `app/` whose path names "privacy" (hand-
+// written prose a person edits freely — the event app's own contradiction
+// lived in its POLICY PAGE, not in any generated record, and a doctor that
+// read only the record would have missed it).
+//
 // UNLIKE scripts/seo-doctor (the SEO & AEO bundle's own doctor — see
 // docs/seo-bundle.md), this doctor makes NO network call: every
 // check reads only the files a project would already commit. It cannot see
@@ -46,7 +53,7 @@
 //   --project <folder>   The project's root folder (with package.json)
 //   --json                Print the results as JSON instead of text
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -250,6 +257,63 @@ export function checkAdSpendCron(adSpendRouteExists, vercelJsonText) {
 }
 
 /**
+ * Every `page.{tsx,ts,jsx,js}` under `app/` whose path names "privacy"
+ * (`app/(site)/privacy/page.tsx`, `app/privacy-choices/page.tsx`, a nested
+ * `app/legal/privacy/page.tsx`, …) — the actual rendered page a visitor
+ * reads, which can say something `src/legal.ts`'s generated record does not:
+ * `src/legal.ts` is a derived DATA record (checked separately, by check 2
+ * above), but the PAGE itself is free-form prose a person edits by hand, and
+ * that prose is exactly where the real, already-shipped contradiction this
+ * doctor is named for lived (an event app's policy page, not its data
+ * record, said "We do not share it with advertisers").
+ *
+ * Bounded to `app/` (never the whole project — no risk of a careless walk
+ * reaching `node_modules`), and to a page file's own small size category by
+ * construction (Next.js `page.*` files are hand-written route components,
+ * never generated bundles) — still capped at a few hundred files visited so
+ * a pathological tree can't turn this into an unbounded walk.
+ *
+ * @param {string} appDir
+ * @returns {string[]} each matching file's own text
+ */
+function findPrivacyPageFiles(appDir) {
+  const PAGE_FILE = /^page\.(tsx|ts|jsx|js)$/;
+  const MAX_ENTRIES_VISITED = 500;
+  /** @type {string[]} */
+  const texts = [];
+  let visited = 0;
+  /** @param {string} dir */
+  const walk = (dir) => {
+    if (visited >= MAX_ENTRIES_VISITED) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (visited >= MAX_ENTRIES_VISITED) return;
+      visited += 1;
+      if (entry.name === "node_modules") continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (PAGE_FILE.test(entry.name) && full.toLowerCase().includes("privacy")) {
+        try {
+          texts.push(readFileSync(full, "utf8"));
+        } catch {
+          /* unreadable — skip it, don't fail the whole doctor over one file */
+        }
+      }
+    }
+  };
+  if (existsSync(appDir)) walk(appDir);
+  return texts;
+}
+
+/**
  * Runs all four checks against a project read from disk.
  *
  * @param {string} projectDir
@@ -280,7 +344,10 @@ export function runMarketingDoctor(projectDir) {
   ];
   const sources = candidatePaths.map(read).filter((text) => typeof text === "string");
   const legalText = read("src/legal.ts");
-  const privacySources = legalText !== null ? [legalText] : [];
+  // The generated DATA record (src/legal.ts) AND the rendered privacy page(s)
+  // themselves (app/**/privacy/page.tsx and similar) — a contradiction can
+  // live in either, and before this only the first was ever read.
+  const privacySources = [...(legalText !== null ? [legalText] : []), ...findPrivacyPageFiles(join(projectDir, "app"))];
 
   const vercelJsonText = read("vercel.json");
   /** @type {Record<string, string>} */

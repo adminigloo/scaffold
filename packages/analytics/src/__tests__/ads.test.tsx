@@ -139,7 +139,10 @@ describe("<AdTags>", () => {
       "https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=C4ABCDEF12345678&lib=ttq",
       "https://s.pinimg.com/ct/core.js",
     ]);
+    // Automatic setup off before init (Meta documents the boolean false): the
+    // pixel sends no button clicks or page metadata of its own.
     expect(metaCalls()).toEqual([
+      ["set", "autoConfig", false, "1234567890"],
       ["init", "1234567890"],
       ["track", "PageView"],
     ]);
@@ -147,6 +150,22 @@ describe("<AdTags>", () => {
     expect(google).toContainEqual(["config", "G-ABC123"]);
     expect(google).toContainEqual(["config", "AW-987654321"]);
     expect(document.querySelector(".kads-bar")).toBeNull();
+  });
+
+  it("0.9.3: records an automatic allow (kit_ads_auto) the moment it loads for a US visitor with no explicit choice yet — never an explicit kit_ads cookie, which stays unset", async () => {
+    await mount(<ads.AdTags meta="1234567890" country="US" />);
+    expect(document.cookie).toContain(`${ads.AD_AUTO_ALLOW_COOKIE}=1`);
+    expect(document.cookie).not.toContain("kit_ads=");
+  });
+
+  it("writes no automatic-allow cookie outside the US (opt-in, never loaded) or once the visitor explicitly said no", async () => {
+    await mount(<ads.AdTags meta="1234567890" country="DE" />);
+    expect(document.cookie).not.toContain(ads.AD_AUTO_ALLOW_COOKIE);
+    await mount(<ads.AdTags meta="1234567890" country="US" />);
+    expect(document.cookie).toContain(`${ads.AD_AUTO_ALLOW_COOKIE}=1`);
+    ads.setAdChoice("denied");
+    await settle();
+    expect(document.cookie).not.toContain(ads.AD_AUTO_ALLOW_COOKIE);
   });
 
   it("loads nothing under automation: a test run is not a visitor", async () => {

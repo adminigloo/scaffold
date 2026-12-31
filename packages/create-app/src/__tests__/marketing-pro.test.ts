@@ -72,6 +72,46 @@ describe("marketing pro", () => {
     expect(file(p, "vercel.json")).toContain("/api/cron/ad-spend");
   });
 
+  describe("the tracking route is server-verified (review, 0.9.3/0.53.2) — it used to trust value/email/conversionKey straight from the body, with no auth and no rate limit", () => {
+    it("REGRESSION: the body's own type carries only kind/eventId — never value, email or conversionKey, which the OLD route trusted directly", async () => {
+      const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: true, includeStore: true });
+      const route = file(p, "app/api/tracking/conversion/route.ts");
+      expect(route).toContain("Partial<{ kind: string; eventId: string }>");
+      expect(route).not.toContain("input.value");
+      expect(route).not.toContain("input.email");
+      expect(route).not.toContain("input.conversionKey");
+      expect(route).not.toContain("conversionKey: input.conversionKey");
+    });
+
+    it("refuses a cross-origin POST before it ever reads the body", async () => {
+      const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: true });
+      const route = file(p, "app/api/tracking/conversion/route.ts");
+      expect(route).toContain("fromThisSite(request)");
+      expect(route).toContain("sec-fetch-site");
+      expect(route).toMatch(/cross-origin[\s\S]*status: 403/);
+    });
+
+    it("with a catalog (--store, or --model one-time/both), a purchase is looked up in this site's own orders — paid only — and email/value come from THAT row", async () => {
+      const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: true, includeStore: true, businessModel: "one-time" });
+      const route = file(p, "app/api/tracking/conversion/route.ts");
+      expect(route).toContain("verifiedPurchase");
+      expect(route).toContain("orders.email");
+      expect(route).toContain("orders.totalMinor");
+      expect(route).toContain('inArray(orders.status, ["paid", "fulfilled", "refunded"])');
+      expect(route).toContain("occurredAt: verified.occurredAt");
+      // sign_up/lead are still refused even with a catalog — they have no record here to check.
+      expect(route).toContain("isn't verified by this route");
+    });
+
+    it("with NO catalog, every kind is refused — no commerce/orders import at all", async () => {
+      const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: true, includeStore: false, businessModel: "subscription" });
+      const route = file(p, "app/api/tracking/conversion/route.ts");
+      expect(route).not.toContain("commerce/schema");
+      expect(route).not.toContain("verifiedPurchase");
+      expect(route).toContain("no record to verify a conversion against");
+    });
+  });
+
   it("emits nothing marketing-pro-specific when the answer is off", async () => {
     const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: false });
     expect(has(p, "src/server/marketing-pro.ts")).toBe(false);

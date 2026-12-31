@@ -35,6 +35,7 @@ export type {
 } from "./context.js";
 
 export { dayIn, DEFAULT_ON_SESSION_TIMEOUT_MS, scrubLabel, scrubUtm, sendsPrivacySignal, sendsPrivacySignalHeaders } from "./ingest.js";
+export { cleanUtmValue } from "./utm.js";
 export type {
   AnalyticsHandler,
   AnalyticsHandlerConfig,
@@ -92,13 +93,12 @@ export type {
   WebsiteWire,
 } from "./wire.js";
 
-/**
- * This site's OWN numbers, in a deployment that also serves companies' (0.3):
- * the tenant the platform's beacon, reports and audience use. "*" can never be
- * a company id (ids are UUIDs), and it is the same word @adminigloo/feedback
- * uses for the site's own board.
- */
-export const ANALYTICS_PLATFORM_SITE = "*";
+// ANALYTICS_PLATFORM_SITE (0.9.3): defined in ./ad-shared now, so
+// ./server-conversions can read it too without pulling this whole module's
+// surface into a cron job's or a webhook handler's bundle — see
+// ./ad-shared's own doc comment. Re-exported here under the same name, so
+// nothing importing it from "." sees a difference.
+export { ANALYTICS_PLATFORM_SITE } from "./ad-shared.js";
 
 export { daysInZone, PUBLIC_VITALS_MIN_SAMPLES } from "./reports.js";
 export type {

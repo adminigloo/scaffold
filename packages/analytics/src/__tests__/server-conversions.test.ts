@@ -3,11 +3,13 @@ import * as ads from "../ads.js";
 import { adRuleFor as sharedAdRuleFor, AD_CHOICE_COOKIE as SHARED_COOKIE, adEventId as sharedEventId } from "../ad-shared.js";
 import { AD_TAG_FIELD_RULES, adTagFieldErrors, NO_AD_TAG_IDS, toGoogleAdsConversions, toPublicAdIds } from "../ad-tags.js";
 import {
+  AD_AUTO_ALLOW_COOKIE,
   AD_CHOICE_COOKIE,
   adCookieValue,
   adEventId,
   adRequestFacts,
   adRuleFor,
+  ANALYTICS_PLATFORM_SITE,
   buildGa4Payload,
   buildMetaPayload,
   buildTikTokPayload,
@@ -21,6 +23,8 @@ import {
   gaClientIdOf,
   gaSessionIdOf,
   hashEmail,
+  META_API_VERSION,
+  metaEventsUrl,
   parseCookieHeader,
   platformSkipReason,
   readGa4Response,
@@ -73,13 +77,28 @@ describe("the shared pieces never drift (./ad-shared, re-exported by both ./ads 
 });
 
 describe("adRequestFacts: the consent matrix", () => {
-  it("US, no cookie, no privacy signal: allowed, and reads ids", () => {
-    const facts = adRequestFacts(headers({ cookie: "_ga=GA1.1.111222333.1700000000; _fbp=fb.1.1700000000000.123" }), { country: undefined });
-    // Without x-vercel-ip-country, falls back to the (absent) header; give it directly instead.
-    const withCountry = adRequestFacts(headers({ cookie: "_ga=GA1.1.111222333.1700000000", "x-vercel-ip-country": "US" }));
-    expect(withCountry.consent).toBe("allowed");
-    expect(withCountry.gaClientId).toBe("111222333.1700000000");
+  it("0.9.3 REGRESSION: a US country header ALONE, with no cookie at all, is now PENDING, never auto-allowed — the server no longer guesses from the country header when the browser hasn't recorded a decision", () => {
+    const facts = adRequestFacts(headers({ cookie: "_ga=GA1.1.111222333.1700000000; _fbp=fb.1.1700000000000.123", "x-vercel-ip-country": "US" }));
+    expect(facts.consent).toBe("pending");
+    // "pending" reads nothing: no ids, no ip, even though the cookie above has some.
+    expect(facts.gaClientId).toBeNull();
+  });
+
+  it(`an explicit "${AD_AUTO_ALLOW_COOKIE}" cookie (written by <AdTags> the moment it auto-loaded the tags) is allowed, even with no country at all`, () => {
+    const facts = adRequestFacts(headers({ cookie: `${AD_AUTO_ALLOW_COOKIE}=1; _ga=GA1.1.111222333.1700000000` }), { country: undefined });
+    expect(facts.consent).toBe("allowed");
+    expect(facts.gaClientId).toBe("111222333.1700000000");
     expect(facts.country).toBeNull();
+  });
+
+  it("the auto-allow cookie is ignored once an explicit kit_ads cookie exists — an explicit denial still wins", () => {
+    const facts = adRequestFacts(headers({ cookie: `${AD_AUTO_ALLOW_COOKIE}=1; kit_ads=denied` }));
+    expect(facts.consent).toBe("refused");
+  });
+
+  it("a tampered/oversized auto-allow cookie value is never trusted as an allow", () => {
+    const facts = adRequestFacts(headers({ cookie: `${AD_AUTO_ALLOW_COOKIE}=${"x".repeat(600)}` }));
+    expect(facts.consent).toBe("pending");
   });
 
   it("EU/other country, no cookie: pending (opt-in, not yet answered) — never refused outright", () => {
@@ -250,6 +269,22 @@ describe("payload builders (pure)", () => {
     expect(buildMetaPayload(input(), { now: NOW, testEventCode: "TEST123" })).toHaveProperty("test_event_code", "TEST123");
   });
 
+  it("buildMetaPayload: event_source_url is the given sourceUrl, and absent (not even the key) with none — action_source is always \"website\"", () => {
+    const withUrl = buildMetaPayload(input(), { now: NOW, sourceUrl: "https://example.com/checkout/success" }) as { data: Array<Record<string, unknown>> };
+    expect(withUrl.data[0]!.event_source_url).toBe("https://example.com/checkout/success");
+    expect(withUrl.data[0]!.action_source).toBe("website");
+    const withoutUrl = buildMetaPayload(input(), { now: NOW }) as { data: Array<Record<string, unknown>> };
+    expect(JSON.stringify(withoutUrl.data[0])).not.toContain("event_source_url");
+  });
+
+  it("0.9.3: META_API_VERSION is v25.0, and metaEventsUrl never carries the access token (it travels in the POST body instead)", () => {
+    expect(META_API_VERSION).toBe("v25.0");
+    const url = metaEventsUrl("123456789012");
+    expect(url).toBe("https://graph.facebook.com/v25.0/123456789012/events");
+    expect(url).not.toContain("access_token");
+    expect(url).not.toContain("?");
+  });
+
   it("buildTikTokPayload: event_id matches, ttclid/ttp ride in user, properties carry the money", () => {
     const body = buildTikTokPayload(input(), "PIXEL123", { now: NOW }) as { event_source_id: string; data: Array<Record<string, unknown>> };
     expect(body.event_source_id).toBe("PIXEL123");
@@ -260,18 +295,19 @@ describe("payload builders (pure)", () => {
   });
 
   describe("hashed email is opt-in (0.9): default off, a per-tenant switch, a per-call override that only narrows", () => {
-    it("with no sendHashedEmail at all (the real default), neither platform's payload carries em/email, ip or user agent — fbp/fbc/ttp/ttclid still do", () => {
+    it("with no sendHashedEmail at all (the real default), neither platform's payload carries em/email or ip — fbp/fbc/ttp/ttclid still do, and Meta's client_user_agent ALWAYS does (0.9.3: Meta requires it for a website event, unlike ip/em)", () => {
       const i = input({ sendHashedEmail: undefined });
       const meta = (buildMetaPayload(i, { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
       const metaUser = meta.user_data as Record<string, unknown>;
       expect(metaUser.em).toBeUndefined();
       expect(metaUser.client_ip_address).toBeUndefined();
-      expect(metaUser.client_user_agent).toBeUndefined();
+      expect(metaUser.client_user_agent).toBe("ua");
       expect(metaUser.fbp).toBe("fb.1.1700000000000.abc");
       const tiktok = (buildTikTokPayload(i, "PIXEL123", { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
       const tiktokUser = tiktok.user as Record<string, unknown>;
       expect(tiktokUser.email).toBeUndefined();
       expect(tiktokUser.ip).toBeUndefined();
+      // TikTok's own payload is unaffected by 0.9.3 — only Meta's client_user_agent changed.
       expect(tiktokUser.user_agent).toBeUndefined();
       expect(tiktokUser.ttp).toBe("ttp-value");
     });
@@ -282,13 +318,13 @@ describe("payload builders (pure)", () => {
       expect((meta.user_data as Record<string, unknown>).em).toBeUndefined();
     });
 
-    it("a per-call email: false wins over sendHashedEmail: true — no em, no ip, no user agent for that call", () => {
+    it("a per-call email: false wins over sendHashedEmail: true — no em, no ip for that call, but client_user_agent is unaffected (0.9.3: never gated by email matching)", () => {
       const i = input({ sendHashedEmail: true, email: false });
       const meta = (buildMetaPayload(i, { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
       const metaUser = meta.user_data as Record<string, unknown>;
       expect(metaUser.em).toBeUndefined();
       expect(metaUser.client_ip_address).toBeUndefined();
-      expect(metaUser.client_user_agent).toBeUndefined();
+      expect(metaUser.client_user_agent).toBe("ua");
       const tiktok = (buildTikTokPayload(i, "PIXEL123", { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
       expect((tiktok.user as Record<string, unknown>).email).toBeUndefined();
     });
@@ -524,5 +560,18 @@ describe("envAdTagIds: the NEXT_PUBLIC_* fallback", () => {
       tiktokPixelId: null,
       pinterestTagId: null,
     });
+  });
+});
+
+describe("the ad-tag helpers for server code", () => {
+  it("come from ./server-conversions too, the same values ./ads re-exports (./ads is a client entry)", async () => {
+    const server = await import("../server-conversions.js");
+    expect(server.AD_TAG_FIELDS).toBe(ads.AD_TAG_FIELDS);
+    expect(server.AD_TAG_FIELD_RULES).toBe(ads.AD_TAG_FIELD_RULES);
+    expect(server.toPublicAdIds).toBe(ads.toPublicAdIds);
+    expect(server.toGoogleAdsConversions).toBe(ads.toGoogleAdsConversions);
+    expect(server.toAdPrivacySettings).toBe(ads.toAdPrivacySettings);
+    expect(server.adTagFieldErrors).toBe(ads.adTagFieldErrors);
+    expect(server.AD_TAG_FIELDS).toContain("metaPixelId");
   });
 });
