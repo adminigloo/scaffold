@@ -69,6 +69,14 @@ export interface CliFlags {
   readonly reviews?: boolean;
   /** Printed QR codes' short links, /q/<slug> (create-app 0.49). Off unless asked for; never prompted for. */
   readonly qr?: boolean;
+  /**
+   * Marketing pro (create-app 0.5x): server-side ad conversions, ad spend
+   * import + the Paid Campaigns/ROAS report, the catalog feed, and the Meta/
+   * Pinterest verification tags, as one flip — see `includeMarketingPro`'s
+   * own doc in answers.ts. Off unless asked for; never prompted for; implies
+   * ads.
+   */
+  readonly marketingPro?: boolean;
   /** The Neon project's region: vercel.json pins the server functions next to it. Never prompted for. */
   readonly neonRegion?: NeonRegion;
 }
@@ -126,6 +134,7 @@ export function parseArgs(argv: readonly string[]): CliFlags {
   let signups: boolean | undefined;
   let reviews: boolean | undefined;
   let qr: boolean | undefined;
+  let marketingPro: boolean | undefined;
   let neonRegion: NeonRegion | undefined;
 
   /** Supports both `--flag value` and `--flag=value`. */
@@ -180,6 +189,8 @@ export function parseArgs(argv: readonly string[]): CliFlags {
     else if (arg === "--no-reviews") reviews = false;
     else if (arg === "--qr") qr = true;
     else if (arg === "--no-qr") qr = false;
+    else if (arg === "--marketing-pro") marketingPro = true;
+    else if (arg === "--no-marketing-pro") marketingPro = false;
     else if (arg === "--aeo") aeo = true;
     else if (arg === "--no-aeo") aeo = false;
     else if (arg === "--analytics") analytics = true;
@@ -250,6 +261,7 @@ export function parseArgs(argv: readonly string[]): CliFlags {
     ...(signups === undefined ? {} : { signups }),
     ...(reviews === undefined ? {} : { reviews }),
     ...(qr === undefined ? {} : { qr }),
+    ...(marketingPro === undefined ? {} : { marketingPro }),
     ...(neonRegion ? { neonRegion } : {}),
   };
 }
@@ -406,6 +418,21 @@ export const HELP = `
   --qr / --no-qr       Printed QR codes: /q/<slug> short links, tagged so a scan
                        counts as offline, from the codes in src/qr.ts. Off by
                        default.
+  --marketing-pro      The marketing-pro bundle, as one flip: a server-side
+    / --no-marketing-pro  copy of every ad conversion (Meta CAPI, TikTok
+                       Events, GA4), sent from app/api/tracking/conversion
+                       with the same event id the browser pixel used; a daily
+                       cron importing Meta ad spend and the Paid Campaigns/
+                       ROAS report against it; Meta's and Pinterest's domain-
+                       verification tags beside Google's and Bing's; and, with
+                       a catalog, a product feed for Meta/Instagram Shop and
+                       Google Merchant Center at /feeds/catalog.csv. Four
+                       admin panels under the ads overlay: ad tag IDs, server-
+                       event status, ad spend + Paid Campaigns, and the Market
+                       Readiness checklist. IMPLIES --ads. Off by default; every
+                       secret is optional, and each platform's send or import is
+                       skipped, named, and never thrown until its secret is set
+                       on a deployment.
 
   With a --tenant-noun (companies), the estimator, scheduling, invoicing and
   messages are EACH COMPANY'S: its own screens at /app, its own public pages
@@ -711,6 +738,11 @@ export async function collectAnswers(
     includeSignups: flags.signups ?? signupsByDefault({ includeMarketing, adminShell }),
     includeReviews: flags.reviews ?? reviewsByDefault({ businessModel, includeStore, tenantNoun, adminShell }),
     includeQr: flags.qr ?? DEFAULT_ANSWERS.includeQr,
+    // create-app 0.5x, never prompted for, same reasoning as ads/signups/
+    // reviews/qr above: --marketing-pro implies ads (adsOn, answers.ts) and
+    // is inert — every send and every import skipped, named, never thrown —
+    // until real secrets are set on a deployment.
+    includeMarketingPro: flags.marketingPro ?? DEFAULT_ANSWERS.includeMarketingPro,
     ...(flags.neonRegion ? { neonRegion: flags.neonRegion } : {}),
     scope: DEFAULT_ANSWERS.scope,
   };

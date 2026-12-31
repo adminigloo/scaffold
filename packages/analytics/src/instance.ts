@@ -244,6 +244,8 @@ export function createAnalytics(options: CreateAnalyticsOptions) {
     getSources: gated(reports.getSources),
     getReferrers: gated(reports.getReferrers),
     getCampaigns: gated(reports.getCampaigns),
+    /** Ad spend joined to visits by platform → campaign → ad, for the ROAS report (0.9, w2). */
+    getPaidCampaigns: gated(reports.getPaidCampaigns),
     getBreakdown: gated(reports.getBreakdown),
     getEngagementBySource: gated(reports.getEngagementBySource),
     getActivity: gated(reports.getActivity),

@@ -1,0 +1,10 @@
+---
+"@adminigloo/seo": minor
+---
+
+Two additive pieces, lifted from an earlier app's live marketing setup:
+
+- `defineSite({ verification: { facebookDomain, pinterest } })`: Meta Business's and Pinterest's own domain-verification tokens, alongside the existing `google`/`bing`/`yandex`. `siteMetadata` writes them as `facebook-domain-verification` and `p:domain_verify` meta tags (Next has no dedicated field for either, so both join Bing's `msvalidate.01` under `other`). Meta checks its tag before letting ads or a catalog feed link to the domain; Pinterest checks its before trusting a saved Pin's rich metadata. Empty or missing is skipped, the same as every other engine.
+- `@adminigloo/seo/catalog-feed` (new subpath, zero React, zero database): `toCatalogRow(item, opts)` and `toCatalogCsv(rows)` build the one CSV that Meta Commerce Manager, Instagram Shop (the same feed, once submitted there) and Google Merchant Center all accept — `id` (the same value your pixel already sends as `content_ids`), `title`/`description` (HTML/Markdown stripped, clipped to 150/5,000 characters — the smaller of the two platforms' own limits), `availability`, `condition`, `price`/`sale_price` from `price`/`compareAtPrice`, `link`/`image_link`/`additional_image_link` (through an optional `absoluteUrl` resolver), `brand`, a validated `gtin`, `mpn`, `product_type`, and the optional `google_product_category`, `item_group_id` and `shipping` columns. Every business value (brand, currency, condition, shipping price) is the caller's own, read from its own admin settings — nothing here is hardcoded. The CSV is quoted and guarded against formula injection (a `= + - @` leading character gets a `'`), the same rule `@adminigloo/analytics`'s own CSV exports use, kept local so this pure subpath pulls in no React-oriented package. An item with no link or no usable photo is dropped, since both platforms reject such a row.
+
+What deciding which products are active, published, and worth listing stays the CALLER'S job: this module only turns an already-chosen item into a row, exactly as `defineSite`'s verification fields only write a token the caller already holds.

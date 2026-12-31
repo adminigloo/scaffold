@@ -37,7 +37,7 @@ function describeTable(table: PgTable) {
   };
 }
 
-const TABLE_KEYS = ["annotations", "crawlerHits", "events", "pageViews", "rate", "salts", "sessions", "sites", "websites"] as const;
+const TABLE_KEYS = ["adConversions", "adSpendDaily", "adTags", "annotations", "crawlerHits", "events", "pageViews", "rate", "salts", "sessions", "sites", "websites"] as const;
 
 function describeAll(tables: AnalyticsTables) {
   return TABLE_KEYS.map((key) => describeTable(tables[key]));
@@ -60,6 +60,86 @@ const TS = "timestamp with time zone";
 
 /** drizzle/0025_sad_prism.sql, transcribed — plus 0.2's three additive, nullable session columns, marked. */
 const MIGRATION_0025_PLUS_0_2 = [
+  // ---- 0.9: server-side conversions (w1), admin-editable ad tag IDs (w5) and ad spend (w2) — three new tables.
+  {
+    name: "analytics_ad_conversions",
+    columns: [
+      "id text PRIMARY KEY",
+      "tenant_id text NOT NULL",
+      "conversion_key text NOT NULL",
+      "platform text NOT NULL",
+      "event_name text NOT NULL",
+      "event_id text NOT NULL",
+      "kind text NOT NULL",
+      "status text NOT NULL",
+      "skip_reason text",
+      "error text",
+      "attempts integer NOT NULL DEFAULT 1",
+      "response text",
+      `sent_at ${TS}`,
+      `created_at ${TS} NOT NULL DEFAULT now()`,
+      `updated_at ${TS} NOT NULL DEFAULT now()`,
+    ],
+    primaryKeys: [],
+    foreignKeys: [],
+    indexes: [
+      "UNIQUE analytics_ad_conversions_key_idx (tenant_id, conversion_key, platform, event_name)",
+      "analytics_ad_conversions_tenant_time_idx (tenant_id, created_at)",
+      "analytics_ad_conversions_status_idx (status, created_at)",
+    ],
+  },
+  // ---- 0.9: ad spend (w2), a new table — same release as the two above.
+  {
+    name: "analytics_ad_spend_daily",
+    columns: [
+      "id text PRIMARY KEY",
+      "tenant_id text NOT NULL",
+      "platform text NOT NULL",
+      "date text NOT NULL",
+      "level text NOT NULL",
+      "entity_id text NOT NULL DEFAULT ''",
+      "account_id text",
+      "campaign_id text",
+      "campaign_name text",
+      "adset_id text",
+      "adset_name text",
+      "ad_id text",
+      "ad_name text",
+      "spend_cents integer NOT NULL DEFAULT 0",
+      "impressions integer",
+      "clicks integer",
+      "currency text NOT NULL DEFAULT 'USD'",
+      "source text NOT NULL",
+      `created_at ${TS} NOT NULL DEFAULT now()`,
+      `updated_at ${TS} NOT NULL DEFAULT now()`,
+    ],
+    primaryKeys: [],
+    foreignKeys: [],
+    indexes: [
+      "UNIQUE analytics_ad_spend_daily_key_idx (tenant_id, platform, date, level, entity_id)",
+      "analytics_ad_spend_daily_tenant_date_idx (tenant_id, date)",
+    ],
+  },
+  {
+    name: "analytics_ad_tags",
+    columns: [
+      "tenant_id text PRIMARY KEY",
+      "meta_pixel_id text",
+      "ga4_measurement_id text",
+      "google_ads_id text",
+      "google_ads_purchase_label text",
+      "google_ads_sign_up_label text",
+      "google_ads_lead_label text",
+      "tiktok_pixel_id text",
+      "pinterest_tag_id text",
+      "send_hashed_email boolean NOT NULL DEFAULT false",
+      `updated_at ${TS} NOT NULL DEFAULT now()`,
+      "updated_by text",
+    ],
+    primaryKeys: [],
+    foreignKeys: [],
+    indexes: [],
+  },
   {
     name: "analytics_annotations",
     columns: [
@@ -251,8 +331,13 @@ describe("the default prefix reproduces 0.1's migration exactly", () => {
     expect(schemaModule.analyticsSites).toBe(analyticsTables.sites);
     expect(schemaModule.analyticsAnnotations).toBe(analyticsTables.annotations);
     expect(schemaModule.analyticsWebsites).toBe(analyticsTables.websites);
+    expect(schemaModule.analyticsAdConversions).toBe(analyticsTables.adConversions);
+    expect(schemaModule.analyticsAdTags).toBe(analyticsTables.adTags);
+    expect(schemaModule.analyticsAdSpendDaily).toBe(analyticsTables.adSpendDaily);
     // A drizzle-kit schema spread with `export * from "@adminigloo/analytics/schema"`
-    // sees exactly the nine tables (0.3 adds the register): the set object and the factory are not tables.
+    // sees exactly the twelve tables (0.3 adds the register, 0.9 adds
+    // ad_conversions, ad_tags and ad_spend_daily): the set object and the
+    // factory are not tables.
     const tableExports = Object.entries(schemaModule).filter(([, value]) => {
       try {
         getTableConfig(value as PgTable);
@@ -262,6 +347,9 @@ describe("the default prefix reproduces 0.1's migration exactly", () => {
       }
     });
     expect(tableExports.map(([key]) => key).sort()).toEqual([
+      "analyticsAdConversions",
+      "analyticsAdSpendDaily",
+      "analyticsAdTags",
       "analyticsAnnotations",
       "analyticsCrawlerHits",
       "analyticsEvents",

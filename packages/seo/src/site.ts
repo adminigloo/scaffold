@@ -68,20 +68,29 @@ export interface SiteInput {
    */
   disclaimer?: string;
   /**
-   * Search engines' ownership tokens (0.4), from Search Console's "HTML tag"
-   * method and its peers: `siteMetadata` writes each as its verification meta
-   * tag on every page. The token is the tag's `content` value; a pasted
-   * `google-site-verification=…` TXT value works too. Empty or null is skipped,
-   * so `process.env.GOOGLE_SITE_VERIFICATION` can be passed as it is.
+   * Ownership tokens (0.4; 0.7 adds Meta and Pinterest) from each engine's
+   * or platform's own "HTML tag"/domain-verification method:
+   * `siteMetadata` writes each as its verification meta tag on every page.
+   * The token is the tag's `content` value; a pasted
+   * `google-site-verification=…` TXT value works too for the search engines.
+   * Empty or null is skipped, so `process.env.GOOGLE_SITE_VERIFICATION` can
+   * be passed as it is.
    */
   verification?: SiteVerificationInput;
 }
 
-/** The engines `verification` covers: Google, Bing (msvalidate.01) and Yandex. */
+/**
+ * The engines and platforms `verification` covers: Google, Bing
+ * (msvalidate.01) and Yandex (search), plus Meta Business (`facebookDomain`
+ * — checked before ads or a catalog feed may link to the domain) and
+ * Pinterest (`pinterest`) (0.7).
+ */
 export interface SiteVerificationInput {
   google?: string | null;
   bing?: string | null;
   yandex?: string | null;
+  facebookDomain?: string | null;
+  pinterest?: string | null;
 }
 
 export interface Site {
@@ -99,26 +108,39 @@ export interface Site {
   readonly trailingSlash: boolean;
   readonly paths: PathList;
   readonly disclaimer?: string;
-  readonly verification?: { readonly google?: string; readonly bing?: string; readonly yandex?: string };
+  readonly verification?: {
+    readonly google?: string;
+    readonly bing?: string;
+    readonly yandex?: string;
+    readonly facebookDomain?: string;
+    readonly pinterest?: string;
+  };
 }
 
-/** What a verification token may contain: the characters the engines issue (letters, digits, - and _). */
+/** What a verification token may contain: the characters the engines and platforms issue (letters, digits, - and _). */
 const VERIFICATION_TOKEN = /^[A-Za-z0-9_-]{8,200}$/;
 
-/** The engines' TXT-record prefixes, so a value pasted from the DNS method still works. */
+/**
+ * Prefixes pasted straight from each method's own instructions, so copying
+ * the TXT-record value (the search engines) or the full meta tag's content
+ * still works. Meta's and Pinterest's domain-verification methods issue the
+ * token alone, with no prefix to strip.
+ */
 const VERIFICATION_PREFIXES: Readonly<Record<keyof SiteVerificationInput, string>> = {
   google: "google-site-verification=",
   bing: "msvalidate.01=",
   yandex: "yandex-verification:",
+  facebookDomain: "",
+  pinterest: "",
 };
 
 function verificationTokens(
   issues: Issues,
   input: SiteVerificationInput | undefined,
-): { google?: string; bing?: string; yandex?: string } | undefined {
+): { google?: string; bing?: string; yandex?: string; facebookDomain?: string; pinterest?: string } | undefined {
   if (input === undefined) return undefined;
-  const out: { google?: string; bing?: string; yandex?: string } = {};
-  for (const engine of ["google", "bing", "yandex"] as const) {
+  const out: { google?: string; bing?: string; yandex?: string; facebookDomain?: string; pinterest?: string } = {};
+  for (const engine of ["google", "bing", "yandex", "facebookDomain", "pinterest"] as const) {
     const raw = input[engine];
     if (raw === undefined || raw === null) continue;
     if (typeof raw !== "string") {

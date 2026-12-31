@@ -2,8 +2,9 @@ import { and, count, desc, eq, gte, inArray, isNull, lt, max, notInArray, sql, t
 import { audienceSessionsSource, type AnalyticsContext, type AnalyticsExcludedBreakdown } from "./context.js";
 import { aiEngineOf, AI_ENGINE_LABELS, SOURCE_BUCKETS, type AiEngineId, type SourceBucket } from "./sources.js";
 import { ASSISTANT_BOT_ENGINES, CRAWLER_KINDS, isAiCrawlerKind, type CrawlerKind } from "./crawlers.js";
-import { deltaPct, lastDays, priorPeriod, SMALL_SAMPLE, type DateRange } from "./periods.js";
+import { dayInZone, deltaPct, lastDays, priorPeriod, SMALL_SAMPLE, type DateRange } from "./periods.js";
 import { summarizeWebVitals, type WebVitalSummary } from "./vitals.js";
+import { isAdPlatform, platformFromUtmSource, type ReportPlatform } from "./ad-platforms.js";
 
 /**
  * Every report the dashboard and the public window draw, over one instance's
@@ -379,6 +380,280 @@ export async function getCampaigns(ctx: AnalyticsContext, query: ReportQuery, li
     engagedRate: n(row.visits) ? (n(row.engaged) / n(row.visits)) * 100 : null,
     conversions: n(row.conversions),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Paid campaigns (0.9, w2) — ad spend joined to the kit's own attribution,
+// platform → campaign → ad, for the ROAS report.
+// ---------------------------------------------------------------------------
+
+/**
+ * Revenue and its own conversion count, grouped by a visit's utm tags —
+ * from YOUR commerce rows, never the kit's: it keeps no orders table of its
+ * own. Group your paid orders by the SAME session's utm_source/
+ * utm_campaign/utm_content (the session id each order's conversion landed
+ * on — `RecordedConversion.sessionId` — tells you which session, and the
+ * session's own utm columns tell you the tags) and pass the totals here.
+ *
+ * Supplying this REPLACES the free, rough conversion count `getPaidCampaigns`
+ * would otherwise read from `sessions.converted` (added together the two
+ * would double-count the same sales) — so pass every conversion that
+ * happened, not just the ones with revenue, or the campaigns you left out
+ * read as zero instead of unknown. Left out entirely: visits and spend
+ * still show, with a rough conversion count; revenue and ROAS stay `null`
+ * rather than invented.
+ */
+export interface PaidConversionRow {
+  utmSource: string | null;
+  utmCampaign: string | null;
+  utmContent: string | null;
+  conversions: number;
+  /** In cents. */
+  revenueCents: number;
+}
+
+export interface PaidMetrics {
+  visits: number;
+  engagedVisits: number;
+  conversions: number;
+  /** In cents. 0 — never invented — until `PaidCampaignsQuery.conversions` supplies one for this name. */
+  revenueCents: number;
+  /** In cents, from `analytics_ad_spend_daily`. */
+  spendCents: number;
+  /** Conversions ÷ visits × 100 (0–100, like every other rate here); null with no visits. */
+  conversionRate: number | null;
+  /** Revenue ÷ spend; null with no spend, and null (never 0) when no `conversions` row ever named this campaign/ad — see `PaidConversionRow`. */
+  roas: number | null;
+  /** Spend ÷ conversions, in cents; null with no spend or no conversions. */
+  costPerConversionCents: number | null;
+}
+
+/** "campaign": a utm_campaign value and/or an imported campaign. "untagged": visits or spend with no campaign name. "manual": a hand-entered total with no campaign detail (`recordManualAdSpend`). */
+export type PaidCampaignKind = "campaign" | "untagged" | "manual";
+
+export interface PaidAdRow extends PaidMetrics {
+  key: string;
+  name: string;
+}
+export interface PaidCampaignRow extends PaidMetrics {
+  key: string;
+  name: string;
+  kind: PaidCampaignKind;
+  ads: PaidAdRow[];
+}
+export interface PaidPlatformRow extends PaidMetrics {
+  platform: ReportPlatform;
+  campaigns: PaidCampaignRow[];
+}
+
+export interface PaidCampaignReport {
+  platforms: PaidPlatformRow[];
+  totals: PaidMetrics;
+  /** Where the counted spend came from, for the footnote. */
+  spend: { importedCents: number; manualCents: number; totalCents: number };
+}
+
+export interface PaidCampaignsQuery extends ReportQuery {
+  conversions?: readonly PaidConversionRow[];
+}
+
+export const NO_CAMPAIGN_LABEL = "(no campaign tag)";
+export const NO_AD_LABEL = "(no ad tag)";
+export const MANUAL_SPEND_LABEL = "Hand-entered total (no campaign detail)";
+const MANUAL_KEY = "__manual__";
+
+/**
+ * Join key for a campaign or ad name: case, and outer/repeated spaces,
+ * ignored. Meta and TikTok fill a tagged link's utm_campaign/utm_content
+ * from the campaign's/ad's own NAME ({{campaign.name}}, {{ad.name}}), and
+ * that name is also what the spend import stores — so this is the only
+ * thing spend and visits can join on. **A campaign's or ad's name must be
+ * spelled exactly the same in its ad platform and its tagged links, or its
+ * spend silently fails to join to its visits** — nothing here can catch a
+ * mismatch; it just shows as two separate rows (one spend-only, one
+ * visits-only) instead of one.
+ */
+export function nameKey(name: string | null | undefined): string {
+  return (name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+interface PaidRaw {
+  visits: number;
+  engagedVisits: number;
+  conversions: number;
+  revenueCents: number;
+  spendCents: number;
+  /** True once a delta from `PaidConversionRow` landed here — never set by a visit or a spend row. */
+  hasRevenue: boolean;
+}
+const emptyPaidRaw = (): PaidRaw => ({ visits: 0, engagedVisits: 0, conversions: 0, revenueCents: 0, spendCents: 0, hasRevenue: false });
+function addPaidRaw(into: PaidRaw, from: Partial<PaidRaw>): void {
+  into.visits += from.visits ?? 0;
+  into.engagedVisits += from.engagedVisits ?? 0;
+  into.conversions += from.conversions ?? 0;
+  into.revenueCents += from.revenueCents ?? 0;
+  into.spendCents += from.spendCents ?? 0;
+  if (from.hasRevenue) into.hasRevenue = true;
+}
+function withPaidRatios(raw: PaidRaw): PaidMetrics {
+  return {
+    visits: raw.visits,
+    engagedVisits: raw.engagedVisits,
+    conversions: raw.conversions,
+    revenueCents: raw.revenueCents,
+    spendCents: raw.spendCents,
+    conversionRate: raw.visits > 0 ? (raw.conversions / raw.visits) * 100 : null,
+    roas: raw.spendCents > 0 && raw.hasRevenue ? raw.revenueCents / raw.spendCents : null,
+    costPerConversionCents: raw.spendCents > 0 && raw.conversions > 0 ? Math.round(raw.spendCents / raw.conversions) : null,
+  };
+}
+
+type PaidAdAcc = { name: string; raw: PaidRaw };
+type PaidCampaignAcc = { name: string; kind: PaidCampaignKind; ownSpendCents: number; ads: Map<string, PaidAdAcc> };
+
+/** Biggest spend first, then revenue, then visits, then name. */
+function byPaidWeight<T extends { spendCents: number; revenueCents: number; visits: number; name?: string }>(a: T, b: T): number {
+  return b.spendCents - a.spendCents || b.revenueCents - a.revenueCents || b.visits - a.visits || (a.name ?? "").localeCompare(b.name ?? "");
+}
+const PAID_KIND_ORDER: Record<PaidCampaignKind, number> = { campaign: 0, untagged: 1, manual: 2 };
+
+/**
+ * Spend joined to visits, platform → campaign (utm_campaign) → ad
+ * (utm_content), by name (`nameKey`) — see its own doc comment for the
+ * matching requirement this rests on. A campaign or ad with spend but no
+ * visits still shows (tagging missing or broken), and so does one with
+ * visits but no spend (not imported, or tagged from a free post).
+ *
+ * Visits, spend and a rough conversion count come from this instance's own
+ * tables (`analytics_sessions`, `analytics_ad_spend_daily`); revenue only
+ * ever comes from `query.conversions`, which the caller supplies — see
+ * `PaidConversionRow`'s doc comment for why.
+ */
+export async function getPaidCampaigns(ctx: AnalyticsContext, query: PaidCampaignsQuery): Promise<PaidCampaignReport> {
+  const s = ctx.t.sessions;
+  const sp = ctx.t.adSpendDaily;
+  const zone = query.timeZone ?? "UTC";
+
+  const [visitRows, spendRows] = await Promise.all([
+    ctx.db
+      .select({
+        utmSource: s.utmSource,
+        utmCampaign: s.utmCampaign,
+        utmContent: s.utmContent,
+        visits: sql<number>`count(*)::int`,
+        engaged: sql<number>`(count(*) filter (where ${s.isEngaged}))::int`,
+        converted: sql<number>`(count(*) filter (where ${s.converted}))::int`,
+      })
+      .from(s)
+      .where(and(sessionWindow(ctx, query, query), eq(s.sourceBucket, "paid")))
+      .groupBy(s.utmSource, s.utmCampaign, s.utmContent),
+    ctx.db
+      .select({
+        platform: sp.platform,
+        level: sp.level,
+        campaignName: sp.campaignName,
+        adName: sp.adName,
+        spendCents: sql<number>`sum(${sp.spendCents})::int`,
+      })
+      .from(sp)
+      .where(and(eq(sp.tenantId, query.tenantId), gte(sp.date, dayInZone(query.from, zone)), lt(sp.date, dayInZone(query.to, zone))))
+      .groupBy(sp.platform, sp.level, sp.campaignName, sp.adName),
+  ]);
+
+  const platforms = new Map<ReportPlatform, Map<string, PaidCampaignAcc>>();
+
+  function campaignAcc(platform: ReportPlatform, key: string, name: string, kind: PaidCampaignKind): PaidCampaignAcc {
+    let campaigns = platforms.get(platform);
+    if (!campaigns) {
+      campaigns = new Map();
+      platforms.set(platform, campaigns);
+    }
+    let acc = campaigns.get(key);
+    if (!acc) {
+      acc = { name, kind, ownSpendCents: 0, ads: new Map() };
+      campaigns.set(key, acc);
+    } else if (!acc.name && name) {
+      acc.name = name;
+    }
+    return acc;
+  }
+
+  function add(platform: ReportPlatform, campaignName: string | null | undefined, adName: string | null | undefined, delta: Partial<PaidRaw>): void {
+    const cKey = nameKey(campaignName);
+    const campaign = campaignAcc(platform, cKey, (campaignName ?? "").trim(), cKey ? "campaign" : "untagged");
+    const aKey = nameKey(adName);
+    let ad = campaign.ads.get(aKey);
+    if (!ad) {
+      ad = { name: (adName ?? "").trim(), raw: emptyPaidRaw() };
+      campaign.ads.set(aKey, ad);
+    } else if (!ad.name && adName?.trim()) {
+      ad.name = adName.trim();
+    }
+    addPaidRaw(ad.raw, delta);
+  }
+
+  const manualByPlatform = new Map<ReportPlatform, number>();
+  // Spend first, so a campaign's name reads the way the ad platform spells it.
+  for (const row of spendRows) {
+    const platform = isAdPlatform(row.platform) ? row.platform : "other";
+    if (row.level === "manual") {
+      manualByPlatform.set(platform, (manualByPlatform.get(platform) ?? 0) + n(row.spendCents));
+      continue;
+    }
+    add(platform, row.campaignName, row.adName, { spendCents: n(row.spendCents) });
+  }
+  // Supplying `conversions` REPLACES the free, rough "converted" count with
+  // the caller's own (consistent with revenue, which only ever comes from
+  // there): added together the two would double-count the same sales.
+  const suppliedConversions = query.conversions !== undefined;
+  for (const row of visitRows) {
+    add(platformFromUtmSource(row.utmSource), row.utmCampaign, row.utmContent, {
+      visits: n(row.visits),
+      engagedVisits: n(row.engaged),
+      conversions: suppliedConversions ? 0 : n(row.converted),
+    });
+  }
+  for (const row of query.conversions ?? []) {
+    add(platformFromUtmSource(row.utmSource), row.utmCampaign, row.utmContent, { conversions: row.conversions, revenueCents: row.revenueCents, hasRevenue: true });
+  }
+  for (const [platform, cents] of manualByPlatform) {
+    if (cents <= 0) continue;
+    campaignAcc(platform, MANUAL_KEY, MANUAL_SPEND_LABEL, "manual").ownSpendCents += cents;
+  }
+
+  const platformRows: PaidPlatformRow[] = [];
+  for (const [platform, campaigns] of platforms) {
+    const platformRaw = emptyPaidRaw();
+    const campaignRows: PaidCampaignRow[] = [];
+    for (const [key, acc] of campaigns) {
+      const campaignRaw = emptyPaidRaw();
+      campaignRaw.spendCents += acc.ownSpendCents;
+      const ads: PaidAdRow[] = [];
+      for (const [adKey, ad] of acc.ads) {
+        addPaidRaw(campaignRaw, ad.raw);
+        ads.push({ key: adKey, name: ad.name || NO_AD_LABEL, ...withPaidRatios(ad.raw) });
+      }
+      ads.sort(byPaidWeight);
+      addPaidRaw(platformRaw, campaignRaw);
+      campaignRows.push({ key, name: acc.name || NO_CAMPAIGN_LABEL, kind: acc.kind, ads, ...withPaidRatios(campaignRaw) });
+    }
+    campaignRows.sort((a, b) => PAID_KIND_ORDER[a.kind] - PAID_KIND_ORDER[b.kind] || byPaidWeight(a, b));
+    platformRows.push({ platform, campaigns: campaignRows, ...withPaidRatios(platformRaw) });
+  }
+  // Ad platforms by weight; the leftovers bucket last.
+  platformRows.sort((a, b) => Number(a.platform === "other") - Number(b.platform === "other") || byPaidWeight(a, b));
+
+  const totalsRaw = emptyPaidRaw();
+  for (const row of platformRows) addPaidRaw(totalsRaw, row);
+
+  const importedCents = spendRows.filter((row) => row.level !== "manual").reduce((sum, row) => sum + n(row.spendCents), 0);
+  const manualCents = [...manualByPlatform.values()].reduce((sum, cents) => sum + Math.max(0, cents), 0);
+
+  return {
+    platforms: platformRows,
+    totals: withPaidRatios(totalsRaw),
+    spend: { importedCents, manualCents, totalCents: importedCents + manualCents },
+  };
 }
 
 export type BreakdownDimension = "country" | "device" | "browser" | "os";

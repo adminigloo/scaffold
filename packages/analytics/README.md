@@ -432,6 +432,8 @@ const readiness = await analytics.getMarketReadiness({
 
 Only counted reports are read, so the internal audience stays out of every line. `report.ready` is true with no FAIL line.
 
+**In create-app projects (0.9, w7):** the `analytics-admin` overlay's `/admin/analytics` page now calls this and draws `<MarketReadiness>` at the top on its own, 30 days, `expected`/`adTags`/`searchConsole` left out (the kit has none of its own to offer generically — those lines read "to do" until a project wires them in, exactly as the table above says). Wire your own by passing them to the same `getMarketReadiness` call in `app/admin/analytics/page.tsx` once you have commerce/sign-ups, ad tags, or `@adminigloo/search-console` installed.
+
 ### 8. Ad tags (0.7)
 
 The tags an app needs before its first ad, so a platform can tell which ads led to a visit or a sale. Ship them early: nothing loads until an ID is set.
@@ -444,7 +446,7 @@ import { AdTags } from "@adminigloo/analytics/ads";
   google={process.env.NEXT_PUBLIC_GOOGLE_TAG_ID}            // "G-..." and/or "AW-...", comma-separated
   tiktok={process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID}
   pinterest={process.env.NEXT_PUBLIC_PINTEREST_TAG_ID}
-  googleConversions={{ purchase: "AW-123456789/AbCdEf" }}   // Google Ads conversion actions, when used
+  googleConversions={{ purchase: "AW-123456789/AbCdEf", sign_up: "AW-123456789/GhIjKl", lead: "AW-123456789/MnOpQr" }}  // Google Ads conversion actions per AdConversionKind, when used — or build this from `./ads`' own `toGoogleAdsConversions(ids)` instead of typing it by hand
   privacyHref="/privacy"
   countsVisits                                              // ONLY when this site also runs ./client's visit count
 />
@@ -714,6 +716,127 @@ A visit still counts as paid with `fbclid` present if it ALSO carries a paid med
   ```
 
   It is the weakest evidence the classifier has: a real referrer, any UTM tag or a click id all win over it. New codes should carry their own tag (`createQrShortLink`) instead of relying on this list.
+
+## Server-side ad conversions and admin-editable ad tag IDs (0.9)
+
+**Not the same as "### 4. Server-side conversions" above** — that `recordConversion` is the analytics' OWN event (for the trend chart and `getOverview`). This section is a NEW subpath, `@adminigloo/analytics/server-conversions`, for reporting a sale, sign-up or lead to Meta, TikTok and GA4's own server-to-server APIs, so ad blockers and Safari's tracking prevention — which drop a real share of the browser pixel's own call — never leave a sale uncounted. It is server-only: no React import anywhere in it, so a cron job or a webhook handler never pulls React into its bundle just to send a conversion.
+
+```ts
+// app/checkout/success/route.ts (or wherever the confirmation is served)
+import { adRequestFacts, getAdTagIds, sendServerConversion } from "@adminigloo/analytics/server-conversions";
+import { adEventId } from "@adminigloo/analytics/ads"; // the SAME helper the browser's <AdConversion> uses
+
+const facts = adRequestFacts(request.headers, { googleTagId: process.env.NEXT_PUBLIC_GOOGLE_TAG_ID });
+await sendServerConversion(db, {
+  tenantId,
+  conversionKey: order.number,                 // your own id — never assumed unique on its own; scoped by tenantId
+  kind: "purchase",
+  eventId: adEventId("purchase", order.number), // must match the browser tag's eventId exactly, or the platform counts it twice
+  value: order.total, currency: "USD", email: order.email,
+  items: order.items.map((i) => ({ id: i.sku, quantity: i.quantity, price: i.unitPrice })),
+  facts,
+  ids: await getAdTagIds(db, tenantId),          // the public pixel/tag IDs — admin row first, env fallback, re-validated
+});
+// → [{ platform: "meta", status: "sent" }, { platform: "tiktok", status: "skipped", skipReason: "no-secret" }, { platform: "ga4", status: "sent" }]
+```
+
+Never throws. One outcome per platform: `"sent"`, `"failed"` (may be retried by a later call), or `"skipped"` — final, with one of `SkipReason`'s generalized reasons: `"no-consent"` (the visitor hasn't allowed ad tags — read from the SAME `kit_ads` cookie and Sec-GPC/DNT `./ads` honours, never from the database), `"no-public-id"` (no pixel/tag ID for this platform), `"no-secret"` (its access token or API secret isn't set in `process.env` — correctly, on the hosting provider only, never on this computer), `"internal-or-test"` (you marked it `internalOrTest: true` — staff, a sample, a test order), `"too-old"` (`CONVERSION_MAX_AGE_MS`, 7 days, Meta's own acceptance window).
+
+**Idempotent, with a lease.** One `analytics_ad_conversions` row per `(tenant_id, conversion_key, platform, event_name)` — tenant-scoped on purpose: a bare conversion key is your own string, and two tenants on one deployment could otherwise collide on the same one. The row is claimed (`INSERT … ON CONFLICT DO NOTHING`) before anything is sent, so a refreshed confirmation page, a retry or two requests racing each other send at most once; a failed row may be retried once `SEND_LEASE_MS` (30 s) has passed, up to `MAX_SEND_ATTEMPTS` (3) in all.
+
+**Env vars (never a value this package returns or logs):** `META_CAPI_ACCESS_TOKEN`, `META_CAPI_TEST_EVENT_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN`, `TIKTOK_EVENTS_TEST_EVENT_CODE`, `GA4_API_SECRET`. **Leaving a `*_TEST_EVENT_CODE` set while real ads are live diverts every real sale to that platform's Test Events tool instead of counting it** — `getServerConversionStatus`'s `testCodeSet` exists so an admin page can show a loud warning the instant one is live. For the same reason, **decline Meta's own "Conversions API with Meta" quick-connect** in Events Manager: it would send a second, non-consent-gated copy of every event behind this one.
+
+```tsx
+// An admin "Server conversions" page:
+import { getServerConversionStatus } from "@adminigloo/analytics/server-conversions";
+import { ServerConversionsPanel } from "@adminigloo/analytics/dashboard";
+const status = await getServerConversionStatus(db, tenantId, { ids: await getAdTagIds(db, tenantId) });
+<ServerConversionsPanel platforms={status.platforms} recent={status.recent} />
+```
+
+**Admin-editable ad tag IDs**, the alternative to env vars once a `businessModel: "companies"` app needs a pixel ID per company (env can't differ per company — recommended only there; a single-tenant app can ignore this entirely and keep using env alone):
+
+```ts
+import { getAdTagIds, saveAdTagIds } from "@adminigloo/analytics/server-conversions";
+import { AD_TAG_FIELD_RULES, adTagFieldErrors, toPublicAdIds } from "@adminigloo/analytics/ads"; // the same validators, for your own form
+
+const ids = await getAdTagIds(db, tenantId, { nonProduction: isLocalRun() }); // @adminigloo/env's isLocalRun(): never send test traffic from a preview
+const result = await saveAdTagIds(
+  db,
+  tenantId,
+  { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" },
+  { updatedBy: userId },
+);
+// result.ok === false when any field fails its format; result.errors has the plain-words reason per field, nothing is written
+```
+
+A saved field beats the environment; a blank field falls back to it (`NEXT_PUBLIC_META_PIXEL_ID`, the GA4/Ads halves of `NEXT_PUBLIC_GOOGLE_TAG_ID`, `NEXT_PUBLIC_TIKTOK_PIXEL_ID`, `NEXT_PUBLIC_PINTEREST_TAG_ID`, and the kit-specific `NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL`/`NEXT_PUBLIC_GOOGLE_ADS_SIGN_UP_LABEL`/`NEXT_PUBLIC_GOOGLE_ADS_LEAD_LABEL` — one env var per `AdConversionKind` this bundle actually fires). Every value is RE-VALIDATED against `AD_TAG_FIELD_RULES` at read time regardless of where it came from — a row is never trusted just because it is in the database. None of these three env names are wired into `create-app`'s own `.env.example`/env schema today (only the four browser-pixel IDs are) — a project using them on env alone sets them by hand; a `marketing-pro` project's admin form (`AdTagSettingsForm`) is the normal path and needs no env var at all.
+
+`toGoogleAdsConversions(ids)` turns the resolved set into the one shape `./ads`' `<AdTags googleConversions>` takes — `{ purchase: "AW-.../label", sign_up: "AW-.../label", lead: "AW-.../label" }`, one entry per kind that actually has a label (a kind with none configured is left out, so that kind's Google Ads conversion simply doesn't fire — GA4's own event for it still does):
+
+```ts
+import { toGoogleAdsConversions } from "@adminigloo/analytics/ads";
+const googleConversions = toGoogleAdsConversions(ids); // ids from getAdTagIds, or your own env read
+```
+
+```tsx
+// The same app's own settings page:
+import { AdTagSettingsForm } from "@adminigloo/analytics/dashboard";
+<AdTagSettingsForm values={values} onChange={(field, value) => setValues((v) => ({ ...v, [field]: value }))} onSave={(v) => saveAdTagIdsAction(v)} savedAt={lastSavedAt} />
+```
+
+## Ad spend and the Paid Campaigns / ROAS report (0.9, w2)
+
+Ported from TrailDek's already-correct Meta Marketing API import and its name-matched ROAS report, onto the kit's own attribution (`analytics_sessions`' `source_bucket: "paid"` + `utm_campaign`/`utm_content`) rather than a new one.
+
+```ts
+// app/api/cron/ad-spend/route.ts — a `create-app --marketing-pro` project
+// generates this route and schedules it in vercel.json for you (w8); this
+// is what it calls, for a project wiring it by hand instead.
+import { runMetaAdSpendImport } from "@adminigloo/analytics/ad-spend";
+
+const summary = await runMetaAdSpendImport(db, tenantId, {
+  adAccountId: process.env.META_AD_ACCOUNT_ID,     // "act_123" or "123"
+  accessToken: process.env.META_MARKETING_ACCESS_TOKEN, // an ads_read system-user token — hosting provider only
+});
+// → { status: "ok", since, until, rowsUpserted, staleRowsRemoved, spendCents, ... }
+// or, either env var unset: { status: "skipped", reason: "not_configured", missing: [...] }
+```
+
+Re-reads the last 7 days (`days`) every run, the ad account's own time zone (`zone`, default UTC) — Meta's late corrections land; an ad that no longer has spend on a re-read day is removed, so a corrected-away day doesn't linger. The access token is redacted from every error message this raises; none is ever logged whole.
+
+**Every other platform (TikTok, Google, Pinterest) is manual-entry only — by design, no API import today:**
+
+```ts
+import { recordManualAdSpend } from "@adminigloo/analytics/ad-spend";
+const result = await recordManualAdSpend(db, { tenantId, platform: "tiktok", date: "2026-12-01", spendCents: 1500 });
+// result.ok === false with result.errors (a bad date or a negative amount) when it refuses; otherwise it REPLACES that day's row — enter the day again to fix a typo, don't add to it.
+```
+
+**The report**, on the main entry (no new subpath — `getPaidCampaigns` is gated and gets the internal-audience filter like every other report):
+
+```ts
+const report = await analytics.getPaidCampaigns({
+  ...query, // tenantId, the last N days, timeZone
+  // Optional, and the ONLY source of revenue/ROAS — the kit keeps no orders
+  // table of its own. Group your paid orders by the SAME session's utm tags
+  // (the session id each order's conversion landed on tells you which) and
+  // pass the totals here. Left out: visits, spend and a free rough
+  // conversion count (from `sessions.converted`) still show; revenue and
+  // ROAS stay null — never invented from spend and visits alone.
+  conversions: [{ utmSource: "facebook", utmCampaign: "Fall Sale", utmContent: "Carousel A", conversions: 41, revenueCents: 312_000 }],
+});
+```
+
+```tsx
+import { PaidCampaigns, AdSpendPanel } from "@adminigloo/analytics/dashboard";
+<PaidCampaigns report={report} />
+<AdSpendPanel metaStatus={metaStatus} manual={manual} onManualChange={...} onManualSave={(v) => recordManualAdSpendAction(v)} />
+```
+
+**The one thing that makes this work at all: a campaign's or ad's name must be spelled exactly the same in its ad platform and its tagged links** (`nameKey` ignores case and extra spaces, nothing else). `@adminigloo/analytics/ad-platforms`' `AD_LINK_TAGS` gives the exact URL parameters to paste into an ad's tracking settings for Meta and TikTok (the two with a verified macro syntax — `{{campaign.name}}` and friends); tag Google Ads' and Pinterest's links by hand, the same names. A mismatch doesn't error — it shows as two separate rows (one spend-only, one visits-only) instead of one joined row, which `<AdSpendPanel>`'s help card and the integration tests both call out loudly rather than leaving it a silent trap.
+
+**`create-app` wiring is included:** `--marketing-pro`/`create-app add marketing-pro` (0.5x, w8) generates `app/api/cron/ad-spend/route.ts`, schedules it in `vercel.json`, and wires the admin panels above into `/admin/marketing` — see `docs/marketing-bundle.md` for the full bundle and setup checklist. The package capability above is complete and fully tested on its own either way, for a project wiring it by hand instead.
 
 ## Limits
 

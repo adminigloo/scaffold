@@ -1576,6 +1576,11 @@ export function renderVercelJson(answers: Answers): string {
   if (personEmails(answers)) {
     crons.push({ path: "/api/cron/digest", schedule: "0 15 * * *" });
   }
+  // create-app 0.5x: Meta's ad spend, re-read daily (its own late
+  // corrections land that way) for the Paid Campaigns/ROAS report.
+  if (answers.includeMarketingPro) {
+    crons.push({ path: "/api/cron/ad-spend", schedule: "0 5 * * *" });
+  }
   // The server functions next to the database (`--neon-region`, igloo
   // upstream #10). Absent without it: Vercel's own default, and the file is
   // byte-identical to every project made before.
@@ -2228,6 +2233,23 @@ const OPTIONAL_ENV_NOTES: Readonly<Record<string, readonly string[]>> = {
   NEXT_PUBLIC_GOOGLE_TAG_ID: ["Google's tag ID: G-… (GA4) and/or AW-… (Google Ads), comma-separated."],
   NEXT_PUBLIC_TIKTOK_PIXEL_ID: ["TikTok's pixel ID, from Events Manager."],
   NEXT_PUBLIC_PINTEREST_TAG_ID: ["Pinterest's tag ID (digits), from Ads Manager -> Conversions."],
+  META_CAPI_ACCESS_TOKEN: [
+    "Marketing pro (create-app 0.5x): Meta's Conversions API token, so this",
+    "site can send a server-side copy of a sale/lead/sign-up that an ad",
+    "blocker or Safari's tracking prevention may have dropped from the",
+    "browser tag. Deployment only, never a laptop's .env.local.",
+  ],
+  META_CAPI_TEST_EVENT_CODE: [
+    "Meta's Test Events code, ONLY while testing. Left set while real ads",
+    "run, every real sale is diverted to Test Events instead of counting.",
+  ],
+  TIKTOK_EVENTS_ACCESS_TOKEN: ["TikTok's Events API access token: the server-side copy of a sale/lead/sign-up."],
+  TIKTOK_EVENTS_TEST_EVENT_CODE: ["TikTok's test event code, ONLY while testing — same caution as Meta's."],
+  GA4_API_SECRET: ["GA4's Measurement Protocol API secret: the server-side copy, keyed to NEXT_PUBLIC_GOOGLE_TAG_ID's G-… id."],
+  META_AD_ACCOUNT_ID: ["Marketing pro: Meta's ad account id (with or without \"act_\"), for the daily ad-spend import (ads_read, read-only)."],
+  META_MARKETING_ACCESS_TOKEN: ["Meta's ads_read system-user token for the same import. Neither this nor the account id lets anything be spent."],
+  NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION: ["Meta Business's domain-verification tag's content value, checked before it lets ads or a catalog feed link to this domain."],
+  NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION: ["Pinterest's domain-verification tag's content value, checked before it trusts a saved Pin's rich metadata."],
   PLANS_ENFORCED_FROM: [
     "Only on a project that ran BEFORE plans were enforced: the day you deployed",
     "this (YYYY-MM-DD), so every existing company gets a fresh free trial from",
@@ -2312,6 +2334,7 @@ const ANSWER_LABELS: Partial<Record<keyof Answers, string>> = {
   includeSignups: "Email sign-ups",
   includeReviews: "Customer reviews",
   includeQr: "Printed QR codes",
+  includeMarketingPro: "Marketing pro",
   includeAssistant: "AI assistant",
   includeSiteAssistant: "Public site assistant",
   includeMarketing: "Public marketing site",
@@ -2898,6 +2921,45 @@ export function renderEnvModule(answers: Answers): string {
     features.push(
       `{ name: "Ad tags", vars: ["NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID"], disables: "Nothing until you run ads: with no ID set no ad tag loads anywhere. Set one, and that platform's tag runs on the public pages (never sign-in, account, checkout or private-link pages), with each visitor's choice under Your privacy choices in the footer and at /privacy-choices." }`,
     );
+  }
+  // create-app 0.5x: marketing pro — every secret optional, every send or
+  // import skipped (never thrown) until its own secret is set.
+  if (answers.includeMarketingPro) {
+    serverSpreads.push(
+      "META_CAPI_ACCESS_TOKEN: z.string().min(1).optional()",
+      "META_CAPI_TEST_EVENT_CODE: z.string().min(1).optional()",
+      "TIKTOK_EVENTS_ACCESS_TOKEN: z.string().min(1).optional()",
+      "TIKTOK_EVENTS_TEST_EVENT_CODE: z.string().min(1).optional()",
+      "GA4_API_SECRET: z.string().min(1).optional()",
+      "META_AD_ACCOUNT_ID: z.string().min(1).optional()",
+      "META_MARKETING_ACCESS_TOKEN: z.string().min(1).optional()",
+    );
+    runtime.push(
+      "META_CAPI_ACCESS_TOKEN: process.env.META_CAPI_ACCESS_TOKEN",
+      "META_CAPI_TEST_EVENT_CODE: process.env.META_CAPI_TEST_EVENT_CODE",
+      "TIKTOK_EVENTS_ACCESS_TOKEN: process.env.TIKTOK_EVENTS_ACCESS_TOKEN",
+      "TIKTOK_EVENTS_TEST_EVENT_CODE: process.env.TIKTOK_EVENTS_TEST_EVENT_CODE",
+      "GA4_API_SECRET: process.env.GA4_API_SECRET",
+      "META_AD_ACCOUNT_ID: process.env.META_AD_ACCOUNT_ID",
+      "META_MARKETING_ACCESS_TOKEN: process.env.META_MARKETING_ACCESS_TOKEN",
+    );
+    features.push(
+      `{ name: "Marketing pro: server-side conversions", vars: ["META_CAPI_ACCESS_TOKEN", "TIKTOK_EVENTS_ACCESS_TOKEN", "GA4_API_SECRET"], disables: "Nothing: each platform sends only once its own token is set and its pixel ID is configured; unset, that platform is skipped and said so on the Marketing admin page. Leaving a TEST_EVENT_CODE set while real ads run diverts every real sale to that platform's Test Events tool instead of counting it." }`,
+      `{ name: "Marketing pro: ad spend import", vars: ["META_AD_ACCOUNT_ID", "META_MARKETING_ACCESS_TOKEN"], disables: "The daily cron: with either unset it runs and does nothing, cleanly. Read-only (ads_read) — nothing here can spend money." }`,
+    );
+    if (answers.includeSeo) {
+      clientSpreads.push(
+        'NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION: z.string().regex(/^[A-Za-z0-9_-]{8,200}$/, "the verification tag\'s content value").optional()',
+        'NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION: z.string().regex(/^[A-Za-z0-9_-]{8,200}$/, "the verification tag\'s content value").optional()',
+      );
+      runtime.push(
+        "NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION: process.env.NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION",
+        "NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION: process.env.NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION",
+      );
+      features.push(
+        `{ name: "Meta and Pinterest domain verification", vars: ["NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION", "NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION"], disables: "Nothing. Each is the content of that platform's HTML-tag verification, written as a meta tag beside Google's and Bing's; set it once Meta Business or Pinterest asks for it." }`,
+      );
+    }
   }
   // create-app 0.49: what every email-list unsubscribe link is signed with.
   // Required on a deployment (in the deferred list, from
@@ -3792,6 +3854,23 @@ export function renderPermissionsCatalog(answers: Answers): string {
     defaultFor: ["admin", "cs_lead"],
   },`
     : "";
+  // create-app 0.5x: the marketing-pro bundle's four admin panels.
+  const marketingProStaffKeys =
+    answers.includeMarketingPro && answers.adminShell !== "none"
+      ? `
+  "staff.marketing_pro.view": {
+    label: "See marketing settings",
+    description: "Ad tag IDs, server-side conversion status, ad spend and the Paid Campaigns report.",
+    category: "Website",
+    defaultFor: ["admin", "cs_lead"],
+  },
+  "staff.marketing_pro.manage": {
+    label: "Change marketing settings",
+    description: "Save ad tag IDs and enter a platform's ad spend by hand.",
+    category: "Website",
+    defaultFor: ["admin"],
+  },`
+      : "";
   const indexNowStaffKeys =
     answers.includeSeo && answers.adminShell !== "none"
       ? `
@@ -3960,7 +4039,7 @@ const appStaffPermissions = {
     category: "${plural}",
     // Sealed: an override must not hand this to one person quietly.
     sealed: true,
-  },${schedulingStaffKeys}${estimatorStaffKeys}${invoicingStaffKeys}${commsStaffKeys}${alertsStaffKeys}${filesStaffKeys}${feedbackStaffKeys}${assistantStaffKeys}${analyticsStaffKeys}${searchCheckStaffKeys}${aiMentionsStaffKeys}${digestStaffKeys}${socialStaffKeys}${signupsStaffKeys}${reviewsStaffKeys}${indexNowStaffKeys}
+  },${schedulingStaffKeys}${estimatorStaffKeys}${invoicingStaffKeys}${commsStaffKeys}${alertsStaffKeys}${filesStaffKeys}${feedbackStaffKeys}${assistantStaffKeys}${analyticsStaffKeys}${searchCheckStaffKeys}${aiMentionsStaffKeys}${digestStaffKeys}${socialStaffKeys}${signupsStaffKeys}${reviewsStaffKeys}${marketingProStaffKeys}${indexNowStaffKeys}
 } as const;
 
 export const staffCatalog = definePermissions(
@@ -6161,6 +6240,14 @@ export function schemaOwners(answers: Answers): string[] {
   // Tenancy 2b-4a: the visits and the register (analytics_*), and who is left
   // out (aig_audience_*). The seo package keeps nothing.
   if (answers.includeAnalytics) owners.push("analytics", "audience");
+  // Marketing pro (create-app 0.5x) needs three more rows in the SAME module
+  // (analytics_ad_conversions, analytics_ad_tags, analytics_ad_spend_daily) —
+  // one `defineAnalyticsTables()` call, not split by feature — so a project
+  // with marketing-pro and no website-visits counting still migrates them.
+  // The unused visit tables that come along are the accepted cost of that
+  // one module; audience is NOT added here, since nothing about marketing-pro
+  // needs to decide whose visits don't count.
+  else if (answers.includeMarketingPro) owners.push("analytics");
   // Field service. Each owns its own tables; the -widget package (estimator)
   // owns none, so only the server package is listed.
   if (answers.includeEstimator) owners.push("estimator");
@@ -7351,6 +7438,17 @@ export function renderAdminNav(answers: Answers): string {
       why:
         "Send every page in the live sitemap to Bing and the other IndexNow engines, " +
         "by hand after a launch: the same as pnpm seo:indexnow.",
+    });
+  }
+  // create-app 0.5x: the marketing-pro bundle's four panels.
+  if (answers.includeMarketingPro) {
+    operations.push({
+      href: "/admin/marketing",
+      label: "Marketing",
+      permission: "staff.marketing_pro.view",
+      why:
+        "Ad tag IDs, server-side conversion status (Meta CAPI, TikTok Events, GA4), " +
+        "ad spend and the Paid Campaigns/ROAS report, from the marketing-pro bundle.",
     });
   }
   // The customer list (create-app 0.35): a single business's (a company's is at /app/customers).
@@ -9560,13 +9658,31 @@ export function renderLegalRecord(answers: Answers): string {
   // The ad tags (create-app 0.49): each platform only once its ID is set, and
   // then only for a visitor whose choice allows it — so each row names the
   // variable that switches it on, the way Sentry's does below.
+  //
+  // MARKETING PRO (create-app 0.5x) adds a SECOND, server-side copy of the
+  // same event (Meta CAPI, TikTok Events, GA4) — the whole reason it exists
+  // is to reach the platform when the browser copy, above, is blocked.
+  // Worded CONDITIONALLY, not as something that always happens: analytics
+  // 0.9 made the one-way hashed email (and, tied to the same switch, the
+  // IP address/browser that ride with it) an OFF-BY-DEFAULT, admin-toggled
+  // setting (Marketing admin settings' "Send hashed email for matching",
+  // analytics_ad_tags.send_hashed_email) — this generated text can't read
+  // that live database value at project-creation time, so it says the
+  // truth that holds either way: the server-side copy of the event itself
+  // always runs once marketing pro is installed, and the extra matching
+  // data only goes along once that switch is turned on. So each row's
+  // disclosure grows rather than a fifth row repeating "ad tags": one
+  // entity, two channels, named together.
   if (adsOn(answers)) {
+    const serverCopy = answers.includeMarketingPro
+      ? " With marketing pro, a server-side copy of the same event too — sent whether or not the browser copy above reaches them, with the SAME choice governing both — plus, only once this deployment turns on \"Send hashed email for matching\" in its Marketing admin settings, a one-way hashed email and the IP address/browser that ride with it."
+      : "";
     subprocessors.push(
       {
         name: "Meta",
         purpose: "Ad tags: which ads led to a visit or a purchase",
         dataShared:
-          "The pages you visit here and what you do on them (a purchase, a sign-up), with Meta's own cookie, if your choice allows ad tags. Never on the sign-in, account, checkout or private-link pages.",
+          `The pages you visit here and what you do on them (a purchase, a sign-up), with Meta's own cookie, if your choice allows ad tags. Never on the sign-in, account, checkout or private-link pages.${serverCopy}`,
         activatedBy: "NEXT_PUBLIC_META_PIXEL_ID",
       },
       {
@@ -9574,13 +9690,13 @@ export function renderLegalRecord(answers: Answers): string {
         // and the privacy page keys its rows by name.
         name: "Google Ads and Analytics",
         purpose: "Ad tags and ad measurement",
-        dataShared: "The same, with Google's own cookie, if your choice allows ad tags.",
+        dataShared: `The same, with Google's own cookie, if your choice allows ad tags.${answers.includeMarketingPro ? " With marketing pro, a server-side copy of a sale/lead/sign-up (GA4's Measurement Protocol), tied to the same cookie." : ""}`,
         activatedBy: "NEXT_PUBLIC_GOOGLE_TAG_ID",
       },
       {
         name: "TikTok",
         purpose: "Ad tags",
-        dataShared: "The same, with TikTok's own cookie, if your choice allows ad tags.",
+        dataShared: `The same, with TikTok's own cookie, if your choice allows ad tags.${serverCopy}`,
         activatedBy: "NEXT_PUBLIC_TIKTOK_PIXEL_ID",
       },
       {
@@ -9590,6 +9706,17 @@ export function renderLegalRecord(answers: Answers): string {
         activatedBy: "NEXT_PUBLIC_PINTEREST_TAG_ID",
       },
     );
+  }
+  // Marketing pro's ad-spend import (create-app 0.5x): Meta's own numbers
+  // about its ad account, not about a visitor — named anyway, since it is a
+  // third party this deployment hands a read-only token to.
+  if (answers.includeMarketingPro) {
+    subprocessors.push({
+      name: "Meta (ad spend import)",
+      purpose: "The Paid Campaigns/ROAS report",
+      dataShared: "Nothing about a visitor: a daily read of this ad account's own campaign and spend totals (ads_read, read-only — nothing here can spend money).",
+      activatedBy: "META_AD_ACCOUNT_ID",
+    });
   }
 
   // Both from @__SCOPE_NAME__/observability, which every project installs, and

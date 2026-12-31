@@ -1,4 +1,4 @@
-import { adsOn, consumerProduct, personEmails, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
+import { adsOn, consumerProduct, hasCatalog, personEmails, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
 import { cardPaymentsSetup } from "./payments-emit.js";
 import { personalPlans } from "./personal-plans-emit.js";
 import { chatBooking } from "./site-assistant-emit.js";
@@ -34,6 +34,27 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
   const companies = answers.tenantNoun !== "none";
   const noun = tenantLabel(answers).toLowerCase();
   const crossed = (version: string) => (compareVersions(fromVersion, version) ?? -1) < 0;
+  // 0.52.0 — marketing pro: server-side ad conversions, ad spend + Paid
+  // Campaigns/ROAS, the catalog feed, and Meta/Pinterest verification tags.
+  if (crossed("0.52.0") && answers.includeMarketingPro) {
+    notes.push(
+      "The marketing-pro bundle (analytics 0.9's ./server-conversions and ./ad-spend, seo 0.7's ./catalog-feed) is now in this project: " +
+        "app/api/tracking/conversion sends a server-side copy of every ad conversion the lead-signup form already fires from the browser, " +
+        "with the SAME event id; app/api/cron/ad-spend re-imports Meta's last 7 days of spend daily (vercel.json's new \"ad-spend\" schedule); " +
+        (answers.adminShell !== "none"
+          ? "/admin/marketing has the four panels — ad tag IDs, server-event status, ad spend + Paid Campaigns, and" +
+            (answers.includeAnalytics ? " Market Readiness" : " (Market Readiness and Paid Campaigns need --analytics too, and sit out without it)") +
+            "; "
+          : "") +
+        (answers.includeSeo
+          ? "src/seo.ts's verification now also takes facebookDomain/pinterest; "
+          : "") +
+        (hasCatalog(answers) ? "app/feeds/catalog.csv lists this site's active, priced, photographed products for Meta/Instagram Shop and Google Merchant Center; " : "") +
+        "src/legal.ts's ad-tag rows now also disclose the server-side copy, and gain a Meta ad-spend-import row. " +
+        "Every secret (META_CAPI_ACCESS_TOKEN and friends, META_AD_ACCOUNT_ID/META_MARKETING_ACCESS_TOKEN) is optional — unset, each platform's send or import is skipped, named, and never thrown. " +
+        "Set them in the hosting provider only, never on this machine.",
+    );
+  }
   // 0.51.0 — in-chat booking: the site assistant's card books in place, with --booking, one business.
   if (crossed("0.51.0") && chatBooking(answers)) {
     notes.push(

@@ -128,8 +128,21 @@ export const site = defineSite({
   paths,
   disclaimer: SITE_DISCLAIMER,
   // Search Console's and Bing's HTML-tag verification (create-app 0.43): set
-  // the tokens on production and press Verify. Empty is skipped.
-  verification: { google: env.GOOGLE_SITE_VERIFICATION, bing: env.BING_SITE_VERIFICATION },
+  // the tokens on production and press Verify. Empty is skipped.${
+    answers.includeMarketingPro
+      ? ` Meta Business's and
+  // Pinterest's (create-app 0.5x, marketing pro) join them the same way —
+  // checked before either platform lets ads or a catalog feed link to this
+  // domain.
+  verification: {
+    google: env.GOOGLE_SITE_VERIFICATION,
+    bing: env.BING_SITE_VERIFICATION,
+    facebookDomain: env.NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION,
+    pinterest: env.NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION,
+  },`
+      : `
+  verification: { google: env.GOOGLE_SITE_VERIFICATION, bing: env.BING_SITE_VERIFICATION },`
+  }
 });
 
 /**

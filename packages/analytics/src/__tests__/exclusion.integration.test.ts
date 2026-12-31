@@ -165,6 +165,7 @@ const NOT_VISITOR_READS: Record<string, string> = {
   getAiCoverage: "crawler rows; tested below",
   getPublicSnapshot: "always excludes — tested below",
   getMarketReadiness: "sentences built from the counted reports above (vitals, trend, overview, conversion counts, campaigns) — tested below",
+  getPaidCampaigns: "paid-bucket sessions only (joined to ad spend); this file's fixture visits land in the aiAssistant bucket, so they'd always count zero here — its one sessions read is proved counted at the SQL level in sql-guard.integration.test.ts instead",
 };
 
 describe("every report leaves the internal audience out by default", () => {

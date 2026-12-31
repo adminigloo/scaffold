@@ -11,6 +11,7 @@ Everything a search engine and an answer engine read from your site, built from 
 - **llms.txt and llms-full.txt** from your own content registry (pages, pricing, how it works, FAQ), with byte budgets.
 - **IndexNow**, so Bing and the other participating engines hear about a page the moment it is published.
 - **A share-image template** for `next/og`.
+- **A catalog feed** (0.7) for Meta Commerce Manager, Instagram Shop and Google Merchant Center, from products your own query already has.
 
 **0.2: every business's public pages on one site.** A platform where each company has pages at `/t/{web address}` lists them in its sitemap with their own canonical addresses and LocalBusiness details, and keeps every company's token pages out with one `*` rule (`/t/*/quote`). See [Every company's public pages](#every-companys-public-pages-02).
 
@@ -23,6 +24,7 @@ No tables, so nothing can clash with an app's own (one consumer app already has 
 | `@adminigloo/seo` | Every builder. No React, no Next, no Node APIs: pure functions that return plain objects and strings | Server or edge |
 | `@adminigloo/seo/react` | `<JsonLd data={…} />`. Server-safe: no hooks, no `"use client"` | Server Component (or client) |
 | `@adminigloo/seo/og` | `ShareImage`, `shareImageResponse`, `loadFont`. Imports `next/og` | Edge or Node route |
+| `@adminigloo/seo/catalog-feed` | `toCatalogRow`, `toCatalogCsv`. No React, no Next, no Node APIs — pure | Server or edge route |
 | `@adminigloo/seo/testing` | No-network helpers your own vitest suite calls: `checkNapConsistency`, `metadataFits` and friends. Never imported by app code | Your test suite |
 
 ## What each install gets you
@@ -33,6 +35,7 @@ No tables, so nothing can clash with an app's own (one consumer app already has 
 | `+ @adminigloo/analytics` (if the app runs it) | robots.txt that follows the installed analytics' bot list exactly | Pass analytics' list as `robotsPolicy(site, { crawlers })` (section 3) |
 | `+ ./react` | `<JsonLd/>` | Put it in your layout (Organization, WebSite) and on each page (that page's graph) |
 | `+ ./og` | A 1200×630 share card with brand, eyebrow, title, description, badge, footer, an optional hero image and an optional gradient background; fonts fetched once (or passed as bytes), falling back to the default font | `app/og.png/route.ts` for the site's card, at a fixed address `defineSite({ image })` can name (0.3), and a route's own `opengraph-image.tsx` for a page's card, with your colours and font |
+| `+ ./catalog-feed` | `toCatalogRow` / `toCatalogCsv`: one CSV both Meta and Google Merchant Center read, from items your own product query built (0.7) | A feed route (`app/feeds/catalog.csv/route.ts`), your own `CatalogFeedItem` mapping, and pasting the URL into Commerce Manager / Merchant Center once |
 
 ### Not included
 
@@ -116,7 +119,7 @@ export const site = defineSite({
 - **`url` is required.** A missing one throws at load with the fallback above in the message; the reference site builds in CI without `NEXT_PUBLIC_APP_URL`.
 - **Matching is by whole segment.** `/e` covers `/e`, `/e/ABC123` and `/e?code=x`, never `/elm-street-church/spring-hunt`. robots.txt says exactly the same (section 3).
 - **`disclaimer`** (0.4), for a site built around somebody else's work: `disclaimer: "An unofficial fan site; not affiliated with the author or publisher."` One line, printed under the summary in llms.txt and llms-full.txt so an answer engine quoting the site quotes it too, and appended to `organization()`'s `description` (0.5, unless your own description already includes it) so a knowledge-graph reader gets the same line. Show it in your footer and terms as well (create-app's do).
-- **`verification`** (0.4): `{ google, bing, yandex }`, each the `content` of the engine's HTML-tag method. `siteMetadata` writes them as meta tags on every page (Bing's as `msvalidate.01`). A pasted DNS value (`google-site-verification=…`) works too, and empty or null is skipped, so `verification: { google: process.env.GOOGLE_SITE_VERIFICATION }` is safe on every deployment.
+- **`verification`** (0.4; Meta and Pinterest in 0.7): `{ google, bing, yandex, facebookDomain, pinterest }`, each the `content` of that engine's or platform's own HTML-tag/domain-verification method. `siteMetadata` writes them as meta tags on every page: Google and Yandex by name, Bing as `msvalidate.01`, Meta Business as `facebook-domain-verification`, Pinterest as `p:domain_verify`. A pasted DNS value works too for the search engines (`google-site-verification=…`), and empty or null is skipped, so `verification: { google: process.env.GOOGLE_SITE_VERIFICATION, facebookDomain: process.env.FACEBOOK_DOMAIN_VERIFICATION }` is safe on every deployment. Meta Business checks its tag before letting ads or a catalog feed (below) link to the domain; Pinterest checks its tag before a saved Pin's rich metadata is trusted.
 
 ### 2. Metadata
 
@@ -428,6 +431,117 @@ export default async function Image() {
 - **Fonts:** bytes you already have (`{ name, data }`), or a URL (`{ name, url }`) fetched once per server instance. A failed or slow fetch renders in the default font and is retried on the next image, not cached as a failure.
 - **Background:** `theme.backgroundImage` takes a CSS gradient (or `url(…)`) over `theme.background`.
 - **Layout:** every box with several children is `display: flex`, as satori requires.
+
+## Catalog feed (Meta, Instagram Shop, Google Merchant Center) (0.7)
+
+`@adminigloo/seo/catalog-feed` turns the products your own database already
+has into the CSV a scheduled product feed reads. Meta Commerce Manager,
+Instagram Shop (the same Meta feed, once it's submitted there — no separate
+code) and Google Merchant Center all accept the same columns, so one feed
+route serves all three.
+
+Pure, like the core package: no database, no React. YOUR OWN product query
+decides which products are listable (active, published, in the catalog you
+want to sell from) and maps each into a plain `CatalogFeedItem`; this module
+only turns that item into a row and writes the CSV. Every business value —
+brand, currency, condition, shipping price, the return-policy text you
+publish elsewhere — is something YOU pass in from your own admin settings or
+product data. Nothing in this module is a brand name, a price or a policy;
+a kit package that hardcoded one store's dollar amount would be wrong for
+the next one.
+
+```ts
+// app/feeds/catalog.csv/route.ts
+import { toCatalogRow, toCatalogCsv, type CatalogFeedItem } from "@adminigloo/seo/catalog-feed";
+import { db } from "@/server/db";
+import { absoluteUrl } from "@/seo/site";
+import { BUSINESS } from "@/lib/business"; // your own settings, not this package's
+
+export const revalidate = 3600; // regenerate at most once an hour
+
+export async function GET() {
+  const products = await db.query.products.findMany({
+    where: (p, { eq }) => eq(p.status, "active"),
+    with: { images: true },
+  });
+
+  const items: CatalogFeedItem[] = products
+    .filter((p) => p.publishedPath) // your own "has a live page" rule
+    .map((p) => ({
+      id: p.id, // the SAME id the browser pixel sends as content_ids
+      title: p.name,
+      description: p.description,
+      link: p.publishedPath!, // a path or a full URL; see absoluteUrl below
+      price: p.priceCents,
+      compareAtPrice: p.compareAtPriceCents,
+      availability: p.quantity > 0 ? "in stock" : "out of stock", // your own inventory rule
+      images: p.images.map((img) => ({ url: img.url, isPrimary: img.isPrimary })),
+      gtin: p.upc,
+      mpn: p.sku,
+    }));
+
+  const rows = items.map((item) =>
+    toCatalogRow(item, {
+      currency: BUSINESS.currency, // "USD" — your settings, never guessed
+      brand: BUSINESS.name,
+      absoluteUrl, // resolves a path like "/decks/utah" to a full URL
+    }),
+  );
+
+  return new Response(toCatalogCsv(rows), {
+    headers: { "Content-Type": "text/csv; charset=utf-8", "X-Robots-Tag": "noindex" },
+  });
+}
+```
+
+Not under `/api/`: robots.txt disallows `/api/` for crawlers, and a feed
+fetcher that honors it would be refused. No page at that route, so no ad
+tags or analytics run there either.
+
+- **`toCatalogRow(item, opts)`** returns one row, or `null` when the item
+  can't be listed: no `link`, or no usable photo (both platforms reject such
+  a row, or the whole feed for it). It does NOT decide which products are
+  active or published — that's your own query, before you ever build a
+  `CatalogFeedItem`.
+- **The id is the pixel's id.** `item.id` must be the same value your
+  browser pixel/tag already sends as `content_ids`; the feed and the pixel
+  are how Meta and Google Ads tie an ad click back to a catalog item. Put a
+  differing SKU in `mpn` instead.
+- **Sale pricing** comes from `price`/`compareAtPrice`: a `compareAtPrice`
+  above `price` becomes the listed price (shown struck through) and `price`
+  becomes `sale_price`; otherwise there's no sale.
+- **`availability`** is yours to compute (`"in stock" | "out of stock" |
+  "preorder" | "backorder"`) — a pre-order flag, a quantity column and a
+  backorder policy differ by store, so this module only writes whatever you
+  decide.
+- **Images:** the one marked `isPrimary` (else the first in order) becomes
+  `image_link`; up to `opts.maxAdditionalImages` (default 5) more become
+  `additional_image_link`. A product with no image is dropped.
+- **`opts.absoluteUrl`** resolves a relative `link`/image path to a full URL
+  (default: used as-is, so already-absolute values need nothing). A comma
+  inside a resolved image URL is percent-encoded so it can't split the
+  comma-joined `additional_image_link` field.
+- **`opts.currency`** is required and checked (a 3-letter ISO 4217 code):
+  this module never guesses a currency.
+- **Title and description are trimmed** to 150 and 5,000 characters — the
+  smaller of Google's and Meta's own limits, so one feed stays valid on
+  both — with HTML and Markdown stripped to plain text first (both
+  platforms show descriptions as plain text).
+- **`gtin`** is validated, not trusted: a barcode that isn't a real 8, 12,
+  13 or 14-digit GTIN/UPC/EAN with a correct check digit comes back blank,
+  so neither platform flags an invalid identifier.
+- **`googleProductCategory`** (Google's taxonomy id or path) and
+  **`itemGroupId`** (groups color/size variants) are read by Google; Meta
+  ignores the ones it doesn't use.
+- **`shipping`** writes Google's and Meta's own `country:region:service:price`
+  format, several joined by a comma when `item.shipping` is an array — your
+  shipping rates, from your own settings, not a default this package picks.
+- **The CSV itself is guarded against formula injection**: a title or
+  description is customer-typed text, and a cell starting with `= + - @`
+  would run as a formula in Excel or Sheets the moment someone opens the
+  feed to check it. `toCatalogCsv` quotes every cell and prefixes a `'` to
+  neutralize one, the same rule `@adminigloo/analytics`'s own CSV exports
+  use.
 
 ## Every company's public pages (0.2)
 

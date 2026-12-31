@@ -545,7 +545,13 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // src/qr.ts and the printedQrPaths beacon option; a bare fbclid read as
   // social, not paid (run analytics.reclassifySources once after upgrading);
   // the ad-choice cookie kept 400 days. Not in 0.7.x.
-  analytics: "0.8.2",
+  // 0.9.0: ./server-conversions (sendServerConversion, adRequestFacts,
+  // getServerConversionStatus) — Meta CAPI, TikTok Events and GA4 Measurement
+  // Protocol sends from the server, idempotent per (tenant, conversion,
+  // platform, event); admin-editable ad tag IDs (getAdTagIds/saveAdTagIds,
+  // AD_TAG_FIELD_RULES/toPublicAdIds from ./ads) for a companies-tenancy app.
+  // Not in 0.8.x.
+  analytics: "0.9.0",
   // 0.2.0: one audience per company (createAudiences), its company handlers
   // and route table, and the drop-in "leave these people out" panel.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
@@ -562,7 +568,11 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // JSON-LD), indexNowSubmitAllHandler (the admin IndexNow button) and
   // ./testing's expectTitlesFit and expectNoBannedClaims, which emitted files
   // import. None in 0.5.x.
-  seo: "0.6.1",
+  // 0.7.0: `defineSite({ verification: { facebookDomain, pinterest } })` and
+  // the new `./catalog-feed` subpath. Pinned so `^0.6.1` doesn't exclude it;
+  // no generated file imports either piece yet, so nothing a project does
+  // changes.
+  seo: "0.7.0",
   // 0.2.0 (Tenancy 2b-4c): book a call per company — the admin and public
   // handlers and their route tables, the open/closed gate, the company caps,
   // reminders and the pinned calendar reader. 0.1 had none of these.

@@ -75,8 +75,9 @@ describe("each person's own emails: where they are", () => {
   it("pins the release lines that carry them (the line, never the patch)", () => {
     expect(versionRangeFor("@adminigloo/digest")).toMatch(/^\^0\.1\./);
     // create-app 0.49: email 0.8 (the lead-magnet template, the bulk-mail suppression hook), seo 0.6 (pricing JSON-LD, IndexNow, ./testing).
+    // create-app 0.52: seo 0.7 (facebookDomain/pinterest verification, ./catalog-feed).
     expect(versionRangeFor("@adminigloo/email")).toMatch(/^\^0\.8\./);
-    expect(versionRangeFor("@adminigloo/seo")).toMatch(/^\^0\.6\./);
+    expect(versionRangeFor("@adminigloo/seo")).toMatch(/^\^0\.7\./);
   });
 
   it("writes the files, the tables, the cron, the secret and the staff key", async () => {

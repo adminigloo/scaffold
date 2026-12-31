@@ -80,6 +80,9 @@ export const ADDABLE_FEATURES = [
   "qr",
   // create-app 0.50: the public site assistant (needs --ai).
   "site-assistant",
+  // create-app 0.5x: the marketing-pro bundle (implies ads — see
+  // `includeMarketingPro`'s own doc in answers.ts).
+  "marketing-pro",
 ] as const;
 
 export type FeatureName = (typeof ADDABLE_FEATURES)[number];
@@ -110,6 +113,7 @@ const FEATURE_ANSWER: Record<FeatureName, keyof Answers> = {
   reviews: "includeReviews",
   qr: "includeQr",
   "site-assistant": "includeSiteAssistant",
+  "marketing-pro": "includeMarketingPro",
 };
 
 export class UnknownFeatureError extends Error {

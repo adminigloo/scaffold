@@ -78,7 +78,7 @@ describe("the disclaimer (defineSite, 0.4)", () => {
   });
 });
 
-describe("site verification (defineSite, 0.4)", () => {
+describe("site verification (defineSite, 0.4; Meta and Pinterest in 0.7)", () => {
   it("writes each engine's token as Next's verification metadata, Bing's as msvalidate.01", () => {
     const site = defineSite({
       url: "https://taverntales.example.com",
@@ -110,6 +110,50 @@ describe("site verification (defineSite, 0.4)", () => {
   it("refuses a whole meta tag where the token belongs", () => {
     expect(() =>
       defineSite({ url: "https://taverntales.example.com", name: "Tavern Tales", indexable: true, verification: { google: '<meta name="google-site-verification" content="abc" />' } }),
+    ).toThrow(SeoError);
+  });
+
+  it("writes Meta Business's token as facebook-domain-verification and Pinterest's as p:domain_verify, both under other, alongside Bing's (0.7)", () => {
+    const site = defineSite({
+      url: "https://taverntales.example.com",
+      name: "Tavern Tales",
+      indexable: true,
+      // Real-shaped tokens: Meta's own domain-verification tag is 32 lowercase
+      // alphanumeric characters (an earlier app's live token was exactly this
+      // shape); Pinterest issues a similar alphanumeric string.
+      verification: { bing: "0123456789ABCDEF0123456789ABCDEF", facebookDomain: "47z3xby9k7fpawi3n9xs09vhw1q95900", pinterest: "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6" },
+    });
+    expect(site.verification).toEqual({
+      bing: "0123456789ABCDEF0123456789ABCDEF",
+      facebookDomain: "47z3xby9k7fpawi3n9xs09vhw1q95900",
+      pinterest: "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
+    });
+    expect(siteMetadata(site).verification).toEqual({
+      other: {
+        "msvalidate.01": "0123456789ABCDEF0123456789ABCDEF",
+        "facebook-domain-verification": "47z3xby9k7fpawi3n9xs09vhw1q95900",
+        "p:domain_verify": "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
+      },
+    });
+  });
+
+  it("skips empty or missing Meta and Pinterest tokens the same way as the search engines", () => {
+    const site = defineSite({
+      url: "https://taverntales.example.com",
+      name: "Tavern Tales",
+      indexable: true,
+      verification: { google: "abcDEF123_-xyz789", facebookDomain: "", pinterest: null },
+    });
+    expect(site.verification).toEqual({ google: "abcDEF123_-xyz789" });
+    expect(siteMetadata(site).verification).toEqual({ google: "abcDEF123_-xyz789" });
+  });
+
+  it("refuses a Meta or Pinterest token that is not the bare content value", () => {
+    expect(() =>
+      defineSite({ url: "https://taverntales.example.com", name: "Tavern Tales", indexable: true, verification: { facebookDomain: '<meta name="facebook-domain-verification" content="abc" />' } }),
+    ).toThrow(SeoError);
+    expect(() =>
+      defineSite({ url: "https://taverntales.example.com", name: "Tavern Tales", indexable: true, verification: { pinterest: "a!b" } }),
     ).toThrow(SeoError);
   });
 });

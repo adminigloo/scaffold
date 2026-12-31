@@ -5,6 +5,17 @@ import type { MarketReadinessReport, ReadinessCheck, ReadinessStatus } from "./r
 import { SOURCE_LABELS, type SourceBucket } from "./sources.js";
 import { CRAWLER_KIND_LABELS, type CrawlerKind } from "./crawlers.js";
 import { formatWebVital, WEB_VITAL_LABELS, WEB_VITAL_THRESHOLDS, type WebVitalSummary } from "./vitals.js";
+// 0.9 (w1, w5): server-side ad conversions and admin-editable ad tag IDs.
+// `./ad-tags.js` is zero-dependency (see its own file), safe to import here;
+// everything from `./server-conversions.js` below is `import type`, erased
+// at build, so this client bundle never needs react's absence there either.
+import { AD_TAG_FIELDS, adTagFieldErrors, type AdTagField } from "./ad-tags.js";
+import type { ServerConversionPlatformStatus, ServerConversionStatusRow } from "./server-conversions.js";
+// 0.9 (w2): ad spend / Paid Campaigns. `./ad-platforms.js` is zero-dependency
+// (safe here, same reasoning as `./ad-tags.js` above); `./reports.js`'
+// report types are `import type`, erased at build.
+import { AD_LINK_TAGS, AD_PLATFORMS, PLATFORM_LABELS, type AdPlatform } from "./ad-platforms.js";
+import type { PaidCampaignKind, PaidCampaignReport } from "./reports.js";
 
 /**
  * The report components — the `./dashboard` entry. Presentational and
@@ -147,6 +158,24 @@ const CSS_TEXT = `
 .aim-ready-detail { font-size: 12.5px; color: var(--aim-ink-muted); line-height: 1.5; margin-top: 2px; }
 .aim-ready-next { font-size: 12.5px; line-height: 1.5; margin-top: 4px; }
 @media (max-width: 520px) { .aim-ready-row { grid-template-columns: minmax(0, 1fr); } }
+/* 0.9: <ServerConversionsPanel>'s primary action and <AdTagSettingsForm>'s fields. */
+.aim-btn-primary { background: var(--aim-accent); border-color: var(--aim-accent); color: var(--aim-surface); }
+.aim-btn-primary:hover { background: var(--aim-accent); filter: brightness(1.08); }
+.aim-btn:disabled { opacity: .6; cursor: default; }
+.aim-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 16px; }
+.aim-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 550; color: var(--aim-ink-muted); }
+.aim-field input { font: inherit; font-size: 13px; color: var(--aim-ink); background: var(--aim-surface); border: 1px solid var(--aim-line-strong); border-radius: 8px; padding: 7px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.aim-field input:focus-visible { outline: 2px solid var(--aim-accent); outline-offset: 1px; }
+.aim-field input[aria-invalid="true"] { border-color: var(--aim-bad); }
+.aim-field select { font: inherit; font-size: 13px; color: var(--aim-ink); background: var(--aim-surface); border: 1px solid var(--aim-line-strong); border-radius: 8px; padding: 7px 10px; }
+.aim-field select:focus-visible { outline: 2px solid var(--aim-accent); outline-offset: 1px; }
+.aim-dot-bad { background: var(--aim-bad); }
+/* 0.9 (w2): <AdSpendPanel>'s ad-link-tags help card. */
+.aim-help { font-size: 13px; color: var(--aim-ink-muted); }
+.aim-help summary { cursor: pointer; color: var(--aim-accent); font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.aim-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--aim-surface-2); border: 1px solid var(--aim-line);
+  border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; user-select: all; }
+.aim-note { font-size: 13px; color: var(--aim-ink-muted); line-height: 1.5; margin: 6px 0 0; }
 `;
 
 function injectStyles(): void {
@@ -879,6 +908,394 @@ export function MarketReadiness({
           })}
         </ul>
       )}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Server-side ad conversions (0.9, w1) — `getServerConversionStatus`' report, drawn.
+// ---------------------------------------------------------------------------
+
+const PLATFORM_NAME: Readonly<Record<ServerConversionPlatformStatus["platform"], string>> = { meta: "Meta", tiktok: "TikTok", ga4: "GA4" };
+
+/**
+ * What an admin's "Server conversions" page shows for `getServerConversionStatus`'s
+ * report: per platform whether its secret and public ID are set (never the
+ * secret's value — the host never had it to pass here), a LOUD warning the
+ * moment a test-event code is set (every real sale is going to that
+ * platform's Test Events tool instead of counting), and the newest rows.
+ */
+export function ServerConversionsPanel({ platforms, recent, title = "Server-side conversions" }: { platforms: readonly ServerConversionPlatformStatus[]; recent: readonly ServerConversionStatusRow[]; title?: ReactNode }): ReactElement {
+  useStyles();
+  const testCodeLive = platforms.filter((p) => p.testCodeSet);
+  return (
+    <Panel title={title} subtitle="Meta Conversions API, TikTok Events API and GA4 Measurement Protocol — the same sale the browser tag reports, sent again from the server so ad blockers and Safari can't drop it.">
+      {testCodeLive.length > 0 ? (
+        <div className="aim-tag aim-tag-bad" style={{ marginBottom: 10 }} role="alert">
+          {testCodeLive.map((p) => PLATFORM_NAME[p.platform]).join(" and ")} {testCodeLive.length === 1 ? "has" : "have"} a test-event code set — every real sale is going to {testCodeLive.length === 1 ? "its" : "their"} Test Events tool, not counting. Remove {testCodeLive.length === 1 ? "it" : "them"} once testing is done.
+        </div>
+      ) : null}
+      <div className="aim-kpis" style={{ marginBottom: 14 }}>
+        {platforms.map((p) => (
+          <div key={p.platform} className="aim-panel aim-kpi">
+            <div className="aim-kpi-label">{PLATFORM_NAME[p.platform]}</div>
+            <div className="aim-kpi-foot" style={{ flexWrap: "wrap" }}>
+              <span className={`aim-tag${p.publicIdSet ? "" : " aim-tag-warn"}`}>{p.publicIdSet ? "ID set" : "no ID"}</span>
+              <span className={`aim-tag${p.tokenSet ? "" : " aim-tag-warn"}`}>{p.tokenSet ? "secret set" : `${p.tokenEnvVar} not set`}</span>
+              {p.testCodeSet ? <span className="aim-tag aim-tag-bad">test events</span> : null}
+            </div>
+          </div>
+        ))}
+      </div>
+      <DataTable<ServerConversionStatusRow>
+        empty="Nothing sent from the server yet."
+        columns={[
+          { key: "conversionKey", label: "Conversion", value: (r) => r.conversionKey, mono: true },
+          { key: "platform", label: "Platform", value: (r) => PLATFORM_NAME[r.platform] },
+          { key: "kind", label: "Kind", value: (r) => r.kind },
+          {
+            key: "status",
+            label: "Status",
+            value: (r) => r.status,
+            render: (r) => (
+              <span className={`aim-tag${r.status === "sent" ? "" : r.status === "failed" ? " aim-tag-bad" : " aim-tag-warn"}`}>
+                {r.status}
+                {r.skipReason ? ` — ${r.skipReason}` : r.error ? ` — ${r.error}` : ""}
+              </span>
+            ),
+          },
+          { key: "attempts", label: "Attempts", value: (r) => r.attempts, numeric: true },
+          { key: "createdAt", label: "When", value: (r) => r.createdAt.toISOString(), render: (r) => formatAgo(r.createdAt.toISOString()) },
+        ]}
+        rows={recent}
+        initialSort={{ key: "createdAt", desc: true }}
+      />
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admin-editable ad tag IDs (0.9, w5) — the alternative to env vars for a
+// `businessModel: "companies"` app (env can't differ per company).
+// ---------------------------------------------------------------------------
+
+const AD_TAG_FIELD_LABELS: Readonly<Record<AdTagField, string>> = {
+  metaPixelId: "Meta Pixel ID",
+  ga4MeasurementId: "GA4 Measurement ID",
+  googleAdsId: "Google Ads tag ID",
+  googleAdsPurchaseLabel: "Google Ads purchase conversion label",
+  googleAdsSignUpLabel: "Google Ads sign-up conversion label",
+  googleAdsLeadLabel: "Google Ads lead conversion label",
+  tiktokPixelId: "TikTok Pixel ID",
+  pinterestTagId: "Pinterest Tag ID",
+};
+const AD_TAG_FIELD_PLACEHOLDERS: Readonly<Record<AdTagField, string>> = {
+  metaPixelId: "123456789012345",
+  ga4MeasurementId: "G-ABC123DEF4",
+  googleAdsId: "AW-123456789",
+  googleAdsPurchaseLabel: "AbCdEfGhIjKlMnOp",
+  googleAdsSignUpLabel: "QrStUvWxYzAbCdEf",
+  googleAdsLeadLabel: "GhIjKlMnOpQrStUv",
+  tiktokPixelId: "C4ABCDEF12GHIJ34KLMN",
+  pinterestTagId: "123456789012345",
+};
+
+/**
+ * The admin-DB ad tag ID form: one field per platform, left blank meaning
+ * "use whatever the environment has" (`getAdTagIds`' fallback) — so clearing
+ * every field here is a plain, visible way back to env-only. Inline errors
+ * as the owner types (`adTagFieldErrors`, the SAME rule `saveAdTagIds`
+ * re-checks server-side); `onSave` does that save and should return its
+ * result so this form can show the server's own errors too, not just its
+ * own guess.
+ */
+export function AdTagSettingsForm({
+  values,
+  onChange,
+  sendHashedEmail,
+  onSendHashedEmailChange,
+  onSave,
+  saving = false,
+  savedAt,
+  title = "Ad tag IDs",
+}: {
+  values: Readonly<Record<AdTagField, string>>;
+  onChange: (field: AdTagField, value: string) => void;
+  /** The per-tenant "send hashed email for matching" switch (`analytics_ad_tags.send_hashed_email`), OFF by default — see the warning this form shows beside it. */
+  sendHashedEmail: boolean;
+  onSendHashedEmailChange: (value: boolean) => void;
+  onSave: (values: Readonly<Record<AdTagField, string>>, sendHashedEmail: boolean) => Promise<{ ok: boolean; errors: Partial<Record<AdTagField, string>> } | void>;
+  saving?: boolean;
+  /** An ISO timestamp from the last successful save, for "Saved just now" / "Saved 3 hours ago". */
+  savedAt?: string | null;
+  title?: ReactNode;
+}): ReactElement {
+  useStyles();
+  const [serverErrors, setServerErrors] = useState<Partial<Record<AdTagField, string>>>({});
+  const liveErrors = useMemo(() => adTagFieldErrors(values), [values]);
+  const errors = { ...liveErrors, ...serverErrors };
+  const submit = async () => {
+    const result = await onSave(values, sendHashedEmail);
+    setServerErrors(result?.errors ?? {});
+  };
+  return (
+    <Panel
+      title={title}
+      subtitle="Leave a field blank to use the environment's ID instead. Saved IDs are re-checked here and again when they're used — a bad value never reaches an ad platform."
+      actions={
+        <button type="button" className="aim-btn aim-btn-primary" disabled={saving} onClick={() => void submit()}>
+          {saving ? "Saving…" : "Save"}
+        </button>
+      }
+    >
+      <div className="aim-form-grid">
+        {AD_TAG_FIELDS.map((field) => (
+          <label key={field} className="aim-field">
+            <span>{AD_TAG_FIELD_LABELS[field]}</span>
+            <input
+              type="text"
+              inputMode="text"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={AD_TAG_FIELD_PLACEHOLDERS[field]}
+              value={values[field]}
+              aria-invalid={errors[field] ? true : undefined}
+              onChange={(e) => {
+                setServerErrors((current) => ({ ...current, [field]: undefined }));
+                onChange(field, e.target.value);
+              }}
+            />
+            {errors[field] ? (
+              <span className="aim-tag aim-tag-bad" role="alert">
+                {errors[field]}
+              </span>
+            ) : null}
+          </label>
+        ))}
+      </div>
+      <label className="aim-field" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 }}>
+        <input type="checkbox" checked={sendHashedEmail} onChange={(e) => onSendHashedEmailChange(e.target.checked)} />
+        <span>Send hashed email for matching</span>
+      </label>
+      <p className="aim-note">
+        <span className="aim-tag aim-tag-warn">Off by default.</span> Turn this on only after your privacy policy says you share hashed contact details with ad platforms. While off, server-side
+        conversions never include a customer's email, IP address or browser (user agent) — only the platform's own first-party click id, when one was set.
+      </p>
+      {savedAt ? <div className="aim-empty" style={{ textAlign: "left", padding: "10px 0 0" }}>Saved {formatAgo(savedAt)}.</div> : null}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Paid campaigns (0.9, w2) — `getPaidCampaigns`' report, drawn; and the admin's
+// ad-spend import status, manual entry and "ad link tags" helper card.
+// ---------------------------------------------------------------------------
+
+/** "$12.34". */
+function money(cents: number): string {
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+interface PaidRow {
+  platform: string;
+  campaign: string;
+  ad: string;
+  kind: PaidCampaignKind;
+  visits: number;
+  conversions: number;
+  /** null: no revenue was ever supplied for this name — shown as "—", never as $0.00. */
+  revenueCents: number | null;
+  spendCents: number;
+  /** null: no spend, or no revenue supplied. */
+  roas: number | null;
+  /** 0–100; null with no visits. */
+  conversionRate: number | null;
+}
+
+/**
+ * The Paid Campaigns / ROAS report from `analytics.getPaidCampaigns`:
+ * platform → campaign → ad, spend, visits and — only where the host passed
+ * `conversions` to `getPaidCampaigns` — revenue and ROAS. One flat, sortable,
+ * exportable table (`DataTable`, so CSV escaping is the package's own
+ * `csvCell`/`toCsv`, not re-written here) rather than a nested tree: a
+ * campaign with no separate ad tag (utm_content) shows as its own row.
+ */
+export function PaidCampaigns({ report, title = "Paid campaigns" }: { report: PaidCampaignReport; title?: ReactNode }): ReactElement {
+  useStyles();
+  const rows: PaidRow[] = report.platforms.flatMap((platform) =>
+    platform.campaigns.flatMap((campaign) =>
+      campaign.ads.length > 0
+        ? campaign.ads.map(
+            (ad): PaidRow => ({
+              platform: PLATFORM_LABELS[platform.platform],
+              campaign: campaign.name,
+              ad: ad.name,
+              kind: campaign.kind,
+              visits: ad.visits,
+              conversions: ad.conversions,
+              revenueCents: ad.roas === null ? null : ad.revenueCents,
+              spendCents: ad.spendCents,
+              roas: ad.roas,
+              conversionRate: ad.conversionRate,
+            }),
+          )
+        : [
+            {
+              platform: PLATFORM_LABELS[platform.platform],
+              campaign: campaign.name,
+              ad: "—",
+              kind: campaign.kind,
+              visits: campaign.visits,
+              conversions: campaign.conversions,
+              revenueCents: campaign.roas === null ? null : campaign.revenueCents,
+              spendCents: campaign.spendCents,
+              roas: campaign.roas,
+              conversionRate: campaign.conversionRate,
+            },
+          ],
+    ),
+  );
+  const noRevenueYet = rows.every((row) => row.roas === null);
+  return (
+    <Panel
+      title={title}
+      subtitle={`${money(report.spend.totalCents)} spent in this range${report.spend.manualCents > 0 ? ` (${money(report.spend.manualCents)} hand-entered)` : ""}.${
+        noRevenueYet ? " Revenue and ROAS show once your own orders are passed to getPaidCampaigns' `conversions` option — never invented." : ""
+      }`}
+    >
+      <DataTable
+        rows={rows}
+        csvName="paid-campaigns"
+        initialSort={{ key: "spendCents" }}
+        empty="No paid spend or paid visits in this range yet."
+        columns={[
+          { key: "platform", label: "Platform", value: (row) => row.platform },
+          { key: "campaign", label: "Campaign", value: (row) => row.campaign },
+          { key: "ad", label: "Ad", value: (row) => row.ad },
+          { key: "visits", label: "Visits", value: (row) => row.visits, numeric: true, format: "number" },
+          { key: "conversionRate", label: "Conv. rate", value: (row) => row.conversionRate, numeric: true, format: "percent" },
+          { key: "conversions", label: "Conversions", value: (row) => row.conversions, numeric: true, format: "number" },
+          { key: "spendCents", label: "Spend", value: (row) => row.spendCents, numeric: true, render: (row) => money(row.spendCents) },
+          { key: "revenueCents", label: "Revenue", value: (row) => row.revenueCents, numeric: true, render: (row) => (row.revenueCents === null ? "—" : money(row.revenueCents)) },
+          { key: "roas", label: "ROAS", value: (row) => row.roas, numeric: true, render: (row) => (row.roas === null ? "—" : `${row.roas.toFixed(1)}×`) },
+        ]}
+      />
+    </Panel>
+  );
+}
+
+/** One platform's ad-spend import (Meta's, today): whether it's configured, and how current it is. Every other platform is manual-only (0.9, w2) — no status to show. */
+export interface AdSpendImportStatus {
+  configured: boolean;
+  /** When the last run finished (ok or skipped), for "Last ran 3 h ago". */
+  lastRanAt?: string | null;
+  /** The last day it actually has spend through (its `until`), for "Spend through Dec 12". */
+  through?: string | null;
+}
+
+export interface ManualAdSpendValues {
+  platform: AdPlatform;
+  /** YYYY-MM-DD. */
+  date: string;
+  /** What the owner typed, as text (so "12.5" and a stray space don't fight the input while they're typing). */
+  dollars: string;
+}
+
+/**
+ * The ad-spend half of the Paid Campaigns screen: Meta's import status ("On"
+ * /"Off" plus how current it is), and hand entry for a platform with none
+ * (TikTok, Google, Pinterest — `recordManualAdSpend`) — plus the exact URL
+ * tags to paste into each ad's tracking settings, so its clicks join this
+ * report by name (see `getPaidCampaigns`' doc comment on name-matching).
+ */
+export function AdSpendPanel({
+  metaStatus,
+  manual,
+  onManualChange,
+  onManualSave,
+  saving = false,
+  title = "Ad spend",
+}: {
+  metaStatus: AdSpendImportStatus;
+  manual: ManualAdSpendValues;
+  onManualChange: (field: keyof ManualAdSpendValues, value: string) => void;
+  onManualSave: () => Promise<{ ok: boolean; errors?: readonly string[] } | void>;
+  saving?: boolean;
+  title?: ReactNode;
+}): ReactElement {
+  useStyles();
+  const [errors, setErrors] = useState<readonly string[]>([]);
+  const [saved, setSaved] = useState(false);
+  const submit = async () => {
+    setSaved(false);
+    const result = await onManualSave();
+    const next = result?.errors ?? [];
+    setErrors(next);
+    if (result?.ok !== false) setSaved(true);
+  };
+  return (
+    <Panel title={title} subtitle="Meta's spend imports on its own (ads_read, read-only); enter every other platform's by hand.">
+      <div className="aim-health" style={{ marginBottom: 12 }}>
+        <span>
+          <i className={`aim-dot${metaStatus.configured ? " aim-dot-good" : " aim-dot-bad"}`} />
+          Meta: <b style={{ color: "var(--aim-ink)", fontWeight: 600 }}>{metaStatus.configured ? "On" : "Off — set META_AD_ACCOUNT_ID and META_MARKETING_ACCESS_TOKEN in the hosting provider"}</b>
+        </span>
+        {metaStatus.configured ? (
+          <>
+            <span>
+              Last ran <b style={{ color: "var(--aim-ink)", fontWeight: 600 }}>{formatAgo(metaStatus.lastRanAt)}</b>
+            </span>
+            {metaStatus.through ? (
+              <span>
+                Spend through <b style={{ color: "var(--aim-ink)", fontWeight: 600 }}>{metaStatus.through}</b>
+              </span>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+      <div className="aim-form-grid">
+        <label className="aim-field">
+          <span>Platform</span>
+          <select value={manual.platform} onChange={(event) => onManualChange("platform", event.target.value)}>
+            {AD_PLATFORMS.map((platform) => (
+              <option key={platform} value={platform}>
+                {PLATFORM_LABELS[platform]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="aim-field">
+          <span>Day</span>
+          <input type="date" value={manual.date} onChange={(event) => onManualChange("date", event.target.value)} />
+        </label>
+        <label className="aim-field">
+          <span>Spend that day ($)</span>
+          <input type="text" inputMode="decimal" placeholder="0.00" value={manual.dollars} onChange={(event) => onManualChange("dollars", event.target.value)} />
+        </label>
+      </div>
+      {errors.length > 0 ? (
+        <div className="aim-tag aim-tag-bad" role="alert" style={{ marginTop: 10 }}>
+          {errors.join(" ")}
+        </div>
+      ) : null}
+      <button type="button" className="aim-btn aim-btn-primary" style={{ marginTop: 10 }} disabled={saving} onClick={() => void submit()}>
+        {saving ? "Saving…" : "Save this day's spend"}
+      </button>
+      {saved && errors.length === 0 ? <div className="aim-empty" style={{ textAlign: "left", padding: "10px 0 0" }}>Saved.</div> : null}
+      <details className="aim-help" style={{ marginTop: 16 }}>
+        <summary>Ad link tags — paste these into each ad so its clicks join this report</summary>
+        {AD_LINK_TAGS.map((tag) => (
+          <div key={tag.platform} className="aim-ready-row" style={{ display: "block", padding: "8px 0" }}>
+            <div className="aim-ready-title">{tag.label}</div>
+            <pre className="aim-code">{tag.params}</pre>
+            <div className="aim-ready-detail">{tag.where}</div>
+          </div>
+        ))}
+        <p className="aim-note">
+          Google Ads and Pinterest aren&rsquo;t listed: tag their links by hand with utm_source/utm_medium/utm_campaign/utm_content, spelled exactly as the
+          campaign and ad are named in that platform &mdash; a mismatch is the single most common reason spend doesn&rsquo;t join to visits.
+        </p>
+      </details>
     </Panel>
   );
 }

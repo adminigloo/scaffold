@@ -5,7 +5,10 @@ import { defineConfig } from "tsup";
  * (crawlers is the dependency-free classifier, its own entry so a request
  * proxy can test a User-Agent without loading the database layer; qr is the
  * dependency-free short-link helper, its own entry so a route handler can
- * import it with nothing else dragged in), client, dashboard and ads are
+ * import it with nothing else dragged in; server-conversions is 0.9's
+ * server-side ad sends — its own entry, server-only, so importing it never
+ * requires react; ad-spend is 0.9's Meta spend import and manual entry — its
+ * own entry for the same reason), client, dashboard and ads are
  * client components that need the "use client" banner re-applied after
  * bundling (tsup strips in-file directives) — and a route handler importing
  * a client-marked module is a build error in app router. `clean` is done
@@ -14,7 +17,7 @@ import { defineConfig } from "tsup";
  */
 export default defineConfig([
   {
-    entry: ["src/index.ts", "src/schema.ts", "src/crawlers.ts", "src/qr.ts"],
+    entry: ["src/index.ts", "src/schema.ts", "src/crawlers.ts", "src/qr.ts", "src/server-conversions.ts", "src/ad-spend.ts"],
     format: ["esm", "cjs"],
     dts: true,
     clean: false,

@@ -61,12 +61,15 @@ describe("packages, overlays, versions and capabilities", () => {
     expect(packagesFor(answers({ includeSeo: true }))).toContain("@adminigloo/seo");
     expect(packagesFor(answers()).filter((name) => /\/(analytics|audience|seo)$/.test(name))).toEqual([]);
     const versions = packageVersions();
-    // The release lines (analytics 0.8: ./qr, printedQrPaths and fbclid read as social, create-app 0.49;
-    // audience 0.3: forgetTenant; seo 0.6: pricingPlanProduct, the IndexNow admin handler and ./testing's
-    // title and claims checks, create-app 0.49).
-    expect(versions.analytics).toMatch(/^0\.8\.\d+$/);
+    // The release lines (analytics 0.9: ./server-conversions, admin-editable
+    // ad tag IDs, ./ad-spend + getPaidCampaigns, create-app 0.5x; audience
+    // 0.3: forgetTenant; seo 0.6: pricingPlanProduct, the IndexNow admin
+    // handler and ./testing's title and claims checks, create-app 0.49;
+    // seo 0.7: facebookDomain/pinterest verification and ./catalog-feed,
+    // create-app 0.52).
+    expect(versions.analytics).toMatch(/^0\.9\.\d+$/);
     expect(versions.audience).toMatch(/^0\.3\.\d+$/);
-    expect(versions.seo).toMatch(/^0\.6\.\d+$/);
+    expect(versions.seo).toMatch(/^0\.7\.\d+$/);
   });
 
   it("selects the analytics overlays by their conditions", () => {
@@ -213,6 +216,26 @@ describe("this site's own numbers, and a single business", () => {
     expect(has(p, "app", "(site)", "app", "website", "page.tsx")).toBe(false);
     expect(file(p, "app", "admin", "analytics", "page.tsx")).toContain('can("staff.analytics.view")');
     expect(file(p, "src", "components", "admin", "AdminNav.tsx")).toContain("/admin/analytics");
+  });
+
+  it("the 'ready to market' checklist sits above the website numbers, for a single business and for companies alike (w7)", async () => {
+    for (const overrides of [SINGLE, COMPANIES]) {
+      const page = file(await plan(overrides), "app", "admin", "analytics", "page.tsx");
+      expect(page).toContain("MarketReadiness");
+      expect(page).toContain("analytics.getMarketReadiness(");
+      expect(page).toContain("tenantId: SITE_ANALYTICS");
+      // No orders, sign-ups, ad IDs or Search Console status of its own: left
+      // out of the CALL by default rather than invented, same as readiness.ts
+      // degrades to (the doc comment above it names them as an example for a
+      // later project to wire, which is fine to mention in prose).
+      const call = page.slice(page.indexOf("analytics.getMarketReadiness("), page.indexOf("});", page.indexOf("analytics.getMarketReadiness(")));
+      expect(call).not.toContain("expected:");
+      expect(call).not.toContain("adTags:");
+      expect(call).not.toContain("searchConsole:");
+      // Drawn above <WebsitePage>, not below it.
+      expect(page.indexOf("<MarketReadiness")).toBeGreaterThan(-1);
+      expect(page.indexOf("<MarketReadiness")).toBeLessThan(page.indexOf("<WebsitePage"));
+    }
   });
 
   it("the (site) layout mounts the slot in every project; the slot is the beacon only with --analytics", async () => {
