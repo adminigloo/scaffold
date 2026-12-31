@@ -1,8 +1,8 @@
 # The marketing-pro bundle: what "add marketing pro" means
 
-> **A sibling of the SEO & AEO bundle, not a replacement for it.** [docs/seo-bundle.md](seo-bundle.md) covers search and AI-assistant visibility; this doc covers paid advertising — the browser pixels, their server-side backup copy, the daily spend import, and the feed that lets Meta/Instagram and Google list your products. Installing the client pixels alone (the `ads` feature) and calling it "ads are live" is how two reviews in a row (Riddler Go and Traildek, December 2026) spent their first pages on a tracker that waited for a banner click — 7 of Traildek's 21 paid orders had no recorded source, because there was no server-side backup send to catch what the browser missed.
+> **A sibling of the SEO & AEO bundle, not a replacement for it.** [docs/seo-bundle.md](seo-bundle.md) covers search and AI-assistant visibility; this doc covers paid advertising — the browser pixels, their server-side backup copy, the daily spend import, and the feed that lets Meta/Instagram and Google list your products. Installing the client pixels alone (the `ads` feature) and calling it "ads are live" is how two reviews in a row (the event app and the card shop, December 2026) spent their first pages on a tracker that waited for a banner click — 7 of Traildek's 21 paid orders had no recorded source, because there was no server-side backup send to catch what the browser missed.
 >
-> **A former gap in this repo, now closed:** `docs/seo-bundle.md` is linked from several package READMEs (`@adminigloo/analytics`, `@adminigloo/seo`, `@adminigloo/seo-reports`, `@adminigloo/audience`, `@adminigloo/aeo`, `@adminigloo/search-console`) — the file itself, `docs/seo-playbook.md`, and `scripts/seo-doctor` have now been ported into this repo from `C:/Users/dalli/millatix-kit`, this repo's predecessor, with every `@millatix`/`millatix` name translated to `@adminigloo`/`adminigloo`. Every one of those READMEs' links now resolves.
+> **A former gap in this repo, now closed:** `docs/seo-bundle.md` is linked from several package READMEs (`@adminigloo/analytics`, `@adminigloo/seo`, `@adminigloo/seo-reports`, `@adminigloo/audience`, `@adminigloo/aeo`, `@adminigloo/search-console`) — the file itself, `docs/seo-playbook.md`, and `scripts/seo-doctor` have now been ported into this repo from the `millatix/kit` repo, this repo's predecessor, with every `@millatix`/`millatix` name translated to `@adminigloo`/`adminigloo`. Every one of those READMEs' links now resolves.
 
 Everything below is one bundle. Treat it as one install, the same way the SEO bundle is.
 
@@ -74,7 +74,7 @@ Every section that has nothing yet says so in plain words — none of it is inve
 
 ## Platform runbooks
 
-Every step below is an owner-only click unless marked **[code]** — there is no account, token or payment detail Claude Code can create or type on your behalf. Every gotcha here was actually hit building or running this bundle on a real app (Traildek, December 2026) or designing it (the review that found Riddler Go's contradiction below); none of it is theoretical.
+Every step below is an owner-only click unless marked **[code]** — there is no account, token or payment detail Claude Code can create or type on your behalf. Every gotcha here was actually hit building or running this bundle on a real app (Traildek, December 2026) or designing it (the review that found the event app's contradiction below); none of it is theoretical.
 
 ### Meta (Business Manager, ad account, pixel, Conversions API, ad spend, catalog, Instagram Shop)
 
@@ -171,7 +171,7 @@ Reuse the SEO playbook's own phase-10 gate — don't invent a second one:
 
 ## Pitfalls already hit (don't repeat them)
 
-- **Marketing before the site was ready.** Two separate reviews (Riddler Go and Traildek, December 2026) spent their first pages on a home page real visitors waited 6.6 seconds for, no ad tags at all, a tracker that waited for a banner click to fire (costing Traildek 7 of 21 paid orders' source data), no tagged links, no proof on the page, and nowhere to leave an email. The readiness checklist and the SEO playbook's phase 10 catch all of this first, before a single dollar is spent.
+- **Marketing before the site was ready.** Two separate reviews (the event app and the card shop, December 2026) spent their first pages on a home page real visitors waited 6.6 seconds for, no ad tags at all, a tracker that waited for a banner click to fire (costing Traildek 7 of 21 paid orders' source data), no tagged links, no proof on the page, and nowhere to leave an email. The readiness checklist and the SEO playbook's phase 10 catch all of this first, before a single dollar is spent.
 - **Meta's own "Conversions API with Meta" auto-connect, left enabled.** It double-sends (once from this bundle's consent-aware server event, once from Meta's own side-channel) and bypasses the consent gate entirely. Decline it every time, for every new Meta setup — see the Meta runbook above.
 - **A `*_TEST_EVENT_CODE` left set after testing.** Diverts every real sale into that platform's Test Events tool while production numbers quietly show nothing, or show a steady number, is made of no real sales. Checked by `scripts/marketing-doctor`, but the real fix is never typing it into a production-targeted env scope to begin with.
 - **ROAS's name-matching fragility** (see "UTM rules" above) — a silent, unflagged zero rather than an error when a campaign/ad name drifts between the platform and the UTM tags.

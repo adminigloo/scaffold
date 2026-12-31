@@ -11,8 +11,8 @@
 //      Meta/Pinterest refuse a catalog or ad feature on an unverified domain.
 //   2. An ad tag is wired but the privacy page's subprocessor table never
 //      names that platform — the policy must say who gets the data BEFORE
-//      the pixel goes live, not after (Riddler Go's shipped policy said "we
-//      do not share it with advertisers" while pixels were already live).
+//      the pixel goes live, not after (an event app's shipped policy said "we
+//      do not share it with advertisers" while ad tags were already wired).
 //   3. A `*_TEST_EVENT_CODE` env name is given a real value in a file this
 //      project would actually ship (vercel.json, a committed `.env*` that
 //      isn't a `.example`/`.sample`) — leaving one set while real ads run
@@ -24,9 +24,9 @@
 //   5. An ad tag, or marketing-pro's hashed-email-matching switch, is wired
 //      in this project's own code while the privacy content FLATLY DENIES
 //      sharing data with advertisers or using advertising cookies — the
-//      exact contradiction a real app shipped (Riddler Go, December 2026:
+//      exact contradiction a real app shipped (an event app, December 2026:
 //      its live policy said "We do not share it with advertisers" and "We
-//      do not use advertising cookies" while a pixel was already live, and
+//      do not use advertising cookies" while ad tags were already wired, and
 //      analytics_ad_tags.send_hashed_email makes the same mistake possible
 //      for hashed-email matching with no code change at all — an admin can
 //      flip that switch on at any time).
@@ -138,11 +138,11 @@ export function checkPrivacyClause(sources, privacySources) {
   return {
     id: "privacy-clause",
     status: "FAIL",
-    detail: `An ad tag is wired for ${missing.join(", ")}, but the privacy content never names ${missing.length > 1 ? "them" : "it"}. The policy must name the ad partner and disclose the server-side copy (if marketing-pro is on) BEFORE the pixel goes live — Riddler Go's shipped policy said "we do not share it with advertisers" while a pixel was already live.`,
+    detail: `An ad tag is wired for ${missing.join(", ")}, but the privacy content never names ${missing.length > 1 ? "them" : "it"}. The policy must name the ad partner and disclose the server-side copy (if marketing-pro is on) BEFORE the pixel goes live — an event app's shipped policy said "we do not share it with advertisers" while ad tags were already wired.`,
   };
 }
 
-/** Phrases a privacy page sometimes ships that flatly contradict running an ad tag or sending hashed-email matching data at all — the exact wording Riddler Go's real, shipped policy had. Matched case-insensitively, as a plain substring (no fuzzy wording beyond this list — a project is free to phrase its policy however it likes; this only catches these specific, already-seen denials). */
+/** Phrases a privacy page sometimes ships that flatly contradict running an ad tag or sending hashed-email matching data at all — the exact wording a real, shipped policy had. Matched case-insensitively, as a plain substring (no fuzzy wording beyond this list — a project is free to phrase its policy however it likes; this only catches these specific, already-seen denials). */
 export const PRIVACY_DENIAL_PHRASES = ["not used for advertising", "do not share it with advertisers", "do not use advertising cookies"];
 
 /** Source markers for marketing-pro's hashed-email-matching switch (the admin form's checkbox, the schema column, the server read) — present in a project's own files whenever marketing-pro is installed, REGARDLESS of whether the switch's live database value happens to be on. Like every other "wired" check here, this doctor can't read that live value and doesn't try to. */
@@ -180,7 +180,7 @@ export function checkPrivacyContradiction(sources, privacySources) {
     id: "privacy-contradiction",
     status: "FAIL",
     detail:
-      `${subject} present in this project's own code, but the privacy content says ${found.map((p) => `"${p}"`).join(" and ")} — the same contradiction a real app shipped (Riddler Go, December 2026: its live policy said "We do not share it with advertisers" and "We do not use advertising cookies" while a pixel was already live). ` +
+      `${subject} present in this project's own code, but the privacy content says ${found.map((p) => `"${p}"`).join(" and ")} — the same contradiction a real app shipped (an event app, December 2026: its live policy said "We do not share it with advertisers" and "We do not use advertising cookies" while ad tags were already wired). ` +
       `Fix the words before the tag goes live or the switch is turned on, never after.`,
   };
 }

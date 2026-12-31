@@ -273,7 +273,7 @@ describe("runMarketingDoctor (integration, real files on disk)", () => {
     expect(results.every((r) => r.status !== "FAIL")).toBe(true);
   });
 
-  it("catches Riddler Go's real contradiction: an ad tag wired and marketing-pro installed, against a policy that denies both", () => {
+  it("catches the real event-app contradiction: an ad tag wired and marketing-pro installed, against a policy that denies both", () => {
     const results = withProject(
       (dir) => {
         mkdirSync(join(dir, "src/server"), { recursive: true });
