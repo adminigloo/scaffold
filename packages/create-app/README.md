@@ -619,6 +619,49 @@ Not included: SEO reports and AI-citation tracking per company (Tenancy 2b-4b),
 book-a-call per company (2b-4c), Google Search Console, crawler counts for a
 company's own website (crawlers don't run the pasted line).
 
+### Marketing pro: server-side ad conversions, spend, ROAS, catalog feed
+
+> **The whole bundle, one flag.** `--marketing-pro` / `--no-marketing-pro`
+> (or `create-app add marketing-pro` on an existing project) turns on
+> everything below at once, the same way `--seo`/`--analytics` each turn on
+> their own bundle. See
+> [docs/marketing-bundle.md](../../docs/marketing-bundle.md) before installing
+> it — the per-platform owner-only steps (Meta Business Manager, Google
+> Merchant Center, TikTok, Pinterest) and the pitfalls already hit are there,
+> not here.
+
+`--marketing-pro` **implies `--ads`** (`adsOn()` in `answers.ts`) and adds:
+
+- **A server-side copy of every ad conversion** (Meta CAPI, TikTok Events,
+  GA4 Measurement Protocol), posted from
+  `app/api/tracking/conversion/route.ts` with the SAME event id the browser
+  pixel used — so an ad blocker or a dropped request on the visitor's side
+  doesn't erase the sale from the platform's side too.
+- **A daily cron** (`/api/cron/ad-spend`, `vercel.json`) importing Meta's own
+  ad spend (read-only, `ads_read` — nothing here can spend money), joined to
+  this site's own visits by UTM campaign/ad name for the Paid Campaigns/ROAS
+  report (needs `--analytics`).
+- **Meta's and Pinterest's domain-verification tags**
+  (`NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION`,
+  `NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION`) beside Google's and Bing's,
+  from `@adminigloo/seo`.
+- **A product feed** at `/feeds/catalog.csv`, once the project has a catalog
+  (`--store`, or a `one-time`/`both` business model) — the same feed Meta
+  Commerce Manager, Instagram Shop and Google Merchant Center all read.
+- **Four admin panels at `/admin/marketing`**
+  (`staff.marketing_pro.view`/`.manage`): ad tag IDs, server-event status, ad
+  spend + Paid Campaigns, and the Market Readiness checklist — this is also
+  the pass that first wires `<MarketReadiness>` (built in analytics 0.7) into
+  an overlay at all, at the top of `/admin/analytics` too.
+
+Off by default; every secret is optional, and with none of them set, every
+send or import is skipped, named as such on the admin page, and never
+thrown. `scripts/marketing-doctor` (repo root) is a static, no-network check
+for the four marketing-pro mistakes most likely to actually happen — a
+missing domain-verification tag, an ad tag the privacy page never names, a
+test-event-code left set in a shipped config file, or a missing ad-spend
+cron entry.
+
 ### Not included (Tenancy 2b-1)
 
 What a generated project does NOT do yet, so nobody sells it as doing so. The

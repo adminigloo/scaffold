@@ -1,0 +1,308 @@
+#!/usr/bin/env node
+// @ts-check
+//
+// THE MARKETING DOCTOR: a static check of a project's own files for the four
+// marketing-pro mistakes that have actually happened (see
+// docs/marketing-bundle.md's "Pitfalls already hit"), none of which a build
+// or a type-check catches:
+//
+//   1. An ad tag is wired (an env name like NEXT_PUBLIC_META_PIXEL_ID is read
+//      somewhere) but the matching domain-verification tag never was —
+//      Meta/Pinterest refuse a catalog or ad feature on an unverified domain.
+//   2. An ad tag is wired but the privacy page's subprocessor table never
+//      names that platform — the policy must say who gets the data BEFORE
+//      the pixel goes live, not after (Riddler Go's shipped policy said "we
+//      do not share it with advertisers" while pixels were already live).
+//   3. A `*_TEST_EVENT_CODE` env name is given a real value in a file this
+//      project would actually ship (vercel.json, a committed `.env*` that
+//      isn't a `.example`/`.sample`) — leaving one set while real ads run
+//      diverts every real sale into that platform's Test Events tool
+//      instead of counting it.
+//   4. marketing-pro's ad-spend cron route exists but vercel.json's `crons`
+//      array never schedules it — the daily Meta spend re-import silently
+//      never runs.
+//
+// UNLIKE scripts/seo-doctor (which doesn't exist in this repo yet — see
+// docs/marketing-bundle.md's note), this doctor makes NO network call: every
+// check reads only the files a project would already commit. It cannot see
+// what value a hosting provider's dashboard actually has for an env var
+// (nor should it try to — keys stay off this computer), so "wired" below
+// means "this project's own source or config NAMES the variable", not "the
+// variable holds a live value".
+//
+//   node scripts/marketing-doctor/marketing-doctor.mjs --project <folder>
+//
+// Exit code 1 when any check FAILs, 2 on a usage error, 0 otherwise (PASS or
+// SKIP only). Options:
+//   --project <folder>   The project's root folder (with package.json)
+//   --json                Print the results as JSON instead of text
+
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * @typedef {"PASS" | "FAIL" | "SKIP"} CheckStatus
+ * @typedef {{ id: string, status: CheckStatus, detail: string }} CheckResult
+ */
+
+/** Env names read for the four ad platforms' browser pixels (create-app 0.49's `@adminigloo/analytics/ads`). */
+export const AD_TAG_ENV_NAMES = /** @type {const} */ ({
+  meta: "NEXT_PUBLIC_META_PIXEL_ID",
+  google: "NEXT_PUBLIC_GOOGLE_TAG_ID",
+  tiktok: "NEXT_PUBLIC_TIKTOK_PIXEL_ID",
+  pinterest: "NEXT_PUBLIC_PINTEREST_TAG_ID",
+});
+
+/** The two domain-verification tags a wired Meta or Pinterest pixel needs before that platform will trust this domain. */
+export const VERIFICATION_ENV_NAMES = /** @type {const} */ ({
+  meta: "NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION",
+  pinterest: "NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION",
+});
+
+/** The platform name the privacy page's subprocessor table is expected to use for each wired pixel (matched loosely; a project may write "Google Ads and Analytics" for the google row, which still contains "Google"). */
+export const PRIVACY_PLATFORM_NAMES = /** @type {const} */ ({
+  meta: "Meta",
+  google: "Google",
+  tiktok: "TikTok",
+  pinterest: "Pinterest",
+});
+
+/** The two test-event-code env names that must never carry a real value in a file this project would ship. */
+export const TEST_EVENT_CODE_ENV_NAMES = ["META_CAPI_TEST_EVENT_CODE", "TIKTOK_EVENTS_TEST_EVENT_CODE"];
+
+/** Files read looking for env names that are merely NAMED (declared, documented, imported) — a project's whole source tree in spirit; callers pass whichever text they have. */
+function mentionsEnvName(sources, name) {
+  return sources.some((text) => text.includes(name));
+}
+
+/**
+ * Check 1 — verification tags. For each of Meta/Pinterest: if the pixel env
+ * name appears anywhere in the project's sources, the matching verification
+ * env name must appear too.
+ *
+ * @param {readonly string[]} sources every source file's text, concatenation-searched
+ * @returns {CheckResult}
+ */
+export function checkVerificationTags(sources) {
+  /** @type {string[]} */
+  const missing = [];
+  for (const platform of /** @type {const} */ (["meta", "pinterest"])) {
+    const wired = mentionsEnvName(sources, AD_TAG_ENV_NAMES[platform]);
+    const verified = mentionsEnvName(sources, VERIFICATION_ENV_NAMES[platform]);
+    if (wired && !verified) missing.push(platform);
+  }
+  if (missing.length === 0) {
+    return { id: "verification-tags", status: "PASS", detail: "Every wired Meta/Pinterest pixel has a matching domain-verification env name in the project." };
+  }
+  return {
+    id: "verification-tags",
+    status: "FAIL",
+    detail: `${missing.map((p) => PRIVACY_PLATFORM_NAMES[p]).join(" and ")} pixel env name is wired with no matching domain-verification env name (${missing.map((p) => VERIFICATION_ENV_NAMES[p]).join(", ")}). ${missing.includes("meta") ? "Meta will not let a catalog feed or domain-scoped ad feature use this domain until it is verified. " : ""}${missing.includes("pinterest") ? "Pinterest will not trust a saved Pin's rich metadata from this domain until it is verified." : ""}`.trim(),
+  };
+}
+
+/**
+ * Check 2 — privacy clause. For each ad-tag platform wired anywhere in the
+ * project, the privacy/legal content must name that platform.
+ *
+ * @param {readonly string[]} sources every source file's text
+ * @param {readonly string[]} privacySources the privacy/legal page's own text (src/legal.ts, the rendered privacy page, or both — pass whatever the project has)
+ * @returns {CheckResult}
+ */
+export function checkPrivacyClause(sources, privacySources) {
+  if (privacySources.length === 0) {
+    return { id: "privacy-clause", status: "SKIP", detail: "No privacy/legal content given to check (pass src/legal.ts or the rendered privacy page)." };
+  }
+  const privacyText = privacySources.join("\n");
+  /** @type {string[]} */
+  const missing = [];
+  for (const platform of /** @type {const} */ (["meta", "google", "tiktok", "pinterest"])) {
+    const wired = mentionsEnvName(sources, AD_TAG_ENV_NAMES[platform]);
+    if (!wired) continue;
+    const named = privacyText.toLowerCase().includes(PRIVACY_PLATFORM_NAMES[platform].toLowerCase());
+    if (!named) missing.push(PRIVACY_PLATFORM_NAMES[platform]);
+  }
+  if (missing.length === 0) {
+    return { id: "privacy-clause", status: "PASS", detail: "Every wired ad-tag platform is named in the privacy content." };
+  }
+  return {
+    id: "privacy-clause",
+    status: "FAIL",
+    detail: `An ad tag is wired for ${missing.join(", ")}, but the privacy content never names ${missing.length > 1 ? "them" : "it"}. The policy must name the ad partner and disclose the server-side copy (if marketing-pro is on) BEFORE the pixel goes live — Riddler Go's shipped policy said "we do not share it with advertisers" while a pixel was already live.`,
+  };
+}
+
+/**
+ * Check 3 — a TEST_EVENT_CODE env name must never be ASSIGNED a non-empty
+ * value in a file this project would actually ship. Being merely declared
+ * (an optional zod field in src/env.ts, a bare name in .env.example with no
+ * value, a mention in a comment) is fine and expected; this only flags a
+ * real value sitting in a file a deploy would read.
+ *
+ * @param {Readonly<Record<string, string>>} shippedConfigFiles path -> text, for files like "vercel.json", ".env", ".env.production" (never pass a ".example"/".sample" file — the caller filters those out, same as it would never read a real secret off this computer)
+ * @returns {CheckResult}
+ */
+export function checkTestEventCodeInProd(shippedConfigFiles) {
+  /** @type {string[]} */
+  const hits = [];
+  for (const [path, text] of Object.entries(shippedConfigFiles)) {
+    for (const name of TEST_EVENT_CODE_ENV_NAMES) {
+      // "NAME=value", "NAME: value", or "\"NAME\": \"value\"" (the closing
+      // quote of a JSON key sits between NAME and the colon) — any non-empty
+      // right-hand side counts; NAME alone, NAME=, or NAME: "" does not.
+      const assigned = new RegExp(`${name}["']?\\s*[:=]\\s*["']?([^"'\\n,}]+)`).exec(text);
+      if (assigned && assigned[1].trim().length > 0) hits.push(`${name} in ${path}`);
+    }
+  }
+  if (hits.length === 0) {
+    return { id: "test-event-code-in-prod", status: "PASS", detail: "No test-event-code env name carries a value in a shipped config file." };
+  }
+  return {
+    id: "test-event-code-in-prod",
+    status: "FAIL",
+    detail: `${hits.join("; ")} — a test-event-code left set while real ads run diverts every real sale to that platform's Test Events tool instead of counting it. Remove it once testing is done, or move it to a preview-only env scope.`,
+  };
+}
+
+/**
+ * Check 4 — if marketing-pro's ad-spend cron route exists, vercel.json must
+ * schedule it, or the daily Meta spend re-import silently never runs.
+ *
+ * @param {boolean} adSpendRouteExists whether app/api/cron/ad-spend/route.ts (or src/server/marketing-pro.ts) exists
+ * @param {string | undefined} vercelJsonText the project's vercel.json text, if it has one
+ * @returns {CheckResult}
+ */
+export function checkAdSpendCron(adSpendRouteExists, vercelJsonText) {
+  if (!adSpendRouteExists) {
+    return { id: "ad-spend-cron", status: "SKIP", detail: "marketing-pro's ad-spend route isn't in this project." };
+  }
+  if (!vercelJsonText) {
+    return { id: "ad-spend-cron", status: "FAIL", detail: "marketing-pro's ad-spend route exists but there is no vercel.json to schedule it." };
+  }
+  let crons;
+  try {
+    crons = JSON.parse(vercelJsonText).crons;
+  } catch {
+    return { id: "ad-spend-cron", status: "FAIL", detail: "vercel.json could not be parsed as JSON." };
+  }
+  const scheduled = Array.isArray(crons) && crons.some((c) => c && c.path === "/api/cron/ad-spend");
+  if (scheduled) {
+    return { id: "ad-spend-cron", status: "PASS", detail: "vercel.json schedules /api/cron/ad-spend." };
+  }
+  return {
+    id: "ad-spend-cron",
+    status: "FAIL",
+    detail: "marketing-pro's ad-spend route exists but vercel.json's crons array never schedules /api/cron/ad-spend — the daily Meta ad-spend re-import never runs, and the Paid Campaigns report's spend side silently stays empty.",
+  };
+}
+
+/**
+ * Runs all four checks against a project read from disk.
+ *
+ * @param {string} projectDir
+ * @returns {CheckResult[]}
+ */
+export function runMarketingDoctor(projectDir) {
+  const read = (relPath) => {
+    const full = join(projectDir, relPath);
+    return existsSync(full) ? readFileSync(full, "utf8") : null;
+  };
+
+  // "Every source file" is approximated by the small set of files the
+  // marketing-pro bundle actually touches (per docs/marketing-bundle.md's
+  // bundle table) plus the generated env schema — reading the whole tree
+  // isn't needed, and would risk pulling in node_modules on a careless glob.
+  const candidatePaths = [
+    "src/env.ts",
+    "src/site.ts",
+    "src/seo.ts",
+    "src/legal.ts",
+    "src/server/marketing-pro.ts",
+    "src/server/marketing-pro-actions.ts",
+    "src/components/admin/MarketingProAdminForms.tsx",
+    "app/admin/marketing/page.tsx",
+    "app/api/tracking/conversion/route.ts",
+    "app/layout.tsx",
+    "app/(site)/layout.tsx",
+  ];
+  const sources = candidatePaths.map(read).filter((text) => typeof text === "string");
+  const legalText = read("src/legal.ts");
+  const privacySources = legalText !== null ? [legalText] : [];
+
+  const vercelJsonText = read("vercel.json");
+  /** @type {Record<string, string>} */
+  const shippedConfigFiles = {};
+  for (const name of ["vercel.json", ".env", ".env.local", ".env.production"]) {
+    const text = read(name);
+    if (text !== null) shippedConfigFiles[name] = text;
+  }
+
+  const adSpendRouteExists = existsSync(join(projectDir, "app/api/cron/ad-spend/route.ts")) || existsSync(join(projectDir, "src/server/marketing-pro.ts"));
+
+  return [
+    checkVerificationTags(sources),
+    checkPrivacyClause(sources, privacySources),
+    checkTestEventCodeInProd(shippedConfigFiles),
+    checkAdSpendCron(adSpendRouteExists, vercelJsonText ?? undefined),
+  ];
+}
+
+export const USAGE = `Usage: node marketing-doctor.mjs --project <folder> [--json]
+
+  --project <folder>   The project's root folder (with package.json)
+  --json                Print the results as JSON
+  --help                Show this
+
+Reads files only; makes no network call, needs no key. Exit code 1 when any
+check FAILs, 2 on a usage error, 0 otherwise (PASS or SKIP only).`;
+
+function formatText(results) {
+  const lines = results.map((r) => `${r.status.padEnd(4)} ${r.id}: ${r.detail}`);
+  const fails = results.filter((r) => r.status === "FAIL").length;
+  lines.push("", fails > 0 ? `${fails} FAIL` : "No FAILs.");
+  return `${lines.join("\n")}\n`;
+}
+
+export async function main(argv, io = {}) {
+  const write = io.write ?? ((text) => process.stdout.write(text));
+  const writeError = io.writeError ?? ((text) => process.stderr.write(text));
+  let project = null;
+  let json = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--help" || arg === "-h") {
+      write(`${USAGE}\n`);
+      return 0;
+    }
+    if (arg === "--json") json = true;
+    else if (arg === "--project") project = argv[++i] ?? null;
+    else {
+      writeError(`Unknown argument "${arg}".\n\n${USAGE}\n`);
+      return 2;
+    }
+  }
+  if (!project) {
+    writeError(`--project is required.\n\n${USAGE}\n`);
+    return 2;
+  }
+  if (!existsSync(project)) {
+    writeError(`"${project}" does not exist.\n`);
+    return 2;
+  }
+  const results = runMarketingDoctor(project);
+  write(json ? `${JSON.stringify(results, null, 2)}\n` : formatText(results));
+  return results.some((r) => r.status === "FAIL") ? 1 : 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error) => {
+      process.stderr.write(`marketing-doctor stopped: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+      process.exitCode = 2;
+    },
+  );
+}

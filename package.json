@@ -5,7 +5,7 @@
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r test && pnpm test:scripts",
-    "test:scripts": "vitest run --root scripts/site-assistant-qa",
+    "test:scripts": "vitest run --root scripts/site-assistant-qa && vitest run --root scripts/marketing-doctor",
     "typecheck": "pnpm -r typecheck",
     "changeset": "changeset",
     "version-packages": "changeset version",
