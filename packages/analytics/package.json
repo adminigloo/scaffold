@@ -92,6 +92,16 @@
         "types": "./dist/server-conversions.d.cts",
         "default": "./dist/server-conversions.cjs"
       }
+    },
+    "./ad-spend": {
+      "import": {
+        "types": "./dist/ad-spend.d.ts",
+        "default": "./dist/ad-spend.js"
+      },
+      "require": {
+        "types": "./dist/ad-spend.d.cts",
+        "default": "./dist/ad-spend.cjs"
+      }
     }
   },
   "files": [

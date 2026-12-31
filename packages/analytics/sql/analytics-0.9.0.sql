@@ -152,6 +152,30 @@ create table if not exists "analytics_ad_tags" (
   "updated_by" text
 );
 
+-- 0.9 (w2): ad spend, one row per (tenant, platform, day, level, entity).
+create table if not exists "analytics_ad_spend_daily" (
+  "id" text primary key,
+  "tenant_id" text not null,
+  "platform" text not null,
+  "date" text not null,
+  "level" text not null,
+  "entity_id" text not null default '',
+  "account_id" text,
+  "campaign_id" text,
+  "campaign_name" text,
+  "adset_id" text,
+  "adset_name" text,
+  "ad_id" text,
+  "ad_name" text,
+  "spend_cents" integer not null default 0,
+  "impressions" integer,
+  "clicks" integer,
+  "currency" text not null default 'USD',
+  "source" text not null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now()
+);
+
 create index if not exists "analytics_sessions_tenant_started_idx" on "analytics_sessions" ("tenant_id", "started_at");
 
 create index if not exists "analytics_sessions_tenant_visitor_idx" on "analytics_sessions" ("tenant_id", "visitor_key", "last_seen_at");
@@ -202,3 +226,7 @@ create unique index if not exists "analytics_ad_conversions_key_idx" on "analyti
 create index if not exists "analytics_ad_conversions_tenant_time_idx" on "analytics_ad_conversions" ("tenant_id", "created_at");
 
 create index if not exists "analytics_ad_conversions_status_idx" on "analytics_ad_conversions" ("status", "created_at");
+
+create unique index if not exists "analytics_ad_spend_daily_key_idx" on "analytics_ad_spend_daily" ("tenant_id", "platform", "date", "level", "entity_id");
+
+create index if not exists "analytics_ad_spend_daily_tenant_date_idx" on "analytics_ad_spend_daily" ("tenant_id", "date");

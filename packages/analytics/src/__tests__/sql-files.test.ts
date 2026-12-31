@@ -42,7 +42,7 @@ describe("sql/analytics-0.9.0.sql", () => {
 });
 
 describe("sql/upgrade-0.8-to-0.9.sql", () => {
-  it("adds ad_conversions and ad_tags to a 0.8 (0.4-shaped) database, keeps every row, and runs twice", async () => {
+  it("adds ad_conversions, ad_tags and ad_spend_daily to a 0.8 (0.4-shaped) database, keeps every row, and runs twice", async () => {
     const db = new PGlite();
     // 0.8 changed nothing in the schema since 0.4: today's 0.4.0 file is still an exact 0.8 database.
     await db.exec(read("analytics-0.4.0.sql"));
@@ -56,6 +56,7 @@ describe("sql/upgrade-0.8-to-0.9.sql", () => {
     expect(rows.rows).toEqual([{ id: "s1" }]);
     await db.exec(`insert into analytics_ad_tags (tenant_id, meta_pixel_id) values ('site', '123456789012')`);
     await db.exec(`insert into analytics_ad_conversions (id, tenant_id, conversion_key, platform, event_name, event_id, kind, status, attempts) values ('c1', 'site', 'order-1', 'meta', 'Purchase', 'purchase-order-1', 'purchase', 'sent', 1)`);
+    await db.exec(`insert into analytics_ad_spend_daily (id, tenant_id, platform, date, level, entity_id, spend_cents, source) values ('sp1', 'site', 'meta', '2026-12-01', 'ad', 'ad-1', 500, 'api')`);
     await db.close();
     await fresh.close();
   });

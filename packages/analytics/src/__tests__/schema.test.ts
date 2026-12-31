@@ -37,7 +37,7 @@ function describeTable(table: PgTable) {
   };
 }
 
-const TABLE_KEYS = ["adConversions", "adTags", "annotations", "crawlerHits", "events", "pageViews", "rate", "salts", "sessions", "sites", "websites"] as const;
+const TABLE_KEYS = ["adConversions", "adSpendDaily", "adTags", "annotations", "crawlerHits", "events", "pageViews", "rate", "salts", "sessions", "sites", "websites"] as const;
 
 function describeAll(tables: AnalyticsTables) {
   return TABLE_KEYS.map((key) => describeTable(tables[key]));
@@ -60,7 +60,7 @@ const TS = "timestamp with time zone";
 
 /** drizzle/0025_sad_prism.sql, transcribed — plus 0.2's three additive, nullable session columns, marked. */
 const MIGRATION_0025_PLUS_0_2 = [
-  // ---- 0.9: server-side conversions (w1) and admin-editable ad tag IDs (w5), both new tables.
+  // ---- 0.9: server-side conversions (w1), admin-editable ad tag IDs (w5) and ad spend (w2) — three new tables.
   {
     name: "analytics_ad_conversions",
     columns: [
@@ -86,6 +86,38 @@ const MIGRATION_0025_PLUS_0_2 = [
       "UNIQUE analytics_ad_conversions_key_idx (tenant_id, conversion_key, platform, event_name)",
       "analytics_ad_conversions_tenant_time_idx (tenant_id, created_at)",
       "analytics_ad_conversions_status_idx (status, created_at)",
+    ],
+  },
+  // ---- 0.9: ad spend (w2), a new table — same release as the two above.
+  {
+    name: "analytics_ad_spend_daily",
+    columns: [
+      "id text PRIMARY KEY",
+      "tenant_id text NOT NULL",
+      "platform text NOT NULL",
+      "date text NOT NULL",
+      "level text NOT NULL",
+      "entity_id text NOT NULL DEFAULT ''",
+      "account_id text",
+      "campaign_id text",
+      "campaign_name text",
+      "adset_id text",
+      "adset_name text",
+      "ad_id text",
+      "ad_name text",
+      "spend_cents integer NOT NULL DEFAULT 0",
+      "impressions integer",
+      "clicks integer",
+      "currency text NOT NULL DEFAULT 'USD'",
+      "source text NOT NULL",
+      `created_at ${TS} NOT NULL DEFAULT now()`,
+      `updated_at ${TS} NOT NULL DEFAULT now()`,
+    ],
+    primaryKeys: [],
+    foreignKeys: [],
+    indexes: [
+      "UNIQUE analytics_ad_spend_daily_key_idx (tenant_id, platform, date, level, entity_id)",
+      "analytics_ad_spend_daily_tenant_date_idx (tenant_id, date)",
     ],
   },
   {
@@ -298,9 +330,11 @@ describe("the default prefix reproduces 0.1's migration exactly", () => {
     expect(schemaModule.analyticsWebsites).toBe(analyticsTables.websites);
     expect(schemaModule.analyticsAdConversions).toBe(analyticsTables.adConversions);
     expect(schemaModule.analyticsAdTags).toBe(analyticsTables.adTags);
+    expect(schemaModule.analyticsAdSpendDaily).toBe(analyticsTables.adSpendDaily);
     // A drizzle-kit schema spread with `export * from "@adminigloo/analytics/schema"`
-    // sees exactly the eleven tables (0.3 adds the register, 0.9 adds ad_conversions and ad_tags):
-    // the set object and the factory are not tables.
+    // sees exactly the twelve tables (0.3 adds the register, 0.9 adds
+    // ad_conversions, ad_tags and ad_spend_daily): the set object and the
+    // factory are not tables.
     const tableExports = Object.entries(schemaModule).filter(([, value]) => {
       try {
         getTableConfig(value as PgTable);
@@ -311,6 +345,7 @@ describe("the default prefix reproduces 0.1's migration exactly", () => {
     });
     expect(tableExports.map(([key]) => key).sort()).toEqual([
       "analyticsAdConversions",
+      "analyticsAdSpendDaily",
       "analyticsAdTags",
       "analyticsAnnotations",
       "analyticsCrawlerHits",

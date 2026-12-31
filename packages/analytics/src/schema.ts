@@ -419,7 +419,60 @@ export function defineAnalyticsTables(options: DefineAnalyticsTablesOptions = {}
     updatedBy: text("updated_by"),
   });
 
-  return { prefix, sessions, pageViews, events, crawlerHits, salts, rate, sites, annotations, websites, adConversions, adTags };
+  /**
+   * 0.9 (w2): daily ad spend, one row per (tenant, platform, day, level,
+   * entity). Filled by `./ad-spend`'s `runMetaAdSpendImport` (level "ad",
+   * source "api") or by hand with `recordManualAdSpend` (level "manual",
+   * source "manual") for a platform with no import yet.
+   *
+   * `level` + `entity_id` identify the row within a platform/day: an ad's
+   * own id for "ad", a campaign's own id for "campaign" (not written by
+   * either function above today, reserved for a future campaign-level
+   * import), and "" for a hand-entered total with no further detail. `date`
+   * is the ad account's own day (Meta reports in the account's own time
+   * zone, not UTC).
+   *
+   * `./reports`' `getPaidCampaigns` joins this to `sessions` by PLATFORM and
+   * the NORMALIZED campaign/ad NAME (never an id — a visit only ever carries
+   * the name, in its utm_campaign/utm_content) — see that function's own
+   * doc comment for the name-matching requirement this rests on.
+   */
+  const adSpendDaily = pgTable(
+    name("ad_spend_daily"),
+    {
+      id: idColumn(),
+      tenantId: text("tenant_id").notNull(),
+      /** meta | tiktok | google | pinterest. */
+      platform: text("platform").notNull(),
+      /** YYYY-MM-DD, the ad account's own day. */
+      date: text("date").notNull(),
+      /** ad | campaign | manual. */
+      level: text("level").notNull(),
+      /** An ad's or campaign's own id for "ad"/"campaign"; "" for "manual". */
+      entityId: text("entity_id").notNull().default(""),
+      accountId: text("account_id"),
+      campaignId: text("campaign_id"),
+      campaignName: text("campaign_name"),
+      adsetId: text("adset_id"),
+      adsetName: text("adset_name"),
+      adId: text("ad_id"),
+      adName: text("ad_name"),
+      spendCents: integer("spend_cents").notNull().default(0),
+      impressions: integer("impressions"),
+      clicks: integer("clicks"),
+      currency: text("currency").notNull().default("USD"),
+      /** api | manual. */
+      source: text("source").notNull(),
+      createdAt: createdAt(),
+      updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    },
+    (table) => [
+      uniqueIndex(name("ad_spend_daily_key_idx")).on(table.tenantId, table.platform, table.date, table.level, table.entityId),
+      index(name("ad_spend_daily_tenant_date_idx")).on(table.tenantId, table.date),
+    ],
+  );
+
+  return { prefix, sessions, pageViews, events, crawlerHits, salts, rate, sites, annotations, websites, adConversions, adTags, adSpendDaily };
 }
 
 export type AnalyticsTables = ReturnType<typeof defineAnalyticsTables>;
@@ -438,3 +491,4 @@ export const analyticsAnnotations = analyticsTables.annotations;
 export const analyticsWebsites = analyticsTables.websites;
 export const analyticsAdConversions = analyticsTables.adConversions;
 export const analyticsAdTags = analyticsTables.adTags;
+export const analyticsAdSpendDaily = analyticsTables.adSpendDaily;

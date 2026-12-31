@@ -80,6 +80,7 @@ export function analyticsDdl(tables: AnalyticsTables): string[] {
     tables.websites,
     tables.adConversions,
     tables.adTags,
+    tables.adSpendDaily,
   ]);
 }
 

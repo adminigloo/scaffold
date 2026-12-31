@@ -33,6 +33,12 @@ const REPORT_CALLS: Record<string, (a: Analytics, q: ReportQuery) => Promise<unk
   getSources: (a, q) => a.getSources(q),
   getReferrers: (a, q) => a.getReferrers(q),
   getCampaigns: (a, q) => a.getCampaigns(q),
+  // Both shapes: spend/visits only, and with the host's own revenue supplied.
+  getPaidCampaigns: (a, q) =>
+    Promise.all([
+      a.getPaidCampaigns(q),
+      a.getPaidCampaigns({ ...q, conversions: [{ utmSource: "facebook", utmCampaign: "Fall Sale", utmContent: "Carousel 1", conversions: 1, revenueCents: 5000 }] }),
+    ]),
   getBreakdown: (a, q) => Promise.all((["country", "device", "browser", "os"] as const).map((dimension) => a.getBreakdown(q, dimension))),
   getEngagementBySource: (a, q) => a.getEngagementBySource(q),
   getActivity: (a, q) => a.getActivity(q),

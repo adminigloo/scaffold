@@ -1,14 +1,17 @@
 -- @adminigloo/analytics: upgrade 0.8 -> 0.9 (server-side ad conversions, w1;
--- admin-editable ad tag IDs, w5). The schema did not change between 0.4 and
--- 0.8, so this runs directly on a 0.4 (or later) database.
+-- ad spend, w2; admin-editable ad tag IDs, w5). The schema did not change
+-- between 0.4 and 0.8, so this runs directly on a 0.4 (or later) database.
 --
--- Two new tables, nothing existing touched, nothing rewritten, nothing
+-- Three new tables, nothing existing touched, nothing rewritten, nothing
 -- dropped:
 --   analytics_ad_conversions — the claim-before-send lock `sendServerConversion`
 --     uses, one row per (tenant, conversion, platform, event) actually
 --     attempted.
 --   analytics_ad_tags — one row per tenant, the admin-editable alternative to
 --     env-var pixel IDs for a `businessModel: "companies"` app.
+--   analytics_ad_spend_daily — one row per (tenant, platform, day, level,
+--     entity): `runMetaAdSpendImport`'s import or `recordManualAdSpend`'s
+--     hand-entered totals, for `getPaidCampaigns`' ROAS report.
 --
 -- Under another prefix (aig_analytics_ …), replace "analytics_" throughout.
 -- A project made with create-app gets the same from `pnpm db:generate`.
@@ -50,3 +53,30 @@ create table if not exists "analytics_ad_tags" (
   "updated_at" timestamptz not null default now(),
   "updated_by" text
 );
+
+create table if not exists "analytics_ad_spend_daily" (
+  "id" text primary key,
+  "tenant_id" text not null,
+  "platform" text not null,
+  "date" text not null,
+  "level" text not null,
+  "entity_id" text not null default '',
+  "account_id" text,
+  "campaign_id" text,
+  "campaign_name" text,
+  "adset_id" text,
+  "adset_name" text,
+  "ad_id" text,
+  "ad_name" text,
+  "spend_cents" integer not null default 0,
+  "impressions" integer,
+  "clicks" integer,
+  "currency" text not null default 'USD',
+  "source" text not null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now()
+);
+
+create unique index if not exists "analytics_ad_spend_daily_key_idx" on "analytics_ad_spend_daily" ("tenant_id", "platform", "date", "level", "entity_id");
+
+create index if not exists "analytics_ad_spend_daily_tenant_date_idx" on "analytics_ad_spend_daily" ("tenant_id", "date");

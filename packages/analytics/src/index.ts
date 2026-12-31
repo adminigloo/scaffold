@@ -126,7 +126,12 @@ export type {
   TrendPoint,
   WebVitalsReport,
 } from "./reports.js";
+// Paid campaigns / ROAS (0.9, w2): spend joined to visits by name.
+export { MANUAL_SPEND_LABEL, nameKey, NO_AD_LABEL, NO_CAMPAIGN_LABEL } from "./reports.js";
+export type { PaidAdRow, PaidCampaignKind, PaidCampaignReport, PaidCampaignRow, PaidCampaignsQuery, PaidConversionRow, PaidMetrics, PaidPlatformRow } from "./reports.js";
 export type { PipelineHealth } from "./health.js";
+export { AD_LINK_TAGS, AD_PLATFORMS, isAdPlatform, PLATFORM_LABELS, platformFromUtmSource } from "./ad-platforms.js";
+export type { AdPlatform, ReportPlatform } from "./ad-platforms.js";
 
 // Ready to market (0.7): the checklist before any ad, outreach push or marketing report.
 export { READINESS_MIN_LOADS, READINESS_SOURCE_SHARE } from "./readiness.js";

@@ -7,7 +7,7 @@ import { analyticsTables, type AnalyticsTables } from "./schema.js";
  * company's pages and websites counted — sessions, page views and events,
  * crawler visits, its rate counters, its websites and their keys, its notes
  * on the chart and when its counting began, its server-side ad conversion
- * rows and its admin-saved ad tag IDs (0.9) — children first, each statement
+ * rows, its admin-saved ad tag IDs and its ad spend rows (0.9) — children first, each statement
  * filtered by the company's id. Run it on the deletion's transaction. The
  * day salts are no company's and are left alone. `tables`: the set the
  * project defined (`defineAnalyticsTables`), default the 0.1 names.
@@ -36,5 +36,6 @@ export async function forgetTenant(
   counts[getTableName(t.sites)] = (await db.delete(t.sites).where(eq(t.sites.tenantId, tenantId)).returning(one)).length;
   counts[getTableName(t.adConversions)] = (await db.delete(t.adConversions).where(eq(t.adConversions.tenantId, tenantId)).returning(one)).length;
   counts[getTableName(t.adTags)] = (await db.delete(t.adTags).where(eq(t.adTags.tenantId, tenantId)).returning(one)).length;
+  counts[getTableName(t.adSpendDaily)] = (await db.delete(t.adSpendDaily).where(eq(t.adSpendDaily.tenantId, tenantId)).returning(one)).length;
   return counts;
 }
