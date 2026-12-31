@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { AD_CHOICE_COOKIE, adEventId, adRuleFor as adRuleForFacts, US_TIME_ZONES, type AdConversionKind, type AdRule } from "./ad-shared.js";
 
 /**
  * Ad tags — the `./ads` entry (0.7). The Meta, Google, TikTok and Pinterest
@@ -32,12 +33,24 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, t
 
 export type AdPlatform = "meta" | "google" | "tiktok" | "pinterest";
 export type AdChoice = "granted" | "denied";
-/** Where the visitor is decides the default: on unless refused ("opt-out"), or off until allowed ("opt-in"). */
-export type AdRule = "opt-out" | "opt-in";
-export type AdConversionKind = "purchase" | "sign_up" | "lead";
+// `AdRule`, `AdConversionKind`, `AD_CHOICE_COOKIE`, `US_TIME_ZONES` and
+// `adEventId` (0.9) now live in ./ad-shared.js — the one dependency-free
+// module `./server-conversions` also imports from, so the two subpaths agree
+// on the cookie name, the opt-in/opt-out rule and the conversion event id
+// without either pulling the other's dependencies (React here; node:crypto
+// and drizzle-orm there) into its bundle. Re-exported under their original
+// names so nothing importing `./ads` sees a difference.
+export { AD_CHOICE_COOKIE, adEventId, US_TIME_ZONES } from "./ad-shared.js";
+export type { AdConversionKind, AdRule } from "./ad-shared.js";
 
-/** The first-party cookie that holds the visitor's answer, for 400 days (Chrome's cap on any cookie). */
-export const AD_CHOICE_COOKIE = "kit_ads";
+// 0.9 (w5): the ad-tag ID format rules and the admin-DB → public-ID
+// resolver, same deal — defined once in ./ad-tags.js (zero dependencies) and
+// re-exported here so an app's own settings form imports them from `./ads`,
+// exactly as the task names it. `./server-conversions`' `getAdTagIds` imports
+// the same module.
+export { AD_TAG_FIELD_RULES, AD_TAG_FIELDS, adTagFieldErrors, LABEL_NEEDS_ADS_ID_MESSAGE, NO_AD_TAG_IDS, toPublicAdIds } from "./ad-tags.js";
+export type { AdTagField, PublicAdTagIds } from "./ad-tags.js";
+
 /** The variables an app reads its IDs from, by convention (the SEO doctor looks for them). */
 export const AD_TAG_ENV: Readonly<Record<AdPlatform, string>> = {
   meta: "NEXT_PUBLIC_META_PIXEL_ID",
@@ -73,23 +86,6 @@ const ID_SHAPES: Record<AdPlatform, RegExp> = {
   pinterest: /^\d{6,20}$/,
 };
 
-/**
- * The IANA time zones of the 50 states, canonical names and their old
- * aliases. A visitor whose browser reports one of these gets the US rule when
- * the server passed no country; every other zone (Europe, Canada, anywhere)
- * gets opt-in, the stricter one.
- */
-export const US_TIME_ZONES: ReadonlySet<string> = new Set([
-  "America/New_York", "America/Detroit", "America/Kentucky/Louisville", "America/Kentucky/Monticello", "America/Indiana/Indianapolis",
-  "America/Indiana/Vincennes", "America/Indiana/Winamac", "America/Indiana/Marengo", "America/Indiana/Petersburg", "America/Indiana/Vevay",
-  "America/Chicago", "America/Indiana/Tell_City", "America/Indiana/Knox", "America/Menominee", "America/North_Dakota/Center",
-  "America/North_Dakota/New_Salem", "America/North_Dakota/Beulah", "America/Denver", "America/Boise", "America/Phoenix",
-  "America/Los_Angeles", "America/Anchorage", "America/Juneau", "America/Sitka", "America/Metlakatla", "America/Yakutat", "America/Nome",
-  "America/Adak", "Pacific/Honolulu", "America/Indianapolis", "America/Fort_Wayne", "America/Louisville", "America/Knox_IN", "America/Shiprock",
-  "Navajo", "US/Eastern", "US/Central", "US/Mountain", "US/Pacific", "US/Alaska", "US/Hawaii", "US/Arizona", "US/Michigan", "US/Aleutian",
-  "US/East-Indiana", "US/Indiana-Starke",
-]);
-
 // ---------------------------------------------------------------------------
 // The visitor's answer, and where they are
 // ---------------------------------------------------------------------------
@@ -117,13 +113,16 @@ function automated(): boolean {
 /**
  * The rule for a visitor: a two-letter `country` when the server knows it
  * (Vercel's `x-vercel-ip-country`), else the time zone (the browser's, unless
- * given). Only the US is opt-out.
+ * given). Only the US is opt-out. A thin wrapper over `./ad-shared`'s pure
+ * `adRuleFor` that adds the one thing only a browser can read — its own time
+ * zone, when the caller passes none at all — so `./server-conversions`'
+ * `adRequestFacts` (which has no time zone of its own to fall back to) can
+ * call the SAME underlying rule with an explicit `timeZone: null` and never
+ * pick up this browser's zone by accident.
  */
 export function adRuleFor(where: { country?: string | null; timeZone?: string | null } = {}): AdRule {
-  const country = where.country?.trim().toUpperCase() ?? "";
-  if (/^[A-Z]{2}$/.test(country)) return country === "US" ? "opt-out" : "opt-in";
-  const zone = where.timeZone === undefined ? browserTimeZone() : where.timeZone;
-  return zone !== null && US_TIME_ZONES.has(zone) ? "opt-out" : "opt-in";
+  const timeZone = where.timeZone === undefined ? browserTimeZone() : where.timeZone;
+  return adRuleForFacts({ country: where.country, timeZone });
 }
 
 /** The visitor's saved answer, or null when they haven't given one. */

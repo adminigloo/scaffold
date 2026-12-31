@@ -715,6 +715,62 @@ A visit still counts as paid with `fbclid` present if it ALSO carries a paid med
 
   It is the weakest evidence the classifier has: a real referrer, any UTM tag or a click id all win over it. New codes should carry their own tag (`createQrShortLink`) instead of relying on this list.
 
+## Server-side ad conversions and admin-editable ad tag IDs (0.9)
+
+**Not the same as "### 4. Server-side conversions" above** — that `recordConversion` is the analytics' OWN event (for the trend chart and `getOverview`). This section is a NEW subpath, `@adminigloo/analytics/server-conversions`, for reporting a sale, sign-up or lead to Meta, TikTok and GA4's own server-to-server APIs, so ad blockers and Safari's tracking prevention — which drop a real share of the browser pixel's own call — never leave a sale uncounted. It is server-only: no React import anywhere in it, so a cron job or a webhook handler never pulls React into its bundle just to send a conversion.
+
+```ts
+// app/checkout/success/route.ts (or wherever the confirmation is served)
+import { adRequestFacts, getAdTagIds, sendServerConversion } from "@adminigloo/analytics/server-conversions";
+import { adEventId } from "@adminigloo/analytics/ads"; // the SAME helper the browser's <AdConversion> uses
+
+const facts = adRequestFacts(request.headers, { googleTagId: process.env.NEXT_PUBLIC_GOOGLE_TAG_ID });
+await sendServerConversion(db, {
+  tenantId,
+  conversionKey: order.number,                 // your own id — never assumed unique on its own; scoped by tenantId
+  kind: "purchase",
+  eventId: adEventId("purchase", order.number), // must match the browser tag's eventId exactly, or the platform counts it twice
+  value: order.total, currency: "USD", email: order.email,
+  items: order.items.map((i) => ({ id: i.sku, quantity: i.quantity, price: i.unitPrice })),
+  facts,
+  ids: await getAdTagIds(db, tenantId),          // the public pixel/tag IDs — admin row first, env fallback, re-validated
+});
+// → [{ platform: "meta", status: "sent" }, { platform: "tiktok", status: "skipped", skipReason: "no-secret" }, { platform: "ga4", status: "sent" }]
+```
+
+Never throws. One outcome per platform: `"sent"`, `"failed"` (may be retried by a later call), or `"skipped"` — final, with one of `SkipReason`'s generalized reasons: `"no-consent"` (the visitor hasn't allowed ad tags — read from the SAME `kit_ads` cookie and Sec-GPC/DNT `./ads` honours, never from the database), `"no-public-id"` (no pixel/tag ID for this platform), `"no-secret"` (its access token or API secret isn't set in `process.env` — correctly, on the hosting provider only, never on this computer), `"internal-or-test"` (you marked it `internalOrTest: true` — staff, a sample, a test order), `"too-old"` (`CONVERSION_MAX_AGE_MS`, 7 days, Meta's own acceptance window).
+
+**Idempotent, with a lease.** One `analytics_ad_conversions` row per `(tenant_id, conversion_key, platform, event_name)` — tenant-scoped on purpose: a bare conversion key is your own string, and two tenants on one deployment could otherwise collide on the same one. The row is claimed (`INSERT … ON CONFLICT DO NOTHING`) before anything is sent, so a refreshed confirmation page, a retry or two requests racing each other send at most once; a failed row may be retried once `SEND_LEASE_MS` (30 s) has passed, up to `MAX_SEND_ATTEMPTS` (3) in all.
+
+**Env vars (never a value this package returns or logs):** `META_CAPI_ACCESS_TOKEN`, `META_CAPI_TEST_EVENT_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN`, `TIKTOK_EVENTS_TEST_EVENT_CODE`, `GA4_API_SECRET`. **Leaving a `*_TEST_EVENT_CODE` set while real ads are live diverts every real sale to that platform's Test Events tool instead of counting it** — `getServerConversionStatus`'s `testCodeSet` exists so an admin page can show a loud warning the instant one is live. For the same reason, **decline Meta's own "Conversions API with Meta" quick-connect** in Events Manager: it would send a second, non-consent-gated copy of every event behind this one.
+
+```tsx
+// An admin "Server conversions" page:
+import { getServerConversionStatus } from "@adminigloo/analytics/server-conversions";
+import { ServerConversionsPanel } from "@adminigloo/analytics/dashboard";
+const status = await getServerConversionStatus(db, tenantId, { ids: await getAdTagIds(db, tenantId) });
+<ServerConversionsPanel platforms={status.platforms} recent={status.recent} />
+```
+
+**Admin-editable ad tag IDs**, the alternative to env vars once a `businessModel: "companies"` app needs a pixel ID per company (env can't differ per company — recommended only there; a single-tenant app can ignore this entirely and keep using env alone):
+
+```ts
+import { getAdTagIds, saveAdTagIds } from "@adminigloo/analytics/server-conversions";
+import { AD_TAG_FIELD_RULES, adTagFieldErrors, toPublicAdIds } from "@adminigloo/analytics/ads"; // the same validators, for your own form
+
+const ids = await getAdTagIds(db, tenantId, { nonProduction: isLocalRun() }); // @adminigloo/env's isLocalRun(): never send test traffic from a preview
+const result = await saveAdTagIds(db, tenantId, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { updatedBy: userId });
+// result.ok === false when any field fails its format; result.errors has the plain-words reason per field, nothing is written
+```
+
+A saved field beats the environment; a blank field falls back to it (`NEXT_PUBLIC_META_PIXEL_ID`, the GA4/Ads halves of `NEXT_PUBLIC_GOOGLE_TAG_ID`, `NEXT_PUBLIC_TIKTOK_PIXEL_ID`, `NEXT_PUBLIC_PINTEREST_TAG_ID`, and the kit-specific `NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL`). Every value is RE-VALIDATED against `AD_TAG_FIELD_RULES` at read time regardless of where it came from — a row is never trusted just because it is in the database.
+
+```tsx
+// The same app's own settings page:
+import { AdTagSettingsForm } from "@adminigloo/analytics/dashboard";
+<AdTagSettingsForm values={values} onChange={(field, value) => setValues((v) => ({ ...v, [field]: value }))} onSave={(v) => saveAdTagIdsAction(v)} savedAt={lastSavedAt} />
+```
+
 ## Limits
 
 | `limits.…` | Default | What |

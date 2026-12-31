@@ -346,7 +346,80 @@ export function defineAnalyticsTables(options: DefineAnalyticsTablesOptions = {}
     ],
   );
 
-  return { prefix, sessions, pageViews, events, crawlerHits, salts, rate, sites, annotations, websites };
+  /**
+   * 0.9: ONE ROW PER (tenant, conversion, platform, event) ACTUALLY ATTEMPTED
+   * — the claim-before-send lock for `./server-conversions`' `sendServerConversion`,
+   * and the admin's "what did we send" table.
+   *
+   * `conversionKey` is the caller's own id for the conversion (an order
+   * number, a sign-up id) — never assumed to be unique on its own, because
+   * this table is shared by every tenant on a deployment (the same free-form
+   * string from two different companies must never collide): the unique
+   * index is `(tenant_id, conversion_key, platform, event_name)`, not just
+   * the three TrailDek's single-tenant table used.
+   *
+   * `status`:
+   *   - "sent" — the platform accepted it (`response` keeps its receipt).
+   *   - "failed" — the call errored; `error` says why, `attempts` counts
+   *     tries (a failed row may be retried up to `MAX_SEND_ATTEMPTS`, after
+   *     `SEND_LEASE_MS` has passed since the last try).
+   *   - "skipped" — not sent on purpose; `skipReason` says why (no-consent,
+   *     no-public-id, no-secret, internal-or-test, too-old). Skipped rows are
+   *     final: the caller decided, not the network.
+   */
+  const adConversions = pgTable(
+    name("ad_conversions"),
+    {
+      id: idColumn(),
+      tenantId: text("tenant_id").notNull(),
+      conversionKey: text("conversion_key").notNull(),
+      /** meta | tiktok | ga4. */
+      platform: text("platform").notNull(),
+      eventName: text("event_name").notNull(),
+      /** The id the browser tag used for the same event, so each platform counts it once either way. */
+      eventId: text("event_id").notNull(),
+      kind: text("kind").notNull(),
+      status: text("status").notNull(),
+      skipReason: text("skip_reason"),
+      error: text("error"),
+      attempts: integer("attempts").notNull().default(1),
+      /** The platform's receipt (counts, trace ids). Never customer data — hashed identifiers are sent, not stored. */
+      response: text("response"),
+      sentAt: timestamp("sent_at", { withTimezone: true }),
+      createdAt: createdAt(),
+      updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    },
+    (table) => [
+      uniqueIndex(name("ad_conversions_key_idx")).on(table.tenantId, table.conversionKey, table.platform, table.eventName),
+      index(name("ad_conversions_tenant_time_idx")).on(table.tenantId, table.createdAt),
+      index(name("ad_conversions_status_idx")).on(table.status, table.createdAt),
+    ],
+  );
+
+  /**
+   * 0.9 (w5): ONE ROW PER TENANT — admin-editable ad tag IDs, the alternative
+   * to env vars for an app whose `businessModel` is "companies" (env can't
+   * differ per company). `getAdTagIds` reads this first and falls back to the
+   * `NEXT_PUBLIC_*` env vars when a field here is null, so a single-tenant
+   * app that never writes a row behaves exactly as it did on env alone.
+   *
+   * Every value is re-validated against `AD_TAG_FIELD_RULES` at read time
+   * (`getAdTagIds`/`toPublicAdIds`), never trusted just because it is in the
+   * database — the same three-layer rule TrailDek's `toPublicTrackingIds` used.
+   */
+  const adTags = pgTable(name("ad_tags"), {
+    tenantId: text("tenant_id").primaryKey(),
+    metaPixelId: text("meta_pixel_id"),
+    ga4MeasurementId: text("ga4_measurement_id"),
+    googleAdsId: text("google_ads_id"),
+    googleAdsPurchaseLabel: text("google_ads_purchase_label"),
+    tiktokPixelId: text("tiktok_pixel_id"),
+    pinterestTagId: text("pinterest_tag_id"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: text("updated_by"),
+  });
+
+  return { prefix, sessions, pageViews, events, crawlerHits, salts, rate, sites, annotations, websites, adConversions, adTags };
 }
 
 export type AnalyticsTables = ReturnType<typeof defineAnalyticsTables>;
@@ -363,3 +436,5 @@ export const analyticsRate = analyticsTables.rate;
 export const analyticsSites = analyticsTables.sites;
 export const analyticsAnnotations = analyticsTables.annotations;
 export const analyticsWebsites = analyticsTables.websites;
+export const analyticsAdConversions = analyticsTables.adConversions;
+export const analyticsAdTags = analyticsTables.adTags;

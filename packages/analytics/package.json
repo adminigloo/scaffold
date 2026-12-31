@@ -82,6 +82,16 @@
         "types": "./dist/qr.d.cts",
         "default": "./dist/qr.cjs"
       }
+    },
+    "./server-conversions": {
+      "import": {
+        "types": "./dist/server-conversions.d.ts",
+        "default": "./dist/server-conversions.js"
+      },
+      "require": {
+        "types": "./dist/server-conversions.d.cts",
+        "default": "./dist/server-conversions.cjs"
+      }
     }
   },
   "files": [

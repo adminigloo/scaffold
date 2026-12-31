@@ -80,6 +80,8 @@ export const PACKAGE_TABLES: Readonly<Record<string, readonly string[]>> = {
     "assistant_tenant_rules",
   ],
   analytics: [
+    "analytics_ad_conversions",
+    "analytics_ad_tags",
     "analytics_annotations",
     "analytics_crawler_hits",
     "analytics_events",

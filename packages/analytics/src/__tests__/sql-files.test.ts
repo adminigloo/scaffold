@@ -6,10 +6,14 @@ import { defineAnalyticsTables } from "../schema.js";
 import { analyticsDdl } from "./pglite.js";
 
 /**
- * THE SHIPPED SQL (0.3.0): sql/analytics-0.3.0.sql builds exactly the tables
- * the code queries (the same columns, types, defaults and indexes the schema
- * generates), and sql/upgrade-0.2-to-0.3.sql turns a 0.2 database into 0.3's
- * without touching a row — safely twice.
+ * THE SHIPPED SQL (0.9.0, now the latest full schema): sql/analytics-0.9.0.sql
+ * builds exactly the tables the code queries (the same columns, types,
+ * defaults and indexes the schema generates), and sql/upgrade-0.8-to-0.9.sql
+ * turns a 0.8 database (same shape as 0.4 — nothing changed the schema
+ * between the two) into 0.9's without touching a row — safely twice.
+ * sql/analytics-0.3.0.sql and sql/analytics-0.4.0.sql stay as frozen,
+ * historical snapshots: the 0.2->0.3 and 0.3->0.4 upgrade tests below check
+ * against them, not against the current schema.
  */
 
 const SQL_DIR = join(__dirname, "..", "..", "sql");
@@ -24,16 +28,36 @@ async function shapeOf(db: PGlite): Promise<string[]> {
   return [...columns.rows.map((r) => `${r.t}.${r.c} ${r.ty} ${r.n} ${r.d ?? ""}`), ...indexes.rows.map((r) => r.def)];
 }
 
-describe("sql/analytics-0.4.0.sql", () => {
+describe("sql/analytics-0.9.0.sql", () => {
   it("builds the same tables as the schema, and runs twice", async () => {
     const fromFile = new PGlite();
-    await fromFile.exec(read("analytics-0.4.0.sql"));
-    await fromFile.exec(read("analytics-0.4.0.sql"));
+    await fromFile.exec(read("analytics-0.9.0.sql"));
+    await fromFile.exec(read("analytics-0.9.0.sql"));
     const fromSchema = new PGlite();
     for (const statement of analyticsDdl(defineAnalyticsTables())) await fromSchema.exec(statement);
     expect(await shapeOf(fromFile)).toEqual(await shapeOf(fromSchema));
     await fromFile.close();
     await fromSchema.close();
+  });
+});
+
+describe("sql/upgrade-0.8-to-0.9.sql", () => {
+  it("adds ad_conversions and ad_tags to a 0.8 (0.4-shaped) database, keeps every row, and runs twice", async () => {
+    const db = new PGlite();
+    // 0.8 changed nothing in the schema since 0.4: today's 0.4.0 file is still an exact 0.8 database.
+    await db.exec(read("analytics-0.4.0.sql"));
+    await db.exec(`insert into analytics_sessions (id, tenant_id, visitor_key, landing_path, source_bucket) values ('s1', 'site', 'k1', '/', 'direct')`);
+    await db.exec(read("upgrade-0.8-to-0.9.sql"));
+    await db.exec(read("upgrade-0.8-to-0.9.sql"));
+    const fresh = new PGlite();
+    await fresh.exec(read("analytics-0.9.0.sql"));
+    expect(await shapeOf(db)).toEqual(await shapeOf(fresh));
+    const rows = await db.query<{ id: string }>(`select id from analytics_sessions`);
+    expect(rows.rows).toEqual([{ id: "s1" }]);
+    await db.exec(`insert into analytics_ad_tags (tenant_id, meta_pixel_id) values ('site', '123456789012')`);
+    await db.exec(`insert into analytics_ad_conversions (id, tenant_id, conversion_key, platform, event_name, event_id, kind, status, attempts) values ('c1', 'site', 'order-1', 'meta', 'Purchase', 'purchase-order-1', 'purchase', 'sent', 1)`);
+    await db.close();
+    await fresh.close();
   });
 });
 

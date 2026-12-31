@@ -37,7 +37,7 @@ function describeTable(table: PgTable) {
   };
 }
 
-const TABLE_KEYS = ["annotations", "crawlerHits", "events", "pageViews", "rate", "salts", "sessions", "sites", "websites"] as const;
+const TABLE_KEYS = ["adConversions", "adTags", "annotations", "crawlerHits", "events", "pageViews", "rate", "salts", "sessions", "sites", "websites"] as const;
 
 function describeAll(tables: AnalyticsTables) {
   return TABLE_KEYS.map((key) => describeTable(tables[key]));
@@ -60,6 +60,51 @@ const TS = "timestamp with time zone";
 
 /** drizzle/0025_sad_prism.sql, transcribed — plus 0.2's three additive, nullable session columns, marked. */
 const MIGRATION_0025_PLUS_0_2 = [
+  // ---- 0.9: server-side conversions (w1) and admin-editable ad tag IDs (w5), both new tables.
+  {
+    name: "analytics_ad_conversions",
+    columns: [
+      "id text PRIMARY KEY",
+      "tenant_id text NOT NULL",
+      "conversion_key text NOT NULL",
+      "platform text NOT NULL",
+      "event_name text NOT NULL",
+      "event_id text NOT NULL",
+      "kind text NOT NULL",
+      "status text NOT NULL",
+      "skip_reason text",
+      "error text",
+      "attempts integer NOT NULL DEFAULT 1",
+      "response text",
+      `sent_at ${TS}`,
+      `created_at ${TS} NOT NULL DEFAULT now()`,
+      `updated_at ${TS} NOT NULL DEFAULT now()`,
+    ],
+    primaryKeys: [],
+    foreignKeys: [],
+    indexes: [
+      "UNIQUE analytics_ad_conversions_key_idx (tenant_id, conversion_key, platform, event_name)",
+      "analytics_ad_conversions_tenant_time_idx (tenant_id, created_at)",
+      "analytics_ad_conversions_status_idx (status, created_at)",
+    ],
+  },
+  {
+    name: "analytics_ad_tags",
+    columns: [
+      "tenant_id text PRIMARY KEY",
+      "meta_pixel_id text",
+      "ga4_measurement_id text",
+      "google_ads_id text",
+      "google_ads_purchase_label text",
+      "tiktok_pixel_id text",
+      "pinterest_tag_id text",
+      `updated_at ${TS} NOT NULL DEFAULT now()`,
+      "updated_by text",
+    ],
+    primaryKeys: [],
+    foreignKeys: [],
+    indexes: [],
+  },
   {
     name: "analytics_annotations",
     columns: [
@@ -251,8 +296,11 @@ describe("the default prefix reproduces 0.1's migration exactly", () => {
     expect(schemaModule.analyticsSites).toBe(analyticsTables.sites);
     expect(schemaModule.analyticsAnnotations).toBe(analyticsTables.annotations);
     expect(schemaModule.analyticsWebsites).toBe(analyticsTables.websites);
+    expect(schemaModule.analyticsAdConversions).toBe(analyticsTables.adConversions);
+    expect(schemaModule.analyticsAdTags).toBe(analyticsTables.adTags);
     // A drizzle-kit schema spread with `export * from "@adminigloo/analytics/schema"`
-    // sees exactly the nine tables (0.3 adds the register): the set object and the factory are not tables.
+    // sees exactly the eleven tables (0.3 adds the register, 0.9 adds ad_conversions and ad_tags):
+    // the set object and the factory are not tables.
     const tableExports = Object.entries(schemaModule).filter(([, value]) => {
       try {
         getTableConfig(value as PgTable);
@@ -262,6 +310,8 @@ describe("the default prefix reproduces 0.1's migration exactly", () => {
       }
     });
     expect(tableExports.map(([key]) => key).sort()).toEqual([
+      "analyticsAdConversions",
+      "analyticsAdTags",
       "analyticsAnnotations",
       "analyticsCrawlerHits",
       "analyticsEvents",

@@ -5,6 +5,12 @@ import type { MarketReadinessReport, ReadinessCheck, ReadinessStatus } from "./r
 import { SOURCE_LABELS, type SourceBucket } from "./sources.js";
 import { CRAWLER_KIND_LABELS, type CrawlerKind } from "./crawlers.js";
 import { formatWebVital, WEB_VITAL_LABELS, WEB_VITAL_THRESHOLDS, type WebVitalSummary } from "./vitals.js";
+// 0.9 (w1, w5): server-side ad conversions and admin-editable ad tag IDs.
+// `./ad-tags.js` is zero-dependency (see its own file), safe to import here;
+// everything from `./server-conversions.js` below is `import type`, erased
+// at build, so this client bundle never needs react's absence there either.
+import { AD_TAG_FIELDS, adTagFieldErrors, type AdTagField } from "./ad-tags.js";
+import type { ServerConversionPlatformStatus, ServerConversionStatusRow } from "./server-conversions.js";
 
 /**
  * The report components — the `./dashboard` entry. Presentational and
@@ -147,6 +153,15 @@ const CSS_TEXT = `
 .aim-ready-detail { font-size: 12.5px; color: var(--aim-ink-muted); line-height: 1.5; margin-top: 2px; }
 .aim-ready-next { font-size: 12.5px; line-height: 1.5; margin-top: 4px; }
 @media (max-width: 520px) { .aim-ready-row { grid-template-columns: minmax(0, 1fr); } }
+/* 0.9: <ServerConversionsPanel>'s primary action and <AdTagSettingsForm>'s fields. */
+.aim-btn-primary { background: var(--aim-accent); border-color: var(--aim-accent); color: var(--aim-surface); }
+.aim-btn-primary:hover { background: var(--aim-accent); filter: brightness(1.08); }
+.aim-btn:disabled { opacity: .6; cursor: default; }
+.aim-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 16px; }
+.aim-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 550; color: var(--aim-ink-muted); }
+.aim-field input { font: inherit; font-size: 13px; color: var(--aim-ink); background: var(--aim-surface); border: 1px solid var(--aim-line-strong); border-radius: 8px; padding: 7px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.aim-field input:focus-visible { outline: 2px solid var(--aim-accent); outline-offset: 1px; }
+.aim-field input[aria-invalid="true"] { border-color: var(--aim-bad); }
 `;
 
 function injectStyles(): void {
@@ -879,6 +894,163 @@ export function MarketReadiness({
           })}
         </ul>
       )}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Server-side ad conversions (0.9, w1) — `getServerConversionStatus`' report, drawn.
+// ---------------------------------------------------------------------------
+
+const PLATFORM_NAME: Readonly<Record<ServerConversionPlatformStatus["platform"], string>> = { meta: "Meta", tiktok: "TikTok", ga4: "GA4" };
+
+/**
+ * What an admin's "Server conversions" page shows for `getServerConversionStatus`'s
+ * report: per platform whether its secret and public ID are set (never the
+ * secret's value — the host never had it to pass here), a LOUD warning the
+ * moment a test-event code is set (every real sale is going to that
+ * platform's Test Events tool instead of counting), and the newest rows.
+ */
+export function ServerConversionsPanel({ platforms, recent, title = "Server-side conversions" }: { platforms: readonly ServerConversionPlatformStatus[]; recent: readonly ServerConversionStatusRow[]; title?: ReactNode }): ReactElement {
+  useStyles();
+  const testCodeLive = platforms.filter((p) => p.testCodeSet);
+  return (
+    <Panel title={title} subtitle="Meta Conversions API, TikTok Events API and GA4 Measurement Protocol — the same sale the browser tag reports, sent again from the server so ad blockers and Safari can't drop it.">
+      {testCodeLive.length > 0 ? (
+        <div className="aim-tag aim-tag-bad" style={{ marginBottom: 10 }} role="alert">
+          {testCodeLive.map((p) => PLATFORM_NAME[p.platform]).join(" and ")} {testCodeLive.length === 1 ? "has" : "have"} a test-event code set — every real sale is going to {testCodeLive.length === 1 ? "its" : "their"} Test Events tool, not counting. Remove {testCodeLive.length === 1 ? "it" : "them"} once testing is done.
+        </div>
+      ) : null}
+      <div className="aim-kpis" style={{ marginBottom: 14 }}>
+        {platforms.map((p) => (
+          <div key={p.platform} className="aim-panel aim-kpi">
+            <div className="aim-kpi-label">{PLATFORM_NAME[p.platform]}</div>
+            <div className="aim-kpi-foot" style={{ flexWrap: "wrap" }}>
+              <span className={`aim-tag${p.publicIdSet ? "" : " aim-tag-warn"}`}>{p.publicIdSet ? "ID set" : "no ID"}</span>
+              <span className={`aim-tag${p.tokenSet ? "" : " aim-tag-warn"}`}>{p.tokenSet ? "secret set" : `${p.tokenEnvVar} not set`}</span>
+              {p.testCodeSet ? <span className="aim-tag aim-tag-bad">test events</span> : null}
+            </div>
+          </div>
+        ))}
+      </div>
+      <DataTable<ServerConversionStatusRow>
+        empty="Nothing sent from the server yet."
+        columns={[
+          { key: "conversionKey", label: "Conversion", value: (r) => r.conversionKey, mono: true },
+          { key: "platform", label: "Platform", value: (r) => PLATFORM_NAME[r.platform] },
+          { key: "kind", label: "Kind", value: (r) => r.kind },
+          {
+            key: "status",
+            label: "Status",
+            value: (r) => r.status,
+            render: (r) => (
+              <span className={`aim-tag${r.status === "sent" ? "" : r.status === "failed" ? " aim-tag-bad" : " aim-tag-warn"}`}>
+                {r.status}
+                {r.skipReason ? ` — ${r.skipReason}` : r.error ? ` — ${r.error}` : ""}
+              </span>
+            ),
+          },
+          { key: "attempts", label: "Attempts", value: (r) => r.attempts, numeric: true },
+          { key: "createdAt", label: "When", value: (r) => r.createdAt.toISOString(), render: (r) => formatAgo(r.createdAt.toISOString()) },
+        ]}
+        rows={recent}
+        initialSort={{ key: "createdAt", desc: true }}
+      />
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admin-editable ad tag IDs (0.9, w5) — the alternative to env vars for a
+// `businessModel: "companies"` app (env can't differ per company).
+// ---------------------------------------------------------------------------
+
+const AD_TAG_FIELD_LABELS: Readonly<Record<AdTagField, string>> = {
+  metaPixelId: "Meta Pixel ID",
+  ga4MeasurementId: "GA4 Measurement ID",
+  googleAdsId: "Google Ads tag ID",
+  googleAdsPurchaseLabel: "Google Ads purchase conversion label",
+  tiktokPixelId: "TikTok Pixel ID",
+  pinterestTagId: "Pinterest Tag ID",
+};
+const AD_TAG_FIELD_PLACEHOLDERS: Readonly<Record<AdTagField, string>> = {
+  metaPixelId: "123456789012345",
+  ga4MeasurementId: "G-ABC123DEF4",
+  googleAdsId: "AW-123456789",
+  googleAdsPurchaseLabel: "AbCdEfGhIjKlMnOp",
+  tiktokPixelId: "C4ABCDEF12GHIJ34KLMN",
+  pinterestTagId: "123456789012345",
+};
+
+/**
+ * The admin-DB ad tag ID form: one field per platform, left blank meaning
+ * "use whatever the environment has" (`getAdTagIds`' fallback) — so clearing
+ * every field here is a plain, visible way back to env-only. Inline errors
+ * as the owner types (`adTagFieldErrors`, the SAME rule `saveAdTagIds`
+ * re-checks server-side); `onSave` does that save and should return its
+ * result so this form can show the server's own errors too, not just its
+ * own guess.
+ */
+export function AdTagSettingsForm({
+  values,
+  onChange,
+  onSave,
+  saving = false,
+  savedAt,
+  title = "Ad tag IDs",
+}: {
+  values: Readonly<Record<AdTagField, string>>;
+  onChange: (field: AdTagField, value: string) => void;
+  onSave: (values: Readonly<Record<AdTagField, string>>) => Promise<{ ok: boolean; errors: Partial<Record<AdTagField, string>> } | void>;
+  saving?: boolean;
+  /** An ISO timestamp from the last successful save, for "Saved just now" / "Saved 3 hours ago". */
+  savedAt?: string | null;
+  title?: ReactNode;
+}): ReactElement {
+  useStyles();
+  const [serverErrors, setServerErrors] = useState<Partial<Record<AdTagField, string>>>({});
+  const liveErrors = useMemo(() => adTagFieldErrors(values), [values]);
+  const errors = { ...liveErrors, ...serverErrors };
+  const submit = async () => {
+    const result = await onSave(values);
+    setServerErrors(result?.errors ?? {});
+  };
+  return (
+    <Panel
+      title={title}
+      subtitle="Leave a field blank to use the environment's ID instead. Saved IDs are re-checked here and again when they're used — a bad value never reaches an ad platform."
+      actions={
+        <button type="button" className="aim-btn aim-btn-primary" disabled={saving} onClick={() => void submit()}>
+          {saving ? "Saving…" : "Save"}
+        </button>
+      }
+    >
+      <div className="aim-form-grid">
+        {AD_TAG_FIELDS.map((field) => (
+          <label key={field} className="aim-field">
+            <span>{AD_TAG_FIELD_LABELS[field]}</span>
+            <input
+              type="text"
+              inputMode="text"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={AD_TAG_FIELD_PLACEHOLDERS[field]}
+              value={values[field]}
+              aria-invalid={errors[field] ? true : undefined}
+              onChange={(e) => {
+                setServerErrors((current) => ({ ...current, [field]: undefined }));
+                onChange(field, e.target.value);
+              }}
+            />
+            {errors[field] ? (
+              <span className="aim-tag aim-tag-bad" role="alert">
+                {errors[field]}
+              </span>
+            ) : null}
+          </label>
+        ))}
+      </div>
+      {savedAt ? <div className="aim-empty" style={{ textAlign: "left", padding: "10px 0 0" }}>Saved {formatAgo(savedAt)}.</div> : null}
     </Panel>
   );
 }

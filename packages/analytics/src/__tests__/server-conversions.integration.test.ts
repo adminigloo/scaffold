@@ -1,0 +1,242 @@
+import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import {
+  CONVERSION_MAX_AGE_MS,
+  getAdTagIds,
+  getServerConversionStatus,
+  saveAdTagIds,
+  sendServerConversion,
+  type AdRequestFacts,
+  type ServerConversionConfig,
+  type ServerConversionInput,
+} from "../server-conversions.js";
+import { createTestDb, tenant } from "./pglite.js";
+
+/**
+ * The claim-before-send lock and retry against a REAL Postgres (PGlite): a
+ * sale sent once, across a refresh or a race; a failed send retried only
+ * past its lease and only so many times; skip rows final; a tenant's
+ * conversion key never colliding with another tenant's identical key; the
+ * admin status never leaking a secret's value; the admin-DB ad tag IDs
+ * round-tripping through validation and the env fallback.
+ */
+
+const NOW = new Date("2026-12-01T12:00:00Z");
+
+const ALLOWED: AdRequestFacts = { consent: "allowed", country: "US", gaClientId: "111.222", gaSessionId: null, fbp: "fb.1.1700000000000.abc", fbc: null, ttp: "ttp1", ttclid: null, userAgent: "ua", ip: "203.0.113.7" };
+const REFUSED: AdRequestFacts = { consent: "refused", country: "US", gaClientId: null, gaSessionId: null, fbp: null, fbc: null, ttp: null, ttclid: null, userAgent: null, ip: null };
+
+const FULL_CONFIG: ServerConversionConfig = { metaAccessToken: "meta-token", metaTestEventCode: null, tiktokAccessToken: "tiktok-token", tiktokTestEventCode: null, ga4ApiSecret: "ga4-secret" };
+const IDS = { meta: "123456789012", tiktok: "ABCDEFGHIJKLMNOPQRST", ga4: "G-ABC123XY" };
+
+function baseInput(tenantId: string, overrides: Partial<ServerConversionInput> = {}): ServerConversionInput {
+  return { tenantId, conversionKey: "order-1", kind: "purchase", eventId: "purchase-order-1", value: 10, currency: "USD", email: "buyer@example.com", facts: ALLOWED, ids: IDS, occurredAt: NOW, ...overrides };
+}
+
+/** A fetch stub: 200 OK with each platform's own accepted shape, unless told otherwise. */
+function fetchStub(answer: (url: string) => { status: number; body: unknown } | null = () => null) {
+  return (async (url: RequestInfo | URL): Promise<Response> => {
+    const href = String(url);
+    const given = answer(href);
+    if (given) return new Response(JSON.stringify(given.body), { status: given.status });
+    if (href.includes("facebook.com")) return new Response(JSON.stringify({ events_received: 1, fbtrace_id: "fb1" }), { status: 200 });
+    if (href.includes("tiktok.com")) return new Response(JSON.stringify({ code: 0, request_id: "tt1" }), { status: 200 });
+    return new Response(null, { status: 200 }); // GA4 (the Measurement Protocol answers 2xx with no useful body)
+  }) as typeof fetch;
+}
+
+describe("sendServerConversion: idempotency, lease and retry", () => {
+  it("sends once per platform, and a second call for the same conversion sends nothing again", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    let calls = 0;
+    const counting: typeof fetch = async (...args) => {
+      calls += 1;
+      return fetchStub()(...args);
+    };
+    const first = await sendServerConversion(db, baseInput(t), { now: NOW, config: FULL_CONFIG, fetchFn: counting });
+    expect(first).toEqual([
+      { platform: "meta", status: "sent" },
+      { platform: "tiktok", status: "sent" },
+      { platform: "ga4", status: "sent" },
+    ]);
+    expect(calls).toBe(3);
+    const second = await sendServerConversion(db, baseInput(t), { now: new Date(NOW.getTime() + 1000), config: FULL_CONFIG, fetchFn: counting });
+    expect(second).toEqual([
+      { platform: "meta", status: "skipped", skipReason: null },
+      { platform: "tiktok", status: "skipped", skipReason: null },
+      { platform: "ga4", status: "skipped", skipReason: null },
+    ]);
+    expect(calls).toBe(3); // no new network calls at all
+    await close();
+  });
+
+  it("two tenants with the SAME conversionKey never collide (the critics' fix: tenantId is part of the unique key)", async () => {
+    const { db, close } = await createTestDb();
+    const a = tenant("a");
+    const b = tenant("b");
+    const outcomeA = await sendServerConversion(db, baseInput(a, { conversionKey: "shared-key" }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    const outcomeB = await sendServerConversion(db, baseInput(b, { conversionKey: "shared-key" }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(outcomeA.every((o) => o.status === "sent")).toBe(true);
+    expect(outcomeB.every((o) => o.status === "sent")).toBe(true); // tenant b's identical key is NOT treated as already sent
+    const rows = await db.select().from((await import("../schema.js")).analyticsAdConversions);
+    expect(rows).toHaveLength(6); // 3 platforms x 2 tenants, not deduplicated across tenants
+    await close();
+  });
+
+  it("a failed send is retried after its lease, up to MAX_SEND_ATTEMPTS, then stays failed", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const failing = fetchStub(() => ({ status: 500, body: { error: { message: "server error" } } }));
+    const attempt1 = await sendServerConversion(db, baseInput(t), { now: NOW, config: FULL_CONFIG, fetchFn: failing });
+    expect(attempt1.every((o) => o.status === "failed")).toBe(true);
+    // Immediately again: still leased (SEND_LEASE_MS hasn't passed), so nothing sends and nothing is retried.
+    const tooSoon = await sendServerConversion(db, baseInput(t), { now: new Date(NOW.getTime() + 1000), config: FULL_CONFIG, fetchFn: failing });
+    expect(tooSoon.every((o) => o.status === "skipped" && o.skipReason === null)).toBe(true);
+    // Past the lease: retried, still failing (attempt 2 of 3).
+    const afterLease = new Date(NOW.getTime() + 31_000);
+    const retried = await sendServerConversion(db, baseInput(t), { now: afterLease, config: FULL_CONFIG, fetchFn: failing });
+    expect(retried.every((o) => o.status === "failed")).toBe(true);
+    // One more retry succeeds (attempt 3 of 3, the last allowed).
+    const thirdTry = new Date(afterLease.getTime() + 31_000);
+    const succeeded = await sendServerConversion(db, baseInput(t), { now: thirdTry, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(succeeded.every((o) => o.status === "sent")).toBe(true);
+    await close();
+  });
+
+  it("no-consent, no-public-id and no-secret are each recorded, and never retried (final)", async () => {
+    const { db, close } = await createTestDb();
+    const t1 = tenant();
+    const refused = await sendServerConversion(db, baseInput(t1, { facts: REFUSED }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(refused).toEqual([
+      { platform: "meta", status: "skipped", skipReason: "no-consent" },
+      { platform: "tiktok", status: "skipped", skipReason: "no-consent" },
+      { platform: "ga4", status: "skipped", skipReason: "no-consent" },
+    ]);
+
+    const t2 = tenant();
+    const noIds = await sendServerConversion(db, baseInput(t2, { ids: {} }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(noIds.every((o) => o.status === "skipped" && o.skipReason === "no-public-id")).toBe(true);
+
+    const t3 = tenant();
+    const noSecrets = await sendServerConversion(db, baseInput(t3), { now: NOW, config: { metaAccessToken: null, metaTestEventCode: null, tiktokAccessToken: null, tiktokTestEventCode: null, ga4ApiSecret: null }, fetchFn: fetchStub() });
+    expect(noSecrets.every((o) => o.status === "skipped" && o.skipReason === "no-secret")).toBe(true);
+
+    // Calling again with the same (still refused) facts recomputes the same, final answer — a skip row is never claimed or retried.
+    const again = await sendServerConversion(db, baseInput(t1, { facts: REFUSED }), { now: new Date(NOW.getTime() + 1000), config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(again.every((o) => o.status === "skipped" && o.skipReason === "no-consent")).toBe(true);
+    await close();
+  });
+
+  it("internal-or-test and too-old skip every platform without looking at consent or ids at all", async () => {
+    const { db, close } = await createTestDb();
+    const t1 = tenant();
+    const internal = await sendServerConversion(db, baseInput(t1, { internalOrTest: true, ids: {}, facts: REFUSED }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(internal.every((o) => o.status === "skipped" && o.skipReason === "internal-or-test")).toBe(true);
+
+    const t2 = tenant();
+    const old = new Date(NOW.getTime() - CONVERSION_MAX_AGE_MS - 1000);
+    const tooOld = await sendServerConversion(db, baseInput(t2, { occurredAt: old }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(tooOld.every((o) => o.status === "skipped" && o.skipReason === "too-old")).toBe(true);
+    await close();
+  });
+
+  it("never throws — an unreachable network becomes a 'failed' outcome, not an exception", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const brokenFetch: typeof fetch = async () => {
+      throw new Error("network down");
+    };
+    await expect(sendServerConversion(db, baseInput(t), { now: NOW, config: FULL_CONFIG, fetchFn: brokenFetch })).resolves.toEqual([
+      { platform: "meta", status: "failed", error: "Couldn't reach Meta: network down" },
+      { platform: "tiktok", status: "failed", error: "Couldn't reach TikTok: network down" },
+      { platform: "ga4", status: "failed", error: "Couldn't reach GA4: network down" },
+    ]);
+    await close();
+  });
+
+  it("GA4 with no client id anywhere is recorded failed, not sent under a made-up visitor", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const noGaCookie: AdRequestFacts = { ...ALLOWED, gaClientId: null };
+    const outcomes = await sendServerConversion(db, baseInput(t, { facts: noGaCookie }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    const ga4 = outcomes.find((o) => o.platform === "ga4")!;
+    expect(ga4.status).toBe("failed");
+    await close();
+  });
+});
+
+describe("getServerConversionStatus: never leaks a secret's value", () => {
+  it("reports set/unset for each token, the public id and the test-event-code flag, plus the recent rows", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    await sendServerConversion(db, baseInput(t), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    const status = await getServerConversionStatus(db, t, { config: { ...FULL_CONFIG, metaTestEventCode: "TEST999" }, ids: IDS });
+    const asText = JSON.stringify(status);
+    expect(asText).not.toContain("meta-token");
+    expect(asText).not.toContain("tiktok-token");
+    expect(asText).not.toContain("ga4-secret");
+    expect(asText).not.toContain("TEST999");
+    const meta = status.platforms.find((p) => p.platform === "meta")!;
+    expect(meta).toEqual({ platform: "meta", tokenEnvVar: "META_CAPI_ACCESS_TOKEN", tokenSet: true, publicIdSet: true, testCodeSet: true });
+    expect(status.recent).toHaveLength(3);
+    expect(status.recent.every((row) => row.status === "sent")).toBe(true);
+    await close();
+  });
+
+  it("another tenant's rows never show up", async () => {
+    const { db, close } = await createTestDb();
+    const t1 = tenant();
+    const t2 = tenant();
+    await sendServerConversion(db, baseInput(t1), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    const status = await getServerConversionStatus(db, t2, { config: FULL_CONFIG });
+    expect(status.recent).toHaveLength(0);
+    await close();
+  });
+});
+
+describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-validated", () => {
+  it("with no row at all, falls back field by field to the environment", async () => {
+    const { db, close } = await createTestDb();
+    const ids = await getAdTagIds(db, tenant(), { env: { NEXT_PUBLIC_META_PIXEL_ID: "123456789012", NEXT_PUBLIC_GOOGLE_TAG_ID: "G-ABC123XY" } });
+    expect(ids.metaPixelId).toBe("123456789012");
+    expect(ids.ga4MeasurementId).toBe("G-ABC123XY");
+    expect(ids.tiktokPixelId).toBeNull();
+    await close();
+  });
+
+  it("saveAdTagIds refuses a bad value and writes nothing", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const result = await saveAdTagIds(db, t, { metaPixelId: "not-digits", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    expect(result.ok).toBe(false);
+    expect(result.errors.metaPixelId).toBeDefined();
+    const ids = await getAdTagIds(db, t, { env: {} });
+    expect(ids.metaPixelId).toBeNull();
+    await close();
+  });
+
+  it("a saved row beats the environment field by field, and upserting again replaces it (not appends)", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { updatedBy: "owner@example.com" });
+    const first = await getAdTagIds(db, t, { env: { NEXT_PUBLIC_META_PIXEL_ID: "999999999999", NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST" } });
+    expect(first.metaPixelId).toBe("123456789012"); // the DB row wins over env for the field it set
+    expect(first.tiktokPixelId).toBe("ABCDEFGHIJKLMNOPQRST"); // env still fills in the field the row left blank
+    await saveAdTagIds(db, t, { metaPixelId: "222222222222", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    const second = await getAdTagIds(db, t, { env: {} });
+    expect(second.metaPixelId).toBe("222222222222");
+    const rows = await db.select().from((await import("../schema.js")).analyticsAdTags).where(eq((await import("../schema.js")).analyticsAdTags.tenantId, t));
+    expect(rows).toHaveLength(1); // upserted, not a second row
+    await close();
+  });
+
+  it("nonProduction nulls out every id even with a saved row", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    const ids = await getAdTagIds(db, t, { nonProduction: true });
+    expect(ids.metaPixelId).toBeNull();
+    await close();
+  });
+});

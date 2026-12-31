@@ -61,10 +61,11 @@ describe("packages, overlays, versions and capabilities", () => {
     expect(packagesFor(answers({ includeSeo: true }))).toContain("@adminigloo/seo");
     expect(packagesFor(answers()).filter((name) => /\/(analytics|audience|seo)$/.test(name))).toEqual([]);
     const versions = packageVersions();
-    // The release lines (analytics 0.8: ./qr, printedQrPaths and fbclid read as social, create-app 0.49;
-    // audience 0.3: forgetTenant; seo 0.6: pricingPlanProduct, the IndexNow admin handler and ./testing's
-    // title and claims checks, create-app 0.49).
-    expect(versions.analytics).toMatch(/^0\.8\.\d+$/);
+    // The release lines (analytics 0.9: ./server-conversions, admin-editable
+    // ad tag IDs, create-app 0.5x; audience 0.3: forgetTenant; seo 0.6:
+    // pricingPlanProduct, the IndexNow admin handler and ./testing's title
+    // and claims checks, create-app 0.49).
+    expect(versions.analytics).toMatch(/^0\.9\.\d+$/);
     expect(versions.audience).toMatch(/^0\.3\.\d+$/);
     expect(versions.seo).toMatch(/^0\.6\.\d+$/);
   });

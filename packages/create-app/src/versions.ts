@@ -538,7 +538,13 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // src/qr.ts and the printedQrPaths beacon option; a bare fbclid read as
   // social, not paid (run analytics.reclassifySources once after upgrading);
   // the ad-choice cookie kept 400 days. Not in 0.7.x.
-  analytics: "0.8.2",
+  // 0.9.0: ./server-conversions (sendServerConversion, adRequestFacts,
+  // getServerConversionStatus) — Meta CAPI, TikTok Events and GA4 Measurement
+  // Protocol sends from the server, idempotent per (tenant, conversion,
+  // platform, event); admin-editable ad tag IDs (getAdTagIds/saveAdTagIds,
+  // AD_TAG_FIELD_RULES/toPublicAdIds from ./ads) for a companies-tenancy app.
+  // Not in 0.8.x.
+  analytics: "0.9.0",
   // 0.2.0: one audience per company (createAudiences), its company handlers
   // and route table, and the drop-in "leave these people out" panel.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
