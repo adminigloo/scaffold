@@ -1,5 +1,44 @@
 # create-adminigloo-app
 
+## 0.54.0
+
+### Minor Changes
+
+- 6ff3e41: LinkedIn is now scaffolded into every generated project's own files, not just available as a package import: `src/components/SiteAdTags.tsx`/`SiteAdTagsSlot.tsx` read `NEXT_PUBLIC_LINKEDIN_PARTNER_ID` beside Meta/Google/TikTok/Pinterest, `/privacy-choices` names LinkedIn once it's set, and `src/env.ts`/`.env.example` carry the var — all under the existing `--ads` flag, no marketing pro required, same contract as every other platform's base pixel.
+  
+  With `--marketing-pro`: `src/server/marketing-pro.ts`'s `sendSiteConversion` now also sends LinkedIn's per-kind conversion ids through `sendServerConversion`; `app/api/cron/ad-spend` now runs `runLinkedInAdSpendImport` beside Meta's, cleanly inert until `LINKEDIN_AD_ACCOUNT_ID`/`LINKEDIN_MARKETING_ACCESS_TOKEN` are set **and** LinkedIn has approved this app's reporting access (no fixed timeline in LinkedIn's own docs — `recordManualAdSpend`'s platform list grows to include `"linkedin"` so the admin's manual-entry form covers the gap until then); `/admin/marketing`'s ad-tag form gains LinkedIn's Partner ID and SIX conversion-rule-id fields (from the package's own `<AdTagSettingsForm>` — see the correction paragraph below for why six, not three), and its Ad Spend panel now also shows LinkedIn's import status (`<AdSpendPanel linkedinStatus>`) beside Meta's. `src/env.ts`/`.env.example` gain `LINKEDIN_CAPI_ACCESS_TOKEN` (no test-event-code equivalent exists for LinkedIn), the three `NEXT_PUBLIC_LINKEDIN_*_CONVERSION_ID` vars, and three more server-only `LINKEDIN_*_CAPI_CONVERSION_ID` vars, all optional.
+  
+  **The server-side LinkedIn send uses the Conversions API's own ids.** `sendSiteConversion` passes `toLinkedInCapiConversions(ids)` (imported from `./server-conversions`) as `ServerConversionIds.linkedin`, never the Insight Tag's `toLinkedInConversions`: LinkedIn needs a separate conversion rule per data source (see the `@adminigloo/analytics` changeset). The admin form has three "(Conversions API)" fields for them, and the three `LINKEDIN_*_CAPI_CONVERSION_ID` env vars above are their env fallback. `src/legal.ts`'s "Ad tags and your choice" paragraph now names both choice cookies, `kit_ads` and `kit_ads_auto`.
+  
+  `src/legal.ts` (the generated privacy/terms record) now names LinkedIn in its ad-tags subprocessor row (gated on `--ads`, wording grows with marketing pro's server-side copy the same way Meta's/TikTok's already do) and gains a "LinkedIn (ad spend import)" row (gated on `--marketing-pro`) — the generator keeps the policy accurate about what the code actually does, the same rule it already applies to the other four platforms.
+  
+  New `upgrade-notes.ts` entry (crossing 0.54.0) tells an upgrading project what to run — `node_modules/@adminigloo/analytics/sql/upgrade-0.9-to-0.10.sql` before the code reading it deploys — and repeats the LinkedIn reporting-access approval caveat so nobody mistakes the ad-spend cron's clean no-op for a bug.
+  
+  `.claude/skills/add-marketing/SKILL.md` now walks LinkedIn as the fifth (and last) platform in its owner-handoff sequence, and names its two LinkedIn-specific "not independently verified" caveats in the finish report.
+  
+  Depends on the `@adminigloo/analytics` minor in this same release (LinkedIn's `./ads`, `./server-conversions` and `./ad-spend` additions) and the sibling changeset moving `PACKAGE_VERSIONS.analytics` to `0.10.0`.
+- 6ff3e41: `PACKAGE_VERSIONS.analytics` moves to `0.10.0` (LinkedIn added throughout marketing-pro's ad stack: the Insight Tag, a Conversions API send, ad spend import, and admin-editable ids) — a generated project now resolves the release carrying `linkedinConversions`/`toLinkedInConversions`, the LinkedIn platform in `sendServerConversion`, and `runLinkedInAdSpendImport`, instead of the previous minor's range excluding it.
+
+### Patch Changes
+
+- 6ff3e41: marketing-pro fixes from the private kit's 0.9.1–0.9.3:
+  
+  - **Ad link tags:** double-encoded ones ("Utah+Deck+-+...", "Advantage%2B") are stored as their names. Some in-app browsers send them that way.
+  - **Server-safe helpers:** AD_TAG_FIELDS and the ad-tag validators now come from `./server-conversions`. `./ads` is a client entry.
+  - **Meta pixel:** automatic setup is off (`autoConfig` false).
+  - **Meta Conversions API:**
+    - every send needs `sourceUrl` and always carries the visitor's user agent;
+    - the IP address and hashed email stay behind `sendHashedEmail`;
+    - the token travels in the POST body;
+    - Graph API v25.0.
+  - **GA4 server copy:** sent only for a purchase with a transaction id, or when `webhookOnly` is set, so it never double counts the browser's own copy.
+  - **Consent:** `<AdTags>` records its automatic US allow in the `kit_ads_auto` cookie. `adRequestFacts` treats only that cookie or an explicit "granted" as allowed. List `kit_ads_auto` in your privacy page's cookie list.
+  - **Ad tag IDs:** `getAdTagIds` falls back to env only for the platform's own site tenant, or with `envFallback: true`.
+  - **Exports:** `./ad-platforms` is a real export now.
+  - **Manual ad spend:** a date that doesn't exist on the calendar ("2027-02-30") is refused.
+  - **create-app conversion route:** it accepts only `{kind, eventId}`, looks up a real paid order, and refuses sign_up/lead. A lead's server copy belongs in the sign-up server action.
+  - **Doctor:** it reads the privacy page.
+
 ## 0.53.0
 
 ### Minor Changes
