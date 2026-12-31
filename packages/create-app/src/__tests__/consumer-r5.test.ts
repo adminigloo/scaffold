@@ -208,11 +208,13 @@ describe("each person's own emails: what they do", () => {
     expect(notes).toContain("proxy.ts.new");
     // Past 0.40 nothing about its digests is said again (later releases have notes of their own).
     expect(upgradeNotesFor(CONSUMER, "0.40.0").join("\n")).not.toContain("digest_sends");
-    // A project already on the newest release that has a note for it (0.53.1: the Meta pixel's
-    // automatic advanced matching, for a project running ad tags) is told nothing.
-    expect(upgradeNotesFor(CONSUMER, "0.53.1")).toEqual([]);
-    // One on 0.50 running ad tags hears only about the Meta switch.
-    expect(upgradeNotesFor(CONSUMER, "0.50.0").join(" ")).toMatch(/automatic advanced matching/i);
+    // A project already on the newest release that has notes (0.54.0) is told nothing.
+    expect(upgradeNotesFor(CONSUMER, "0.54.0")).toEqual([]);
+    // One on 0.50 running ad tags (--ads, not --marketing-pro) hears about 0.54's LinkedIn ad tag and the Meta switch, nothing else.
+    const from050 = upgradeNotesFor(CONSUMER, "0.50.0");
+    expect(from050).toHaveLength(2);
+    expect(from050.join(" ")).toContain("NEXT_PUBLIC_LINKEDIN_PARTNER_ID");
+    expect(from050.join(" ")).toMatch(/automatic advanced matching/i);
     // One on 0.49 is told about the (site) layout's new slot, and nothing older.
     expect(upgradeNotesFor(CONSUMER, "0.49.0").join(" ")).toContain("SiteAssistantSlot.tsx");
     expect(upgradeNotesFor(CONSUMER, "0.49.0").join(" ")).not.toContain("force-dynamic");

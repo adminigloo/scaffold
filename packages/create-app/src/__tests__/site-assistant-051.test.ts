@@ -19,7 +19,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { capabilitiesFor, DEFAULT_ANSWERS, packagesFor, type Answers } from "../answers.js";
+import { adsOn, capabilitiesFor, DEFAULT_ANSWERS, packagesFor, type Answers } from "../answers.js";
 import { planEmit, type EmitPlan } from "../emit.js";
 import { chatBooking, withBookableCard, withBookingIntro, withBookingLines, withQuickBook } from "../site-assistant-emit.js";
 import { upgradeNotesFor } from "../upgrade-notes.js";
@@ -80,12 +80,20 @@ const BOOKING_CHANGES = [
 // ever asked for `--marketing-pro`. No other file moves.
 const NEW_ANSWER_CHANGES = ["SCAFFOLD.md", "adminigloo.json"];
 
+// create-app 0.54 (analytics 0.10): LinkedIn joins the ad tags every
+// `adsOn` project already has — its Partner ID is now read and named beside
+// Meta/Google/TikTok/Pinterest's, so every file that already carried those
+// four platforms' ids carries LinkedIn's too. Only "companies-marketing" of
+// these three fixtures has `adsOn` (it alone has `--marketing`).
+const LINKEDIN_AD_TAG_CHANGES = [".env.example", ".env.local", "app/(site)/privacy-choices/page.tsx", "src/components/SiteAdTags.tsx", "src/components/SiteAdTagsSlot.tsx", "src/env.ts", "src/legal.ts"];
+
 describe("--site-assistant without in-chat booking: 0.50.0's project, byte for byte", () => {
   for (const name of ["single", "companies-marketing", "companies-booking"]) {
-    it(`${name}: every file's digest is 0.50.0's (pins, random secrets and the new marketing-pro answer row masked)`, async () => {
+    it(`${name}: every file's digest is 0.50.0's (pins, random secrets, the new marketing-pro answer row and LinkedIn's ad-tag id masked)`, async () => {
       const p = await plan(name);
       expect(chatBooking(DIGESTED[name]!)).toBe(false);
-      expect(moved(at050(name), digestOf(p))).toEqual(NEW_ANSWER_CHANGES);
+      const expected = adsOn(DIGESTED[name]!) ? [...NEW_ANSWER_CHANGES, ...LINKEDIN_AD_TAG_CHANGES].sort() : NEW_ANSWER_CHANGES;
+      expect(moved(at050(name), digestOf(p))).toEqual(expected);
     });
   }
 

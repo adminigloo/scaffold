@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as ads from "../ads.js";
 import { adRuleFor as sharedAdRuleFor, AD_CHOICE_COOKIE as SHARED_COOKIE, adEventId as sharedEventId } from "../ad-shared.js";
-import { AD_TAG_FIELD_RULES, adTagFieldErrors, NO_AD_TAG_IDS, toGoogleAdsConversions, toPublicAdIds } from "../ad-tags.js";
+import { AD_TAG_FIELD_RULES, adTagFieldErrors, NO_AD_TAG_IDS, toGoogleAdsConversions, toLinkedInCapiConversions, toLinkedInConversions, toPublicAdIds } from "../ad-tags.js";
 import {
   AD_AUTO_ALLOW_COOKIE,
   AD_CHOICE_COOKIE,
@@ -11,6 +11,7 @@ import {
   adRuleFor,
   ANALYTICS_PLATFORM_SITE,
   buildGa4Payload,
+  buildLinkedInPayload,
   buildMetaPayload,
   buildTikTokPayload,
   clientIp,
@@ -25,9 +26,11 @@ import {
   hashEmail,
   META_API_VERSION,
   metaEventsUrl,
+  linkedinConversionUrn,
   parseCookieHeader,
   platformSkipReason,
   readGa4Response,
+  readLinkedInResponse,
   readMetaResponse,
   readTikTokResponse,
   sha256Hex,
@@ -132,7 +135,7 @@ describe("adRequestFacts: the consent matrix", () => {
     const facts = adRequestFacts(
       headers({ cookie: "kit_ads=denied; _fbp=fb.1.1700000000000.123", "user-agent": "test-agent", "x-forwarded-for": "203.0.113.9", "x-vercel-ip-country": "US" }),
     );
-    expect(facts).toEqual({ consent: "refused", country: "US", gaClientId: null, gaSessionId: null, fbp: null, fbc: null, ttp: null, ttclid: null, userAgent: null, ip: null });
+    expect(facts).toEqual({ consent: "refused", country: "US", gaClientId: null, gaSessionId: null, fbp: null, fbc: null, ttp: null, ttclid: null, liFatId: null, userAgent: null, ip: null });
   });
 
   it("reads the GA4 session id from the _ga_<measurement id> cookie once allowed", () => {
@@ -143,6 +146,11 @@ describe("adRequestFacts: the consent matrix", () => {
   it("ignores a tampered ad cookie (not shaped like one) rather than forwarding it", () => {
     const facts = adRequestFacts(headers({ cookie: "kit_ads=granted; _fbp=not-fb-shaped; _fbc=fb.1.bad", "x-vercel-ip-country": "US" }));
     expect(facts.fbp).toBeNull();
+  });
+
+  it("reads LinkedIn's li_fat_id click-id cookie once allowed — the Insight Tag's own cookie, unlike ttclid above", () => {
+    const facts = adRequestFacts(headers({ cookie: "kit_ads=granted; li_fat_id=AT-some-click-id", "x-vercel-ip-country": "US" }));
+    expect(facts.liFatId).toBe("AT-some-click-id");
   });
 });
 
@@ -229,7 +237,19 @@ describe("skip reasons", () => {
   });
 });
 
-const BASE_FACTS: AdRequestFacts = { consent: "allowed", country: "US", gaClientId: null, gaSessionId: null, fbp: "fb.1.1700000000000.abc", fbc: null, ttp: "ttp-value", ttclid: null, userAgent: "ua", ip: "203.0.113.7" };
+const BASE_FACTS: AdRequestFacts = {
+  consent: "allowed",
+  country: "US",
+  gaClientId: null,
+  gaSessionId: null,
+  fbp: "fb.1.1700000000000.abc",
+  fbc: null,
+  ttp: "ttp-value",
+  ttclid: null,
+  liFatId: "AT-li-fat-id-value",
+  userAgent: "ua",
+  ip: "203.0.113.7",
+};
 
 // sendHashedEmail: true by default so the existing "the email is hashed" tests below keep testing
 // that path; the opt-in-off behavior (the actual 0.9 default) gets its own describe block further down.
@@ -244,7 +264,7 @@ function input(overrides: Partial<ServerConversionInput> = {}): ServerConversion
     email: "Hiker@Example.com",
     sendHashedEmail: true,
     facts: BASE_FACTS,
-    ids: { meta: "123456789012", tiktok: "ABCDEFGHIJKLMNOP", ga4: "G-ABC123" },
+    ids: { meta: "123456789012", tiktok: "ABCDEFGHIJKLMNOP", ga4: "G-ABC123", linkedin: { purchase: "104012", sign_up: "104013", lead: "104014" } },
     ...overrides,
   };
 }
@@ -294,8 +314,32 @@ describe("payload builders (pure)", () => {
     expect((event.properties as Record<string, unknown>).value).toBe(42.5);
   });
 
+  it("buildLinkedInPayload: eventId matches, conversion is the urn for the given conversion id, conversionHappenedAt is milliseconds, amount is a string, li_fat_id and the hashed email both ride in userIds", () => {
+    const body = buildLinkedInPayload(input(), "104012", { now: NOW }) as Record<string, unknown>;
+    expect(body.conversion).toBe(linkedinConversionUrn("104012"));
+    expect(body.conversion).toBe("urn:lla:llaPartnerConversion:104012");
+    expect(body.eventId).toBe("purchase-order-1");
+    expect(body.conversionHappenedAt).toBe(eventTimeSeconds(NOW, NOW) * 1000);
+    expect(body.conversionValue).toEqual({ currencyCode: "USD", amount: "42.50" });
+    const userIds = (body.user as { userIds: Array<Record<string, string>> }).userIds;
+    expect(userIds).toContainEqual({ idType: "SHA256_EMAIL", idValue: hashEmail("Hiker@Example.com") });
+    expect(userIds).toContainEqual({ idType: "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID", idValue: "AT-li-fat-id-value" });
+    expect(JSON.stringify(body)).not.toContain("Hiker@Example.com");
+  });
+
+  it("buildLinkedInPayload is null when there is no user identifier at all to send (LinkedIn would otherwise reject it)", () => {
+    const i = input({ sendHashedEmail: false, email: null, facts: { ...BASE_FACTS, liFatId: null } });
+    expect(buildLinkedInPayload(i, "104012", { now: NOW })).toBeNull();
+  });
+
+  it("buildLinkedInPayload sends li_fat_id even with no money (a lead/sign-up with no value)", () => {
+    const body = buildLinkedInPayload(input({ value: null, sendHashedEmail: false }), "104013", { now: NOW }) as Record<string, unknown>;
+    expect(body.conversionValue).toBeUndefined();
+    expect((body.user as { userIds: Array<Record<string, string>> }).userIds).toContainEqual({ idType: "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID", idValue: "AT-li-fat-id-value" });
+  });
+
   describe("hashed email is opt-in (0.9): default off, a per-tenant switch, a per-call override that only narrows", () => {
-    it("with no sendHashedEmail at all (the real default), neither platform's payload carries em/email or ip — fbp/fbc/ttp/ttclid still do, and Meta's client_user_agent ALWAYS does (0.9.3: Meta requires it for a website event, unlike ip/em)", () => {
+    it("with no sendHashedEmail at all (the real default), no platform's payload carries em/email or ip — fbp/fbc/ttp/ttclid/li_fat_id still do, and Meta's client_user_agent ALWAYS does (0.9.3: Meta requires it for a website event, unlike ip/em)", () => {
       const i = input({ sendHashedEmail: undefined });
       const meta = (buildMetaPayload(i, { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
       const metaUser = meta.user_data as Record<string, unknown>;
@@ -310,6 +354,11 @@ describe("payload builders (pure)", () => {
       // TikTok's own payload is unaffected by 0.9.3 — only Meta's client_user_agent changed.
       expect(tiktokUser.user_agent).toBeUndefined();
       expect(tiktokUser.ttp).toBe("ttp-value");
+      const linkedin = buildLinkedInPayload(i, "104012", { now: NOW }) as Record<string, unknown>;
+      const linkedinUserIds = (linkedin.user as { userIds: Array<Record<string, string>> }).userIds;
+      expect(linkedinUserIds.find((u) => u.idType === "SHA256_EMAIL")).toBeUndefined();
+      expect(linkedinUserIds.find((u) => u.idType === "PLAINTEXT_IP_ADDRESS")).toBeUndefined();
+      expect(linkedinUserIds).toContainEqual({ idType: "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID", idValue: "AT-li-fat-id-value" });
     });
 
     it("sendHashedEmail: false behaves exactly like leaving it unset", () => {
@@ -327,6 +376,8 @@ describe("payload builders (pure)", () => {
       expect(metaUser.client_user_agent).toBe("ua");
       const tiktok = (buildTikTokPayload(i, "PIXEL123", { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
       expect((tiktok.user as Record<string, unknown>).email).toBeUndefined();
+      const linkedin = buildLinkedInPayload(i, "104012", { now: NOW }) as Record<string, unknown>;
+      expect((linkedin.user as { userIds: Array<Record<string, string>> }).userIds.find((u) => u.idType === "SHA256_EMAIL")).toBeUndefined();
     });
 
     it("sendHashedEmail: true with no usable email sends no em, but still allows ip/user agent (matching is allowed, there's just nothing to hash)", () => {
@@ -336,6 +387,8 @@ describe("payload builders (pure)", () => {
       expect(metaUser.em).toBeUndefined();
       expect(metaUser.client_ip_address).toBe("203.0.113.7");
       expect(metaUser.client_user_agent).toBe("ua");
+      const linkedin = buildLinkedInPayload(i, "104012", { now: NOW }) as Record<string, unknown>;
+      expect((linkedin.user as { userIds: Array<Record<string, string>> }).userIds).toContainEqual({ idType: "PLAINTEXT_IP_ADDRESS", idValue: "203.0.113.7" });
     });
   });
 
@@ -388,12 +441,30 @@ describe("reading the platforms' answers", () => {
     expect(failed.ok).toBe(false);
     expect((failed as { error: string }).error).toContain("Forbidden");
   });
+
+  it("readLinkedInResponse: 2xx (201 Created) is accepted with no receipt, a REST.li error body names the message and code", () => {
+    expect(readLinkedInResponse(201, null)).toEqual({ ok: true, receipt: {} });
+    const failed = readLinkedInResponse(422, { message: "field is required but not found", serviceErrorCode: 123 });
+    expect(failed.ok).toBe(false);
+    expect((failed as { error: string }).error).toContain("field is required but not found");
+    expect(readLinkedInResponse(400, null).ok).toBe(false);
+  });
 });
 
 describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
   it("AD_TAG_FIELD_RULES is reachable identically from ./ads and ./server-conversions' import", () => {
     expect(ads.AD_TAG_FIELD_RULES).toBe(AD_TAG_FIELD_RULES);
   });
+
+  const NO_LINKEDIN = {
+    linkedinPartnerId: "",
+    linkedinPurchaseConversionId: "",
+    linkedinSignUpConversionId: "",
+    linkedinLeadConversionId: "",
+    linkedinPurchaseCapiConversionId: "",
+    linkedinSignUpCapiConversionId: "",
+    linkedinLeadCapiConversionId: "",
+  };
 
   it("adTagFieldErrors flags a bad shape with a plain-words message, and a purchase label with no Google Ads id", () => {
     const errors = adTagFieldErrors({
@@ -405,6 +476,7 @@ describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
       googleAdsLeadLabel: "",
       tiktokPixelId: "",
       pinterestTagId: "",
+      ...NO_LINKEDIN,
     });
     expect(errors.metaPixelId).toMatch(/8 to 20 numbers/);
     expect(errors.googleAdsPurchaseLabel).toMatch(/Add the Google Ads tag ID/);
@@ -420,6 +492,7 @@ describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
       googleAdsLeadLabel: "",
       tiktokPixelId: "",
       pinterestTagId: "",
+      ...NO_LINKEDIN,
     });
     expect(signUpOnly.googleAdsSignUpLabel).toMatch(/Add the Google Ads tag ID/);
     const leadOnly = adTagFieldErrors({
@@ -431,6 +504,7 @@ describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
       googleAdsLeadLabel: "a-lead-label",
       tiktokPixelId: "",
       pinterestTagId: "",
+      ...NO_LINKEDIN,
     });
     expect(leadOnly.googleAdsLeadLabel).toMatch(/Add the Google Ads tag ID/);
     // All three beside the Ads id: no error on any of them.
@@ -444,13 +518,76 @@ describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
         googleAdsLeadLabel: "a-lead-label",
         tiktokPixelId: "",
         pinterestTagId: "",
+        ...NO_LINKEDIN,
+      }),
+    ).toEqual({});
+  });
+
+  it("adTagFieldErrors flags the same 'needs the Partner ID' error for any LinkedIn conversion id on its own, and clears once the Partner ID is set", () => {
+    const purchaseOnly = adTagFieldErrors({
+      metaPixelId: "",
+      ga4MeasurementId: "",
+      googleAdsId: "",
+      googleAdsPurchaseLabel: "",
+      googleAdsSignUpLabel: "",
+      googleAdsLeadLabel: "",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+      linkedinPartnerId: "",
+      linkedinPurchaseConversionId: "104012",
+      linkedinSignUpConversionId: "",
+      linkedinLeadConversionId: "",
+      linkedinPurchaseCapiConversionId: "",
+      linkedinSignUpCapiConversionId: "",
+      linkedinLeadCapiConversionId: "",
+    });
+    expect(purchaseOnly.linkedinPurchaseConversionId).toMatch(/Add the LinkedIn Partner ID/);
+    expect(
+      adTagFieldErrors({
+        metaPixelId: "",
+        ga4MeasurementId: "",
+        googleAdsId: "",
+        googleAdsPurchaseLabel: "",
+        googleAdsSignUpLabel: "",
+        googleAdsLeadLabel: "",
+        tiktokPixelId: "",
+        pinterestTagId: "",
+        linkedinPartnerId: "123456",
+        linkedinPurchaseConversionId: "104012",
+        linkedinSignUpConversionId: "104013",
+        linkedinLeadConversionId: "104014",
+        linkedinPurchaseCapiConversionId: "",
+        linkedinSignUpCapiConversionId: "",
+        linkedinLeadCapiConversionId: "",
+      }),
+    ).toEqual({});
+  });
+
+  it("adTagFieldErrors flags no 'needs the Partner ID' error for a Conversions API conversion id on its own — unlike the Insight Tag ids above, it needs no Partner ID beside it", () => {
+    expect(
+      adTagFieldErrors({
+        metaPixelId: "",
+        ga4MeasurementId: "",
+        googleAdsId: "",
+        googleAdsPurchaseLabel: "",
+        googleAdsSignUpLabel: "",
+        googleAdsLeadLabel: "",
+        tiktokPixelId: "",
+        pinterestTagId: "",
+        linkedinPartnerId: "",
+        linkedinPurchaseConversionId: "",
+        linkedinSignUpConversionId: "",
+        linkedinLeadConversionId: "",
+        linkedinPurchaseCapiConversionId: "104015",
+        linkedinSignUpCapiConversionId: "",
+        linkedinLeadCapiConversionId: "",
       }),
     ).toEqual({});
   });
 
   it("adTagFieldErrors is empty for every field left blank, or correctly shaped", () => {
     expect(
-      adTagFieldErrors({ metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" }),
+      adTagFieldErrors({ metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", ...NO_LINKEDIN }),
     ).toEqual({});
     expect(
       adTagFieldErrors({
@@ -462,12 +599,19 @@ describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
         googleAdsLeadLabel: "ghi-789_RST",
         tiktokPixelId: "ABCDEFGHIJKLMNOPQRST",
         pinterestTagId: "123456789012",
+        linkedinPartnerId: "123456",
+        linkedinPurchaseConversionId: "104012",
+        linkedinSignUpConversionId: "104013",
+        linkedinLeadConversionId: "104014",
+        linkedinPurchaseCapiConversionId: "104015",
+        linkedinSignUpCapiConversionId: "104016",
+        linkedinLeadCapiConversionId: "104017",
       }),
     ).toEqual({});
   });
 
   it("toPublicAdIds: off when disabled, or non-production, and drops a value that doesn't match its own rule even if the db stored it", () => {
-    const base = { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" };
+    const base = { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", ...NO_LINKEDIN };
     expect(toPublicAdIds({ enabled: false, ...base }, { nonProduction: false })).toEqual(NO_AD_TAG_IDS);
     expect(toPublicAdIds({ enabled: true, ...base }, { nonProduction: true })).toEqual(NO_AD_TAG_IDS);
     const tampered = toPublicAdIds({ enabled: true, ...base, metaPixelId: "not-digits" }, { nonProduction: false });
@@ -486,6 +630,7 @@ describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
         googleAdsLeadLabel: "ghi-789_RST",
         tiktokPixelId: "",
         pinterestTagId: "",
+        ...NO_LINKEDIN,
       },
       { nonProduction: false },
     );
@@ -506,12 +651,65 @@ describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
         googleAdsLeadLabel: "ghi-789_RST",
         tiktokPixelId: "",
         pinterestTagId: "",
+        ...NO_LINKEDIN,
       },
       { nonProduction: false },
     );
     expect(ids.googleAdsPurchaseLabel).toBe("abc-123_XYZ");
     expect(ids.googleAdsSignUpLabel).toBe("def-456_UVW");
     expect(ids.googleAdsLeadLabel).toBe("ghi-789_RST");
+  });
+
+  it("toPublicAdIds drops every LinkedIn Insight Tag conversion id when there is no Partner ID, and keeps them all beside one", () => {
+    const base = {
+      metaPixelId: "",
+      ga4MeasurementId: "",
+      googleAdsId: "",
+      googleAdsPurchaseLabel: "",
+      googleAdsSignUpLabel: "",
+      googleAdsLeadLabel: "",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+      linkedinPurchaseCapiConversionId: "",
+      linkedinSignUpCapiConversionId: "",
+      linkedinLeadCapiConversionId: "",
+    };
+    const withoutPartnerId = toPublicAdIds(
+      { enabled: true, ...base, linkedinPartnerId: "", linkedinPurchaseConversionId: "104012", linkedinSignUpConversionId: "104013", linkedinLeadConversionId: "104014" },
+      { nonProduction: false },
+    );
+    expect(withoutPartnerId.linkedinPurchaseConversionId).toBeNull();
+    expect(withoutPartnerId.linkedinSignUpConversionId).toBeNull();
+    expect(withoutPartnerId.linkedinLeadConversionId).toBeNull();
+    const withPartnerId = toPublicAdIds(
+      { enabled: true, ...base, linkedinPartnerId: "123456", linkedinPurchaseConversionId: "104012", linkedinSignUpConversionId: "104013", linkedinLeadConversionId: "104014" },
+      { nonProduction: false },
+    );
+    expect(withPartnerId.linkedinPartnerId).toBe("123456");
+    expect(withPartnerId.linkedinPurchaseConversionId).toBe("104012");
+    expect(withPartnerId.linkedinSignUpConversionId).toBe("104013");
+    expect(withPartnerId.linkedinLeadConversionId).toBe("104014");
+  });
+
+  it("toPublicAdIds keeps the LinkedIn Conversions API ids with NO Partner ID at all — unlike the Insight Tag ids above, the server send doesn't need one", () => {
+    const base = { metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", linkedinPartnerId: "" };
+    const ids = toPublicAdIds(
+      {
+        enabled: true,
+        ...base,
+        linkedinPurchaseConversionId: "",
+        linkedinSignUpConversionId: "",
+        linkedinLeadConversionId: "",
+        linkedinPurchaseCapiConversionId: "104015",
+        linkedinSignUpCapiConversionId: "104016",
+        linkedinLeadCapiConversionId: "104017",
+      },
+      { nonProduction: false },
+    );
+    expect(ids.linkedinPartnerId).toBeNull();
+    expect(ids.linkedinPurchaseCapiConversionId).toBe("104015");
+    expect(ids.linkedinSignUpCapiConversionId).toBe("104016");
+    expect(ids.linkedinLeadCapiConversionId).toBe("104017");
   });
 });
 
@@ -528,8 +726,40 @@ describe("toGoogleAdsConversions: the public ID set -> <AdTags googleConversions
   });
 });
 
+describe("toLinkedInConversions: the public ID set -> <AdTags linkedinConversions> — the Insight Tag's OWN ids, never ServerConversionIds.linkedin", () => {
+  it("builds one id per kind that has its own conversion rule id, keyed by AdConversionKind — no combining with the partner id, unlike Google Ads' label", () => {
+    expect(
+      toLinkedInConversions({ linkedinPartnerId: "123456", linkedinPurchaseConversionId: "104012", linkedinSignUpConversionId: "104013", linkedinLeadConversionId: "104014" }),
+    ).toEqual({ purchase: "104012", sign_up: "104013", lead: "104014" });
+  });
+
+  it("leaves a kind out entirely when its own id is null, and returns nothing at all with no partner id", () => {
+    expect(toLinkedInConversions({ linkedinPartnerId: "123456", linkedinPurchaseConversionId: "104012", linkedinSignUpConversionId: null, linkedinLeadConversionId: null })).toEqual({ purchase: "104012" });
+    expect(toLinkedInConversions({ linkedinPartnerId: null, linkedinPurchaseConversionId: "104012", linkedinSignUpConversionId: "104013", linkedinLeadConversionId: "104014" })).toEqual({});
+  });
+});
+
+describe("toLinkedInCapiConversions: the public ID set -> ServerConversionIds.linkedin — the Conversions API's OWN ids, a SEPARATE set of rules from toLinkedInConversions' above", () => {
+  it("builds one id per kind that has its own CAPI conversion rule id, keyed by AdConversionKind", () => {
+    expect(
+      toLinkedInCapiConversions({ linkedinPurchaseCapiConversionId: "104015", linkedinSignUpCapiConversionId: "104016", linkedinLeadCapiConversionId: "104017" }),
+    ).toEqual({ purchase: "104015", sign_up: "104016", lead: "104017" });
+  });
+
+  it("leaves a kind out entirely when its own id is null, and needs no partner id at all — unlike toLinkedInConversions", () => {
+    expect(toLinkedInCapiConversions({ linkedinPurchaseCapiConversionId: "104015", linkedinSignUpCapiConversionId: null, linkedinLeadCapiConversionId: null })).toEqual({ purchase: "104015" });
+    expect(toLinkedInCapiConversions({ linkedinPurchaseCapiConversionId: null, linkedinSignUpCapiConversionId: null, linkedinLeadCapiConversionId: null })).toEqual({});
+  });
+
+  it("never collides with toLinkedInConversions' ids — the two take DIFFERENT fields, even when both are set to different values for the same kind", () => {
+    const browserIds = toLinkedInConversions({ linkedinPartnerId: "123456", linkedinPurchaseConversionId: "104012", linkedinSignUpConversionId: "104013", linkedinLeadConversionId: "104014" });
+    const serverIds = toLinkedInCapiConversions({ linkedinPurchaseCapiConversionId: "104015", linkedinSignUpCapiConversionId: "104016", linkedinLeadCapiConversionId: "104017" });
+    expect(browserIds.purchase).not.toBe(serverIds.purchase);
+  });
+});
+
 describe("envAdTagIds: the NEXT_PUBLIC_* fallback", () => {
-  it("splits the combined google tag prop into its GA4 and Google Ads halves, and reads the three Google Ads conversion labels", () => {
+  it("splits the combined google tag prop into its GA4 and Google Ads halves, and reads the three Google Ads conversion labels, plus LinkedIn's partner id and three conversion ids", () => {
     const ids = envAdTagIds({
       NEXT_PUBLIC_META_PIXEL_ID: "123456789012",
       NEXT_PUBLIC_GOOGLE_TAG_ID: "AW-123456789,G-ABC123XYZ",
@@ -538,6 +768,13 @@ describe("envAdTagIds: the NEXT_PUBLIC_* fallback", () => {
       NEXT_PUBLIC_GOOGLE_ADS_LEAD_LABEL: "MnOpQr",
       NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST",
       NEXT_PUBLIC_PINTEREST_TAG_ID: "123456789012",
+      NEXT_PUBLIC_LINKEDIN_PARTNER_ID: "123456",
+      NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID: "104012",
+      NEXT_PUBLIC_LINKEDIN_SIGN_UP_CONVERSION_ID: "104013",
+      NEXT_PUBLIC_LINKEDIN_LEAD_CONVERSION_ID: "104014",
+      LINKEDIN_PURCHASE_CAPI_CONVERSION_ID: "104015",
+      LINKEDIN_SIGN_UP_CAPI_CONVERSION_ID: "104016",
+      LINKEDIN_LEAD_CAPI_CONVERSION_ID: "104017",
     });
     expect(ids.metaPixelId).toBe("123456789012");
     expect(ids.ga4MeasurementId).toBe("G-ABC123XYZ");
@@ -547,6 +784,21 @@ describe("envAdTagIds: the NEXT_PUBLIC_* fallback", () => {
     expect(ids.googleAdsLeadLabel).toBe("MnOpQr");
     expect(ids.tiktokPixelId).toBe("ABCDEFGHIJKLMNOPQRST");
     expect(ids.pinterestTagId).toBe("123456789012");
+    expect(ids.linkedinPartnerId).toBe("123456");
+    expect(ids.linkedinPurchaseConversionId).toBe("104012");
+    expect(ids.linkedinSignUpConversionId).toBe("104013");
+    expect(ids.linkedinLeadConversionId).toBe("104014");
+    expect(ids.linkedinPurchaseCapiConversionId).toBe("104015");
+    expect(ids.linkedinSignUpCapiConversionId).toBe("104016");
+    expect(ids.linkedinLeadCapiConversionId).toBe("104017");
+  });
+
+  it("the Conversions API's three ids read from PLAIN env vars, not NEXT_PUBLIC_* — they're never meant for the browser", () => {
+    const ids = envAdTagIds({
+      NEXT_PUBLIC_LINKEDIN_PURCHASE_CAPI_CONVERSION_ID: "999999", // wrong prefix: must NOT be read
+      LINKEDIN_PURCHASE_CAPI_CONVERSION_ID: "104015",
+    });
+    expect(ids.linkedinPurchaseCapiConversionId).toBe("104015");
   });
 
   it("every field is null when nothing is set", () => {
@@ -559,6 +811,13 @@ describe("envAdTagIds: the NEXT_PUBLIC_* fallback", () => {
       googleAdsLeadLabel: null,
       tiktokPixelId: null,
       pinterestTagId: null,
+      linkedinPartnerId: null,
+      linkedinPurchaseConversionId: null,
+      linkedinSignUpConversionId: null,
+      linkedinLeadConversionId: null,
+      linkedinPurchaseCapiConversionId: null,
+      linkedinSignUpCapiConversionId: null,
+      linkedinLeadCapiConversionId: null,
     });
   });
 });

@@ -24,11 +24,40 @@ import { createTestDb, tenant } from "./pglite.js";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
 
-const ALLOWED: AdRequestFacts = { consent: "allowed", country: "US", gaClientId: "111.222", gaSessionId: null, fbp: "fb.1.1700000000000.abc", fbc: null, ttp: "ttp1", ttclid: null, userAgent: "ua", ip: "203.0.113.7" };
-const REFUSED: AdRequestFacts = { consent: "refused", country: "US", gaClientId: null, gaSessionId: null, fbp: null, fbc: null, ttp: null, ttclid: null, userAgent: null, ip: null };
+const ALLOWED: AdRequestFacts = {
+  consent: "allowed",
+  country: "US",
+  gaClientId: "111.222",
+  gaSessionId: null,
+  fbp: "fb.1.1700000000000.abc",
+  fbc: null,
+  ttp: "ttp1",
+  ttclid: null,
+  liFatId: "AT-li-fat-id-value",
+  userAgent: "ua",
+  ip: "203.0.113.7",
+};
+const REFUSED: AdRequestFacts = { consent: "refused", country: "US", gaClientId: null, gaSessionId: null, fbp: null, fbc: null, ttp: null, ttclid: null, liFatId: null, userAgent: null, ip: null };
 
-const FULL_CONFIG: ServerConversionConfig = { metaAccessToken: "meta-token", metaTestEventCode: null, tiktokAccessToken: "tiktok-token", tiktokTestEventCode: null, ga4ApiSecret: "ga4-secret" };
-const IDS = { meta: "123456789012", tiktok: "ABCDEFGHIJKLMNOPQRST", ga4: "G-ABC123XY" };
+const FULL_CONFIG: ServerConversionConfig = {
+  metaAccessToken: "meta-token",
+  metaTestEventCode: null,
+  tiktokAccessToken: "tiktok-token",
+  tiktokTestEventCode: null,
+  ga4ApiSecret: "ga4-secret",
+  linkedinAccessToken: "linkedin-token",
+};
+const IDS = { meta: "123456789012", tiktok: "ABCDEFGHIJKLMNOPQRST", ga4: "G-ABC123XY", linkedin: { purchase: "104012", sign_up: "104013", lead: "104014" } };
+/** Every `saveAdTagIds`/`toPublicAdIds`-shaped test object below needs these seven LinkedIn fields (four Insight Tag, three Conversions API — a separate set of ids, 0.10); spread this in to keep each call site short. */
+const NO_LINKEDIN_AD_TAGS = {
+  linkedinPartnerId: "",
+  linkedinPurchaseConversionId: "",
+  linkedinSignUpConversionId: "",
+  linkedinLeadConversionId: "",
+  linkedinPurchaseCapiConversionId: "",
+  linkedinSignUpCapiConversionId: "",
+  linkedinLeadCapiConversionId: "",
+};
 
 function baseInput(tenantId: string, overrides: Partial<ServerConversionInput> = {}): ServerConversionInput {
   return {
@@ -55,6 +84,7 @@ function fetchStub(answer: (url: string) => { status: number; body: unknown } | 
     if (given) return new Response(JSON.stringify(given.body), { status: given.status });
     if (href.includes("facebook.com")) return new Response(JSON.stringify({ events_received: 1, fbtrace_id: "fb1" }), { status: 200 });
     if (href.includes("tiktok.com")) return new Response(JSON.stringify({ code: 0, request_id: "tt1" }), { status: 200 });
+    if (href.includes("linkedin.com")) return new Response(null, { status: 201 }); // LinkedIn answers 201 Created with no documented success body
     return new Response(null, { status: 200 }); // GA4 (the Measurement Protocol answers 2xx with no useful body)
   }) as typeof fetch;
 }
@@ -73,15 +103,17 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
       { platform: "meta", status: "sent" },
       { platform: "tiktok", status: "sent" },
       { platform: "ga4", status: "sent" },
+      { platform: "linkedin", status: "sent" },
     ]);
-    expect(calls).toBe(3);
+    expect(calls).toBe(4);
     const second = await sendServerConversion(db, baseInput(t), { now: new Date(NOW.getTime() + 1000), config: FULL_CONFIG, fetchFn: counting });
     expect(second).toEqual([
       { platform: "meta", status: "skipped", skipReason: null },
       { platform: "tiktok", status: "skipped", skipReason: null },
       { platform: "ga4", status: "skipped", skipReason: null },
+      { platform: "linkedin", status: "skipped", skipReason: null },
     ]);
-    expect(calls).toBe(3); // no new network calls at all
+    expect(calls).toBe(4); // no new network calls at all
     await close();
   });
 
@@ -94,7 +126,7 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
     expect(outcomeA.every((o) => o.status === "sent")).toBe(true);
     expect(outcomeB.every((o) => o.status === "sent")).toBe(true); // tenant b's identical key is NOT treated as already sent
     const rows = await db.select().from((await import("../schema.js")).analyticsAdConversions);
-    expect(rows).toHaveLength(6); // 3 platforms x 2 tenants, not deduplicated across tenants
+    expect(rows).toHaveLength(8); // 4 platforms x 2 tenants, not deduplicated across tenants
     await close();
   });
 
@@ -126,6 +158,7 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
       { platform: "meta", status: "skipped", skipReason: "no-consent" },
       { platform: "tiktok", status: "skipped", skipReason: "no-consent" },
       { platform: "ga4", status: "skipped", skipReason: "no-consent" },
+      { platform: "linkedin", status: "skipped", skipReason: "no-consent" },
     ]);
 
     const t2 = tenant();
@@ -133,11 +166,16 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
     expect(noIds.every((o) => o.status === "skipped" && o.skipReason === "no-public-id")).toBe(true);
 
     const t3 = tenant();
-    const noSecrets = await sendServerConversion(db, baseInput(t3), { now: NOW, config: { metaAccessToken: null, metaTestEventCode: null, tiktokAccessToken: null, tiktokTestEventCode: null, ga4ApiSecret: null }, fetchFn: fetchStub() });
+    const noSecrets = await sendServerConversion(db, baseInput(t3), {
+      now: NOW,
+      config: { metaAccessToken: null, metaTestEventCode: null, tiktokAccessToken: null, tiktokTestEventCode: null, ga4ApiSecret: null, linkedinAccessToken: null },
+      fetchFn: fetchStub(),
+    });
     expect(noSecrets.every((o) => o.status === "skipped" && o.skipReason === "no-secret")).toBe(true);
 
     // Calling again with the same (still refused) facts recomputes the same, final answer — a skip row is never claimed or retried.
     const again = await sendServerConversion(db, baseInput(t1, { facts: REFUSED }), { now: new Date(NOW.getTime() + 1000), config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(again).toHaveLength(4);
     expect(again.every((o) => o.status === "skipped" && o.skipReason === "no-consent")).toBe(true);
     await close();
   });
@@ -165,6 +203,7 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
       { platform: "meta", status: "failed", error: "Couldn't reach Meta: network down" },
       { platform: "tiktok", status: "failed", error: "Couldn't reach TikTok: network down" },
       { platform: "ga4", status: "failed", error: "Couldn't reach GA4: network down" },
+      { platform: "linkedin", status: "failed", error: "Couldn't reach LinkedIn: network down" },
     ]);
     await close();
   });
@@ -176,6 +215,29 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
     const outcomes = await sendServerConversion(db, baseInput(t, { facts: noGaCookie }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
     const ga4 = outcomes.find((o) => o.platform === "ga4")!;
     expect(ga4.status).toBe("failed");
+    await close();
+  });
+
+  it("LinkedIn with no user identifier at all (no li_fat_id, hashed email off) is recorded failed, not sent with an empty userIds", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const noIdentifier: AdRequestFacts = { ...ALLOWED, liFatId: null };
+    const outcomes = await sendServerConversion(db, baseInput(t, { facts: noIdentifier, email: null }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    const linkedin = outcomes.find((o) => o.platform === "linkedin")!;
+    expect(linkedin.status).toBe("failed");
+    await close();
+  });
+
+  it("LinkedIn skips with no-public-id for a kind that has no conversion rule id of its own, even though other kinds do", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const outcomes = await sendServerConversion(db, baseInput(t, { kind: "lead", eventId: "lead-order-1", ids: { ...IDS, linkedin: { purchase: "104012" } } }), {
+      now: NOW,
+      config: FULL_CONFIG,
+      fetchFn: fetchStub(),
+    });
+    const linkedin = outcomes.find((o) => o.platform === "linkedin")!;
+    expect(linkedin).toEqual({ platform: "linkedin", status: "skipped", skipReason: "no-public-id" });
     await close();
   });
 });
@@ -288,7 +350,9 @@ describe("getServerConversionStatus: never leaks a secret's value", () => {
     expect(asText).not.toContain("TEST999");
     const meta = status.platforms.find((p) => p.platform === "meta")!;
     expect(meta).toEqual({ platform: "meta", tokenEnvVar: "META_CAPI_ACCESS_TOKEN", tokenSet: true, publicIdSet: true, testCodeSet: true });
-    expect(status.recent).toHaveLength(3);
+    const linkedin = status.platforms.find((p) => p.platform === "linkedin")!;
+    expect(linkedin).toEqual({ platform: "linkedin", tokenEnvVar: "LINKEDIN_CAPI_ACCESS_TOKEN", tokenSet: true, publicIdSet: true, testCodeSet: false });
+    expect(status.recent).toHaveLength(4);
     expect(status.recent.every((row) => row.status === "sent")).toBe(true);
     await close();
   });
@@ -342,6 +406,7 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
       googleAdsLeadLabel: "",
       tiktokPixelId: "ABCDEFGHIJKLMNOPQRST",
       pinterestTagId: "",
+      ...NO_LINKEDIN_AD_TAGS,
     });
     // No env at all for either platform: both saved ids are gated off.
     const noEnv = await getAdTagIds(db, t, { env: {} });
@@ -368,6 +433,7 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
       googleAdsLeadLabel: "",
       tiktokPixelId: "",
       pinterestTagId: "",
+      ...NO_LINKEDIN_AD_TAGS,
     });
     // No NEXT_PUBLIC_GOOGLE_TAG_ID at all: googleAdsId (browser-gated) is nulled, so the label — which needs it — is null too, but NOT because the label itself was gated.
     const noEnv = await getAdTagIds(db, t, { env: {} });
@@ -380,10 +446,54 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
     await close();
   });
 
+  it("0.10: every LinkedIn id, the Conversions API's server-only ones included, counts for the site only once NEXT_PUBLIC_LINKEDIN_PARTNER_ID is set", async () => {
+    const { db, close } = await createTestDb();
+    const t = ANALYTICS_PLATFORM_SITE;
+    const saved = await saveAdTagIds(db, t, {
+      metaPixelId: "",
+      ga4MeasurementId: "",
+      googleAdsId: "",
+      googleAdsPurchaseLabel: "",
+      googleAdsSignUpLabel: "",
+      googleAdsLeadLabel: "",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+      ...NO_LINKEDIN_AD_TAGS,
+      linkedinPartnerId: "1234567",
+      linkedinPurchaseConversionId: "104012",
+      linkedinPurchaseCapiConversionId: "204012",
+    });
+    expect(saved).toEqual({ ok: true, errors: {} });
+    // The Insight Tag and the privacy row key off the Partner ID's env var: without it, no LinkedIn id survives, so no server send can reach LinkedIn.
+    const noEnv = await getAdTagIds(db, t, { env: {} });
+    expect(noEnv.linkedinPartnerId).toBeNull();
+    expect(noEnv.linkedinPurchaseConversionId).toBeNull();
+    expect(noEnv.linkedinPurchaseCapiConversionId).toBeNull();
+    // A Conversions API id's own env var doesn't switch LinkedIn on by itself.
+    const capiEnvOnly = await getAdTagIds(db, t, { env: { LINKEDIN_PURCHASE_CAPI_CONVERSION_ID: "999999" } });
+    expect(capiEnvOnly.linkedinPurchaseCapiConversionId).toBeNull();
+    // With the Partner ID's env var set, the SAVED ids are used.
+    const withEnv = await getAdTagIds(db, t, { env: { NEXT_PUBLIC_LINKEDIN_PARTNER_ID: "7654321" } });
+    expect(withEnv.linkedinPartnerId).toBe("1234567");
+    expect(withEnv.linkedinPurchaseConversionId).toBe("104012");
+    expect(withEnv.linkedinPurchaseCapiConversionId).toBe("204012");
+    // A customer tenant (no env fallback) is trusted on its own row alone.
+    const customer = tenant();
+    await saveAdTagIds(db, customer, {
+      metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "",
+      ...NO_LINKEDIN_AD_TAGS,
+      linkedinPartnerId: "1234567",
+      linkedinPurchaseCapiConversionId: "204012",
+    });
+    const customerIds = await getAdTagIds(db, customer, { env: {} });
+    expect(customerIds.linkedinPurchaseCapiConversionId).toBe("204012");
+    await close();
+  });
+
   it("saveAdTagIds refuses a bad value and writes nothing", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
-    const result = await saveAdTagIds(db, t, { metaPixelId: "not-digits", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    const result = await saveAdTagIds(db, t, { metaPixelId: "not-digits", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", ...NO_LINKEDIN_AD_TAGS });
     expect(result.ok).toBe(false);
     expect(result.errors.metaPixelId).toBeDefined();
     const ids = await getAdTagIds(db, t, { env: {} });
@@ -394,11 +504,11 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
   it("a saved row beats the environment field by field, and upserting again replaces it (not appends) — envFallback opted in", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
-    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { updatedBy: "owner@example.com" });
+    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", ...NO_LINKEDIN_AD_TAGS }, { updatedBy: "owner@example.com" });
     const first = await getAdTagIds(db, t, { env: { NEXT_PUBLIC_META_PIXEL_ID: "999999999999", NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST" }, envFallback: true });
     expect(first.metaPixelId).toBe("123456789012"); // the DB row wins over env for the field it set
     expect(first.tiktokPixelId).toBe("ABCDEFGHIJKLMNOPQRST"); // env still fills in the field the row left blank
-    await saveAdTagIds(db, t, { metaPixelId: "222222222222", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    await saveAdTagIds(db, t, { metaPixelId: "222222222222", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", ...NO_LINKEDIN_AD_TAGS });
     const second = await getAdTagIds(db, t, { env: {} });
     expect(second.metaPixelId).toBe("222222222222");
     const rows = await db.select().from((await import("../schema.js")).analyticsAdTags).where(eq((await import("../schema.js")).analyticsAdTags.tenantId, t));
@@ -409,7 +519,7 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
   it("nonProduction nulls out every id even with a saved row", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
-    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", ...NO_LINKEDIN_AD_TAGS });
     const ids = await getAdTagIds(db, t, { nonProduction: true });
     expect(ids.metaPixelId).toBeNull();
     await close();
@@ -426,7 +536,7 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
       googleAdsSignUpLabel: "GhIjKl",
       googleAdsLeadLabel: "MnOpQr",
       tiktokPixelId: "",
-      pinterestTagId: "",
+      pinterestTagId: "", ...NO_LINKEDIN_AD_TAGS,
     });
     expect(result.ok).toBe(true);
     const ids = await getAdTagIds(db, t, { env: {} });
@@ -448,7 +558,7 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
       googleAdsSignUpLabel: "GhIjKl",
       googleAdsLeadLabel: "",
       tiktokPixelId: "",
-      pinterestTagId: "",
+      pinterestTagId: "", ...NO_LINKEDIN_AD_TAGS,
     });
     expect(result.ok).toBe(false);
     expect(result.errors.googleAdsSignUpLabel).toBeDefined();
@@ -470,7 +580,7 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
     await saveAdTagIds(
       db,
       t,
-      { metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" },
+      { metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", ...NO_LINKEDIN_AD_TAGS },
       { sendHashedEmail: true },
     );
     expect((await getAdTagIds(db, t, { env: {} })).sendHashedEmail).toBe(true);
@@ -493,17 +603,21 @@ describe("sendServerConversion: hashed email is opt-in end to end (db-resolved s
         bodies.tiktok = body;
         return new Response(JSON.stringify({ code: 0, request_id: "tt1" }), { status: 200 });
       }
+      if (href.includes("linkedin.com")) {
+        bodies.linkedin = body;
+        return new Response(null, { status: 201 });
+      }
       return new Response(null, { status: 200 });
     }) as typeof fetch;
   }
 
-  it("a tenant with sendHashedEmail: true (the saved row) gets em/ip/ua in Meta and TikTok's actual request bodies", async () => {
+  it("a tenant with sendHashedEmail: true (the saved row) gets em/ip/ua in Meta, TikTok and LinkedIn's actual request bodies — li_fat_id rides along either way", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
     await saveAdTagIds(
       db,
       t,
-      { metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" },
+      { metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "", ...NO_LINKEDIN_AD_TAGS },
       { sendHashedEmail: true },
     );
     const { sendHashedEmail } = await getAdTagIds(db, t, { env: {} });
@@ -514,10 +628,13 @@ describe("sendServerConversion: hashed email is opt-in end to end (db-resolved s
     expect((metaEvent.user_data as Record<string, unknown>).client_ip_address).toBe("203.0.113.7");
     const tiktokEvent = (bodies.tiktok as { data: Array<Record<string, unknown>> }).data[0]!;
     expect((tiktokEvent.user as Record<string, unknown>).email).toBeDefined();
+    const linkedinUserIds = (bodies.linkedin as { user: { userIds: Array<Record<string, string>> } }).user.userIds;
+    expect(linkedinUserIds.find((u) => u.idType === "SHA256_EMAIL")).toBeDefined();
+    expect(linkedinUserIds).toContainEqual({ idType: "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID", idValue: "AT-li-fat-id-value" });
     await close();
   });
 
-  it("a tenant that never turned the switch on (the default) sends no em/ip/ua to either platform", async () => {
+  it("a tenant that never turned the switch on (the default) sends no em/ip/ua to any platform, but LinkedIn's li_fat_id still rides along", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
     const { sendHashedEmail } = await getAdTagIds(db, t, { env: {} }); // no row saved at all: false
@@ -529,6 +646,9 @@ describe("sendServerConversion: hashed email is opt-in end to end (db-resolved s
     expect((metaEvent.user_data as Record<string, unknown>).client_ip_address).toBeUndefined();
     const tiktokEvent = (bodies.tiktok as { data: Array<Record<string, unknown>> }).data[0]!;
     expect((tiktokEvent.user as Record<string, unknown>).email).toBeUndefined();
+    const linkedinUserIds = (bodies.linkedin as { user: { userIds: Array<Record<string, string>> } }).user.userIds;
+    expect(linkedinUserIds.find((u) => u.idType === "SHA256_EMAIL")).toBeUndefined();
+    expect(linkedinUserIds).toContainEqual({ idType: "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID", idValue: "AT-li-fat-id-value" });
     await close();
   });
 });

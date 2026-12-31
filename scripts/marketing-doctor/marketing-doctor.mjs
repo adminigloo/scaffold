@@ -62,15 +62,16 @@ import { pathToFileURL } from "node:url";
  * @typedef {{ id: string, status: CheckStatus, detail: string }} CheckResult
  */
 
-/** Env names read for the four ad platforms' browser pixels (create-app 0.49's `@adminigloo/analytics/ads`). */
+/** Env names read for the five ad platforms' browser pixels (create-app 0.49's `@adminigloo/analytics/ads`; LinkedIn added 0.10). */
 export const AD_TAG_ENV_NAMES = /** @type {const} */ ({
   meta: "NEXT_PUBLIC_META_PIXEL_ID",
   google: "NEXT_PUBLIC_GOOGLE_TAG_ID",
   tiktok: "NEXT_PUBLIC_TIKTOK_PIXEL_ID",
   pinterest: "NEXT_PUBLIC_PINTEREST_TAG_ID",
+  linkedin: "NEXT_PUBLIC_LINKEDIN_PARTNER_ID",
 });
 
-/** The two domain-verification tags a wired Meta or Pinterest pixel needs before that platform will trust this domain. */
+/** The two domain-verification tags a wired Meta or Pinterest pixel needs before that platform will trust this domain. LinkedIn has no domain-verification step in this bundle, so it's deliberately not here — see check 1's own doc comment. */
 export const VERIFICATION_ENV_NAMES = /** @type {const} */ ({
   meta: "NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION",
   pinterest: "NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION",
@@ -82,6 +83,7 @@ export const PRIVACY_PLATFORM_NAMES = /** @type {const} */ ({
   google: "Google",
   tiktok: "TikTok",
   pinterest: "Pinterest",
+  linkedin: "LinkedIn",
 });
 
 /** The two test-event-code env names that must never carry a real value in a file this project would ship. */
@@ -95,7 +97,9 @@ function mentionsEnvName(sources, name) {
 /**
  * Check 1 — verification tags. For each of Meta/Pinterest: if the pixel env
  * name appears anywhere in the project's sources, the matching verification
- * env name must appear too.
+ * env name must appear too. LinkedIn is not part of this check: it has no
+ * domain-verification step in this bundle (confirmed against its own docs —
+ * a wired LinkedIn Insight Tag needs no matching verification env name).
  *
  * @param {readonly string[]} sources every source file's text, concatenation-searched
  * @returns {CheckResult}
@@ -133,7 +137,7 @@ export function checkPrivacyClause(sources, privacySources) {
   const privacyText = privacySources.join("\n");
   /** @type {string[]} */
   const missing = [];
-  for (const platform of /** @type {const} */ (["meta", "google", "tiktok", "pinterest"])) {
+  for (const platform of /** @type {const} */ (["meta", "google", "tiktok", "pinterest", "linkedin"])) {
     const wired = mentionsEnvName(sources, AD_TAG_ENV_NAMES[platform]);
     if (!wired) continue;
     const named = privacyText.toLowerCase().includes(PRIVACY_PLATFORM_NAMES[platform].toLowerCase());

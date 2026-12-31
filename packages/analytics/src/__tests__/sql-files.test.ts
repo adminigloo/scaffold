@@ -6,14 +6,16 @@ import { defineAnalyticsTables } from "../schema.js";
 import { analyticsDdl } from "./pglite.js";
 
 /**
- * THE SHIPPED SQL (0.9.0, now the latest full schema): sql/analytics-0.9.0.sql
+ * THE SHIPPED SQL (0.10.0, now the latest full schema): sql/analytics-0.10.0.sql
  * builds exactly the tables the code queries (the same columns, types,
- * defaults and indexes the schema generates), and sql/upgrade-0.8-to-0.9.sql
- * turns a 0.8 database (same shape as 0.4 — nothing changed the schema
- * between the two) into 0.9's without touching a row — safely twice.
+ * defaults and indexes the schema generates), and sql/upgrade-0.9-to-0.10.sql
+ * turns a 0.9 database into 0.10's (LinkedIn's seven ad-tag columns: a
+ * Partner ID, three Insight Tag conversion rule ids, three MORE Conversions
+ * API conversion rule ids — a separate rule per data source, 0.10) without
+ * touching a row — safely twice. sql/analytics-0.9.0.sql,
  * sql/analytics-0.3.0.sql and sql/analytics-0.4.0.sql stay as frozen,
- * historical snapshots: the 0.2->0.3 and 0.3->0.4 upgrade tests below check
- * against them, not against the current schema.
+ * historical snapshots: the 0.8->0.9, 0.2->0.3 and 0.3->0.4 upgrade tests
+ * below check against them, not against the current schema.
  */
 
 const SQL_DIR = join(__dirname, "..", "..", "sql");
@@ -28,16 +30,39 @@ async function shapeOf(db: PGlite): Promise<string[]> {
   return [...columns.rows.map((r) => `${r.t}.${r.c} ${r.ty} ${r.n} ${r.d ?? ""}`), ...indexes.rows.map((r) => r.def)];
 }
 
-describe("sql/analytics-0.9.0.sql", () => {
+describe("sql/analytics-0.10.0.sql", () => {
   it("builds the same tables as the schema, and runs twice", async () => {
     const fromFile = new PGlite();
-    await fromFile.exec(read("analytics-0.9.0.sql"));
-    await fromFile.exec(read("analytics-0.9.0.sql"));
+    await fromFile.exec(read("analytics-0.10.0.sql"));
+    await fromFile.exec(read("analytics-0.10.0.sql"));
     const fromSchema = new PGlite();
     for (const statement of analyticsDdl(defineAnalyticsTables())) await fromSchema.exec(statement);
     expect(await shapeOf(fromFile)).toEqual(await shapeOf(fromSchema));
     await fromFile.close();
     await fromSchema.close();
+  });
+});
+
+describe("sql/upgrade-0.9-to-0.10.sql", () => {
+  it("adds LinkedIn's seven ad-tag columns to a 0.9 database, keeps every row, and runs twice", async () => {
+    const db = new PGlite();
+    await db.exec(read("analytics-0.9.0.sql"));
+    await db.exec(`insert into analytics_ad_tags (tenant_id, meta_pixel_id) values ('site', '123456789012')`);
+    await db.exec(read("upgrade-0.9-to-0.10.sql"));
+    await db.exec(read("upgrade-0.9-to-0.10.sql"));
+    const fresh = new PGlite();
+    await fresh.exec(read("analytics-0.10.0.sql"));
+    expect(await shapeOf(db)).toEqual(await shapeOf(fresh));
+    const rows = await db.query<{ tenant_id: string; meta_pixel_id: string | null; linkedin_partner_id: string | null; linkedin_purchase_capi_conversion_id: string | null }>(
+      `select tenant_id, meta_pixel_id, linkedin_partner_id, linkedin_purchase_capi_conversion_id from analytics_ad_tags`,
+    );
+    expect(rows.rows).toEqual([{ tenant_id: "site", meta_pixel_id: "123456789012", linkedin_partner_id: null, linkedin_purchase_capi_conversion_id: null }]);
+    // Both sets of ids are independent columns: setting one leaves the other null (the Insight Tag and the Conversions API are never the same rule).
+    await db.exec(
+      `update analytics_ad_tags set linkedin_partner_id = '123456', linkedin_purchase_conversion_id = '104012', linkedin_purchase_capi_conversion_id = '104015' where tenant_id = 'site'`,
+    );
+    await db.close();
+    await fresh.close();
   });
 });
 

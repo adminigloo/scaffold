@@ -42,8 +42,8 @@ describe("checkVerificationTags", () => {
     expect(result.detail).toContain("Pinterest");
   });
 
-  it("never flags Google or TikTok, which have no domain-verification tag in this bundle", () => {
-    const result = checkVerificationTags(["env.NEXT_PUBLIC_GOOGLE_TAG_ID", "env.NEXT_PUBLIC_TIKTOK_PIXEL_ID"]);
+  it("never flags Google, TikTok or LinkedIn, which have no domain-verification tag in this bundle", () => {
+    const result = checkVerificationTags(["env.NEXT_PUBLIC_GOOGLE_TAG_ID", "env.NEXT_PUBLIC_TIKTOK_PIXEL_ID", "env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID"]);
     expect(result.status).toBe("PASS");
   });
 });
@@ -78,6 +78,17 @@ describe("checkPrivacyClause", () => {
     expect(result.status).toBe("FAIL");
     expect(result.detail).toContain("TikTok");
     expect(result.detail).not.toContain("Meta,");
+  });
+
+  it("fails when LinkedIn's Partner ID env name is wired but LinkedIn is never named", () => {
+    const result = checkPrivacyClause(["env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID"], ["We do not share it with advertisers."]);
+    expect(result.status).toBe("FAIL");
+    expect(result.detail).toContain("LinkedIn");
+  });
+
+  it("passes when LinkedIn is named in the privacy content", () => {
+    const result = checkPrivacyClause(["env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID"], ['{ name: "LinkedIn", purpose: "Ad tags" }']);
+    expect(result.status).toBe("PASS");
   });
 });
 

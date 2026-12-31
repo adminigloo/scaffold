@@ -67,8 +67,10 @@ describe("marketing pro", () => {
   it("emits the server module, the tracking route and the ad-spend cron — unconditionally once the feature is on", async () => {
     const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: true });
     expect(file(p, "src/server/marketing-pro.ts")).toContain("export const MARKETING_PRO_TENANT");
+    expect(file(p, "src/server/marketing-pro.ts")).toContain("toLinkedInCapiConversions");
     expect(file(p, "app/api/tracking/conversion/route.ts")).toContain("sendSiteConversion");
     expect(file(p, "app/api/cron/ad-spend/route.ts")).toContain("runMetaAdSpendImport");
+    expect(file(p, "app/api/cron/ad-spend/route.ts")).toContain("runLinkedInAdSpendImport");
     expect(file(p, "vercel.json")).toContain("/api/cron/ad-spend");
   });
 
@@ -110,6 +112,13 @@ describe("marketing pro", () => {
       expect(route).not.toContain("verifiedPurchase");
       expect(route).toContain("no record to verify a conversion against");
     });
+  });
+
+  it("the server-side LinkedIn send uses the Conversions API's OWN ids, never the Insight Tag's — toLinkedInConversions (browser-only) must not feed ServerConversionIds.linkedin", async () => {
+    const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: true });
+    const server = file(p, "src/server/marketing-pro.ts");
+    expect(server).toMatch(/linkedin:\s*toLinkedInCapiConversions\(ids\)/);
+    expect(server).not.toMatch(/linkedin:\s*toLinkedInConversions\(ids\)/);
   });
 
   it("emits nothing marketing-pro-specific when the answer is off", async () => {
@@ -181,18 +190,53 @@ describe("marketing pro", () => {
     expect(file(without, "src/server/signup-action.ts")).not.toContain("sendSiteConversion");
   });
 
-  it("src/legal.ts discloses the server-side copy and the ad-spend import as subprocessor rows", async () => {
+  it("src/legal.ts discloses the server-side copy and the ad-spend import as subprocessor rows, for Meta and LinkedIn alike", async () => {
     const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: true });
     const legal = file(p, "src/legal.ts");
     expect(legal).toContain("With marketing pro, a server-side copy");
     expect(legal).toContain("Meta (ad spend import)");
+    expect(legal).toContain('name: "LinkedIn"');
+    expect(legal).toContain("LinkedIn (ad spend import)");
+    expect(legal).toContain('activatedBy: "NEXT_PUBLIC_LINKEDIN_PARTNER_ID"');
   });
 
-  it("every secret is optional, never required", () => {
+  it("every secret is optional, never required — LinkedIn's included", () => {
     const vars = optionalEnvFor(answers({ ...ALWAYS_DEFAULTS, includeMarketingPro: true }));
-    for (const name of ["META_CAPI_ACCESS_TOKEN", "TIKTOK_EVENTS_ACCESS_TOKEN", "GA4_API_SECRET", "META_AD_ACCOUNT_ID", "META_MARKETING_ACCESS_TOKEN"]) {
+    for (const name of [
+      "META_CAPI_ACCESS_TOKEN",
+      "TIKTOK_EVENTS_ACCESS_TOKEN",
+      "GA4_API_SECRET",
+      "LINKEDIN_CAPI_ACCESS_TOKEN",
+      "META_AD_ACCOUNT_ID",
+      "META_MARKETING_ACCESS_TOKEN",
+      "LINKEDIN_AD_ACCOUNT_ID",
+      "LINKEDIN_MARKETING_ACCESS_TOKEN",
+      "NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID",
+      "NEXT_PUBLIC_LINKEDIN_SIGN_UP_CONVERSION_ID",
+      "NEXT_PUBLIC_LINKEDIN_LEAD_CONVERSION_ID",
+      "LINKEDIN_PURCHASE_CAPI_CONVERSION_ID",
+      "LINKEDIN_SIGN_UP_CAPI_CONVERSION_ID",
+      "LINKEDIN_LEAD_CAPI_CONVERSION_ID",
+    ]) {
       expect(vars).toContain(name);
     }
+    // No test-event-code equivalent exists for LinkedIn (confirmed against its own docs).
+    expect(vars).not.toContain("LINKEDIN_CAPI_TEST_EVENT_CODE");
+  });
+
+  it("the Conversions API's own conversion-rule-id env vars are NOT NEXT_PUBLIC_ — unlike the Insight Tag's, they're never read by the browser", () => {
+    const vars = optionalEnvFor(answers({ ...ALWAYS_DEFAULTS, includeMarketingPro: true }));
+    expect(vars).not.toContain("NEXT_PUBLIC_LINKEDIN_PURCHASE_CAPI_CONVERSION_ID");
+    expect(vars).not.toContain("NEXT_PUBLIC_LINKEDIN_SIGN_UP_CAPI_CONVERSION_ID");
+    expect(vars).not.toContain("NEXT_PUBLIC_LINKEDIN_LEAD_CAPI_CONVERSION_ID");
+  });
+
+  it("the ad tag form and ad spend panel gain LinkedIn's fields", async () => {
+    const p = await plan({ ...ALWAYS_DEFAULTS, includeMarketingPro: true });
+    const forms = file(p, "src/components/admin/MarketingProAdminForms.tsx");
+    expect(forms).toContain("linkedinStatus");
+    const page = file(p, "app/admin/marketing/page.tsx");
+    expect(page).toContain("adSpendStatus.linkedin");
   });
 
   it("schemaOwners migrates analytics' tables even without --analytics, so marketing-pro's rows have somewhere to live", () => {

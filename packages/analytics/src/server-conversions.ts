@@ -93,8 +93,8 @@ import { AD_TAG_FIELDS, adTagFieldErrors, NO_AD_TAG_IDS, toAdPrivacySettings, to
 // Types
 // ---------------------------------------------------------------------------
 
-export type ServerConversionPlatform = "meta" | "tiktok" | "ga4";
-export const SERVER_CONVERSION_PLATFORMS: readonly ServerConversionPlatform[] = ["meta", "tiktok", "ga4"];
+export type ServerConversionPlatform = "meta" | "tiktok" | "ga4" | "linkedin";
+export const SERVER_CONVERSION_PLATFORMS: readonly ServerConversionPlatform[] = ["meta", "tiktok", "ga4", "linkedin"];
 
 export type SkipReason = "no-consent" | "no-public-id" | "no-secret" | "internal-or-test" | "too-old" | "no-source-url" | "ga4-double-count";
 
@@ -121,6 +121,15 @@ export interface AdRequestFacts {
   readonly ttp: string | null;
   /** TikTok's click id, from a `ttclid` cookie when the app's own tag parked one there (TikTok's pixel does not set this cookie itself). */
   readonly ttclid: string | null;
+  /**
+   * LinkedIn's first-party ad-click id, from the `li_fat_id` cookie — UNLIKE
+   * `ttclid` above, LinkedIn's own Insight Tag writes this cookie itself once
+   * loaded (when "Enhanced conversion tracking" is on, the default for new
+   * Insight Tags), reading the `li_fat_id` LinkedIn appended to the landing
+   * page URL on an ad click: https://learn.microsoft.com/en-us/linkedin/marketing/conversions/enabling-first-party-cookies
+   * Sent as the `LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID` user identifier.
+   */
+  readonly liFatId: string | null;
   readonly userAgent: string | null;
   readonly ip: string | null;
 }
@@ -135,6 +144,24 @@ export interface ServerConversionIds {
   readonly meta?: string | null;
   readonly tiktok?: string | null;
   readonly ga4?: string | null;
+  /**
+   * One conversion rule id per `AdConversionKind` (from `./ad-tags`'
+   * `toLinkedInCapiConversions` — NOT `toLinkedInConversions`, which is the
+   * Insight Tag's own, different set of rule ids) — LinkedIn needs a
+   * SEPARATE conversion rule per event type, unlike Meta/TikTok/GA4's one
+   * pixel/property id for every kind, so there's no single `linkedin:
+   * string` the way the other three platforms take one. A kind missing
+   * from this object (or `undefined`/`null` altogether) skips with
+   * "no-public-id", same as the others.
+   *
+   * 0.10: this is now a DIFFERENT rule id than
+   * the one `<AdTags linkedinConversions>` fires from the browser for the
+   * same kind — sharing one id between the two was wrong (LinkedIn's own
+   * deduplication doc requires a separate conversion rule per data source,
+   * paired only by `eventId`, never by the rule id itself):
+   * https://learn.microsoft.com/en-us/linkedin/marketing/conversions/deduplication
+   */
+  readonly linkedin?: Partial<Record<AdConversionKind, string>> | null;
 }
 
 export interface ServerConversionInput {
@@ -212,6 +239,7 @@ export interface ServerConversionConfig {
   readonly tiktokAccessToken: string | null;
   readonly tiktokTestEventCode: string | null;
   readonly ga4ApiSecret: string | null;
+  readonly linkedinAccessToken: string | null;
 }
 
 /** For a test's or a send's `fetch` and clock. */
@@ -229,7 +257,16 @@ export interface ServerConversionDeps {
 export const MAX_SEND_ATTEMPTS = 3;
 export const SEND_LEASE_MS = 30 * 1000;
 export const FETCH_TIMEOUT_MS = 5 * 1000;
-/** Meta accepts `event_time` up to 7 days old; past that it is rejected, so it is never even attempted. */
+/**
+ * Meta accepts `event_time` up to 7 days old; past that it is rejected, so
+ * it is never even attempted. Applied the SAME for every platform, though
+ * LinkedIn's own documented window is longer (90 days,
+ * `conversionHappenedAt must be... within the past 90 days` per its
+ * Conversions API error table) — a late/retried LinkedIn send between day 8
+ * and day 90 is skipped here as "too-old" even though LinkedIn would accept
+ * it. Conservative, not a correctness bug: not worth a per-platform
+ * max-age until that gap actually costs a real conversion.
+ */
 export const CONVERSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** The error a row holds while its send is under way, same trick as TrailDek's SENDING_NOTE. */
 export const SENDING_NOTE = "Sending (not finished yet)";
@@ -237,20 +274,43 @@ export const SENDING_NOTE = "Sending (not finished yet)";
 export const META_API_VERSION = "v25.0";
 export const TIKTOK_EVENTS_URL = "https://business-api.tiktok.com/open_api/v1.3/event/track/";
 export const GA4_COLLECT_URL = "https://www.google-analytics.com/mp/collect";
+/**
+ * LinkedIn-Version header (YYYYMM, required on every call): LinkedIn
+ * publishes a new one each month and supports each for at least a year —
+ * https://learn.microsoft.com/en-us/linkedin/marketing/versioning — bump this
+ * periodically, same as META_API_VERSION above. 202610 was the latest
+ * confirmed-documented version as of this writing (December 2026).
+ */
+export const LINKEDIN_API_VERSION = "202610";
+export const LINKEDIN_CONVERSION_EVENTS_URL = "https://api.linkedin.com/rest/conversionEvents";
 
 export function metaEventsUrl(pixelId: string): string {
   return `https://graph.facebook.com/${META_API_VERSION}/${encodeURIComponent(pixelId)}/events`;
+}
+
+/** The URN `buildLinkedInPayload`'s `conversion` field takes, built from a conversion rule id (digits only — see `AD_TAG_FIELD_RULES.linkedinPurchaseConversionId`). */
+export function linkedinConversionUrn(conversionId: string): string {
+  return `urn:lla:llaPartnerConversion:${conversionId}`;
 }
 
 /** Each platform's standard event name, by conversion kind — mirrors `./ads`' own (unexported) maps and TikTok/GA4's documented names. */
 const META_EVENT_NAMES: Readonly<Record<AdConversionKind, string>> = { purchase: "Purchase", sign_up: "CompleteRegistration", lead: "Lead" };
 const TIKTOK_EVENT_NAMES: Readonly<Record<AdConversionKind, string>> = { purchase: "CompletePayment", sign_up: "CompleteRegistration", lead: "SubmitForm" };
 const GA4_EVENT_NAMES: Readonly<Record<AdConversionKind, string>> = { purchase: "purchase", sign_up: "sign_up", lead: "generate_lead" };
+/**
+ * LinkedIn's own conversion-rule `type` enum names (confirmed:
+ * https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api-schema)
+ * — used here only as this module's own row/idempotency-key label; LinkedIn's
+ * wire payload never carries an event name, since each kind already has its
+ * own conversion rule (and therefore its own URN) end to end.
+ */
+const LINKEDIN_EVENT_NAMES: Readonly<Record<AdConversionKind, string>> = { purchase: "PURCHASE", sign_up: "SIGN_UP", lead: "LEAD" };
 
 const EVENT_NAMES: Readonly<Record<ServerConversionPlatform, Readonly<Record<AdConversionKind, string>>>> = {
   meta: META_EVENT_NAMES,
   tiktok: TIKTOK_EVENT_NAMES,
   ga4: GA4_EVENT_NAMES,
+  linkedin: LINKEDIN_EVENT_NAMES,
 };
 
 // Re-exported so a caller never needs to reach into two subpaths for one id.
@@ -267,10 +327,15 @@ export {
   adTagFieldErrors,
   GOOGLE_ADS_LABEL_FIELD_FOR_KIND,
   LABEL_NEEDS_ADS_ID_MESSAGE,
+  LINKEDIN_CAPI_CONVERSION_ID_FIELD_FOR_KIND,
+  LINKEDIN_CONVERSION_ID_FIELD_FOR_KIND,
+  LINKEDIN_CONVERSION_NEEDS_PARTNER_ID_MESSAGE,
   NO_AD_PRIVACY_SETTINGS,
   NO_AD_TAG_IDS,
   toAdPrivacySettings,
   toGoogleAdsConversions,
+  toLinkedInCapiConversions,
+  toLinkedInConversions,
   toPublicAdIds,
 } from "./ad-tags.js";
 export type { AdPrivacySettings, AdTagField, PublicAdTagIds } from "./ad-tags.js";
@@ -288,19 +353,25 @@ export function serverConversionConfig(source: Record<string, string | undefined
     tiktokAccessToken: read("TIKTOK_EVENTS_ACCESS_TOKEN"),
     tiktokTestEventCode: read("TIKTOK_EVENTS_TEST_EVENT_CODE"),
     ga4ApiSecret: read("GA4_API_SECRET"),
+    linkedinAccessToken: read("LINKEDIN_CAPI_ACCESS_TOKEN"),
   };
 }
 
 function secretFor(platform: ServerConversionPlatform, config: ServerConversionConfig): string | null {
   if (platform === "meta") return config.metaAccessToken;
   if (platform === "tiktok") return config.tiktokAccessToken;
+  if (platform === "linkedin") return config.linkedinAccessToken;
   return config.ga4ApiSecret;
 }
 
 function testEventCodeFor(platform: ServerConversionPlatform, config: ServerConversionConfig): string | null {
   if (platform === "meta") return config.metaTestEventCode;
   if (platform === "tiktok") return config.tiktokTestEventCode;
-  return null; // GA4's Measurement Protocol has no test-event-code concept (it has a separate debug endpoint, never used here).
+  // GA4's Measurement Protocol has no test-event-code concept (it has a separate debug endpoint, never used here).
+  // LinkedIn's Conversions API has no test-mode/sandbox concept either — confirmed: every event it
+  // accepts is live, with no dry-run or validation-only endpoint documented — so this never applies
+  // to it and `getServerConversionStatus`'s loud test-event-code warning never fires for "linkedin".
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -333,6 +404,7 @@ export const cleanFbp = (value: string | undefined): string | null => adCookieVa
 export const cleanFbc = (value: string | undefined): string | null => adCookieValue(value, { prefix: "fb." });
 export const cleanTtp = (value: string | undefined): string | null => adCookieValue(value);
 export const cleanTtclid = (value: string | undefined): string | null => adCookieValue(value);
+export const cleanLiFatId = (value: string | undefined): string | null => adCookieValue(value);
 
 /** The visitor's IP: the first `x-forwarded-for` entry (Vercel puts the client there), else `x-real-ip`. Null unless it looks like an IPv4 or IPv6 address. */
 export function clientIp(headers: HeaderSource): string | null {
@@ -392,7 +464,7 @@ export function hashEmail(email: string | null | undefined): string | null {
   return normalized ? sha256Hex(normalized) : null;
 }
 
-const NOTHING_READ: Omit<AdRequestFacts, "consent" | "country"> = { gaClientId: null, gaSessionId: null, fbp: null, fbc: null, ttp: null, ttclid: null, userAgent: null, ip: null };
+const NOTHING_READ: Omit<AdRequestFacts, "consent" | "country"> = { gaClientId: null, gaSessionId: null, fbp: null, fbc: null, ttp: null, ttclid: null, liFatId: null, userAgent: null, ip: null };
 
 export interface AdRequestFactsOptions {
   /** The GA4/Google tag id (the same string `<AdTags google={…}>` took), to find the `_ga_<id>` session cookie's name. */
@@ -446,6 +518,7 @@ export function adRequestFacts(headers: HeaderSource, options: AdRequestFactsOpt
     fbc: cleanFbc(cookies.get("_fbc")),
     ttp: cleanTtp(cookies.get("_ttp")),
     ttclid: cleanTtclid(cookies.get("ttclid")),
+    liFatId: cleanLiFatId(cookies.get("li_fat_id")),
     userAgent: userAgent && userAgent.length <= 512 ? userAgent : null,
     ip: clientIp(headers),
   };
@@ -629,6 +702,52 @@ export function buildGa4Payload(input: ServerConversionInput, options: BuildPayl
   return { client_id: clientId, events: [{ name: EVENT_NAMES.ga4[input.kind], params }] };
 }
 
+/**
+ * LinkedIn Conversions API body, or null when there is no user identifier at
+ * all to send — LinkedIn rejects an event with none (`userIds` must contain
+ * at least one of SHA256_EMAIL, LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID,
+ * PLAINTEXT_IP_ADDRESS, GOOGLE_AID, a name pair, externalIds or a lead urn —
+ * https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api-schema),
+ * so a call with nothing to identify the visitor is recorded "failed" here
+ * rather than sent to fail the same way at LinkedIn, mirroring
+ * `buildGa4Payload`'s own null-for-nothing-to-send pattern.
+ *
+ * `conversionId` is the per-kind id from `ServerConversionIds.linkedin`
+ * (`toLinkedInCapiConversions`'s result — the Conversions API's own
+ * conversion rule, a separate rule from the Insight Tag's), wrapped into
+ * the `urn:lla:llaPartnerConversion:…` URN `linkedinConversionUrn`
+ * builds. `conversionHappenedAt` is MILLISECONDS (Meta/TikTok above take
+ * seconds). `conversionValue.amount` is a STRING per LinkedIn's own sample
+ * payloads ("50.0"), not a number.
+ *
+ * `em` (SHA256_EMAIL) and the plaintext IP follow the SAME opt-in switch as
+ * Meta's/TikTok's payloads above, for the same reason (this bundle's privacy
+ * clause names hashed email, IP and user agent as one disclosure) — LinkedIn
+ * itself doesn't require that pairing, but this module's own privacy stance
+ * does. `li_fat_id` (LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID) is NOT gated:
+ * like `fbp`/`fbc`/`ttp`/`ttclid` above, it identifies a visit the Insight
+ * Tag itself already disclosed by setting that cookie, not a new piece of
+ * contact information. LinkedIn has no user-agent field in this schema, so
+ * (unlike Meta/TikTok) there's nothing to send even when matching is allowed.
+ */
+export function buildLinkedInPayload(input: ServerConversionInput, conversionId: string, options: BuildPayloadOptions): Record<string, unknown> | null {
+  const money = moneyOf(input.value, input.currency);
+  const matching = emailMatchAllowed(input);
+  const emailHash = matching ? hashEmail(typeof input.email === "string" ? input.email : null) : null;
+  const userIds: Array<Record<string, string>> = [];
+  if (emailHash) userIds.push({ idType: "SHA256_EMAIL", idValue: emailHash });
+  if (input.facts.liFatId) userIds.push({ idType: "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID", idValue: input.facts.liFatId });
+  if (matching && input.facts.ip) userIds.push({ idType: "PLAINTEXT_IP_ADDRESS", idValue: input.facts.ip });
+  if (userIds.length === 0) return null;
+  return {
+    conversion: linkedinConversionUrn(conversionId),
+    conversionHappenedAt: eventTimeSeconds(input.occurredAt ?? options.now, options.now) * 1000,
+    ...(money ? { conversionValue: { currencyCode: money.currency, amount: money.value.toFixed(2) } } : {}),
+    user: { userIds },
+    eventId: input.eventId,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Reading the platforms' answers (pure)
 // ---------------------------------------------------------------------------
@@ -664,6 +783,20 @@ export function readTikTokResponse(status: number, body: unknown): SendResult {
 export function readGa4Response(status: number, bodyText: string): SendResult {
   if (status >= 200 && status < 300) return { ok: true, receipt: {} };
   return { ok: false, error: clip(bodyText ? `GA4 said: ${bodyText}` : `GA4 answered HTTP ${status}`), receipt: null };
+}
+
+/** LinkedIn answers `201 Created` with no documented success body; a failure is a REST.li error object, `{ status, message, serviceErrorCode }` (per its own error-table samples), or (for a batch, not used here) a `batchIndex`-scoped message. */
+export function readLinkedInResponse(status: number, body: unknown): SendResult {
+  if (status >= 200 && status < 300) return { ok: true, receipt: {} };
+  const json = asRecord(body);
+  const message = typeof json?.message === "string" ? json.message : null;
+  const serviceErrorCode = typeof json?.serviceErrorCode === "number" ? json.serviceErrorCode : null;
+  const receipt = present({ serviceErrorCode });
+  return {
+    ok: false,
+    error: clip(message ? `LinkedIn said: ${message}${serviceErrorCode !== null ? ` (code ${serviceErrorCode})` : ""}` : `LinkedIn answered HTTP ${status}`),
+    receipt: Object.keys(receipt).length > 0 ? receipt : null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -760,6 +893,9 @@ function redactSecret(text: string, secret: string): string {
   return text.split(secret).join("[redacted]").split(encodeURIComponent(secret)).join("[redacted]");
 }
 
+/** The platform name as it reads in a describeFetchError/error message. */
+const PLATFORM_DISPLAY_NAME: Readonly<Record<ServerConversionPlatform, string>> = { meta: "Meta", tiktok: "TikTok", ga4: "GA4", linkedin: "LinkedIn" };
+
 async function sendToPlatform(platform: ServerConversionPlatform, input: ServerConversionInput, publicId: string, secret: string, config: ServerConversionConfig, now: Date, fetchFn: typeof fetch): Promise<SendResult> {
   const options: BuildPayloadOptions = { now, testEventCode: testEventCodeFor(platform, config), sourceUrl: input.sourceUrl ?? null };
   try {
@@ -778,6 +914,12 @@ async function sendToPlatform(platform: ServerConversionPlatform, input: ServerC
       const res = await postJson(fetchFn, TIKTOK_EVENTS_URL, body, { "Access-Token": secret });
       return readTikTokResponse(res.status, res.body);
     }
+    if (platform === "linkedin") {
+      const body = buildLinkedInPayload(input, publicId, options);
+      if (body === null) return { ok: false, error: "LinkedIn: no user identifier to send (no hashed email allowed, no li_fat_id click-id cookie, and no IP allowed)", receipt: null };
+      const res = await postJson(fetchFn, LINKEDIN_CONVERSION_EVENTS_URL, body, { Authorization: `Bearer ${secret}`, "Linkedin-Version": LINKEDIN_API_VERSION, "X-Restli-Protocol-Version": "2.0.0" });
+      return readLinkedInResponse(res.status, res.body);
+    }
     const body = buildGa4Payload(input, options);
     if (body === null) return { ok: false, error: "GA4: no client id (no _ga cookie, and no ga4ClientIdFallback given)", receipt: null };
     const url = new URL(GA4_COLLECT_URL);
@@ -786,7 +928,7 @@ async function sendToPlatform(platform: ServerConversionPlatform, input: ServerC
     const res = await fetchFn(url.toString(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     return readGa4Response(res.status, await res.text().catch(() => ""));
   } catch (err) {
-    return { ok: false, error: describeFetchError(platform === "meta" ? "Meta" : platform === "tiktok" ? "TikTok" : "GA4", err, secret), receipt: null };
+    return { ok: false, error: describeFetchError(PLATFORM_DISPLAY_NAME[platform], err, secret), receipt: null };
   }
 }
 
@@ -809,7 +951,10 @@ export async function sendServerConversion(db: AnalyticsDb, input: ServerConvers
       SERVER_CONVERSION_PLATFORMS.map(async (platform): Promise<ServerConversionOutcome> => {
         try {
           const eventName = EVENT_NAMES[platform][input.kind];
-          const publicId = input.ids[platform] ?? null;
+          // LinkedIn's "public id" is per-kind (a separate conversion rule per
+          // event type — see ServerConversionIds.linkedin's own doc comment);
+          // every other platform has one id for every kind.
+          const publicId = platform === "linkedin" ? (input.ids.linkedin?.[input.kind] ?? null) : (input.ids[platform] ?? null);
           const secret = secretFor(platform, config);
           const reason = gateReason ?? (consentAllowed ? extraSkipReason(platform, input) : null) ?? platformSkipReason({ consentAllowed, publicId, secret });
           if (reason) {
@@ -863,7 +1008,7 @@ export interface ServerConversionStatusReport {
   readonly recent: readonly ServerConversionStatusRow[];
 }
 
-const TOKEN_ENV_VAR: Readonly<Record<ServerConversionPlatform, string>> = { meta: "META_CAPI_ACCESS_TOKEN", tiktok: "TIKTOK_EVENTS_ACCESS_TOKEN", ga4: "GA4_API_SECRET" };
+const TOKEN_ENV_VAR: Readonly<Record<ServerConversionPlatform, string>> = { meta: "META_CAPI_ACCESS_TOKEN", tiktok: "TIKTOK_EVENTS_ACCESS_TOKEN", ga4: "GA4_API_SECRET", linkedin: "LINKEDIN_CAPI_ACCESS_TOKEN" };
 
 const RECENT_LIMIT = 20;
 
@@ -888,7 +1033,10 @@ export async function getServerConversionStatus(
       platform,
       tokenEnvVar: TOKEN_ENV_VAR[platform],
       tokenSet: secretFor(platform, config) !== null,
-      publicIdSet: Boolean(ids[platform]),
+      // LinkedIn: "an id is set" means at least one of its three per-kind
+      // conversion rule ids is — there's no single id the way the other
+      // three platforms each have one.
+      publicIdSet: platform === "linkedin" ? Object.values(ids.linkedin ?? {}).some(Boolean) : Boolean(ids[platform]),
       testCodeSet: testEventCodeFor(platform, config) !== null,
     })),
     recent: recent as ServerConversionStatusRow[],
@@ -901,7 +1049,17 @@ export async function getServerConversionStatus(
 
 type AdTagTables = Pick<AnalyticsTables, "adTags">;
 
-/** The env vars `getAdTagIds` falls back to when a field has no row, or the row's value for it is null — the same `NEXT_PUBLIC_*` names `./ads`' `AdTagProps` takes, so an app that never writes a row behaves exactly as it did on env alone. */
+/**
+ * The env vars `getAdTagIds` falls back to when a field has no row, or the
+ * row's value for it is null — the same `NEXT_PUBLIC_*` names `./ads`'
+ * `AdTagProps` takes, so an app that never writes a row behaves exactly as
+ * it did on env alone.
+ *
+ * The three `*CapiConversionId` fields (0.10) are
+ * deliberately NOT `NEXT_PUBLIC_*` — unlike the Insight Tag's ids three
+ * lines above (which the browser must read), these are read only by this
+ * server module, same visibility as `LINKEDIN_CAPI_ACCESS_TOKEN` beside them.
+ */
 export function envAdTagIds(env: Record<string, string | undefined> = process.env): Record<AdTagField, string | null> {
   const googleTag = env.NEXT_PUBLIC_GOOGLE_TAG_ID;
   const googleAdsId = (googleTag ?? "").split(",").map((id) => id.trim().toUpperCase()).find((id) => /^AW-\d{6,15}$/.test(id)) ?? null;
@@ -914,6 +1072,13 @@ export function envAdTagIds(env: Record<string, string | undefined> = process.en
     googleAdsLeadLabel: env.NEXT_PUBLIC_GOOGLE_ADS_LEAD_LABEL?.trim() || null,
     tiktokPixelId: env.NEXT_PUBLIC_TIKTOK_PIXEL_ID?.trim() || null,
     pinterestTagId: env.NEXT_PUBLIC_PINTEREST_TAG_ID?.trim() || null,
+    linkedinPartnerId: env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID?.trim() || null,
+    linkedinPurchaseConversionId: env.NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID?.trim() || null,
+    linkedinSignUpConversionId: env.NEXT_PUBLIC_LINKEDIN_SIGN_UP_CONVERSION_ID?.trim() || null,
+    linkedinLeadConversionId: env.NEXT_PUBLIC_LINKEDIN_LEAD_CONVERSION_ID?.trim() || null,
+    linkedinPurchaseCapiConversionId: env.LINKEDIN_PURCHASE_CAPI_CONVERSION_ID?.trim() || null,
+    linkedinSignUpCapiConversionId: env.LINKEDIN_SIGN_UP_CAPI_CONVERSION_ID?.trim() || null,
+    linkedinLeadCapiConversionId: env.LINKEDIN_LEAD_CAPI_CONVERSION_ID?.trim() || null,
   };
 }
 
@@ -939,7 +1104,8 @@ export interface GetAdTagIdsOptions {
    *   2. For the five platform ID fields (not the three Google Ads
    *      conversion LABELS, which have no browser tag of their own to
    *      diverge from), a SAVED id is only used when that SAME platform's
-   *      env var is also set. Without this, an admin typing a Meta Pixel ID
+   *      env var is also set; for LinkedIn's seven fields (0.10), when
+   *      `NEXT_PUBLIC_LINKEDIN_PARTNER_ID` is set. Without this, an admin typing a Meta Pixel ID
    *      into the form with no `NEXT_PUBLIC_META_PIXEL_ID` set would turn on
    *      a real server-side send to Meta for a platform the browser pixel
    *      never loaded and a privacy page that reads only env never named —
@@ -956,8 +1122,33 @@ export interface GetAdTagIdsOptions {
 /** `getAdTagIds`' result: the public ID set, plus the one tenant-level privacy setting that lives on the same row — whether `sendServerConversion` may send a hashed email (and, tied to the same switch, IP/user agent) for match quality. OFF unless the tenant's own admin form turned it on. */
 export type AdTagIdsAndSettings = PublicAdTagIds & AdPrivacySettings;
 
-/** The five fields that correspond to a BROWSER pixel/tag env var (`envAdTagIds`) — never the three Google Ads conversion LABEL fields, which have no env var and no browser tag of their own. */
-const BROWSER_GATED_FIELDS: ReadonlySet<AdTagField> = new Set(["metaPixelId", "ga4MeasurementId", "googleAdsId", "tiktokPixelId", "pinterestTagId"]);
+/**
+ * Each field whose platform has a BROWSER pixel/tag env var (`envAdTagIds`),
+ * mapped to the env-backed field that switches that platform's tag (and the
+ * privacy page's row for it) on. Never the three Google Ads conversion LABEL
+ * fields, which have no env var and no browser tag of their own.
+ *
+ * LinkedIn (0.10) has seven fields but one switch: the Insight Tag and the
+ * privacy row both key off `NEXT_PUBLIC_LINKEDIN_PARTNER_ID`, so every
+ * LinkedIn id (the Conversions API's server-only ones included) counts only
+ * once the Partner ID's env var is set. Without that, a saved Conversions API
+ * id alone would turn on a server send to LinkedIn that the privacy page
+ * never names.
+ */
+const BROWSER_GATE_FOR_FIELD: Readonly<Partial<Record<AdTagField, AdTagField>>> = {
+  metaPixelId: "metaPixelId",
+  ga4MeasurementId: "ga4MeasurementId",
+  googleAdsId: "googleAdsId",
+  tiktokPixelId: "tiktokPixelId",
+  pinterestTagId: "pinterestTagId",
+  linkedinPartnerId: "linkedinPartnerId",
+  linkedinPurchaseConversionId: "linkedinPartnerId",
+  linkedinSignUpConversionId: "linkedinPartnerId",
+  linkedinLeadConversionId: "linkedinPartnerId",
+  linkedinPurchaseCapiConversionId: "linkedinPartnerId",
+  linkedinSignUpCapiConversionId: "linkedinPartnerId",
+  linkedinLeadCapiConversionId: "linkedinPartnerId",
+};
 
 /**
  * The ad tag IDs for a tenant: the admin-saved row first, re-validated
@@ -987,8 +1178,11 @@ export async function getAdTagIds(db: AnalyticsDb, tenantId: string, options: Ge
       const envValue = envIds[field] ?? "";
       // A saved value for a browser-gated field only counts once env also
       // names that platform — see GetAdTagIdsOptions.envFallback.
-      if (dbValue) return [field, BROWSER_GATED_FIELDS.has(field) && !envValue ? "" : dbValue];
-      return [field, envValue];
+      // The same goes for an env-only value: a LinkedIn Conversions API id
+      // set in env without the Partner ID's env var stays off too.
+      const gate = BROWSER_GATE_FOR_FIELD[field];
+      const value = dbValue || envValue;
+      return [field, gate && !envIds[gate] ? "" : value];
     }),
   ) as Record<AdTagField, string>;
   const ids = toPublicAdIds({ enabled: true, ...merged }, { nonProduction });
@@ -1029,6 +1223,13 @@ export async function saveAdTagIds(
     googleAdsLeadLabel: blank(values.googleAdsLeadLabel),
     tiktokPixelId: blank(values.tiktokPixelId),
     pinterestTagId: blank(values.pinterestTagId),
+    linkedinPartnerId: blank(values.linkedinPartnerId),
+    linkedinPurchaseConversionId: blank(values.linkedinPurchaseConversionId),
+    linkedinSignUpConversionId: blank(values.linkedinSignUpConversionId),
+    linkedinLeadConversionId: blank(values.linkedinLeadConversionId),
+    linkedinPurchaseCapiConversionId: blank(values.linkedinPurchaseCapiConversionId),
+    linkedinSignUpCapiConversionId: blank(values.linkedinSignUpCapiConversionId),
+    linkedinLeadCapiConversionId: blank(values.linkedinLeadCapiConversionId),
     sendHashedEmail: options.sendHashedEmail === true,
     updatedAt: now,
     updatedBy: options.updatedBy ?? null,
