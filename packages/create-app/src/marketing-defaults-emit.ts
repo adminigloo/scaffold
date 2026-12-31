@@ -27,7 +27,7 @@
  * render it unconditionally.
  */
 
-import { adsOn, type Answers } from "./answers.js";
+import { adsOn, hasCatalog, type Answers } from "./answers.js";
 import { displayNameOf } from "./emit.js";
 
 /** A rendered file: its path (forward slashes) and its contents. */
@@ -653,13 +653,16 @@ export function unsubscribeHandlers(): UnsubscribeHandlers | null {
 }
 
 export function renderSignupAction(answers: Answers): string {
+  const marketingPro = answers.includeMarketingPro;
   return `"use server";
 
 import { headers } from "next/headers";
 import { clientIpFromHeaders } from "${answers.scope}/observability/request";
 import type { SignupResult } from "${answers.scope}/signups";
-import { recordConversion } from "@/server/conversions";
-import { signups } from "@/server/signups";
+${marketingPro ? `import { adRequestFacts } from "${answers.scope}/analytics/server-conversions";\n` : ""}import { recordConversion } from "@/server/conversions";
+import { signups } from "@/server/signups";${marketingPro ? `
+import { log } from "@/server/logger";
+import { sendSiteConversion } from "@/server/marketing-pro";` : ""}
 
 /**
  * The landing page's "join the list" form (create-app 0.49). The same answer
@@ -667,13 +670,30 @@ import { signups } from "@/server/signups";
  * bot that filled the hidden field: the form never tells anyone who is on it.
  * A real sign-up is marked on the visitor's visit, the first-party record
  * (src/server/conversions.ts${answers.includeAnalytics ? "" : ", nothing without --analytics"}); the ad platforms hear of it from the
- * browser (src/components/marketing/HomeSignup.tsx), with the visitor's choice.
+ * browser (src/components/marketing/HomeSignup.tsx), with the visitor's choice.${marketingPro ? `
+ *
+ * AND A SERVER-SIDE COPY (marketing-pro): the SAME lead id the browser's
+ * <AdConversion> will use (returned here as \`leadId\`, read once instead of
+ * made up twice), sent to Meta CAPI/TikTok Events/GA4 so an ad blocker or
+ * Safari's tracking prevention dropping the browser call doesn't drop the
+ * lead. Never throws; a failed send is only logged.` : ""}
  */
-export async function joinListFromHome(input: { readonly email: string; readonly website: string }): Promise<SignupResult> {
+export async function joinListFromHome(input: { readonly email: string; readonly website: string }): Promise<SignupResult${marketingPro ? ` & { readonly leadId?: string }` : ""}> {
   const request = await headers();
   const result = await signups.signUp({ email: input.email, website: input.website, source: "home", sourcePath: "/" }, { ip: clientIpFromHeaders(request) });
   if (result.ok && input.website.trim() === "") await recordConversion("Joined the email list", { userId: null });
-  return result;
+${
+  marketingPro
+    ? `  if (!result.ok || input.website.trim() !== "") return result;
+  const leadId = crypto.randomUUID();
+  try {
+    await sendSiteConversion({ conversionKey: leadId, kind: "lead", eventId: leadId, email: input.email, facts: adRequestFacts(request) });
+  } catch (error) {
+    log.warn({ err: error }, "marketing-pro: the lead's server-side conversion failed to send");
+  }
+  return { ...result, leadId };`
+    : `  return result;`
+}
 }
 `;
 }
@@ -702,7 +722,7 @@ export function HomeSignup() {${ads ? `
   const [leadId, setLeadId] = useState<string | null>(null);
   const action = async (input: { readonly email: string; readonly website: string }) => {
     const result = await joinListFromHome(input);
-    if (result.ok && input.website.trim() === "") setLeadId(crypto.randomUUID());
+    if (result.ok && input.website.trim() === "") setLeadId(${answers.includeMarketingPro ? `"leadId" in result && result.leadId ? result.leadId : crypto.randomUUID()` : `crypto.randomUUID()`});
     return result;
   };` : `
   const action = joinListFromHome;`}
@@ -1618,6 +1638,448 @@ ${seo ? `    const live = defineSite({ url: "https://example.com", name: SITE_NA
 }
 
 // ---------------------------------------------------------------------------
+// Marketing pro (create-app 0.5x): server-side ad conversions, ad spend
+// import + Paid Campaigns/ROAS, the catalog feed, and the four admin panels.
+// SITE-WIDE ONLY (the same scope as ads/signups/reviews above): one set of ad
+// tags, one conversions log, one ad-spend account, even with companies — a
+// companies project's field features stay per-company; marketing does not.
+// ---------------------------------------------------------------------------
+
+/** src/server/marketing-pro.ts, in every marketing-pro project: the tenant id every table below is scoped to, and the small reads the admin page and the actions need that the package leaves to the caller (it owns no "admin page" shape, only the data). */
+export function renderMarketingProServerModule(answers: Answers): string {
+  return `import { desc, eq } from "drizzle-orm";
+import { ANALYTICS_PLATFORM_SITE } from "${answers.scope}/analytics";
+import { analyticsTables } from "${answers.scope}/analytics/schema";
+import {
+  adEventId,
+  getAdTagIds,
+  sendServerConversion,
+  type AdConversionKind,
+  type AdRequestFacts,
+} from "${answers.scope}/analytics/server-conversions";
+import { AD_TAG_FIELDS, type AdTagField } from "${answers.scope}/analytics/ads";
+import { resolveMetaAdSpendConfig } from "${answers.scope}/analytics/ad-spend";
+import { db } from "@/db";
+import { env } from "@/env";
+
+/**
+ * This site's own tenant id for every marketing-pro row (ad tags, server
+ * conversions, ad spend): the same sentinel the analytics package's own
+ * "this site, not a company" rows use (${answers.includeAnalytics ? "SITE_ANALYTICS in src/server/website.ts" : "src/server/website.ts, with --analytics"}), so turning
+ * --analytics on later lines the two up rather than splitting the numbers.
+ */
+export const MARKETING_PRO_TENANT = ANALYTICS_PLATFORM_SITE;
+
+/**
+ * One server-side ad conversion for this site, with the SAME event id the
+ * caller's browser tag used (or will use — pass it in, don't invent a
+ * second one). Reads this site's saved/env ad tag IDs itself, so a caller
+ * only has to know WHAT happened, never which pixel IDs are configured.
+ * NEVER THROWS past this wrapper either: see \`sendServerConversion\`'s own
+ * doc for why, and for why a test-event code left set after testing sends
+ * every real sale to a platform's Test Events tool instead of counting it.
+ */
+export async function sendSiteConversion(input: {
+  readonly conversionKey: string;
+  readonly kind: AdConversionKind;
+  readonly eventId?: string;
+  readonly value?: number | null;
+  readonly currency?: string | null;
+  readonly email?: string | null;
+  readonly facts: AdRequestFacts;
+  readonly internalOrTest?: boolean;
+}) {
+  const ids = await getAdTagIds(db, MARKETING_PRO_TENANT);
+  return sendServerConversion(db, {
+    tenantId: MARKETING_PRO_TENANT,
+    conversionKey: input.conversionKey,
+    kind: input.kind,
+    eventId: input.eventId ?? adEventId(input.kind, input.conversionKey),
+    value: input.value,
+    currency: input.currency,
+    email: input.email,
+    facts: input.facts,
+    ids: { meta: ids.metaPixelId, tiktok: ids.tiktokPixelId, ga4: ids.ga4MeasurementId },
+    internalOrTest: input.internalOrTest,
+  });
+}
+
+/** The saved row's own values, blanks kept blank — what the admin FORM shows (never the env-merged, masked \`getAdTagIds\` result: a blank field there would show the env value and hide that it's a fallback, not a save). */
+export async function getRawAdTagValues(): Promise<Record<AdTagField, string>> {
+  const [row] = await db.select().from(analyticsTables.adTags).where(eq(analyticsTables.adTags.tenantId, MARKETING_PRO_TENANT)).limit(1);
+  return Object.fromEntries(AD_TAG_FIELDS.map((field) => [field, (row?.[field as keyof typeof row] as string | null) ?? ""])) as Record<AdTagField, string>;
+}
+
+/** Meta's import: configured or not, and how current it is — read from the spend table itself, since the package tracks no "last run" of its own (the cron is the only runner; this just reports what it left behind). */
+export async function getAdSpendImportStatus(): Promise<{ configured: boolean; lastRanAt: string | null; through: string | null }> {
+  const config = resolveMetaAdSpendConfig({ adAccountId: env.META_AD_ACCOUNT_ID, accessToken: env.META_MARKETING_ACCESS_TOKEN });
+  const t = analyticsTables.adSpendDaily;
+  const [row] = await db
+    .select({ date: t.date, updatedAt: t.updatedAt })
+    .from(t)
+    .where(eq(t.platform, "meta"))
+    .orderBy(desc(t.date))
+    .limit(1);
+  return { configured: config.configured, lastRanAt: row ? row.updatedAt.toISOString() : null, through: row?.date ?? null };
+}
+`;
+}
+
+/** app/api/tracking/conversion/route.ts: a server-side copy of a browser ad conversion, posted from wherever the app already fires one on the client. */
+export function renderTrackingConversionRoute(answers: Answers): string {
+  return `import { NextResponse } from "next/server";
+import { adRequestFacts } from "${answers.scope}/analytics/server-conversions";
+import { log } from "@/server/logger";
+import { sendSiteConversion } from "@/server/marketing-pro";
+
+export const runtime = "nodejs";
+
+/**
+ * POSTed right beside the browser's own ad-conversion tag (never instead of
+ * it — ad blockers and Safari's tracking prevention drop a fair share of the
+ * browser copy, which is the whole reason this exists), with the SAME event
+ * id so Meta/TikTok/GA4 count the sale once no matter which copy arrives:
+ *
+ *   await fetch("/api/tracking/conversion", {
+ *     method: "POST",
+ *     body: JSON.stringify({ conversionKey, kind: "purchase", eventId, value, currency, email }),
+ *   });
+ *
+ * \`kind\` is "purchase" | "sign_up" | "lead". Never throws past this route —
+ * a bad body answers 400; a platform send failure is logged and still
+ * answers 200, because the browser's own copy may still have gotten through.
+ */
+async function handle(request: Request): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
+  }
+  const input = body as Partial<{ conversionKey: string; kind: string; eventId: string; value: number; currency: string; email: string }>;
+  if (typeof input.conversionKey !== "string" || !input.conversionKey) {
+    return NextResponse.json({ error: "conversionKey is required" }, { status: 400 });
+  }
+  if (input.kind !== "purchase" && input.kind !== "sign_up" && input.kind !== "lead") {
+    return NextResponse.json({ error: 'kind must be "purchase", "sign_up" or "lead"' }, { status: 400 });
+  }
+  try {
+    const outcomes = await sendSiteConversion({
+      conversionKey: input.conversionKey,
+      kind: input.kind,
+      eventId: input.eventId,
+      value: input.value ?? null,
+      currency: input.currency ?? null,
+      email: input.email ?? null,
+      facts: adRequestFacts(request.headers),
+    });
+    return NextResponse.json({ ok: true, outcomes });
+  } catch (error) {
+    log.error({ err: error }, "marketing-pro: /api/tracking/conversion failed");
+    return NextResponse.json({ ok: false }, { status: 200 });
+  }
+}
+
+export const POST = handle;
+`;
+}
+
+/** app/api/cron/ad-spend/route.ts: the daily Meta ad-spend re-import (vercel.json's "ad-spend" schedule). Off, cleanly, until META_AD_ACCOUNT_ID and META_MARKETING_ACCESS_TOKEN are both set. */
+export function renderAdSpendCron(answers: Answers): string {
+  return `import { NextResponse } from "next/server";
+import { runMetaAdSpendImport } from "${answers.scope}/analytics/ad-spend";
+import { env } from "@/env";
+import { log } from "@/server/logger";
+import { db } from "@/db";
+import { MARKETING_PRO_TENANT } from "@/server/marketing-pro";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * Re-reads the last 7 days of Meta ad spend (its own late corrections land
+ * that way) into analytics_ad_spend_daily, for the Paid Campaigns/ROAS
+ * report. SCHEDULED IN vercel.json; refuses every call while CRON_SECRET is
+ * unset. With no META_AD_ACCOUNT_ID/META_MARKETING_ACCESS_TOKEN it does
+ * nothing and says so — a clean, informative no-op, not a nightly failure.
+ */
+async function handle(request: Request): Promise<Response> {
+  const secret = env.CRON_SECRET;
+  const provided = request.headers.get("x-cron-secret") ?? request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  if (!secret || provided !== secret) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  const summary = await runMetaAdSpendImport(db, MARKETING_PRO_TENANT, {
+    adAccountId: env.META_AD_ACCOUNT_ID,
+    accessToken: env.META_MARKETING_ACCESS_TOKEN,
+  });
+  log.info({ adSpend: summary }, "ad-spend cron: ran");
+  return NextResponse.json({ ok: true, summary });
+}
+
+export const GET = handle;
+export const POST = handle;
+`;
+}
+
+/**
+ * app/feeds/catalog.csv/route.ts: a scheduled product feed for Meta/
+ * Instagram Shop and Google Merchant Center, from this site's own catalog —
+ * SINGLE BUSINESS ONLY, the shop overlay's own scope today (its router's
+ * \`CATALOG_TENANT_ID = FIRM_WIDE\`; a companies catalog feed is future work,
+ * not yet built here). One-time variants only: a subscription plan has no
+ * place in a shopping feed. \`inventory === null\` (untracked) reads as in
+ * stock, same as the storefront's own "Add to cart"; \`0\` or fully held
+ * reads as out of stock.
+ */
+export function renderCatalogFeedRoute(answers: Answers): string {
+  return `import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { products, productVariants } from "${answers.scope}/catalog/schema";
+import { FIRM_WIDE } from "${answers.scope}/permissions";
+import { toCatalogCsv, toCatalogRow, type CatalogFeedItem } from "${answers.scope}/seo/catalog-feed";
+import { db } from "@/db";
+import { env } from "@/env";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const CATALOG_TENANT_ID = FIRM_WIDE;
+
+function absoluteUrl(path: string): string {
+  const base = env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  return path.startsWith("http") ? path : new URL(path, base).toString();
+}
+
+async function handle(): Promise<Response> {
+  const activeProducts = await db
+    .select({ id: products.id, slug: products.slug, name: products.name, description: products.description, images: products.images })
+    .from(products)
+    .where(and(eq(products.tenantId, CATALOG_TENANT_ID), eq(products.status, "active"), isNull(products.deletedAt)))
+    .orderBy(asc(products.sortOrder), desc(products.id));
+
+  const ids = activeProducts.map((p) => p.id);
+  const variants =
+    ids.length > 0
+      ? await db
+          .select({ productId: productVariants.productId, priceMinor: productVariants.priceMinor, currency: productVariants.currency, isDefault: productVariants.isDefault, inventory: productVariants.inventory, held: productVariants.held, interval: productVariants.interval })
+          .from(productVariants)
+          .where(and(inArray(productVariants.productId, ids), isNull(productVariants.interval)))
+          .orderBy(asc(productVariants.sortOrder), asc(productVariants.id))
+      : [];
+
+  const bestVariant = new Map<string, (typeof variants)[number]>();
+  for (const variant of variants) {
+    const current = bestVariant.get(variant.productId);
+    if (!current || (variant.isDefault && !current.isDefault)) bestVariant.set(variant.productId, variant);
+  }
+
+  const items: CatalogFeedItem[] = [];
+  let currency = "USD";
+  for (const product of activeProducts) {
+    const variant = bestVariant.get(product.id);
+    // No priced, one-time variant: nothing to sell, nothing to list.
+    if (!variant || variant.priceMinor == null) continue;
+    currency = variant.currency.toUpperCase();
+    const available = variant.inventory == null || variant.inventory - variant.held > 0;
+    items.push({
+      id: product.id,
+      title: product.name,
+      description: product.description,
+      link: \`/products/\${product.slug}\`,
+      price: variant.priceMinor,
+      availability: available ? "in stock" : "out of stock",
+      images: product.images.map((image) => image.url),
+    });
+  }
+
+  const csv = toCatalogCsv(items.map((item) => toCatalogRow(item, { currency, absoluteUrl })));
+  return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+
+export const GET = handle;
+`;
+}
+
+// ---------------------------------------------------------------------------
+// The four admin panels, server actions, and the admin page
+// ---------------------------------------------------------------------------
+
+/** src/server/marketing-pro-actions.ts ("use server"): the two saves the admin forms call. Permission-checked here too — never only on the client, and never only by hiding the button. */
+export function renderMarketingProActions(answers: Answers): string {
+  return `"use server";
+
+import { revalidatePath } from "next/cache";
+import { saveAdTagIds, type AdTagField } from "${answers.scope}/analytics/server-conversions";
+import { recordManualAdSpend } from "${answers.scope}/analytics/ad-spend";
+import { db } from "@/db";
+import { currentPrincipal } from "@/server/auth";
+import { loadStaffPermissions } from "@/server/permissions";
+import { MARKETING_PRO_TENANT } from "@/server/marketing-pro";
+
+// Mirrors the package's own platform enum (analytics_ad_spend_daily.platform,
+// packages/analytics/src/schema.ts): meta imports on its own, the other
+// three are hand-entered here. Not importable from the package itself — its
+// \`AdPlatform\` type has no public subpath — so the four names are repeated,
+// not re-derived; a fifth platform needs this list updated too.
+const MANUAL_AD_PLATFORMS = ["meta", "tiktok", "google", "pinterest"] as const;
+type ManualAdPlatform = (typeof MANUAL_AD_PLATFORMS)[number];
+
+async function requireManage(): Promise<string | null> {
+  const principal = await currentPrincipal();
+  const can = principal ? await loadStaffPermissions({ principal }) : null;
+  if (!can?.can("staff.marketing_pro.manage")) {
+    throw new Error("You don't have permission to change marketing settings.");
+  }
+  return principal?.userId ?? null;
+}
+
+export async function saveAdTagIdsAction(values: Readonly<Record<AdTagField, string>>): Promise<{ ok: boolean; errors: Partial<Record<AdTagField, string>> }> {
+  const updatedBy = await requireManage();
+  const result = await saveAdTagIds(db, MARKETING_PRO_TENANT, values, { updatedBy });
+  revalidatePath("/admin/marketing");
+  return result;
+}
+
+export async function saveManualAdSpendAction(input: { platform: string; date: string; dollars: string }): Promise<{ ok: boolean; errors?: readonly string[] }> {
+  await requireManage();
+  if (!(MANUAL_AD_PLATFORMS as readonly string[]).includes(input.platform)) return { ok: false, errors: ["Pick a platform."] };
+  const dollars = Number(input.dollars.trim());
+  if (!Number.isFinite(dollars) || dollars < 0) return { ok: false, errors: ["Enter a spend amount of 0 or more."] };
+  const result = await recordManualAdSpend(db, { tenantId: MARKETING_PRO_TENANT, platform: input.platform as ManualAdPlatform, date: input.date, spendCents: Math.round(dollars * 100) });
+  revalidatePath("/admin/marketing");
+  return result.ok ? { ok: true } : { ok: false, errors: result.errors };
+}
+`;
+}
+
+/** src/components/admin/MarketingProAdminForms.tsx ("use client"): holds the two forms' state — AdTagSettingsForm and AdSpendPanel's manual entry both need \`useState\`, which a server component can't hold. */
+export function renderMarketingProAdminForms(answers: Answers): string {
+  return `"use client";
+
+import { useState } from "react";
+import { AdTagSettingsForm, AdSpendPanel, type AdSpendImportStatus, type ManualAdSpendValues } from "${answers.scope}/analytics/dashboard";
+import type { AdTagField } from "${answers.scope}/analytics/ads";
+import { saveAdTagIdsAction, saveManualAdSpendAction } from "@/server/marketing-pro-actions";
+
+export function MarketingProAdminForms({ initialValues, metaStatus }: { initialValues: Readonly<Record<AdTagField, string>>; metaStatus: AdSpendImportStatus }) {
+  const [values, setValues] = useState(initialValues);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [manual, setManual] = useState<ManualAdSpendValues>({ platform: "tiktok", date: new Date().toISOString().slice(0, 10), dollars: "" });
+  const [manualSaving, setManualSaving] = useState(false);
+
+  return (
+    <>
+      <AdTagSettingsForm
+        values={values}
+        onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))}
+        saving={saving}
+        savedAt={savedAt}
+        onSave={async (next) => {
+          setSaving(true);
+          try {
+            const result = await saveAdTagIdsAction(next);
+            if (result.ok) setSavedAt(new Date().toISOString());
+            return result;
+          } finally {
+            setSaving(false);
+          }
+        }}
+      />
+      <AdSpendPanel
+        metaStatus={metaStatus}
+        manual={manual}
+        saving={manualSaving}
+        onManualChange={(field, value) => setManual((current) => ({ ...current, [field]: value }))}
+        onManualSave={async () => {
+          setManualSaving(true);
+          try {
+            return await saveManualAdSpendAction(manual);
+          } finally {
+            setManualSaving(false);
+          }
+        }}
+      />
+    </>
+  );
+}
+`;
+}
+
+/**
+ * app/admin/marketing/page.tsx: the four panels — ad tag IDs, server-event
+ * status, ad spend + Paid Campaigns, and Market Readiness — under one
+ * permission check. \`getPaidCampaigns\`/\`getMarketReadiness\` need the
+ * analytics CLIENT (\`src/server/website.ts\`), which only exists with
+ * --analytics; without it, this page still shows the three panels that work
+ * off this site's own database alone (ad tags, server conversions, ad
+ * spend), and says plainly why the other two are missing rather than
+ * silently leaving them out.
+ */
+export function renderMarketingProAdminPage(answers: Answers): string {
+  const withAnalytics = answers.includeAnalytics;
+  return `import { isDbConfigured } from "${answers.scope}/db";
+import { ServerConversionsPanel${withAnalytics ? ", PaidCampaigns, MarketReadiness" : ""} } from "${answers.scope}/analytics/dashboard";
+import { getServerConversionStatus } from "${answers.scope}/analytics/server-conversions";${withAnalytics ? `\nimport { lastDays } from "${answers.scope}/analytics";` : ""}
+import { db } from "@/db";
+import { getAdSpendImportStatus, getRawAdTagValues, MARKETING_PRO_TENANT } from "@/server/marketing-pro";
+import { MarketingProAdminForms } from "@/components/admin/MarketingProAdminForms";
+import { currentPrincipal } from "@/server/auth";
+import { loadStaffPermissions } from "@/server/permissions";
+import { EmptyState, Notice, PageHeader } from "@/components/ui";${withAnalytics ? `\nimport { analytics, ANALYTICS_SALT_ZONE, SITE_ANALYTICS } from "@/server/website";` : ""}
+
+export const dynamic = "force-dynamic";
+
+export default async function MarketingProPage() {
+  if (!isDbConfigured(db)) {
+    return (
+      <>
+        <PageHeader title="Marketing" />
+        <EmptyState title="No database yet">Marketing pro keeps every ad tag, server event and spend row in this site&rsquo;s own database. Set DATABASE_URL and run the migrations.</EmptyState>
+      </>
+    );
+  }
+  const principal = await currentPrincipal();
+  const can = principal ? await loadStaffPermissions({ principal }) : null;
+  if (!can?.can("staff.marketing_pro.view")) {
+    return (
+      <>
+        <PageHeader title="Marketing" />
+        <Notice tone="warn">You don&rsquo;t have permission to see this.</Notice>
+      </>
+    );
+  }
+  const [adTagValues, metaStatus, conversionStatus${withAnalytics ? ", paidCampaigns, readiness" : ""}] = await Promise.all([
+    getRawAdTagValues(),
+    getAdSpendImportStatus(),
+    getServerConversionStatus(db, MARKETING_PRO_TENANT),${
+      withAnalytics
+        ? `
+    analytics.getPaidCampaigns({ tenantId: SITE_ANALYTICS, ...lastDays(30, new Date(), ANALYTICS_SALT_ZONE), timeZone: ANALYTICS_SALT_ZONE }),
+    analytics.getMarketReadiness({ tenantId: SITE_ANALYTICS, ...lastDays(30, new Date(), ANALYTICS_SALT_ZONE), timeZone: ANALYTICS_SALT_ZONE }),`
+        : ""
+    }
+  ]);
+  const canManage = can.can("staff.marketing_pro.manage");
+  return (
+    <>
+      <PageHeader title="Marketing" description="Ad tag IDs, server-side conversions, ad spend and the Paid Campaigns report — the marketing-pro bundle." />
+      ${withAnalytics ? "<MarketReadiness report={readiness} />" : `<Notice tone="info">Market Readiness and the Paid Campaigns/ROAS report need --analytics (website visits). Ad tags, server-side conversions and ad spend work without it.</Notice>`}
+      {canManage ? (
+        <MarketingProAdminForms initialValues={adTagValues} metaStatus={metaStatus} />
+      ) : (
+        <Notice tone="info">You can see this page but not change these settings.</Notice>
+      )}
+      <ServerConversionsPanel platforms={conversionStatus.platforms} recent={conversionStatus.recent} />
+      ${withAnalytics ? "<PaidCampaigns report={paidCampaigns} />" : ""}
+    </>
+  );
+}
+`;
+}
+
+// ---------------------------------------------------------------------------
 // Every file, for these answers
 // ---------------------------------------------------------------------------
 
@@ -1677,6 +2139,21 @@ export function marketingDefaultsFiles(answers: Answers): FileEntry[] {
     out.push(["src/server/indexnow-actions.ts", renderIndexNowAction(answers)]);
     out.push(["src/components/admin/IndexNowButton.tsx", renderIndexNowButton()]);
     out.push(["app/admin/indexnow/page.tsx", renderIndexNowAdminPage(answers)]);
+  }
+  // Marketing pro (create-app 0.5x): server-side conversions and ad spend
+  // work off this site's own database alone, so both API routes are
+  // unconditional; the four admin panels need somewhere to hang (adminShell),
+  // and the catalog feed needs a catalog to list.
+  if (answers.includeMarketingPro) {
+    out.push(["src/server/marketing-pro.ts", renderMarketingProServerModule(answers)]);
+    out.push(["app/api/tracking/conversion/route.ts", renderTrackingConversionRoute(answers)]);
+    out.push(["app/api/cron/ad-spend/route.ts", renderAdSpendCron(answers)]);
+    if (hasCatalog(answers)) out.push(["app/feeds/catalog.csv/route.ts", renderCatalogFeedRoute(answers)]);
+    if (shell) {
+      out.push(["src/server/marketing-pro-actions.ts", renderMarketingProActions(answers)]);
+      out.push(["src/components/admin/MarketingProAdminForms.tsx", renderMarketingProAdminForms(answers)]);
+      out.push(["app/admin/marketing/page.tsx", renderMarketingProAdminPage(answers)]);
+    }
   }
   // In every project: the title budget and the banned-claims list.
   out.push(["src/__tests__/title-budget.test.ts", renderTitleBudgetTest(answers)]);

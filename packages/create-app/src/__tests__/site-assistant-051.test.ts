@@ -73,12 +73,19 @@ const BOOKING_CHANGES = [
   "src/server/site-assistant.ts",
 ];
 
+// create-app 0.5x: `includeMarketingPro` is a genuinely new Answers field,
+// off by default, so it earns one new row in the two files that list EVERY
+// answer (`renderScaffoldRecord`'s "every answer, by iterating them" table,
+// and the manifest it's read from) — on every project, whether or not it was
+// ever asked for `--marketing-pro`. No other file moves.
+const NEW_ANSWER_CHANGES = ["SCAFFOLD.md", "adminigloo.json"];
+
 describe("--site-assistant without in-chat booking: 0.50.0's project, byte for byte", () => {
   for (const name of ["single", "companies-marketing", "companies-booking"]) {
-    it(`${name}: every file's digest is 0.50.0's (pins and random secrets masked)`, async () => {
+    it(`${name}: every file's digest is 0.50.0's (pins, random secrets and the new marketing-pro answer row masked)`, async () => {
       const p = await plan(name);
       expect(chatBooking(DIGESTED[name]!)).toBe(false);
-      expect(moved(at050(name), digestOf(p))).toEqual([]);
+      expect(moved(at050(name), digestOf(p))).toEqual(NEW_ANSWER_CHANGES);
     });
   }
 

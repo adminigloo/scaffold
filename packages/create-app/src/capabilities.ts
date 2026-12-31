@@ -1111,6 +1111,33 @@ export const CAPABILITY_EVIDENCE: readonly CapabilityEvidence[] = [
       mentions(plan, ["app", "(site)", "privacy-choices", "page.tsx"], "<PrivacyChoicesLink"),
   },
   {
+    capability: "marketing-pro.server-conversions",
+    why:
+      "A server-side copy of every ad conversion, with the browser tag's own event id: the tracking route " +
+      "(app/api/tracking/conversion), and src/server/marketing-pro.ts's sendSiteConversion wrapper it and the " +
+      "lead-signup action both call.",
+    provenBy: (plan) =>
+      mentions(plan, ["app", "api", "tracking", "conversion", "route.ts"], "sendSiteConversion", "adRequestFacts") &&
+      mentions(plan, ["src", "server", "marketing-pro.ts"], "sendServerConversion", "MARKETING_PRO_TENANT"),
+  },
+  {
+    capability: "marketing-pro.ad-spend",
+    why: "Meta's ad spend, re-read daily into analytics_ad_spend_daily for the Paid Campaigns/ROAS report: the cron route, guarded like every other generated cron.",
+    provenBy: (plan) => mentions(plan, ["app", "api", "cron", "ad-spend", "route.ts"], "runMetaAdSpendImport", "CRON_SECRET"),
+  },
+  {
+    capability: "marketing-pro.admin",
+    why: "The four admin panels — ad tag IDs, server-event status, ad spend + Paid Campaigns, Market Readiness — behind their own staff permission.",
+    provenBy: (plan) =>
+      mentions(plan, ["app", "admin", "marketing", "page.tsx"], "staff.marketing_pro.view", "ServerConversionsPanel") &&
+      mentions(plan, ["src", "components", "admin", "MarketingProAdminForms.tsx"], "AdTagSettingsForm", "AdSpendPanel"),
+  },
+  {
+    capability: "marketing-pro.catalog-feed",
+    why: "This site's active, priced, photographed products as one CSV feed for Meta/Instagram Shop and Google Merchant Center.",
+    provenBy: (plan) => mentions(plan, ["app", "feeds", "catalog.csv", "route.ts"], "toCatalogCsv", "toCatalogRow"),
+  },
+  {
     capability: "signups.list",
     why:
       "Visitor email sign-ups: the package's createSignups behind the landing page's form, the one-click unsubscribe " +

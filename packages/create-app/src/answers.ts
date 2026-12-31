@@ -352,6 +352,29 @@ export interface Answers {
    */
   readonly includeQr: boolean;
   /**
+   * MARKETING PRO (create-app 0.5x, @adminigloo/analytics's `./server-conversions`
+   * and `./ad-spend`, @adminigloo/seo's `./catalog-feed`): the bundle, as one
+   * flip. Sends every browser ad conversion a second time from the server
+   * (Meta CAPI, TikTok Events, GA4 Measurement Protocol) with the same event
+   * id, at app/api/tracking/conversion; imports Meta ad spend on a daily cron
+   * and reports Paid Campaigns/ROAS against it; adds Meta's and Pinterest's
+   * domain-verification tags beside Google's and Bing's; and, with a catalog,
+   * serves it as a product feed for Meta/Instagram Shop and Google Merchant
+   * Center at /feeds/catalog.csv. Four admin panels under the ads admin
+   * overlay: ad tag IDs, server-event status, ad spend + Paid Campaigns, and
+   * the Market Readiness checklist.
+   *
+   * IMPLIES ADS (`adsOn`, below): there is nothing to send a server copy of
+   * without the browser pixels this bundle extends, so turning this on turns
+   * ads on too, the same one-flip-derives-another-flag shape `adsOn` already
+   * uses for `hasPublicSite`. `--no-ads --marketing-pro` is not a contradiction
+   * to refuse — ads simply wins. OFF BY DEFAULT: real secrets (an ad account,
+   * a Conversions API token) are needed before it does anything live, and
+   * every one of them is optional — unset, each platform's send is skipped,
+   * named, and never thrown.
+   */
+  readonly includeMarketingPro: boolean;
+  /**
    * The Neon project's region (`--neon-region aws-us-west-2`): vercel.json
    * then pins the server functions next to it (`"regions": ["pdx1"]`, see
    * VERCEL_REGION_FOR_NEON). Unset (the default, and every project made before
@@ -392,6 +415,7 @@ export const DEFAULT_ANSWERS: Answers = {
   includeSignups: false,
   includeReviews: false,
   includeQr: false,
+  includeMarketingPro: false,
   scope: "@adminigloo",
 };
 
@@ -419,9 +443,23 @@ export function hasPublicSite(answers: Pick<Answers, "includeMarketing" | "busin
   return answers.includeMarketing || answers.businessModel !== "none";
 }
 
-/** Ad tags and the privacy choice (create-app 0.49): asked for (the default) and a public site to put them on. */
-export function adsOn(answers: Pick<Answers, "includeAds" | "includeMarketing" | "businessModel">): boolean {
-  return answers.includeAds && hasPublicSite(answers);
+/**
+ * Ad tags and the privacy choice (create-app 0.49): asked for (the default,
+ * or `--marketing-pro`, create-app 0.5x — see `includeMarketingPro`'s own
+ * doc) and a public site to put them on.
+ */
+export function adsOn(answers: Pick<Answers, "includeAds" | "includeMarketing" | "businessModel" | "includeMarketingPro">): boolean {
+  return (answers.includeAds || answers.includeMarketingPro) && hasPublicSite(answers);
+}
+
+/**
+ * Does this project have a catalog to list — this site's own store, or a
+ * business model that sells products of its own (one-time or both)? Plans
+ * alone (`subscription`) have nothing a product feed can describe. The gate
+ * `catalog-feed`'s route overlay and its package pull both read.
+ */
+export function hasCatalog(answers: Pick<Answers, "includeStore" | "businessModel">): boolean {
+  return answers.includeStore || answers.businessModel === "one-time" || answers.businessModel === "both";
 }
 
 /** Email sign-ups' default (create-app 0.49): a landing page to put the form on, and an admin panel to read the list in. */
@@ -736,7 +774,10 @@ export function packagesFor(answers: Answers): readonly string[] {
   // `./ads` and `./qr` entries, which keep no tables and count nothing: the
   // package alone, without the audience, where visits aren't counted.
   else if (adsOn(answers) || answers.includeQr) optional.push("analytics");
-  if (answers.includeSeo) optional.push("seo");
+  // Marketing pro's catalog feed (create-app 0.5x) needs only @adminigloo/seo's
+  // `./catalog-feed` entry, which keeps no table of its own either: the
+  // package alone, with or without the full search-basics feature.
+  if (answers.includeSeo || (answers.includeMarketingPro && hasCatalog(answers))) optional.push("seo");
   // Email sign-ups and reviews (create-app 0.49): one package each.
   if (answers.includeSignups) optional.push("signups");
   if (answers.includeReviews) optional.push("reviews");
@@ -871,6 +912,24 @@ export function optionalEnvFor(answers: Answers): readonly string[] {
     // is set; public by design (every visitor's browser reads them).
     vars.push("NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID");
   }
+  if (answers.includeMarketingPro) {
+    // Marketing pro (create-app 0.5x): every secret is optional, and each
+    // platform's send or import is skipped, named, and never thrown until
+    // its own secret is set — never on this machine, the hosting provider
+    // only (see the user's own API-key rule).
+    vars.push(
+      "META_CAPI_ACCESS_TOKEN",
+      "META_CAPI_TEST_EVENT_CODE",
+      "TIKTOK_EVENTS_ACCESS_TOKEN",
+      "TIKTOK_EVENTS_TEST_EVENT_CODE",
+      "GA4_API_SECRET",
+      "META_AD_ACCOUNT_ID",
+      "META_MARKETING_ACCESS_TOKEN",
+    );
+    // Meta's and Pinterest's domain-verification tags, beside Google's and
+    // Bing's — only meaningful with --seo, which writes them into src/seo.ts.
+    if (answers.includeSeo) vars.push("NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION", "NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION");
+  }
   if (answers.includeEmail) {
     vars.push("EMAIL_REPLY_TO", "RESEND_WEBHOOK_SECRET");
   }
@@ -910,7 +969,9 @@ export function optionalEnvFor(answers: Answers): readonly string[] {
     // Tenancy 2b-4c: and the calls' reminders and hold clean-up.
     answers.includeBooking ||
     // create-app 0.40: and each person's digests.
-    personEmails(answers)
+    personEmails(answers) ||
+    // create-app 0.5x: and the daily ad-spend re-import.
+    answers.includeMarketingPro
   ) {
     // What the /api/cron/* routes check. Optional because a laptop drains
     // nothing on a schedule; on a deployment, unset means every cron call is
@@ -1621,6 +1682,14 @@ export function capabilitiesFor(answers: Answers): readonly string[] {
   if (answers.includeSignups) keys.push("signups.list");
   if (answers.includeReviews) keys.push("reviews.collect");
   if (answers.includeQr) keys.push("qr.short-links");
+  // create-app 0.5x: the marketing-pro bundle. Server-side conversions and
+  // the ad-spend cron work off this site's own database alone; the admin
+  // panels need somewhere to hang; the catalog feed needs a catalog.
+  if (answers.includeMarketingPro) {
+    keys.push("marketing-pro.server-conversions", "marketing-pro.ad-spend");
+    if (answers.adminShell !== "none") keys.push("marketing-pro.admin");
+    if (hasCatalog(answers)) keys.push("marketing-pro.catalog-feed");
+  }
   if (answers.includeSeo && answers.adminShell !== "none") keys.push("seo.indexnow-button");
 
   // The public face. Three keys rather than one, because a consumer asking

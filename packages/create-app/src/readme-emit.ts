@@ -8,7 +8,7 @@
  * mode does and plainly does NOT do yet, and the installed packages.
  */
 
-import { adsOn, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
+import { adsOn, hasCatalog, tenantLabel, tenantLabelPlural, type Answers } from "./answers.js";
 import { cardPaymentsSetup } from "./payments-emit.js";
 import type { ProjectManifest } from "./manifest.js";
 import { chatBooking } from "./site-assistant-emit.js";
@@ -355,6 +355,15 @@ export function marketingDefaultsSection(answers: ProjectManifest["answers"]): s
   if (answers.includeQr) {
     lines.push(
       "- **Printed QR codes**: print https://your-site/q/<slug> and list the slug in src/qr.ts. A scan lands on the page you name, tagged so it counts as offline, not direct. /q/ is out of search.",
+    );
+  }
+  if (answers.includeMarketingPro) {
+    lines.push(
+      "- **Marketing pro**: a server-side copy of every ad conversion (app/api/tracking/conversion — Meta CAPI, TikTok Events, GA4, with the same event id the browser tag used), a daily Meta ad-spend import (app/api/cron/ad-spend) and its Paid Campaigns/ROAS report" +
+        (answers.includeAnalytics ? "" : " (needs --analytics to actually show)") +
+        (answers.adminShell !== "none" ? ", four panels at /admin/marketing" : "") +
+        (hasCatalog(answers) ? ", and a product feed at /feeds/catalog.csv for Meta/Instagram Shop and Google Merchant Center" : "") +
+        ". Every secret (META_CAPI_ACCESS_TOKEN and friends) is optional — unset, that platform is skipped, named, and never thrown.",
     );
   }
   return lines.length === 0 ? [] : ["### Marketing", "", ...lines, ""];

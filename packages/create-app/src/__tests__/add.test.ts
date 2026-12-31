@@ -114,6 +114,7 @@ describe("create-adminigloo-app add <feature>", () => {
         reviews: "includeReviews",
         qr: "includeQr",
         "site-assistant": "includeSiteAssistant",
+        "marketing-pro": "includeMarketingPro",
       } as const)[feature];
       const expected = await projectFiles({ ...base, [key]: true });
 

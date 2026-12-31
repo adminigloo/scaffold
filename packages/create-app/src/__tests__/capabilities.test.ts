@@ -87,6 +87,10 @@ const EVERY_CONFIGURATION = ["none", "one-time", "subscription", "both"].flatMap
                         // with it where there is a shell; email sign-ups by
                         // their own default (a marketing site and a shell).
                         `${includeSuite ? " --qr" : ""}${includeSuite && adminShell !== "none" ? " --reviews" : ""}` +
+                        // create-app 0.5x: marketing pro, on the same suite axis — it
+                        // implies ads, and its admin page/catalog feed branch on the
+                        // SAME includeAnalytics/includeStore the suite axis already sets.
+                        `${includeSuite ? " --marketing-pro" : ""}` +
                         ` --tenant ${tenantNoun}`,
                       {
                         businessModel,
@@ -116,6 +120,7 @@ const EVERY_CONFIGURATION = ["none", "one-time", "subscription", "both"].flatMap
                         includeSignups: includeMarketing && adminShell !== "none",
                         includeReviews: includeSuite && adminShell !== "none",
                         includeQr: includeSuite,
+                        includeMarketingPro: includeSuite,
                         tenantNoun,
                       },
                     ] as const,
