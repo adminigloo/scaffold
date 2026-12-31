@@ -1,5 +1,51 @@
 # @adminigloo/analytics
 
+## 0.10.0
+
+### Minor Changes
+
+- 6ff3e41: LinkedIn added throughout the marketing-pro ad stack — the Insight Tag, a Conversions API send, ad spend import, and admin-editable ids — alongside the existing Meta/Google/TikTok/Pinterest support. Entirely optional: with no LinkedIn id configured anywhere, nothing LinkedIn loads, sends or imports, same contract as every other platform here.
+  
+  **`./ads` (the Insight Tag):** `<AdTags linkedin={partnerId} linkedinConversions={toLinkedInConversions(ids)}>` loads LinkedIn's base code (confirmed verbatim against LinkedIn's own deduplication doc) under the SAME consent rules as Meta/Google/TikTok/Pinterest, and fires `window.lintrk("track", { conversion_id, event_id })` for a kind only when that kind has its own conversion rule id — LinkedIn requires a SEPARATE conversion rule per event type (Purchase/Sign-up/Lead), unlike every other platform's one shared pixel/property id, which is why `AdTagField` gained a Partner ID plus three per-kind conversion-id fields (`linkedinPartnerId`, `linkedinPurchaseConversionId`, `linkedinSignUpConversionId`, `linkedinLeadConversionId`) instead of one shared id. `toLinkedInConversions` (new, alongside `toGoogleAdsConversions`) builds the per-kind id map; `AD_TAG_FIELD_RULES`/`adTagFieldErrors` validate all four, with the same "a conversion id needs its Partner ID beside it" rule Google Ads' labels already have.
+  
+  **`./server-conversions` (new platform, `"linkedin"`):** `sendServerConversion` now also posts to LinkedIn's Conversions API (`POST /conversionEvents`, `Linkedin-Version`/`X-Restli-Protocol-Version` headers), under `LINKEDIN_CAPI_ACCESS_TOKEN`. `AdRequestFacts` gained `liFatId`, read from the `li_fat_id` cookie the Insight Tag itself writes on an ad click (confirmed against LinkedIn's own "Enabling Click IDs" doc) and sent as the `LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID` user identifier — ungated, like `fbp`/`fbc`/`ttp`/`ttclid`. The hashed email and plaintext IP follow the SAME `sendHashedEmail` opt-in switch as Meta/TikTok. `buildLinkedInPayload` returns `null` (recorded "failed", never sent) when there's no user identifier at all to send — LinkedIn rejects an empty `userIds`. **LinkedIn has no test-event-code / sandbox concept** (confirmed against its own docs): `getServerConversionStatus`'s loud test-code warning never fires for it, and there is deliberately no `LINKEDIN_CAPI_TEST_EVENT_CODE`.
+  
+  **Two sets of LinkedIn conversion rule ids: one for the Insight Tag, one for the Conversions API.** LinkedIn's deduplication doc requires a conversion rule created for EACH data source (browser and server), paired only by `eventId`. One rule fired from both places is not supported, and a Conversions API rule has exactly one `conversionMethod`. So besides the Insight Tag's three ids there are three Conversions API ids, `linkedinPurchaseCapiConversionId`/`linkedinSignUpCapiConversionId`/`linkedinLeadCapiConversionId`. `ServerConversionIds.linkedin` comes from `toLinkedInCapiConversions`, which reads them; `toLinkedInConversions` is the Insight Tag's. Both are exported from `./server-conversions` as well as `./ads`, so server code never imports the client entry. The Conversions API ids read server-only env vars (`LINKEDIN_PURCHASE_CAPI_CONVERSION_ID` etc., never `NEXT_PUBLIC_*`) and `saveAdTagIds` stores them. **For the platform's own site tenant, every LinkedIn id counts only once `NEXT_PUBLIC_LINKEDIN_PARTNER_ID` is set**, saved or env alike. The Insight Tag and the privacy row both key off the Partner ID, so a Conversions API id alone never starts a server send to LinkedIn that the privacy page doesn't name. A customer tenant's row is trusted on its own, as for every platform. **The two-rule design is still NOT verified against a live LinkedIn account**: see `docs/marketing-bundle.md`'s "What's still manual" section and its LinkedIn runbook step 3 for what the first real test must confirm.
+  
+  **`./ad-spend`:** `runLinkedInAdSpendImport`, mirroring `runMetaAdSpendImport` — LinkedIn's Marketing API ad analytics (Statistics Finder, campaign+creative pivot, daily), under `LINKEDIN_AD_ACCOUNT_ID`/`LINKEDIN_MARKETING_ACCESS_TOKEN`, re-reading and reconciling the last 7 days same as Meta's. **LinkedIn must approve the app for this reporting access first** — a review with no fixed timeline in LinkedIn's own docs; `{ status: "skipped", reason: "not_configured" }` until then, and manual entry (`recordManualAdSpend`, which already took `"linkedin"` as a platform) covers the gap. Campaign and creative display names aren't resolved (LinkedIn's analytics endpoint returns only their ids) — flagged in the function's own doc comment, not silently guessed.
+  
+  **`./ad-platforms`:** `"linkedin"` added to `AD_PLATFORMS`/`PLATFORM_LABELS`, and `linkedin`/`linkedin_ads`/`li` map to it in `platformFromUtmSource` — `getPaidCampaigns()` and `<PaidCampaigns>` pick it up with no further change. LinkedIn is deliberately left OUT of `AD_LINK_TAGS` (its dynamic UTM macros are real but need a `PUT /adTrackingParameters` API call, not a pasteable Campaign Manager field like Meta's/TikTok's) — the dashboard's help card and `docs/marketing-bundle.md`'s LinkedIn runbook both say so, with the hand-tagging fallback.
+  
+  **`./readiness`:** `AdTagIds`/`MarketReadiness`'s ad-tag check now also names LinkedIn when its id is set.
+  
+  **Dashboard (`./dashboard`):** `<ServerConversionsPanel>` and `<AdTagSettingsForm>` show LinkedIn's fields; `<AdSpendPanel>` takes an optional `linkedinStatus` prop (shown only when passed) beside the existing `metaStatus`.
+  
+  New SQL: `sql/analytics-0.10.0.sql` (the full schema) and `sql/upgrade-0.9-to-0.10.sql` (seven new nullable columns on `analytics_ad_tags` — four for the Insight Tag's Partner ID and three per-kind ids, three more for the Conversions API's own per-kind ids; nothing else changed since 0.9).
+  
+  Also updated: `scripts/marketing-doctor` (LinkedIn's Partner ID env name joins the privacy-clause and privacy-contradiction checks; deliberately excluded from the domain-verification check, which LinkedIn doesn't need) and `docs/marketing-bundle.md` (a LinkedIn platform runbook, env var table, and "what's still manual" notes).
+  
+  **Not independently verified against a live LinkedIn account**: the exact Conversions API payload shape, the Insight Tag base-code snippet, and the ad-analytics response shape are all built from LinkedIn's own published docs and sample requests (cited in the code's own comments) rather than a working integration test against a real ad account — see `docs/marketing-bundle.md`'s "What's still manual" section for the specifics worth double-checking on the first real send.
+
+### Patch Changes
+
+- 6ff3e41: marketing-pro fixes from the private kit's 0.9.1–0.9.3:
+  
+  - **Ad link tags:** double-encoded ones ("Utah+Deck+-+...", "Advantage%2B") are stored as their names. Some in-app browsers send them that way.
+  - **Server-safe helpers:** AD_TAG_FIELDS and the ad-tag validators now come from `./server-conversions`. `./ads` is a client entry.
+  - **Meta pixel:** automatic setup is off (`autoConfig` false).
+  - **Meta Conversions API:**
+    - every send needs `sourceUrl` and always carries the visitor's user agent;
+    - the IP address and hashed email stay behind `sendHashedEmail`;
+    - the token travels in the POST body;
+    - Graph API v25.0.
+  - **GA4 server copy:** sent only for a purchase with a transaction id, or when `webhookOnly` is set, so it never double counts the browser's own copy.
+  - **Consent:** `<AdTags>` records its automatic US allow in the `kit_ads_auto` cookie. `adRequestFacts` treats only that cookie or an explicit "granted" as allowed. List `kit_ads_auto` in your privacy page's cookie list.
+  - **Ad tag IDs:** `getAdTagIds` falls back to env only for the platform's own site tenant, or with `envFallback: true`.
+  - **Exports:** `./ad-platforms` is a real export now.
+  - **Manual ad spend:** a date that doesn't exist on the calendar ("2027-02-30") is refused.
+  - **create-app conversion route:** it accepts only `{kind, eventId}`, looks up a real paid order, and refuses sign_up/lead. A lead's server copy belongs in the sign-up server action.
+  - **Doctor:** it reads the privacy page.
+
 ## 0.9.0
 
 ### Minor Changes
