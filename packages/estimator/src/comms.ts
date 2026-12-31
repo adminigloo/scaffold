@@ -67,7 +67,8 @@ import { pct } from "./build.js";
 import { assumptionForEmail } from "./recipes.js";
 import { forEmail, greetingName } from "./text.js";
 import type { EstimatorDb } from "./types.js";
-import type { EstimateSnapshot } from "./wire.js";
+import { firstTermWords } from "./estimate-rules.js";
+import type { EstimateRecurringWire, EstimateSnapshot } from "./wire.js";
 
 export type { EstimateStaffDetail } from "./estimates.js";
 
@@ -360,20 +361,53 @@ export function estimatorEmailVars(
   const single = estimate.rangeLow === estimate.rangeHigh;
   const rangeText = single ? whole(estimate.rangeLow) : `${whole(estimate.rangeLow)} – ${whole(estimate.rangeHigh)}`;
   const taxed = estimate.taxRateBp > 0;
-  const estimateLine = taxed ? `Estimate: ${rangeText}, plus ${pct(estimate.taxRateBp)} sales tax.` : `Estimate: ${rangeText}.`;
+  // 0.10: a line priced on the call. "part": the range is for the parts
+  // priced here, and says so; "all": there's no range yet.
+  const onCallNames = estimate.lines.filter((line) => line.onCall).map((line) => typed(line.description));
+  const onCallList = onCallNames.length <= 1 ? (onCallNames[0] ?? "") : `${onCallNames.slice(0, -1).join(", ")} and ${onCallNames[onCallNames.length - 1]}`;
+  const baseEstimateLine =
+    estimate.onCall === "all"
+      ? `Estimate: priced on the call${onCallList ? ` (${onCallList})` : ""}.`
+      : estimate.onCall === "part"
+        ? `Estimate: ${rangeText} for the parts priced here${taxed ? `, plus ${pct(estimate.taxRateBp)} sales tax` : ""}; ${onCallList} ${onCallNames.length === 1 ? "is" : "are"} extra, priced on the call.`
+        : taxed
+          ? `Estimate: ${rangeText}, plus ${pct(estimate.taxRateBp)} sales tax.`
+          : `Estimate: ${rangeText}.`;
+  // 0.10: the monthly lines and the starter's terms, only when the estimate has them
+  // (the templates are unchanged, so every other email reads as it did). The
+  // warranty is the one the estimate's terms kept, never the rules as they are now.
+  // A monthly line that waits for a price (`pending`: nothing priced here
+  // yet) names no amount: on an estimate priced on the call, the upkeep
+  // "follows the price agreed on the call"; otherwise it isn't said.
+  const termSentences = [
+    ...(estimate.recurring ?? []).flatMap((line) =>
+      estimate.onCall === "all" || line.pending === true
+        ? estimate.onCall === "all" && line.kind === "percent_of_one_time"
+          ? [`${line.label} follows the price agreed on the call.`]
+          : []
+        : [recurringSentence(line, estimate.warrantyDays ?? null, whole, estimate.onCall === "part")],
+    ),
+    ...(estimate.starter ? [estimate.starter] : []),
+  ];
+  const estimateLine = termSentences.length > 0 ? [baseEstimateLine, ...termSentences].join(" ") : baseEstimateLine;
   const totalText = taxed ? `${exact(estimate.total)}, including ${exact(estimate.taxAmount)} sales tax` : exact(estimate.total);
 
   const lineSummary = estimate.lines
+    // 0.10: the minimum is in the range itself, not a line of work.
+    .filter((line) => line.kind !== "minimum")
     .map((line) => {
       let text = `• ${typed(line.description)}`;
       if (line.inputsSummary) text += `: ${line.inputsSummary}`;
       if (line.options.length > 0) text += ` (${line.options.join(", ")})`;
-      const amount =
-        line.total === 0 && line.lowTotal === 0 && line.highTotal === 0
-          ? "priced after a look"
-          : line.lowTotal === line.highTotal
-            ? whole(line.total)
-            : `${whole(line.lowTotal)} – ${whole(line.highTotal)}`;
+      const amount = line.included
+        ? "no charge"
+        : line.onCall
+          ? "priced on the call"
+          : line.total === 0 && line.lowTotal === 0 && line.highTotal === 0
+            ? "priced after a look"
+            : line.lowTotal === line.highTotal
+              ? whole(line.total)
+              : `${whole(line.lowTotal)} – ${whole(line.highTotal)}`;
       return `${text}, ${amount}`;
     })
     .join("\n");
@@ -451,6 +485,37 @@ export function estimatorEmailVars(
     headline,
     responseNoteLine: note ? `Their note: "${typed(note)}"` : "",
   };
+}
+
+/**
+ * One monthly line in words (0.10): "Care plan after the 30-day warranty:
+ * $250 – $500/mo, 1–2 hours of changes included; declinable after the
+ * warranty." A first term required below a price reads "required for the
+ * first year if the final price is under $8,000", the same words as the price
+ * card and a starter's `{upkeepTerm}`. `forParts`: the estimate has a line
+ * priced on the call, so the amount is for the parts priced here.
+ */
+export function recurringSentence(line: EstimateRecurringWire, warrantyDays: number | null, whole: (cents: number) => string, forParts = false): string {
+  const span = line.monthlyLow === line.monthlyHigh ? whole(line.monthlyLow) : `${whole(line.monthlyLow)} – ${whole(line.monthlyHigh)}`;
+  const warranty = warrantyDays !== null && warrantyDays > 0 ? ` after the ${warrantyDays}-day warranty` : "";
+  if (line.kind === "per_unit_monthly") {
+    const units = line.units ?? 1;
+    const unit = line.unit ? (units === 1 ? line.unit.one : line.unit.many) : null;
+    return `${line.label}: ${span}/mo${unit ? ` (${units} ${unit})` : ""}.`;
+  }
+  const hours = line.includedChangeHours;
+  const hoursText = hours
+    ? `, ${hours.low === hours.high ? hours.low : `${hours.low}–${hours.high}`} hour${hours.high === 1 ? "" : "s"} of changes included`
+    : "";
+  const first = firstTermWords(line.termMonths);
+  const declinable = warranty ? "declinable after the warranty" : "month to month";
+  const term =
+    line.required === "yes"
+      ? `required for ${first}, then month to month`
+      : line.required === "if_under" && line.requiredBelowCents !== null
+        ? `required for ${first} if the final price is under ${whole(line.requiredBelowCents)}`
+        : declinable;
+  return `${line.label}${warranty}${forParts ? ", for the parts priced here" : ""}: ${span}/mo${hoursText}; ${term}.`;
 }
 
 // --- When follow-ups can actually go out --------------------------------------------------
@@ -958,7 +1023,8 @@ export function createEstimatorCommsListener(options: EstimatorCommsOptions): Es
     if (!estimate.validUntil || estimate.validUntil.getTime() <= now.getTime()) return { skip: true, reason: "the quote has expired" };
     if (!estimate.customerEmail) return { skip: true, reason: "the quote has no email address any more" };
     const settings = await settingsFor(row.tenantId, { estimateId: estimate.id });
-    const snapshot = (await loadSnapshots(db, row.tenantId, [estimate.id])).get(estimate.id);
+    // A follow-up is a quote.sent: its monthly lines are judged at the price the quote charges.
+    const snapshot = (await loadSnapshots(db, row.tenantId, [estimate.id], { atSentPrice: true })).get(estimate.id);
     if (!snapshot) return { skip: true, reason: "the estimate no longer exists" };
     const token = await insertQuoteToken(db, row.tenantId, estimate.id, estimate.quoteSequence);
     minted.push({ tenantId: row.tenantId, scheduledId: row.id, token });

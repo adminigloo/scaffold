@@ -35,6 +35,30 @@ export function fmtRange(low: number, high: number): string {
   return a === b ? a : `${a}–${b}`;
 }
 
+/**
+ * Whole cents: snap float noise to six decimals, then round half up.
+ * `494547.5 × 1.4` is `692366.4999…` in floating point; snapped it is
+ * `692366.5` and rounds to 692367, the price a person would work out. Every
+ * price a person reads is a `cents()`; intermediate sums are not rounded.
+ * (0.10 moved it here from build.ts, which re-exports it, so the estimate's
+ * composition in compose.ts imports nothing heavy.)
+ */
+export function cents(value: number): number {
+  return Math.round(Math.round(value * 1e6) / 1e6);
+}
+
+/**
+ * Whole currency units, in cents: snap float noise, then round half up to
+ * the nearest 100. 62,460 → 62,500; 62,450 → 62,500; 62,449.5 → 62,400.
+ * (0.10, owner default A) A monthly amount the engine works out (a percent
+ * of the one-time price) is rounded this way and stored so, so an estimate,
+ * a quote and an invoice show the same figure. An amount a business set (a
+ * floor, a per-unit amount) is never passed through it: it's used as entered.
+ */
+export function wholeUnits(value: number): number {
+  return Math.round(Math.round(value * 1e4) / 1e6) * 100;
+}
+
 
 // --- The formulas (named, each unit-tested) -------------------------------------------
 

@@ -20,7 +20,7 @@ const MISSING: Result<never> = {
 /** A transport whose every call answers "not connected" (no `baseUrl`, no `transport`). */
 export function missingPublicTransport(): EstimatorPublicTransport {
   const fail = () => Promise.resolve(MISSING);
-  return { config: fail, calculate: fail, photo: fail, takeoff: fail, submit: fail, quote: fail, acceptQuote: fail, declineQuote: fail };
+  return { config: fail, calculate: fail, calculateEstimate: fail, photo: fail, takeoff: fail, submit: fail, quote: fail, acceptQuote: fail, declineQuote: fail };
 }
 
 export function usePublicTransport(

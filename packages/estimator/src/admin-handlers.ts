@@ -69,7 +69,16 @@ import { expireQuotes, issueQuoteToken, resendQuote, reviseQuote, sendQuote } fr
 import { loadSampleCatalog } from "./sample.js";
 import { estimatorClientKeys, estimatorComponents, estimatorProductComponents, estimatorProducts, estimatorTakeoffs } from "./schema.js";
 import { COMPANY_OWNED_ESTIMATOR_SETTINGS, resolveEstimatorSettings, validCeiling, type EstimatorCompany } from "./company.js";
-import { estimatorReady, formatMoney, toSettingsWire, updateEstimatorSettings, type EstimatorSettings } from "./settings.js";
+import { estimateRulesSchema } from "./estimate-rules.js";
+import {
+  estimatorReady,
+  formatMoney,
+  getEstimateRules,
+  toSettingsWire,
+  updateEstimateRules,
+  updateEstimatorSettings,
+  type EstimatorSettings,
+} from "./settings.js";
 import { photoEstimatesReport, toPhotoEstimatesReportWire } from "./photo-log.js";
 import { utcDayStart } from "./takeoff-run.js";
 import { EstimatorInputError, type EstimatorDb, type ProductRow } from "./types.js";
@@ -82,6 +91,7 @@ import type {
   EstimateFilter,
   EstimateListResponse,
   EstimateMutationResponse,
+  EstimateRulesResponse,
   EstimateSnapshot,
   EstimatorDelivery,
   ExpireResponse,
@@ -128,8 +138,9 @@ export type AuthorizeResult = boolean | { userId?: string | number | null } | Re
  */
 export interface PriceBookChange {
   tenantId: string;
-  kind: "product" | "supply" | "sample";
-  /** The product or supply; null for the sample catalog. */
+  /** 0.10 adds "rules": the estimate rules were saved. */
+  kind: "product" | "supply" | "sample" | "rules";
+  /** The product or supply; null for the sample catalog and the rules. */
   id: string | null;
   action: "created" | "updated" | "retired" | "restored" | "loaded";
   userId: string | null;
@@ -320,7 +331,9 @@ export type AdminRouteKind =
   | "keys-list"
   | "key-issue"
   | "key-update"
-  | "key-revoke";
+  | "key-revoke"
+  | "estimate-rules-get"
+  | "estimate-rules-update";
 
 /** The permission each route asks for — the contract's table, as data (the tests read it back). */
 export const ESTIMATOR_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<AdminRouteKind, EstimatorPermission>> = Object.freeze({
@@ -376,6 +389,9 @@ export const ESTIMATOR_ADMIN_ROUTE_PERMISSIONS: Readonly<Record<AdminRouteKind, 
   "key-issue": "estimator.settings.manage",
   "key-update": "estimator.settings.manage",
   "key-revoke": "estimator.settings.manage",
+  // 0.10: the estimate rules (modifiers, the base, the minimum, the monthly lines).
+  "estimate-rules-get": "estimator.view",
+  "estimate-rules-update": "estimator.pricebook.manage",
 });
 
 /** Routes whose answer can carry a cost: they also ask `estimator.costs.view`. */
@@ -451,6 +467,9 @@ function route(method: string, pathname: string): AdminRoute | null {
       return n === 1 ? (get ? { kind: "settings-get" } : post ? { kind: "settings-update" } : null) : null;
     case "sample-catalog":
       return post && n === 1 ? { kind: "sample-catalog" } : null;
+    case "estimate-rules":
+      // 0.10. PUT and POST both save (the widgets speak POST).
+      return n === 1 ? (get ? { kind: "estimate-rules-get" } : post || method === "PUT" ? { kind: "estimate-rules-update" } : null) : null;
     case "expire":
       return post && n === 1 ? { kind: "expire" } : null;
     case "products": {
@@ -1010,7 +1029,7 @@ export function createEstimatorAdminHandlers(options: CreateEstimatorAdminHandle
       companySettingsHref: options.companySettingsHref ?? null,
       alertsHref: typeof options.alertsHref === "string" ? options.alertsHref : null,
     };
-    const body = async () => (req.method === "POST" ? readJsonBody(req) : {});
+    const body = async () => (req.method === "POST" || req.method === "PUT" ? readJsonBody(req) : {});
     const product = async (productId: string) => json({ product: await adminProduct(tenantId, productId, settings, includeCosts) });
     const mutation = async (estimateId: string, warnings: string[] = [], status = 200) => {
       const response: EstimateMutationResponse = { estimate: await estimateDetail(req, tenantId, estimateId, includeCosts, now, settings), warnings };
@@ -1275,6 +1294,10 @@ export function createEstimatorAdminHandlers(options: CreateEstimatorAdminHandle
             ...(raw["taxRateBp"] !== undefined ? { taxRateBp: raw["taxRateBp"] as number } : {}),
             items: (raw["items"] ?? []) as never,
             source: "staff",
+            // 0.10, under estimate rules.
+            ...(raw["modifiers"] !== undefined ? { modifiers: raw["modifiers"] as never } : {}),
+            ...(raw["useType"] !== undefined ? { useType: raw["useType"] as never } : {}),
+            ...(raw["customerCompanyBand"] !== undefined ? { customerCompanyBand: raw["customerCompanyBand"] as never } : {}),
           },
           userId ?? undefined,
           // 0.7, past records: the day it was really made (a staff route; the
@@ -1411,6 +1434,24 @@ export function createEstimatorAdminHandlers(options: CreateEstimatorAdminHandle
         const result = await expireQuotes(db, tenantId, events);
         return json({ expired: result.expired } satisfies ExpireResponse);
       }
+      case "estimate-rules-get":
+        return json({ rules: await getEstimateRules(db, tenantId) } satisfies EstimateRulesResponse);
+      case "estimate-rules-update": {
+        const raw = await body();
+        const draft = estimateRulesSchema.safeParse(raw);
+        // The base product must be one of this business's live products (another's is "not available", never found).
+        if (draft.success && draft.data.baseProductId !== null) {
+          const base = await getProductRow(db, tenantId, draft.data.baseProductId);
+          if (!base || !base.isActive) {
+            throw new HttpError("invalid_estimate_rules", "The base product isn't in this price book.", [
+              { path: ["baseProductId"], message: "Pick one of your products." },
+            ]);
+          }
+        }
+        const rules = await updateEstimateRules(db, tenantId, raw, { now });
+        await announce({ tenantId, kind: "rules", id: null, action: "updated", userId });
+        return json({ rules } satisfies EstimateRulesResponse);
+      }
       case "keys-list":
         return json({ keys: (await listClientKeys(db, tenantId)).map(toKeyWire) });
       case "key-issue": {
@@ -1441,7 +1482,8 @@ export function createEstimatorAdminHandlers(options: CreateEstimatorAdminHandle
   async function handle(req: Request): Promise<Response> {
     // No CORS headers, ever: the staff API is same-origin only.
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
-    if (req.method === "POST" && isCrossSiteRequest(req)) {
+    // Every write is checked: POST, and (0.10) the rules' PUT.
+    if ((req.method === "POST" || req.method === "PUT") && isCrossSiteRequest(req)) {
       return failure(new HttpError("forbidden", "This request came from another site, so it was refused."), { tenantId: null, route: "csrf" });
     }
     const matched = route(req.method, new URL(req.url).pathname);

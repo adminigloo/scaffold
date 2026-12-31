@@ -3,15 +3,19 @@ import type {
   Cents,
   Confidence,
   CustomerField,
+  CustomerCompanyBand,
   CustomerInputs,
   EstimateSource,
   EstimateStatus,
+  FeatureStage,
   Instant,
+  ModifierAnswer,
   PricingBasis,
   PublicPrice,
   RangeMode,
   RecipeKey,
   UnitType,
+  UseType,
 } from "../types.js";
 
 /**
@@ -92,7 +96,121 @@ export interface CountRecipeConfig {
   countLabel: string; help: string | null; noun: { one: string; many: string }; maxCount: number;
   photoSubject: string | null; photoTip: string | null;
 }
-export type RecipeConfig = RampRecipeConfig | AreaRecipeConfig | LinearRecipeConfig | CountRecipeConfig;
+/** Hours at the low, point (what a line is saved at) and high ends. Staff-only: never on a public wire. */
+export interface FeatureHours { low: number; point: number; high: number }
+/**
+ * Estimator 0.10: a software feature. The customer picks a tier ("Stock",
+ * "Tailored", "Extended") and answers counts; the hours come
+ * from the owner's bands and are priced at the product's labor rate (1 hour
+ * per hour). Hours never reach a customer: every sentence is in words.
+ */
+export interface SoftwareFeatureTier {
+  /** A short key, unique in the product ("stock"): a starter names its tiers by key. */
+  key: string;
+  label: string;
+  /** "on_call": priced by a person ("From scratch"), a quote-only line. A tier not listed is not offered. */
+  hours: FeatureHours | "on_call";
+}
+export interface SoftwareFeatureCount {
+  key: string;                          // the input's key; never "tier"
+  label: string;                        // the question ("How many other apps should it connect to?")
+  help: string | null;
+  /** What the words call it ("3 connections (2 included)"); null: the label is used. */
+  noun: { one: string; many: string } | null;
+  /** per: the tier's hours × n. extra: + hoursEach × max(0, n − free). */
+  mode: "per" | "extra";
+  hoursEach: FeatureHours | null;       // extra mode only
+  free: number;
+  min: number;
+  max: number;                          // 1: a yes/no question
+  /** The counts a "not sure" is priced at; null: "not sure" isn't offered. */
+  notSure: { low: number; typical: number; high: number } | null;
+}
+export interface SoftwareFeatureRecipeConfig {
+  tierLabel: string; tierHelp: string | null;
+  tiers: SoftwareFeatureTier[];         // [] : no tier question (an add-on of counts only)
+  counts: SoftwareFeatureCount[];
+  /** The tier a "not sure" is priced at; null: "not sure" isn't offered for the tier. */
+  notSureTier: string | null;
+  /** Any "not sure" answer scales the line's low and high hours, once (8000 and 13000 = 80% and 130%). */
+  notSureWidenBp: { low: number; high: number };
+  stage: FeatureStage;
+  /** This feature brings its own base (a multi-company base): the estimate's base product isn't added. */
+  replacesBase: boolean;
+  resultNoun: { one: string; many: string };
+}
+export type RecipeConfig = RampRecipeConfig | AreaRecipeConfig | LinearRecipeConfig | CountRecipeConfig | SoftwareFeatureRecipeConfig;
+
+// ---- estimator 0.10: estimate rules (GET|POST {base}/v1/admin/estimate-rules) ---------
+/** A percentage of the feature work, asked once per estimate ("Brand styling": 10%–30%; "Fast track": 40%). */
+export interface ModifierRuleWire {
+  id: string; label: string;
+  /** What the public tool asks ("Do you want a custom design?"). */
+  question: string;
+  lowBp: BasisPoints; pointBp: BasisPoints; highBp: BasisPoints;
+  /** false: kept as its own line for staff, spread over the feature lines on everything a customer sees. */
+  shownToCustomer: boolean;
+  /** Asked on the public tool. false: staff add it. */
+  public: boolean;
+}
+export type RecurringRuleWire = {
+  id: string; label: string;
+  termMonths: number | null;
+  /** Below this one-time price the first term is required; null: never required. */
+  requiredFirstTermBelowCents: Cents | null;
+} & (
+  | {
+      kind: "percent_of_one_time";
+      /** A year of it is this share of the one-time price, before tax; never below the floor a month. */
+      yearlyBp: BasisPoints; floorMonthlyCents: Cents;
+      /** Hours of changes included per whole floor a month. */
+      includedChangeHoursPerFloor: number;
+      /** true: follows the price after a staff discount; absent: before it (estimator 0.10's default). */
+      afterDiscount?: boolean;
+      auto: true;                       // on every estimate
+    }
+  | { kind: "per_unit_monthly"; monthlyCentsEach: Cents; unit: { one: string; many: string }; auto: false }   // staff add it
+);
+export interface StarterRuleWire {
+  /** A starter's feature lines are all on these tiers, with nothing beyond them. */
+  tierKeys: string[];
+  allowsModifiers: boolean;
+  /** {price}, {upkeepFloor}, {months}, {warrantyDays}; never {rate}. */
+  publicWording: string;
+  /** {price}, {rate}, {upkeepFloor}, {months}, {warrantyDays}. */
+  quoteWording: string;
+}
+export interface EstimateRulesWire {
+  modifiers: ModifierRuleWire[];
+  /** Added at its first tier to every estimate with a feature line, unless a feature replaces it. */
+  baseProductId: string | null;
+  minimum: { amountCents: Cents; label: string; starter: StarterRuleWire | null } | null;
+  recurring: RecurringRuleWire[];
+  /** The rate changes are billed at ({rate}); a price, not a cost. */
+  changeRateCents: Cents | null;
+  warrantyDays: number | null;
+  /** Ask the public how the software will be used, and how many companies. */
+  askUseType: boolean;
+  askCompanyBand: boolean;
+}
+export interface EstimateRulesResponse { rules: EstimateRulesWire }
+/** A modifier as an estimate applied it (a "not sure" is priced from 0 at the low end). */
+export interface AppliedModifierWire { id: string; label: string; lowBp: BasisPoints; pointBp: BasisPoints; highBp: BasisPoints; shownToCustomer: boolean }
+/** One monthly line on an estimate (staff and the event snapshot), low, point and high. */
+export interface EstimateRecurringWire {
+  ruleId: string; label: string; kind: "percent_of_one_time" | "per_unit_monthly";
+  /** A per-unit line's count and unit words; null otherwise. */
+  units: number | null;
+  unit: { one: string; many: string } | null;
+  monthlyLow: Cents; monthly: Cents; monthlyHigh: Cents;
+  includedChangeHours: { low: number; high: number } | null;
+  termMonths: number | null;
+  /** On the staff detail, decided at the final price (after the discount), as the quote decides it; "if_under" while a line is priced on the call. */
+  required: "yes" | "no" | "if_under";
+  requiredBelowCents: Cents | null;
+  /** In the event snapshot only: nothing is priced here yet, so no amount ($0) and never required. Absent otherwise. */
+  pending?: true;
+}
 
 export interface RecipeInfo {
   key: RecipeKey; label: string; description: string; primaryKey: string;
@@ -206,6 +324,14 @@ export interface EstimateLineWire {
   corrections: Correction[];
   cost: Cents | null;                    // null without costs.view
   notes: string | null; sortOrder: number;
+  /** Estimator 0.10, software-feature lines only: the hours at each end; null without costs.view. Absent on other lines. */
+  hours?: FeatureHours | null;
+  /** Estimator 0.10, software-feature lines only. */
+  stage?: FeatureStage;
+  /** Estimator 0.10, estimate-level lines only (read-only: change the estimate's modifiers or minimum). Absent on ordinary lines. */
+  kind?: "modifier" | "minimum";
+  modifierId?: string | null;
+  shownToCustomer?: boolean;
 }
 export interface EstimatePhoto { id: string; url: string; width: number; height: number; source: "public" | "staff"; takeoffId: string | null; createdAt: Instant }
 export interface LinkedVisit { id: string; when: string; status: string; url: string | null }
@@ -224,9 +350,17 @@ export interface EstimateSnapshot {
   archivedAt: Instant | null;
   responseName: string | null; responseNote: string | null; quoteMessage: string | null; quoteSequence: number;
   photoCount: number;
+  /** A hidden adjustment is already spread over the feature lines (`foldHiddenAdjustments`). */
   lines: Array<{ description: string; inputsSummary: string | null; quantity: number; total: Cents; lowTotal: Cents; highTotal: Cents;
-                 options: string[]; assumption: string | null }>;
+                 options: string[]; assumption: string | null;
+                 /** Estimator 0.10: an estimate-level line. Absent on an ordinary line. */
+                 kind?: "modifier" | "minimum" }>;
   createdAt: Instant; updatedAt: Instant;
+  /** Estimator 0.10, each only when set: the monthly lines, the starter's quote wording (only when the estimate is one), and the two answers. */
+  recurring?: EstimateRecurringWire[];
+  starter?: string;
+  useType?: UseType;
+  customerCompanyBand?: CustomerCompanyBand;
 }
 export interface EstimateDetail extends Omit<EstimateSnapshot, "lines"> {
   internalNotes: string | null;
@@ -237,6 +371,14 @@ export interface EstimateDetail extends Omit<EstimateSnapshot, "lines"> {
   sendWarnings: string[];                // before "Send quote": each line still showing a range, and what it is priced at
   links: { bookVisitUrl: string | null; visits: LinkedVisit[]; invoice: LinkedInvoice | null };
   timeline: Array<{ at: Instant; label: string }>;   // "Lead received", "Quote sent", "Viewed", "Accepted by Pat Lee", …
+  // Estimator 0.10, present only on an estimate made under estimate rules (or
+  // given them by staff): its modifiers, minimum and monthly total.
+  // `recurring`, `starter`, `useType` and `customerCompanyBand` come from the
+  // snapshot's fields, each only when set.
+  modifiers?: AppliedModifierWire[];
+  minimumCents?: Cents | null;
+  monthly?: { low: Cents; point: Cents; high: Cents };
+  licensedOnTheCall?: boolean;
 }
 export interface EstimateListRow {
   id: string; number: string; status: EstimateStatus; source: EstimateSource;
@@ -244,6 +386,9 @@ export interface EstimateListRow {
   total: Cents; rangeLow: Cents; rangeHigh: Cents; currency: string;
   photoCount: number; hasReading: boolean;
   validUntil: Instant | null; archivedAt: Instant | null; createdAt: Instant; updatedAt: Instant;
+  /** Estimator 0.10, each only when set. */
+  useType?: UseType;
+  customerCompanyBand?: CustomerCompanyBand;
 }
 export type EstimateFilter = "all" | "leads" | "drafts" | "sent" | "accepted" | "declined" | "expired" | "converted" | "archived";
 export interface EstimateListResponse { estimates: EstimateListRow[]; nextCursor: string | null; counts: Record<EstimateFilter, number> }
@@ -259,11 +404,24 @@ export interface CreateEstimateBody {
   jobAddress?: string | null; notes?: string | null; internalNotes?: string | null;
   discount?: Cents; taxRateBp?: BasisPoints;
   items?: LineInput[];                   // may be empty: an empty draft to fill in
+  /** Estimator 0.10 (estimate rules): staff may apply any modifier in the rules, hidden ones included. */
+  modifiers?: ModifierAnswer[];
+  useType?: UseType;
+  customerCompanyBand?: CustomerCompanyBand;
 }
 export interface EstimatePatch {
   customerName?: string | null; customerEmail?: string | null; customerPhone?: string | null;
   jobAddress?: string | null; notes?: string | null; internalNotes?: string | null;
   discount?: Cents; taxRateBp?: BasisPoints;
+  // Estimator 0.10: set by staff on a draft. Modifiers, the minimum and the
+  // monthly lines re-price the estimate (its adjustment lines are rewritten).
+  useType?: UseType | null;
+  customerCompanyBand?: CustomerCompanyBand | null;
+  modifiers?: ModifierAnswer[];
+  /** null: no minimum on this estimate. */
+  minimumCents?: Cents | null;
+  /** The monthly lines, by rule id (a per-unit rule takes `units`); replaces the estimate's list. */
+  recurring?: Array<{ ruleId: string; units?: number }>;
 }
 export interface SendQuoteBody { validDays?: number; message?: string | null }
 export interface StatusBody { status: "approved" | "rejected" | "draft"; note?: string | null; notify?: boolean }

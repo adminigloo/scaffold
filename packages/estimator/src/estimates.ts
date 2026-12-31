@@ -1,13 +1,42 @@
-import { and, asc, desc, eq, gt, inArray, isNull, like, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, like, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { parseHistoryDate } from "./history.js";
 import { recipeOf } from "./catalog.js";
 import { emitEvents, derivedOf, type EstimatorActor, type EstimatorEventListener, type EstimatorEvent } from "./events.js";
 import { calculateItemTotal, calculateTotals, type Measurement } from "./pricing.js";
+import { composeEstimate, composeRecurring, onCallOf, type Adjustment, type AppliedModifier, type ComposedEstimate } from "./compose.js";
 import {
+  appliedModifiersOf,
+  estimateStarter,
+  isComposedEstimate,
+  isOnCallLine,
+  isPendingRecurring,
+  lineKindOf,
+  oneTimeOf,
+  recurringWire,
+  stageOfLine,
+  storedRecurringOf,
+  storedTermsOf,
+  termsSnapshotOf,
+  type EstimateTermsSnapshot,
+  type StoredRecurring,
+} from "./estimate-lines.js";
+import {
+  CUSTOMER_COMPANY_BANDS,
+  estimateRulesActive,
+  licensedOnTheCall,
+  resolveEstimateRules,
+  USE_TYPES,
+  type EstimateRules,
+  type RecurringRule,
+} from "./estimate-rules.js";
+import {
+  appliedModifiersFor,
   customerInputsSchema,
   lineReasons,
   measurementSchema,
+  planRank,
+  priceEstimate,
   priceProduct,
   publicMeasurementSchema,
   resolveOptionSelections,
@@ -23,7 +52,7 @@ import {
   type EstimateItemMeasurement,
   type EstimateItemOptionSnapshot,
 } from "./schema.js";
-import { effectiveTaxRateBp, formatMoney, getEstimatorSettings, publicEstimatesOpen, type EstimatorSettings } from "./settings.js";
+import { effectiveTaxRateBp, formatMoney, getEstimateRules, getEstimatorSettings, publicEstimatesOpen, type EstimatorSettings } from "./settings.js";
 import { suggestFromObservation, normalizeObservation, type ReadingRecipe } from "./takeoff.js";
 import { publicLine, singleLine } from "./text.js";
 import {
@@ -48,6 +77,8 @@ import type {
   EstimateStatus,
   ReadingWire,
   RecipeKey,
+  CustomerCompanyBand,
+  UseType,
 } from "./wire.js";
 import { attachPhotosToEstimate, listEstimatePhotos, type EstimatorPhotoStore, type PhotoStepReporter } from "./photos.js";
 
@@ -145,6 +176,9 @@ export interface PricedItem {
   selectedOptions: Record<string, string> | null;
   optionSnapshot: EstimateItemOptionSnapshot[] | null;
   notes: string | null;
+  /** 0.10: an estimate-level adjustment the rules wrote (absent: an ordinary line). */
+  lineKind?: "item" | "modifier" | "minimum";
+  modifierId?: string | null;
 }
 
 type EstimateHeader = Omit<typeof estimatorEstimates.$inferInsert, "estimateNumber">;
@@ -382,6 +416,32 @@ async function priceStaffItem(
   return itemFromPriced(priced, { description: item.description, laborPrice: item.laborPrice, notes: item.notes ?? null, ...keep });
 }
 
+/**
+ * The rules' base product, added (at its first tier, priced as staff) to an
+ * estimate with a feature line, unless a feature replaces it or it's already
+ * there. A base product retired since the rules were saved is skipped.
+ */
+async function withBaseProduct(
+  db: EstimatorDb,
+  tenantId: string,
+  items: PricedItem[],
+  rules: EstimateRules,
+  settings: EstimatorSettings,
+): Promise<PricedItem[]> {
+  const baseId = rules.baseProductId;
+  if (!baseId) return items;
+  // A feature priced here (not one waiting for its price on the call) brings the base.
+  const hasFeature = items.some((item) => stageOfLine(item) === "feature" && !isOnCallLine(item));
+  const replaced = items.some((item) => (item.derived as { replacesBase?: unknown } | null)?.replacesBase === true);
+  if (!hasFeature || replaced || items.some((item) => item.productId === baseId)) return items;
+  try {
+    return [...items, await priceStaffItem(db, tenantId, createEstimateItemSchema.parse({ productId: baseId, inputs: { tier: 0 } }), settings)];
+  } catch (error) {
+    if (error instanceof EstimatorInputError) return items;
+    throw error;
+  }
+}
+
 interface Summary {
   subtotal: number;
   rangeLow: number;
@@ -416,6 +476,129 @@ function refuseDiscount(discount: number, subtotal: number): EstimatorInputError
   );
 }
 
+// --- 0.10: an estimate's terms (modifiers, minimum, monthly lines) -----------------------------------
+
+/** What an estimate made under estimate rules composes its lines with. */
+export interface EstimateTerms {
+  modifiers: AppliedModifier[];
+  minimum: { amountCents: number; label: string } | null;
+  recurring: Array<{ rule: RecurringRule; units: number | null }>;
+  discount: number;
+}
+
+/** The label the minimum's line takes when the estimate's terms don't name one. */
+const MINIMUM_LABEL = "Estimate minimum";
+
+type ComposableLine = Pick<PricedItem, "total" | "lowTotal" | "highTotal" | "cost" | "derived" | "notes" | "priceOverridden">;
+
+function adjustmentItem(adjustment: Adjustment, cost: number | null): PricedItem {
+  return {
+    productId: null,
+    description: adjustment.label,
+    measurement: null,
+    quantity: 1,
+    unitPrice: adjustment.point,
+    laborPrice: 0,
+    total: adjustment.point,
+    lowTotal: adjustment.low,
+    highTotal: adjustment.high,
+    priceOverridden: false,
+    cost,
+    recipe: null,
+    inputs: null,
+    derived: { kind: adjustment.kind, shownToCustomer: adjustment.shownToCustomer, explanation: [], reasons: [] },
+    takeoffId: null,
+    corrections: null,
+    selectedOptions: null,
+    optionSnapshot: null,
+    notes: null,
+    lineKind: adjustment.kind,
+    modifierId: adjustment.modifierId,
+  };
+}
+
+/**
+ * An estimate's lines in plan order (features, modifiers, add-ons and other
+ * lines, the base, the minimum) with the adjustment lines its terms add
+ * (`composeEstimate`), and its monthly lines. `work` is the price before the
+ * discount and the minimum: a discount above it is refused.
+ *
+ * A modifier's cost follows the feature work's (a custom design is more of
+ * the same work); the minimum has none (it's a price, not work).
+ */
+export function composeLines<T extends ComposableLine>(
+  lines: readonly T[],
+  terms: EstimateTerms,
+): { ordered: Array<T | PricedItem>; adjustments: PricedItem[]; composed: ComposedEstimate; recurring: StoredRecurring[]; work: number } {
+  const staged = lines.map((line, at) => ({ line, at, stage: stageOfLine(line) }));
+  const composed = composeEstimate({
+    lines: staged.map(({ line, stage }) => ({ low: line.lowTotal, point: line.total, high: line.highTotal, stage, onCall: isOnCallLine(line) })),
+    modifiers: terms.modifiers,
+    discount: terms.discount,
+    minimum: terms.minimum,
+    recurring: terms.recurring.map((entry) => ({ rule: entry.rule, ...(entry.units !== null ? { units: entry.units } : {}) })),
+  });
+  const features = staged.filter((x) => x.stage === "feature");
+  const featurePoint = features.reduce((sum, x) => sum + x.line.total, 0);
+  const featureCost = features.every((x) => x.line.cost !== null) ? features.reduce((sum, x) => sum + (x.line.cost ?? 0), 0) : null;
+  const adjustments = composed.adjustments.map((adjustment) =>
+    adjustmentItem(
+      adjustment,
+      adjustment.kind === "modifier" && featureCost !== null && featurePoint > 0 ? Math.round((featureCost * adjustment.point) / featurePoint) : null,
+    ),
+  );
+  const ordered = [...staged]
+    .sort((a, b) => planRank(a.stage) - planRank(b.stage) || a.at - b.at)
+    .map((x) => x.line) as Array<T | PricedItem>;
+  const modifiers = adjustments.filter((a) => a.lineKind === "modifier");
+  const minimum = adjustments.filter((a) => a.lineKind === "minimum");
+  ordered.splice(features.length, 0, ...modifiers);
+  ordered.push(...minimum);
+  const work = lines.reduce((sum, line) => sum + line.total, 0) + modifiers.reduce((sum, a) => sum + a.total, 0);
+  const recurring = composed.recurring.map((result, i) => ({
+    rule: (terms.recurring[i] as { rule: RecurringRule }).rule,
+    units: (terms.recurring[i] as { units: number | null }).units,
+    result,
+  }));
+  return { ordered, adjustments, composed, recurring, work };
+}
+
+/** A new estimate's terms from the business's rules: its modifiers, the minimum, and every automatic monthly line. */
+function termsFromRules(rules: EstimateRules, modifiers: AppliedModifier[], discount: number): EstimateTerms {
+  return {
+    modifiers,
+    minimum: rules.minimum ? { amountCents: rules.minimum.amountCents, label: rules.minimum.label } : null,
+    recurring: rules.recurring.filter((rule) => rule.auto).map((rule) => ({ rule, units: null })),
+    discount,
+  };
+}
+
+/** A stored estimate's terms (a recompute or a duplicate). */
+function termsOfRow(row: Pick<EstimateRow, "modifiers" | "minimumCents" | "recurring" | "discount">, minimumLabel: string): EstimateTerms {
+  return {
+    modifiers: appliedModifiersOf(row.modifiers) ?? [],
+    minimum: row.minimumCents !== null && row.minimumCents !== undefined ? { amountCents: row.minimumCents, label: minimumLabel } : null,
+    recurring: (storedRecurringOf(row.recurring) ?? []).map((entry) => ({ rule: entry.rule, units: entry.units })),
+    discount: row.discount,
+  };
+}
+
+/** The columns a composed estimate keeps: its terms, and the rules' words (`terms`, the snapshot its quote is worded from). */
+function termColumns(terms: EstimateTerms, recurring: StoredRecurring[], snapshot: EstimateTermsSnapshot | null) {
+  return {
+    modifiers: terms.modifiers.map((m) => ({ ...m })) as unknown as Array<Record<string, unknown>>,
+    minimumCents: terms.minimum?.amountCents ?? null,
+    recurring: recurring as unknown as Array<Record<string, unknown>>,
+    terms: snapshot as unknown as Record<string, unknown> | null,
+  };
+}
+
+const modifierAnswersSchema = z
+  .array(z.object({ id: z.string().min(1).max(60), answer: z.enum(["yes", "not_sure"]) }))
+  .max(20, "Up to 20 answers.");
+const useTypeSchema = z.enum(USE_TYPES as unknown as ["internal", "customers_pay", "source_copy", "not_sure"]);
+const companyBandSchema = z.enum(CUSTOMER_COMPANY_BANDS as unknown as ["one", "2_10", "11_25", "26_100", "over_100", "not_sure"]);
+
 // --- Staff create ----------------------------------------------------------------------
 
 export const createEstimateSchema = z.object({
@@ -433,6 +616,10 @@ export const createEstimateSchema = z.object({
   discount: centsField.default(0),
   /** May be empty (0.3): "New estimate" starts blank; sending refuses an empty one. */
   items: z.array(createEstimateItemSchema).min(0).max(100, "Up to 100 lines."),
+  /** 0.10, under estimate rules: the modifiers staff apply (hidden ones included). */
+  modifiers: modifierAnswersSchema.optional(),
+  useType: useTypeSchema.nullish(),
+  customerCompanyBand: companyBandSchema.nullish(),
 });
 export type CreateEstimateInput = z.input<typeof createEstimateSchema>;
 
@@ -478,8 +665,27 @@ export async function createEstimate(
     options.occurredAt !== undefined ? parseHistoryDate(options.occurredAt, enteredAt, "occurredAt", null, settings.timeZone) : enteredAt;
   const backdated = options.occurredAt !== undefined;
 
-  const items: PricedItem[] = [];
+  let items: PricedItem[] = [];
   for (const item of parsed.items) items.push(await priceStaffItem(db, parsed.tenantId, item, settings));
+
+  // 0.10: under estimate rules, the same composition a public estimate gets
+  // (the base product, included lines left out, the modifiers, the minimum,
+  // the monthly lines). Without rules, nothing here runs.
+  const rules = resolveEstimateRules(settings.estimateRules ?? null);
+  let extra: Record<string, unknown> = {};
+  if (estimateRulesActive(rules)) {
+    // An included line (every count within what's included) stays, at $0:
+    // staff see what was asked for.
+    items = await withBaseProduct(db, parsed.tenantId, items, rules, settings);
+    const terms = termsFromRules(rules, appliedModifiersFor(rules, parsed.modifiers ?? [], "staff"), parsed.discount);
+    const result = composeLines(items, terms);
+    if (parsed.discount > result.work) throw refuseDiscount(parsed.discount, result.work);
+    items = result.ordered as PricedItem[];
+    extra = termColumns(terms, result.recurring, termsSnapshotOf(rules));
+  }
+  if (parsed.useType) extra["useType"] = parsed.useType;
+  if (parsed.customerCompanyBand) extra["customerCompanyBand"] = parsed.customerCompanyBand;
+
   const summary = summarize(items);
   if (parsed.discount > summary.subtotal) throw refuseDiscount(parsed.discount, summary.subtotal);
   const taxRateBp = parsed.taxRateBp ?? effectiveTaxRateBp(settings);
@@ -512,6 +718,7 @@ export async function createEstimate(
       createdAt: now,
       updatedAt: now,
       ...(backdated ? { enteredAt, enteredBy: createdBy ?? null } : {}),
+      ...extra,
     },
     items,
   );
@@ -571,6 +778,10 @@ export const publicSubmitSchema = z
     items: z.array(publicSubmitItemSchema).min(1, "Pick what you need.").max(20),
     /** The customer's photos, kept by `POST photo` or a reading (0.3). */
     photoIds: z.array(z.string().min(1).max(200)).max(3, "Up to 3 photos.").default([]),
+    /** 0.10: answers to the rules' modifiers (unknown and staff-only ids are ignored), and the two questions. */
+    modifiers: modifierAnswersSchema.optional(),
+    useType: useTypeSchema.optional(),
+    customerCompanyBand: companyBandSchema.optional(),
   })
   .refine((v) => Boolean(v.customerEmail) || Boolean(v.customerPhone), {
     message: "Enter an email or a phone number so we can reach you.",
@@ -635,26 +846,46 @@ export async function createPublicEstimate(
     throw new EstimatorInputError("estimates_closed", "Instant estimates aren't available right now. Please call or email us.");
   }
 
-  const items: PricedItem[] = [];
-  let read = false;
-  for (const item of parsed.items) {
-    const priced = await priceProduct(
-      db,
-      tenantId,
-      {
+  // Every line through `priceEstimate` (0.10): the same pricing the live
+  // `calculate-estimate` showed. Without estimate rules its lines are exactly
+  // `priceProduct`'s, in the order given; with them, the base product, the
+  // modifiers, the minimum and the monthly lines too.
+  const estimate = await priceEstimate(
+    db,
+    tenantId,
+    {
+      items: parsed.items.map((item) => ({
         productId: item.productId,
         inputs: item.inputs ?? null,
         measurement: (item.measurement ?? null) as Measurement | null,
         quantity: item.quantity,
         optionValueIds: item.optionValueIds,
         takeoffId: item.takeoffId ?? null,
-      },
-      { audience: "public", settings, strictTakeoff: true },
+      })),
+      modifiers: parsed.modifiers ?? null,
+      useType: parsed.useType ?? null,
+      customerCompanyBand: parsed.customerCompanyBand ?? null,
+    },
+    { audience: "public", settings, strictTakeoff: true, stopAtMissing: true },
+  );
+  if (estimate.status === "needs_inputs") {
+    // 0.10: nothing to price (every line included at no charge) says so; a
+    // software feature has questions, never measurements.
+    if (estimate.message) throw new EstimatorInputError("invalid_measurement", estimate.message);
+    const measured = estimate.missing.some((line) => line.recipe !== "software_feature");
+    throw new EstimatorInputError(
+      "invalid_measurement",
+      measured ? "Answer the questions above (the measurements) before sending your estimate." : "Answer the questions above before sending your estimate.",
     );
-    if (priced.status === "quote_only") {
+  }
+  let items: PricedItem[] = [];
+  let read = false;
+  for (const line of estimate.lines) {
+    if (!line.priced) {
+      const product = line.quoteOnly as ProductRow;
       items.push({
-        productId: priced.product.id,
-        description: priced.product.name,
+        productId: product.id,
+        description: product.name,
         measurement: null,
         quantity: 1,
         unitPrice: 0,
@@ -665,8 +896,9 @@ export async function createPublicEstimate(
         priceOverridden: false,
         cost: null,
         recipe: null,
-        inputs: item.inputs ?? null,
-        derived: null,
+        inputs: line.index !== null ? (parsed.items[line.index]?.inputs ?? null) : null,
+        // A software feature priced on the call keeps its stage, so the estimate's terms place it.
+        derived: line.stage ? { stage: line.stage } : null,
         takeoffId: null,
         corrections: null,
         selectedOptions: null,
@@ -675,15 +907,21 @@ export async function createPublicEstimate(
       });
       continue;
     }
-    if (priced.status === "needs_inputs") {
-      throw new EstimatorInputError(
-        "invalid_measurement",
-        "Answer the questions above (the measurements) before sending your estimate.",
-      );
-    }
-    if (priced.reading?.status === "read") read = true;
-    items.push(itemFromPriced(priced, {}));
+    if (line.priced.reading?.status === "read") read = true;
+    items.push(itemFromPriced(line.priced, {}));
   }
+  // 0.10: a line whose every count is included is kept at $0, so staff see
+  // what the customer answered ("2 connections (included)").
+  for (const line of estimate.includedLines) if (line.priced) items.push(itemFromPriced(line.priced, {}));
+  let extra: Record<string, unknown> = {};
+  if (estimate.rulesActive) {
+    const terms = termsFromRules(estimate.rules, estimate.modifiers, 0);
+    const result = composeLines(items, terms);
+    items = result.ordered as PricedItem[];
+    extra = termColumns(terms, result.recurring, termsSnapshotOf(estimate.rules));
+  }
+  if (parsed.useType) extra["useType"] = parsed.useType;
+  if (parsed.customerCompanyBand) extra["customerCompanyBand"] = parsed.customerCompanyBand;
 
   const summary = summarize(items);
   const taxRateBp = effectiveTaxRateBp(settings, config.taxRateBp);
@@ -719,6 +957,7 @@ export async function createPublicEstimate(
       createdBy: null,
       createdAt: now,
       updatedAt: now,
+      ...extra,
     },
     items,
     photoIds.length === 0
@@ -1052,6 +1291,8 @@ export async function lockEstimate(tx: EstimatorDb, tenantId: string, id: string
 }
 
 export const NOT_CHANGEABLE_MESSAGE = "This quote has been sent. Revise it to make changes.";
+/** 0.10: an estimate-level line (a modifier, the minimum) is the estimate's terms, not a line to edit. */
+export const ADJUSTMENT_LINE_MESSAGE = "This line follows the estimate's rules. Change the estimate's modifiers or minimum instead.";
 
 function notChangeable(row: Pick<EstimateRow, "status">): EstimatorInputError {
   return new EstimatorInputError(
@@ -1082,6 +1323,9 @@ export async function recomputeEstimate(
     .select()
     .from(estimatorEstimateItems)
     .where(eq(estimatorEstimateItems.estimateId, id))) as EstimateItemRow[];
+  // 0.10: an estimate made under estimate rules rewrites its adjustment lines
+  // and its monthly lines. Every other estimate recomputes exactly as before.
+  if (isComposedEstimate(row)) return recomputeComposed(tx, tenantId, row, items, options.now ?? new Date());
   const summary = summarize(items);
   if (row.discount > summary.subtotal) throw refuseDiscount(row.discount, summary.subtotal);
   const totals = calculateTotals({ itemTotals: items.map((i) => i.total), taxRateBp: row.taxRateBp, discount: row.discount });
@@ -1102,6 +1346,59 @@ export async function recomputeEstimate(
   return updated as EstimateRow;
 }
 
+/**
+ * Recompute an estimate made under estimate rules (0.10), in the caller's
+ * transaction: its lines in plan order, the adjustment lines rewritten from
+ * its terms (the modifiers it applied, its minimum, the discount), the totals
+ * over every line, and its monthly lines from the new one-time price.
+ */
+async function recomputeComposed(tx: EstimatorDb, tenantId: string, row: EstimateRow, items: EstimateItemRow[], now: Date): Promise<EstimateRow> {
+  const sorted = [...items].sort((a, b) => a.sortOrder - b.sortOrder);
+  const lines = sorted.filter((item) => lineKindOf(item) === "item");
+  // The minimum's label: its line's, else the one the estimate's terms kept (never the rules as they are now).
+  const oldMinimum = sorted.find((item) => lineKindOf(item) === "minimum");
+  const label = oldMinimum?.description ?? storedTermsOf(row.terms)?.minimumLabel ?? MINIMUM_LABEL;
+  const result = composeLines(lines, termsOfRow(row, label));
+  if (row.discount > result.work) throw refuseDiscount(row.discount, result.work);
+
+  if (sorted.length !== lines.length) {
+    await tx
+      .delete(estimatorEstimateItems)
+      .where(and(eq(estimatorEstimateItems.estimateId, row.id), ne(estimatorEstimateItems.lineKind, "item")));
+  }
+  const inserts: Array<PricedItem & { estimateId: string; sortOrder: number }> = [];
+  for (const [index, line] of result.ordered.entries()) {
+    if ("id" in line) {
+      if ((line as EstimateItemRow).sortOrder !== index) {
+        await tx.update(estimatorEstimateItems).set({ sortOrder: index }).where(eq(estimatorEstimateItems.id, (line as EstimateItemRow).id));
+      }
+    } else {
+      inserts.push({ ...(line as PricedItem), estimateId: row.id, sortOrder: index });
+    }
+  }
+  if (inserts.length > 0) await tx.insert(estimatorEstimateItems).values(inserts);
+
+  const all = [...lines, ...result.adjustments];
+  const summary = summarize(all);
+  const totals = calculateTotals({ itemTotals: all.map((i) => i.total), taxRateBp: row.taxRateBp, discount: row.discount });
+  const [updated] = (await tx
+    .update(estimatorEstimates)
+    .set({
+      subtotal: totals.subtotal,
+      taxAmount: totals.taxAmount,
+      total: totals.total,
+      rangeLow: summary.rangeLow,
+      rangeHigh: summary.rangeHigh,
+      rangeReasons: summary.rangeReasons,
+      cost: summary.cost,
+      recurring: result.recurring as unknown as Array<Record<string, unknown>>,
+      updatedAt: now,
+    })
+    .where(and(eq(estimatorEstimates.id, row.id), eq(estimatorEstimates.tenantId, tenantId)))
+    .returning()) as EstimateRow[];
+  return updated as EstimateRow;
+}
+
 export const updateEstimateSchema = z
   .object({
     customerName: z.preprocess(blankToNull, singleLine(200).nullable()),
@@ -1112,6 +1409,14 @@ export const updateEstimateSchema = z
     internalNotes: z.preprocess(blankToNull, z.string().max(5000).nullable()),
     discount: centsField.max(100_000_000_000),
     taxRateBp: z.number().int().min(0, "Enter a rate from 0% to 30%.").max(3000, "Enter a rate from 0% to 30%."),
+    // 0.10, under estimate rules.
+    useType: useTypeSchema.nullable(),
+    customerCompanyBand: companyBandSchema.nullable(),
+    modifiers: modifierAnswersSchema,
+    minimumCents: centsField.max(100_000_000_000).nullable(),
+    recurring: z
+      .array(z.object({ ruleId: z.string().min(1).max(60), units: z.number().int().min(0).max(100_000).optional() }))
+      .max(20, "Up to 20 monthly lines."),
   })
   .partial();
 export type UpdateEstimateInput = z.input<typeof updateEstimateSchema>;
@@ -1137,12 +1442,46 @@ export async function updateEstimate(
     const keys = Object.keys(parsed);
     if (row.status !== "draft" && keys.some((key) => key !== "internalNotes")) throw notChangeable(row);
     if (keys.length === 0) return row;
+    const { modifiers: answers, recurring: picks, ...plain } = parsed;
+    const set: Record<string, unknown> = { ...plain };
+    // 0.10: an estimate staff give terms to keeps the rules' words as they are
+    // now, once (its quote is worded from them); one made under rules has them.
+    const givesTerms = answers !== undefined || picks !== undefined || parsed.minimumCents !== undefined;
+    if (givesTerms && (row.terms === null || row.terms === undefined)) set["terms"] = termsSnapshotOf(await getEstimateRules(tx, tenantId));
+    if (answers !== undefined || picks !== undefined) {
+      // 0.10: resolved against the business's rules as they are now (staff may use hidden modifiers).
+      const rules = await getEstimateRules(tx, tenantId);
+      const issues: Array<{ code: "custom"; path: Array<string | number>; message: string; input: undefined }> = [];
+      if (answers !== undefined) {
+        answers.forEach((answer, index) => {
+          if (!rules.modifiers.some((m) => m.id === answer.id)) {
+            issues.push({ code: "custom", path: ["modifiers", index, "id"], message: "That modifier isn't in your estimate rules.", input: undefined });
+          }
+        });
+        set["modifiers"] = appliedModifiersFor(rules, answers, "staff");
+      }
+      if (picks !== undefined) {
+        const stored: StoredRecurring[] = [];
+        picks.forEach((pick, index) => {
+          const rule = rules.recurring.find((r) => r.id === pick.ruleId);
+          if (!rule) {
+            issues.push({ code: "custom", path: ["recurring", index, "ruleId"], message: "That monthly line isn't in your estimate rules.", input: undefined });
+            return;
+          }
+          const units = rule.kind === "per_unit_monthly" ? (pick.units ?? 1) : null;
+          stored.push({ rule, units, result: composeRecurring(rule, units ?? undefined, oneTimeOf(row)) });
+        });
+        set["recurring"] = stored;
+      }
+      if (issues.length > 0) throw new z.ZodError(issues as never);
+    }
     const [updated] = (await tx
       .update(estimatorEstimates)
-      .set({ ...parsed, updatedAt: now })
+      .set({ ...set, updatedAt: now })
       .where(and(eq(estimatorEstimates.id, id), eq(estimatorEstimates.tenantId, tenantId)))
       .returning()) as EstimateRow[];
-    if ("discount" in parsed || "taxRateBp" in parsed) return recomputeEstimate(tx, tenantId, id, { now, row: updated as EstimateRow });
+    const reprice = ["discount", "taxRateBp", "modifiers", "minimumCents", "recurring"].some((key) => key in parsed);
+    if (reprice) return recomputeEstimate(tx, tenantId, id, { now, row: updated as EstimateRow });
     return updated as EstimateRow;
   });
 }
@@ -1240,6 +1579,7 @@ export async function updateEstimateItem(
       .where(and(eq(estimatorEstimateItems.id, itemId), eq(estimatorEstimateItems.estimateId, estimateId)))
       .limit(1)) as EstimateItemRow[];
     if (!item) return null;
+    if (lineKindOf(item) !== "item") throw new EstimatorInputError("not_changeable", ADJUSTMENT_LINE_MESSAGE);
 
     const reprice = REPRICE_KEYS.some((key) => has(key));
     let values: Partial<typeof estimatorEstimateItems.$inferInsert>;
@@ -1298,6 +1638,13 @@ export async function removeEstimateItem(
     const row = await lockEstimate(tx, tenantId, estimateId);
     if (!row) return false;
     if (row.status !== "draft") throw notChangeable(row);
+    // 0.10: an estimate-level line follows the estimate's terms; it isn't removed by hand.
+    const [kind] = (await tx
+      .select({ lineKind: estimatorEstimateItems.lineKind })
+      .from(estimatorEstimateItems)
+      .where(and(eq(estimatorEstimateItems.id, itemId), eq(estimatorEstimateItems.estimateId, estimateId)))
+      .limit(1)) as Array<{ lineKind: string | null }>;
+    if (kind && lineKindOf(kind) !== "item") throw new EstimatorInputError("not_changeable", ADJUSTMENT_LINE_MESSAGE);
     const removed = (await tx
       .delete(estimatorEstimateItems)
       .where(and(eq(estimatorEstimateItems.id, itemId), eq(estimatorEstimateItems.estimateId, estimateId)))
@@ -1326,7 +1673,8 @@ export async function duplicateEstimate(
   const now = options.now ?? new Date();
   const settings = options.settings ?? (await getEstimatorSettings(db, tenantId));
   const items: PricedItem[] = [];
-  for (const line of found.items) {
+  // 0.10: an estimate-level line is rewritten from the terms below, never copied.
+  for (const line of found.items.filter((item) => lineKindOf(item) === "item")) {
     const copy: PricedItem = {
       productId: line.productId,
       description: line.description,
@@ -1375,9 +1723,25 @@ export async function duplicateEstimate(
     }
     items.push(copy);
   }
-  const summary = summarize(items);
-  const discount = Math.min(found.estimate.discount, summary.subtotal);
-  const totals = calculateTotals({ itemTotals: items.map((i) => i.total), taxRateBp: found.estimate.taxRateBp, discount });
+  let lines: PricedItem[] = items;
+  let discount: number;
+  const extra: Record<string, unknown> = {};
+  if (isComposedEstimate(found.estimate)) {
+    // 0.10: the same terms (modifiers, minimum, monthly lines), on the lines as re-priced now.
+    const label = found.items.find((item) => lineKindOf(item) === "minimum")?.description ?? storedTermsOf(found.estimate.terms)?.minimumLabel ?? MINIMUM_LABEL;
+    const terms = termsOfRow(found.estimate, label);
+    discount = Math.min(found.estimate.discount, composeLines(items, { ...terms, discount: 0 }).work);
+    const result = composeLines(items, { ...terms, discount });
+    lines = result.ordered as PricedItem[];
+    // The copy keeps the original's words (`terms`), as it keeps its minimum and monthly lines.
+    Object.assign(extra, termColumns({ ...terms, discount }, result.recurring, storedTermsOf(found.estimate.terms)));
+  } else {
+    discount = Math.min(found.estimate.discount, summarize(items).subtotal);
+  }
+  if (found.estimate.useType) extra["useType"] = found.estimate.useType;
+  if (found.estimate.customerCompanyBand) extra["customerCompanyBand"] = found.estimate.customerCompanyBand;
+  const summary = summarize(lines);
+  const totals = calculateTotals({ itemTotals: lines.map((i) => i.total), taxRateBp: found.estimate.taxRateBp, discount });
   const created = await insertEstimate(
     db,
     {
@@ -1404,8 +1768,9 @@ export async function duplicateEstimate(
       createdBy: createdBy ?? null,
       createdAt: now,
       updatedAt: now,
+      ...extra,
     },
-    items,
+    lines,
   );
   return { ...created, subtotal: totals.subtotal, taxAmount: totals.taxAmount, total: totals.total, rangeLow: summary.rangeLow, rangeHigh: summary.rangeHigh };
 }
@@ -1570,6 +1935,8 @@ export async function searchEstimates(
       archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
+      ...(row.useType ? { useType: row.useType as UseType } : {}),
+      ...(row.customerCompanyBand ? { customerCompanyBand: row.customerCompanyBand as CustomerCompanyBand } : {}),
     })),
     nextCursor,
     counts,
@@ -1591,7 +1958,7 @@ export async function searchEstimates(
  * and `sendQuote` answers them again; every number is the line's own.
  */
 export function sendWarningsFor(
-  items: ReadonlyArray<Pick<EstimateItemRow, "description" | "lowTotal" | "highTotal" | "derived" | "sortOrder">>,
+  items: ReadonlyArray<Pick<EstimateItemRow, "description" | "lowTotal" | "highTotal" | "derived" | "sortOrder"> & { lineKind?: string | null }>,
   money: { currency: string; locale: string },
 ): string[] {
   const warnings: string[] = [];
@@ -1599,6 +1966,8 @@ export function sendWarningsFor(
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .forEach((item, index) => {
       if (item.lowTotal === item.highTotal) return;
+      // 0.10: a modifier or the minimum follows the lines it adjusts; it rests on no assumption of its own.
+      if (lineKindOf(item) !== "item") return;
       const derived = derivedOf(item);
       const basis = derived.quoteBasis ?? derived.inputsSummary ?? null;
       const reasons = Array.isArray(derived.reasons) && derived.reasons.length > 0 ? ` (${derived.reasons.join("; ")})` : "";
@@ -1721,6 +2090,7 @@ export async function getEstimateDetail(
       cost: costs ? item.cost : null,
       notes: item.notes,
       sortOrder: item.sortOrder,
+      ...lineExtras(item, costs),
     };
   });
 
@@ -1774,6 +2144,72 @@ export async function getEstimateDetail(
     updatedAt: row.updatedAt.toISOString(),
     enteredAt: iso(row.enteredAt ?? null),
     enteredBy: row.enteredBy ?? null,
+    ...(await detailTerms(db, tenantId, row, items, options.locale ?? "en-US")),
+  };
+}
+
+/**
+ * A line's 0.10 fields on the staff wire, each only where it applies: a
+ * software feature's stage and hours (null without costs.view), an
+ * adjustment's kind, rule and whether the customer sees it.
+ */
+function lineExtras(item: EstimateItemRow, costs: boolean): Partial<EstimateLineWire> {
+  const kind = lineKindOf(item);
+  if (kind !== "item") {
+    return {
+      kind,
+      modifierId: item.modifierId ?? null,
+      shownToCustomer: (item.derived as { shownToCustomer?: unknown } | null)?.shownToCustomer !== false,
+    };
+  }
+  if (item.recipe !== "software_feature") return {};
+  const derived = derivedOf(item);
+  const q = derived.quantities;
+  const hours = q ? { low: q["low"]?.["hours"] ?? 0, point: q["point"]?.["hours"] ?? 0, high: q["high"]?.["hours"] ?? 0 } : null;
+  const stage = stageOfLine(item);
+  return { ...(stage ? { stage } : {}), hours: costs ? hours : null };
+}
+
+/**
+ * An estimate's 0.10 terms on the staff wire, only for one made under
+ * estimate rules (or given them by staff): its modifiers, minimum, monthly
+ * lines and total, the starter's quote wording, and the two answers.
+ */
+async function detailTerms(
+  db: EstimatorDb,
+  tenantId: string,
+  row: EstimateRow,
+  items: EstimateItemRow[],
+  locale: string,
+): Promise<Partial<EstimateDetail>> {
+  const out: Partial<EstimateDetail> = {};
+  if (row.useType) out.useType = row.useType as UseType;
+  if (row.customerCompanyBand) out.customerCompanyBand = row.customerCompanyBand as CustomerCompanyBand;
+  if (!isComposedEstimate(row)) return out;
+  // A monthly line that waits for a price (nothing priced here yet) isn't
+  // shown: no amount, nothing required, until the estimate is priced.
+  const recurring = (storedRecurringOf(row.recurring) ?? []).filter((entry) => !isPendingRecurring(entry));
+  const itemLines = items.filter((item) => lineKindOf(item) === "item");
+  const onCall = onCallOf(itemLines.map((item) => ({ stage: stageOfLine(item), onCall: isOnCallLine(item) })));
+  const monthly = { low: 0, point: 0, high: 0 };
+  for (const entry of recurring) {
+    monthly.low += entry.result.monthly.low;
+    monthly.point += entry.result.monthly.point;
+    monthly.high += entry.result.monthly.high;
+  }
+  // From the estimate's own terms, never the rules as they are now.
+  const starter = estimateStarter(row, items, { currency: row.currency, locale });
+  const terms = storedTermsOf(row.terms);
+  return {
+    ...out,
+    ...(terms && terms.warrantyDays !== null ? { warrantyDays: terms.warrantyDays } : {}),
+    modifiers: appliedModifiersOf(row.modifiers) ?? [],
+    minimumCents: row.minimumCents ?? null,
+    // Required or not, decided at the final price (after the discount), as the quote decides it.
+    ...(recurring.length > 0 ? { recurring: recurringWire(recurring, { atPrice: row.subtotal - row.discount, onCall }) } : {}),
+    monthly,
+    licensedOnTheCall: licensedOnTheCall(row.useType as UseType | null),
+    ...(starter ? { starter } : {}),
   };
 }
 

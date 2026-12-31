@@ -1,6 +1,7 @@
 import { listProducts, publicOptionsFor, recipeOf } from "./catalog.js";
 import { resolveEstimatorSettings, type EstimatorAdmission, type EstimatorCompany } from "./company.js";
 import { PHOTO_LIMITS } from "./image.js";
+import { publicEstimateQuestions, type EstimateRules } from "./estimate-rules.js";
 import { customerFieldsFor, measurementModeFor, quantityQuestion, recipeReadsPhotos } from "./recipes.js";
 import type { CatalogIds, SampleCatalog, SampleProduct } from "./sample.js";
 import {
@@ -13,7 +14,7 @@ import {
   type EstimatorSettingsValues,
 } from "./settings.js";
 import type { EstimatorDb, ProductRow } from "./types.js";
-import type { CountRecipeConfig, PublicConfig, PublicProduct, PublicProductOption, RampRecipeConfig } from "./wire.js";
+import type { CountRecipeConfig, PublicConfig, PublicProduct, PublicProductOption, RampRecipeConfig, SoftwareFeatureRecipeConfig } from "./wire.js";
 
 /**
  * THE PUBLIC CONFIG, AS A PURE FUNCTION (0.8). `GET {base}/v1/config` — the
@@ -60,7 +61,11 @@ export type PublicConfigSettings = Pick<
   | "photosEnabled"
   | "aiDailyBudgetCents"
   | "aiPerRequesterDaily"
-> & { logoUrl?: string | null };
+> & {
+  logoUrl?: string | null;
+  /** 0.10: the business's estimate rules. Absent or null: none, and the config has no `estimate`. */
+  estimateRules?: EstimateRules | null;
+};
 
 /** The product fields the config reads (an `estimator_products` row has them all). */
 export type PublicProductSource = Pick<
@@ -90,6 +95,8 @@ export function toPublicProduct(row: PublicProductSource, options: readonly Publ
     photo: { reading: readingOn && row.isEstimatable && recipeReadsPhotos(recipe, config), tip: tip ?? null },
     options: options.map((option) => ({ ...option, values: option.values.map((value) => ({ ...value })) })),
     measurementMode: row.measurementMode === "linear" ? "linear" : row.measurementMode === "unit" ? "unit" : "area",
+    // 0.10: software features only, so every other product reads as it did.
+    ...(recipe === "software_feature" ? { stage: (config as SoftwareFeatureRecipeConfig).stage } : {}),
   };
 }
 
@@ -106,6 +113,8 @@ export function buildPublicConfig(
 ): PublicConfig {
   const open = publicEstimatesOpen(settings);
   const reading = photoReadingOn(settings, wiring.reading === true);
+  // 0.10: whenever the business has estimate rules (its estimates are priced as a whole), and it's open.
+  const questions = open ? publicEstimateQuestions(settings.estimateRules ?? null) : null;
   return {
     businessName: settings.businessName,
     contactEmail: settings.contactEmail,
@@ -126,6 +135,7 @@ export function buildPublicConfig(
     minFillMs: wiring.minFillMs ?? 2000,
     products: open ? products.map((product) => toPublicProduct(product.row, product.options, reading)) : [],
     logoUrl: settings.logoUrl ?? null,
+    ...(questions ? { estimate: questions } : {}),
   };
 }
 
@@ -209,6 +219,8 @@ export interface PublicConfigFromCatalogOptions extends PublicConfigWiring {
   ids: CatalogIds;
   /** The most of one product a customer may ask for, as `loadCatalog` saved it. Default 10. */
   maxQuantity?: number;
+  /** 0.10: the estimate rules `loadCatalog` saved with it (`LoadCatalogOptions.estimateRules`). */
+  estimateRules?: EstimateRules | null;
 }
 
 /** The settings a catalog's business is saved with: any of the settings, over the defaults. */
@@ -254,7 +266,7 @@ export function catalogProductRow(product: SampleProduct, id: string, maxQuantit
 export function publicConfigFromCatalog(catalog: SampleCatalog, settings: CatalogSettings, options: PublicConfigFromCatalogOptions): PublicConfig {
   const saved = catalogSettingsAsSaved(settings);
   return buildPublicConfig(
-    saved,
+    { ...saved, ...(options.estimateRules ? { estimateRules: options.estimateRules } : {}) },
     catalog.products.map((product) => {
       const id = options.ids.product(product.name);
       return {

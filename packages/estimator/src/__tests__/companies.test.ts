@@ -376,7 +376,7 @@ describe("route tables (3.1)", () => {
 
   it("every public row routes to its kind (its rate-limit bucket)", async () => {
     const { tenantId } = await shop();
-    const expected: Record<string, string> = { config: "read", options: "read", calculate: "calculate", photo: "photo", takeoff: "takeoff", submit: "submit", quote: "read", accept: "respond", decline: "respond" };
+    const expected: Record<string, string> = { config: "read", options: "read", calculate: "calculate", "calculate-estimate": "calculate", photo: "photo", takeoff: "takeoff", submit: "submit", quote: "read", accept: "respond", decline: "respond" };
     for (const route of ESTIMATOR_PUBLIC_ROUTES) {
       const buckets: string[] = [];
       const h = publicFor({ rateLimit: (_req, bucket) => (buckets.push(bucket), false) });

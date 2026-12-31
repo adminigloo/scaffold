@@ -90,6 +90,7 @@ export const WIRE_ERROR_STATUS: Readonly<Record<WireErrorCode, number>> = {
   option_unavailable: 400,
   option_value_unavailable: 400,
   component_unavailable: 400,
+  invalid_estimate_rules: 400,
   not_found: 404,
   unauthorized: 401,
   forbidden: 403,

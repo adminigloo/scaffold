@@ -105,6 +105,12 @@ export const estimatorSettings = pgTable(
     sampleLoadedAt: instant("sample_loaded_at"),
     /** Set by every `updateEstimatorSettings`. `saved` on the wire is `saved_at IS NOT NULL`. */
     savedAt: instant("saved_at"),
+    /**
+     * 0.10: the estimate rules (modifiers, the base product, the minimum and
+     * the starter, the monthly lines). NULL = none: every estimate prices as
+     * in 0.9 (`resolveEstimateRules` reads it as `EMPTY_ESTIMATE_RULES`).
+     */
+    estimateRules: jsonb("estimate_rules").$type<Record<string, unknown>>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -407,6 +413,27 @@ export const estimatorEstimates = pgTable(
      */
     enteredAt: instant("entered_at"),
     enteredBy: text("entered_by"),
+    // 0.10, all nullable and never backfilled. An estimate made under estimate
+    // rules has `modifiers` and `recurring` set (an empty list included); one
+    // with `modifiers`, `minimum_cents` and `recurring` all null recomputes
+    // exactly as in 0.9.
+    /** internal | customers_pay | source_copy | not_sure: anything but internal is licensed on the call. */
+    useType: text("use_type"),
+    /** one | 2_10 | 11_25 | 26_100 | over_100 | not_sure. */
+    customerCompanyBand: text("customer_company_band"),
+    /** The modifiers applied, in order, as priced (`AppliedModifier[]`). */
+    modifiers: jsonb("modifiers").$type<Array<Record<string, unknown>>>(),
+    /** The estimate minimum, snapshotted when the estimate was made (staff may change it on a draft). */
+    minimumCents: moneyNull("minimum_cents"),
+    /** The monthly lines (`StoredRecurring[]`): each rule, its units, its prices. NEVER items: outside tax, the discount and the invoice. */
+    recurring: jsonb("recurring").$type<Array<Record<string, unknown>>>(),
+    /**
+     * The rules' words as they were when the estimate was made
+     * (`EstimateTermsSnapshot`: the minimum's label, the starter and its
+     * wordings, the change rate, the warranty days). A sent quote is worded
+     * from here, so editing or clearing the rules never changes it.
+     */
+    terms: jsonb("terms").$type<Record<string, unknown>>(),
   },
   (t) => [
     index("estimator_estimates_tenant_idx").on(t.tenantId, t.status),
@@ -501,6 +528,15 @@ export const estimatorEstimateItems = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     notes: text("notes"),
     createdAt: createdAt(),
+    /**
+     * 0.10: `item` (an ordinary line), or `modifier` / `minimum` (an
+     * estimate-level adjustment the estimate's rules wrote: recompute rewrites
+     * them, and staff can't edit or remove one). The default keeps every older
+     * line an item.
+     */
+    lineKind: text("line_kind").notNull().default("item"),
+    /** A modifier line's rule id. */
+    modifierId: text("modifier_id"),
   },
   (t) => [index("estimator_estimate_items_estimate_idx").on(t.estimateId)],
 );

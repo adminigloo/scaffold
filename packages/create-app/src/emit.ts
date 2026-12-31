@@ -38,7 +38,7 @@ import {
   renderTenantSettings,
 } from "./tenancy-emit.js";
 import { hasDashboard, renderDashboardNumbers } from "./dashboard-emit.js";
-import { hasCompanyHome, renderCompanyHome } from "./company-home-emit.js";
+import { hasCompanyHome, renderCompanyHome, withBuildsFrom } from "./company-home-emit.js";
 import { renderMarketingCopy, renderPlansTeaser } from "./marketing-emit.js";
 import {
   renderProcedureScopesTest,
@@ -738,6 +738,14 @@ export async function planEmit(
   // website): its tagline, hours and services with "from $X" — the services
   // and the big button differ by which features are installed.
   if (hasCompanyHome(answers)) files.set(join("src", "server", "company-home.ts"), renderCompanyHome(answers));
+  // With the estimator, each service card says "From" or "Builds from" (estimator
+  // 0.10's estimate rules: never a feature "from" a price below the minimum).
+  // Without it, the overlay's CompanyHome.tsx is exactly as it is.
+  if (hasCompanyHome(answers) && answers.includeEstimator) {
+    const view = files.get(join("src", "components", "CompanyHome.tsx"));
+    if (view === undefined) throw new Error("create-app: a companies project with the estimator needs src/components/CompanyHome.tsx from the companies overlay");
+    files.set(join("src", "components", "CompanyHome.tsx"), withBuildsFrom(view));
+  }
   // The landing page's words, for this project's features (create-app 0.36):
   // the one file a project edits to speak its trade, and the plans teaser
   // (src/plans.ts read, or nothing without a pricing page).
@@ -5314,7 +5322,10 @@ export function renderEstimatorServices(answers: Answers): string {
   const scheduling = answers.includeScheduling;
   const invoicing = answers.includeInvoicing;
 
-  const estimatorValues = invoicing ? ["EstimatorInputError", "getEstimate", "markEstimateConverted"] : [];
+  // `customerLinesOf` (estimator 0.10): the invoice bills the lines the
+  // customer accepted, a modifier they weren't shown already spread over the
+  // features, so the totals match the quote to the cent.
+  const estimatorValues = invoicing ? ["customerLinesOf", "EstimatorInputError", "getEstimate", "markEstimateConverted"] : [];
   const estimatorTypes = [
     "type CreateEstimatorAdminHandlersOptions",
     "type CreateEstimatorHandlersOptions",
@@ -5594,7 +5605,7 @@ export const convertEstimateToInvoice: CreateEstimatorAdminHandlersOptions["conv
     return await db.transaction(async (tx) => {
       const invoice = await createInvoice(
         tx,
-        { tenantId, ...invoiceInputFromEstimate(found.estimate, found.items), dueDate },
+        { tenantId, ...invoiceInputFromEstimate(found.estimate, customerLinesOf(found.items)), dueDate },
         userId ?? undefined,
       );
       const claimed = await markEstimateConverted(tx, tenantId, estimateId);
@@ -5658,7 +5669,7 @@ export const convertEstimateToInvoice: CreateEstimatorAdminHandlersOptions["conv
     return await db.transaction(async (tx) => {
       const invoice = await createInvoice(
         tx,
-        { tenantId: INVOICING_TENANT, ...invoiceInputFromEstimate(found.estimate, found.items) },
+        { tenantId: INVOICING_TENANT, ...invoiceInputFromEstimate(found.estimate, customerLinesOf(found.items)) },
         userId ?? undefined,
       );
       const claimed = await markEstimateConverted(tx, tenantId, estimateId);

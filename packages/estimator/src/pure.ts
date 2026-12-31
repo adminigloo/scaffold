@@ -15,4 +15,26 @@
  * fails if anything it loads imports zod or drizzle-orm.
  */
 
-export { areaSqFt, fmt, fmtRange, perimeterFt, rampLengthFt, restingLandings, riseFromSteps, round2, snap, toFeet } from "./math.js";
+export { areaSqFt, cents, fmt, fmtRange, perimeterFt, rampLengthFt, restingLandings, riseFromSteps, round2, snap, toFeet, wholeUnits } from "./math.js";
+
+// 0.10: an estimate's order of operations (compose.ts imports only math.ts), so a
+// page can show the same one-time price, minimum and monthly lines the server saves.
+export {
+  composeEstimate,
+  composeRecurring,
+  foldHiddenAdjustments,
+  isStarter,
+  requiredAtPrice,
+  requiredFirstTerm,
+  requiredFor,
+  splitByLargestRemainder,
+  type Adjustment,
+  type AppliedModifier,
+  type ComposedEstimate,
+  type ComposedRecurring,
+  type ComposeInput,
+  type Ends,
+  type FeatureStage,
+  type FoldableLine,
+  type StarterLineFacts,
+} from "./compose.js";

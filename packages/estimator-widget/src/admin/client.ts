@@ -16,9 +16,17 @@ import {
   type Result,
   type TransportOptions,
 } from "../http.js";
-import type { Confidence, EstimateSource, EstimateStatus, PhotoBody, UnitType } from "../types.js";
+import type { Confidence, CustomerCompanyBand, EstimateSource, EstimateStatus, FeatureStage, PhotoBody, UnitType, UseType } from "../types.js";
 import type {
   AdminNoticeCode,
+  AppliedModifierWire,
+  EstimateRecurringWire,
+  EstimateRulesResponse,
+  EstimateRulesWire,
+  FeatureHours,
+  ModifierRuleWire,
+  RecurringRuleWire,
+  StarterRuleWire,
   ProductExample,
   AdminOption,
   AdminOptionValue,
@@ -133,6 +141,14 @@ export interface EstimatorAdminTransport {
   issueKey(body: IssueKeyBody): Promise<Result<IssuedKeyResponse>>;
   updateKey(id: string, body: UpdateKeyBody): Promise<Result<{ key: KeyWire }>>;
   revokeKey(id: string): Promise<Result<{ key: KeyWire }>>;
+  /**
+   * 0.12 (estimator 0.10): the business's estimate rules (`GET {base}/v1/admin/estimate-rules`).
+   * Optional, so a host's own transport written before it still compiles; the
+   * rules screen says it isn't available without it.
+   */
+  getEstimateRules?(): Promise<Result<EstimateRulesResponse>>;
+  /** 0.12: save them whole (`POST`; the server answers the rules as saved). */
+  updateEstimateRules?(rules: EstimateRulesWire): Promise<Result<EstimateRulesResponse>>;
 }
 
 export type EstimatorAdminClientOptions = TransportOptions;
@@ -385,6 +401,154 @@ export function parseAdminProduct(raw: unknown): AdminProduct | null {
   };
 }
 
+// ---- estimator 0.10 -----------------------------------------------------------
+
+const USE_TYPES: readonly UseType[] = ["internal", "customers_pay", "source_copy", "not_sure"];
+const COMPANY_BANDS: readonly CustomerCompanyBand[] = ["one", "2_10", "11_25", "26_100", "over_100", "not_sure"];
+const STAGES: readonly FeatureStage[] = ["feature", "addon", "base"];
+
+function parseHours(raw: unknown): FeatureHours | null {
+  if (!isObject(raw)) return null;
+  const low = numOrNull(raw.low);
+  const point = numOrNull(raw.point);
+  const high = numOrNull(raw.high);
+  return low !== null && point !== null && high !== null ? { low, point, high } : null;
+}
+
+function parseNoun(raw: unknown): { one: string; many: string } | null {
+  return isObject(raw) && isString(raw.one) && isString(raw.many) ? { one: raw.one, many: raw.many } : null;
+}
+
+function parseModifierRule(raw: unknown): ModifierRuleWire | null {
+  if (!isObject(raw) || !isId(raw.id) || !isString(raw.label)) return null;
+  return {
+    id: raw.id,
+    label: raw.label,
+    question: str(raw.question),
+    lowBp: num(raw.lowBp),
+    pointBp: num(raw.pointBp),
+    highBp: num(raw.highBp),
+    shownToCustomer: raw.shownToCustomer !== false,
+    public: raw.public !== false,
+  };
+}
+
+function parseRecurringRule(raw: unknown): RecurringRuleWire | null {
+  if (!isObject(raw) || !isId(raw.id) || !isString(raw.label)) return null;
+  const base = { id: raw.id, label: raw.label, termMonths: numOrNull(raw.termMonths), requiredFirstTermBelowCents: numOrNull(raw.requiredFirstTermBelowCents) };
+  if (raw.kind === "percent_of_one_time") {
+    return {
+      ...base,
+      kind: "percent_of_one_time",
+      yearlyBp: num(raw.yearlyBp),
+      floorMonthlyCents: num(raw.floorMonthlyCents),
+      includedChangeHoursPerFloor: num(raw.includedChangeHoursPerFloor),
+      ...(raw.afterDiscount === true ? { afterDiscount: true } : {}),
+      auto: true,
+    };
+  }
+  if (raw.kind === "per_unit_monthly") {
+    return { ...base, kind: "per_unit_monthly", monthlyCentsEach: num(raw.monthlyCentsEach), unit: parseNoun(raw.unit) ?? { one: "unit", many: "units" }, auto: false };
+  }
+  return null;
+}
+
+function parseStarter(raw: unknown): StarterRuleWire | null {
+  if (!isObject(raw)) return null;
+  return {
+    tierKeys: stringList(raw.tierKeys),
+    allowsModifiers: isTrue(raw.allowsModifiers),
+    publicWording: str(raw.publicWording),
+    quoteWording: str(raw.quoteWording),
+  };
+}
+
+/** The rules as the server answers them; anything missing reads as "none" (the server's `EMPTY_ESTIMATE_RULES`). */
+export function parseEstimateRules(raw: unknown): EstimateRulesWire | null {
+  if (!isObject(raw)) return null;
+  const minimum = isObject(raw.minimum) && numOrNull(raw.minimum.amountCents) !== null ? raw.minimum : null;
+  return {
+    modifiers: listOf(raw.modifiers, parseModifierRule),
+    baseProductId: strOrNull(raw.baseProductId),
+    minimum: minimum ? { amountCents: num(minimum.amountCents), label: str(minimum.label), starter: parseStarter(minimum.starter) } : null,
+    recurring: listOf(raw.recurring, parseRecurringRule),
+    changeRateCents: numOrNull(raw.changeRateCents),
+    warrantyDays: numOrNull(raw.warrantyDays),
+    askUseType: isTrue(raw.askUseType),
+    askCompanyBand: isTrue(raw.askCompanyBand),
+  };
+}
+
+const rulesResponse = (body: unknown): EstimateRulesResponse | null => {
+  const rules = isObject(body) ? parseEstimateRules(body.rules) : null;
+  return rules ? { rules } : null;
+};
+
+function parseAppliedModifier(raw: unknown): AppliedModifierWire | null {
+  if (!isObject(raw) || !isId(raw.id)) return null;
+  return {
+    id: raw.id,
+    label: str(raw.label) || raw.id,
+    lowBp: num(raw.lowBp),
+    pointBp: num(raw.pointBp),
+    highBp: num(raw.highBp),
+    shownToCustomer: raw.shownToCustomer !== false,
+  };
+}
+
+function parseEstimateRecurring(raw: unknown): EstimateRecurringWire | null {
+  if (!isObject(raw) || !isString(raw.ruleId) || !isString(raw.label)) return null;
+  const monthly = num(raw.monthly);
+  const hours = isObject(raw.includedChangeHours) ? raw.includedChangeHours : null;
+  return {
+    ruleId: raw.ruleId,
+    label: raw.label,
+    kind: raw.kind === "per_unit_monthly" ? "per_unit_monthly" : "percent_of_one_time",
+    units: numOrNull(raw.units),
+    unit: parseNoun(raw.unit),
+    monthlyLow: num(raw.monthlyLow, monthly),
+    monthly,
+    monthlyHigh: num(raw.monthlyHigh, monthly),
+    includedChangeHours: hours && numOrNull(hours.low) !== null && numOrNull(hours.high) !== null ? { low: num(hours.low), high: num(hours.high) } : null,
+    termMonths: numOrNull(raw.termMonths),
+    required: oneOf(raw.required, ["yes", "no", "if_under"] as const, "no"),
+    requiredBelowCents: numOrNull(raw.requiredBelowCents),
+  };
+}
+
+/** The 0.10 fields an estimate (detail or row) carries, each only when the server sent it. */
+function estimateAnswers(raw: Record<string, unknown>): { useType?: UseType; customerCompanyBand?: CustomerCompanyBand } {
+  return {
+    ...(isString(raw.useType) && (USE_TYPES as readonly string[]).includes(raw.useType) ? { useType: raw.useType as UseType } : {}),
+    ...(isString(raw.customerCompanyBand) && (COMPANY_BANDS as readonly string[]).includes(raw.customerCompanyBand)
+      ? { customerCompanyBand: raw.customerCompanyBand as CustomerCompanyBand }
+      : {}),
+  };
+}
+
+function estimateTerms(raw: Record<string, unknown>): Pick<EstimateDetail, "recurring" | "starter" | "modifiers" | "minimumCents" | "monthly" | "licensedOnTheCall"> {
+  const monthly = isObject(raw.monthly) ? raw.monthly : null;
+  return {
+    ...(Array.isArray(raw.recurring) ? { recurring: listOf(raw.recurring, parseEstimateRecurring) } : {}),
+    ...(isString(raw.starter) && raw.starter ? { starter: raw.starter } : {}),
+    ...(Array.isArray(raw.modifiers) ? { modifiers: listOf(raw.modifiers, parseAppliedModifier) } : {}),
+    ...("minimumCents" in raw ? { minimumCents: numOrNull(raw.minimumCents) } : {}),
+    ...(monthly ? { monthly: { low: num(monthly.low), point: num(monthly.point), high: num(monthly.high) } } : {}),
+    ...(typeof raw.licensedOnTheCall === "boolean" ? { licensedOnTheCall: raw.licensedOnTheCall } : {}),
+  };
+}
+
+/** A line's 0.10 fields, each only when the server sent it (every other line reads as it did). */
+function lineExtras(raw: Record<string, unknown>): Pick<EstimateLineWire, "hours" | "stage" | "kind" | "modifierId" | "shownToCustomer"> {
+  return {
+    ...("hours" in raw ? { hours: parseHours(raw.hours) } : {}),
+    ...(isString(raw.stage) && (STAGES as readonly string[]).includes(raw.stage) ? { stage: raw.stage as FeatureStage } : {}),
+    ...(raw.kind === "modifier" || raw.kind === "minimum" ? { kind: raw.kind } : {}),
+    ...("modifierId" in raw ? { modifierId: strOrNull(raw.modifierId) } : {}),
+    ...(typeof raw.shownToCustomer === "boolean" ? { shownToCustomer: raw.shownToCustomer } : {}),
+  };
+}
+
 const productResponse = (body: unknown): { product: AdminProduct } | null => {
   const product = isObject(body) ? parseAdminProduct(body.product) : null;
   return product ? { product } : null;
@@ -480,6 +644,7 @@ function parseLine(raw: unknown): EstimateLineWire | null {
     cost: numOrNull(raw.cost),
     notes: strOrNull(raw.notes),
     sortOrder: num(raw.sortOrder),
+    ...lineExtras(raw),
   };
 }
 
@@ -556,6 +721,8 @@ export function parseEstimateDetail(raw: unknown): EstimateDetail | null {
     },
     timeline: listOf(raw.timeline, (t) => (isObject(t) && isString(t.at) && isString(t.label) ? { at: t.at, label: t.label } : null)),
     sendWarnings: stringList(raw.sendWarnings),
+    ...estimateAnswers(raw),
+    ...estimateTerms(raw),
   };
 }
 
@@ -589,6 +756,7 @@ function parseListRow(raw: unknown): EstimateListRow | null {
     archivedAt: strOrNull(raw.archivedAt),
     createdAt: stamp(raw.createdAt),
     updatedAt: stamp(raw.updatedAt),
+    ...estimateAnswers(raw),
   };
 }
 
@@ -710,5 +878,7 @@ export function createEstimatorAdminClient(options: EstimatorAdminClientOptions)
       }),
     updateKey: (id, body) => post(`keys/${enc(id)}`, body, keyResponse),
     revokeKey: (id) => post(`keys/${enc(id)}/revoke`, {}, keyResponse),
+    getEstimateRules: () => get("estimate-rules", rulesResponse),
+    updateEstimateRules: (rules) => post("estimate-rules", rules, rulesResponse),
   };
 }

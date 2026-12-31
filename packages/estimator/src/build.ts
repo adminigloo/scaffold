@@ -1,3 +1,4 @@
+import { cents } from "./math.js";
 import { fmt, snap, unitTypeLabel, type QuantityKind, type QuantityRange, type Quantities } from "./recipes.js";
 import { midpointOf } from "./pricing.js";
 import type { CostLine } from "./wire.js";
@@ -86,15 +87,8 @@ export interface PriceBuild {
 
 const BP = 10_000;
 
-/**
- * Whole cents: snap float noise to six decimals, then round half up.
- * `494547.5 × 1.4` is `692366.4999…` in floating point; snapped it is
- * `692366.5` and rounds to 692367, the price a person would work out. Every
- * price a person reads is a `cents()`; intermediate sums are not rounded.
- */
-export function cents(value: number): number {
-  return Math.round(Math.round(value * 1e6) / 1e6);
-}
+// Whole cents (math.ts since 0.10; the same function, re-exported here).
+export { cents, wholeUnits } from "./math.js";
 
 /** Basis points as a percentage: 725 → "7.25%", 500 → "5%". */
 export function pct(bp: number): string {

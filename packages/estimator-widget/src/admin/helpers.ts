@@ -10,6 +10,7 @@ import type {
   RampRecipeConfig,
   RecipeConfig,
   RecipeInfo,
+  SoftwareFeatureRecipeConfig,
 } from "./types.js";
 
 /**
@@ -329,6 +330,24 @@ export const COUNT_DEFAULTS: CountRecipeConfig = {
   photoTip: null,
 };
 
+/**
+ * Estimator 0.10: a software feature with no tiers or counts yet, as the
+ * server's `DEFAULT_SOFTWARE_FEATURE_CONFIG`: the owner adds the tiers
+ * ("Stock: switched on as built", …) and counts. A "not sure" widens the range to
+ * 80%–130% of its hours.
+ */
+export const SOFTWARE_FEATURE_DEFAULTS: SoftwareFeatureRecipeConfig = {
+  tierLabel: "How far should it go?",
+  tierHelp: null,
+  tiers: [],
+  counts: [],
+  notSureTier: null,
+  notSureWidenBp: { low: 8000, high: 13000 },
+  stage: "feature",
+  replacesBase: false,
+  resultNoun: { one: "feature", many: "features" },
+};
+
 const ITEM = { key: "item", label: "per item" };
 const JOB = { key: "job", label: "once per job" };
 
@@ -369,6 +388,16 @@ export const RECIPE_CATALOG: Readonly<Record<RecipeKey, RecipeCatalogEntry>> = {
     photoReading: false,
     defaults: COUNT_DEFAULTS,
   },
+  software_feature: {
+    key: "software_feature",
+    label: "A software feature",
+    description:
+      "The customer picks how far it goes (a tier) and answers a few counts; the hours come from your tiers and are priced at your labor rate. Customers see prices and words, never hours.",
+    primaryKey: "hours",
+    bases: [{ key: "hours", label: "per hour" }, ITEM, JOB],
+    photoReading: false,
+    defaults: SOFTWARE_FEATURE_DEFAULTS,
+  },
 };
 
 /** The recipe's info: the server's when it is the product's saved recipe, else the catalog's. Bases de-duplicated. */
@@ -389,6 +418,71 @@ export function configFor(recipe: RecipeKey, stored: unknown): RecipeConfig {
     }
   }
   return out as unknown as RecipeConfig;
+}
+
+/** A number somewhere inside (a tier's hours in a list) that isn't one yet. */
+export function hasNaN(value: unknown): boolean {
+  if (typeof value === "number") return Number.isNaN(value);
+  if (Array.isArray(value)) return value.some(hasNaN);
+  if (value && typeof value === "object") return Object.values(value as Record<string, unknown>).some(hasNaN);
+  return false;
+}
+
+/** A software feature's (and a starter's) keys: a letter, then lowercase letters, digits or _ (the server's `RULE_KEY`). */
+export const FEATURE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+/** The keys a feature's count can't take: the tier's and the quantity's. */
+const RESERVED_COUNT_KEYS = ["tier", "hours", "quantity"];
+
+function ordered(hours: { low: number; point: number; high: number } | null | undefined): boolean {
+  if (!hours) return true;
+  return hours.low <= hours.point && hours.point <= hours.high;
+}
+
+/**
+ * A software feature's settings that don't hold together, in one sentence,
+ * or null. The server's own check (estimator 0.10's `recipeConfigProblem`),
+ * said before saving; the server checks again.
+ */
+export function featureConfigProblem(config: SoftwareFeatureRecipeConfig): string | null {
+  const tiers = Array.isArray(config.tiers) ? config.tiers : [];
+  const counts = Array.isArray(config.counts) ? config.counts : [];
+  if (!config.tierLabel?.trim() && tiers.length > 0) return "Write the question the tiers answer.";
+  const tierKeys = new Set<string>();
+  for (const [i, tier] of tiers.entries()) {
+    const name = tier.label.trim() || `Tier ${i + 1}`;
+    if (!tier.label.trim()) return `Write what the customer reads for tier ${i + 1}.`;
+    if (!FEATURE_KEY.test(tier.key)) return `Give "${name}" a short key: lowercase letters, digits and _, starting with a letter.`;
+    if (tierKeys.has(tier.key)) return `Two tiers share the key "${tier.key}".`;
+    tierKeys.add(tier.key);
+    if (tier.hours !== "on_call" && !ordered(tier.hours)) return `The hours for "${name}" must go low ≤ typical ≤ high.`;
+  }
+  const countKeys = new Set<string>();
+  for (const [i, count] of counts.entries()) {
+    const name = count.label.trim() || `Count ${i + 1}`;
+    if (!count.label.trim()) return `Write the question for count ${i + 1}.`;
+    if (!FEATURE_KEY.test(count.key)) return `Give "${name}" a short key: lowercase letters, digits and _, starting with a letter.`;
+    if (RESERVED_COUNT_KEYS.includes(count.key)) return `"${count.key}" is taken: give the count "${name}" another key.`;
+    if (countKeys.has(count.key)) return `Two counts share the key "${count.key}".`;
+    countKeys.add(count.key);
+    if (count.max < 1) return `"${name}" needs a largest answer of at least 1.`;
+    if (count.min > count.max) return `"${name}" can't start above its largest answer.`;
+    if (count.free > count.max) return `"${name}" can't include more than its largest answer.`;
+    if (count.mode === "extra" && !count.hoursEach) return `"${name}" adds hours for each one above what's included: give its hours.`;
+    if (!ordered(count.hoursEach)) return `The hours for each "${name}" must go low ≤ typical ≤ high.`;
+    const notSure = count.notSure;
+    if (notSure) {
+      if (!(notSure.low <= notSure.typical && notSure.typical <= notSure.high)) return `"Not sure" for "${name}" must go low ≤ typical ≤ high.`;
+      if (notSure.low < count.min || notSure.high > count.max) return `"Not sure" for "${name}" must stay between ${count.min} and ${count.max}.`;
+    }
+  }
+  if (config.notSureTier !== null && config.notSureTier !== undefined) {
+    const tier = tiers.find((t) => t.key === config.notSureTier);
+    if (!tier) return `"Not sure" is priced as a tier that isn't one of this feature's tiers.`;
+    if (tier.hours === "on_call") return `"Not sure" can't be priced as "${tier.label}": that tier is priced on the call.`;
+  }
+  const widen = config.notSureWidenBp;
+  if (widen && (widen.low > 10_000 || widen.high < 10_000)) return `"Not sure" widens the range: its low end at most 100%, its high end at least 100%.`;
+  return null;
 }
 
 /** "Hours per ft of ramp" from a base's label ("per ft of ramp"). */

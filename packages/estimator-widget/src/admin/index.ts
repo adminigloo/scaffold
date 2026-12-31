@@ -6,6 +6,7 @@
  *   <EstimateEditor … />     one estimate: photo, the AI's reading, lines, send the quote
  *   <PriceBook … />          products priced from your supplies, with a live test quote
  *   <EstimatorSettings … />  business, quotes, pricing, lead alerts, photos and AI
+ *   <EstimateRules … />      0.12: modifiers, the minimum, monthly lines (software features)
  *   <EmbedKeys … />          keys and the snippet for another website
  *
  * Talks to `@adminigloo/estimator`'s `createEstimatorAdminHandlers` (or any
@@ -20,6 +21,7 @@ export { PriceBook, SuppliesLibrary, affectedText, SAMPLE_CONFIRM, type PriceBoo
 export { ProductEditor, formFromProduct, formProblem, productInputFromForm, productPatch, type ProductEditorProps, type ProductForm } from "./ProductEditor.js";
 export { EstimatesQueue, EstimatesQueueActions, type EstimatesQueueActionsProps, type EstimatesQueueProps } from "./EstimatesQueue.js";
 export { EstimateEditor, correctionText, type EstimateEditorProps } from "./EstimateEditor.js";
+export { EstimateRules, rulesProblem, type EstimateRulesProps } from "./EstimateRules.js";
 export { EmbedKeys, embedSnippets, originsFromText, resolveEmbedBaseUrl, type EmbedKeysProps } from "./EmbedKeys.js";
 export { EstimatorSettings, type EstimatorSettingsProps, type EstimatorSettingsSection } from "./EstimatorSettings.js";
 export { AdminNotices, shownNotices, useAdminBasics, type AdminBasics, type AdminChromeProps } from "./ui.js";
@@ -41,6 +43,7 @@ export {
   parseAdminProduct,
   parseAdminStatus,
   parseEstimateDetail,
+  parseEstimateRules,
   parseEstimateList,
   parseKey,
   parsePreview,
@@ -65,6 +68,9 @@ export {
   COMMON_CURRENCIES,
   configFor,
   COUNT_DEFAULTS,
+  FEATURE_KEY,
+  featureConfigProblem,
+  hasNaN,
   FILTER_EMPTY,
   FILTER_LABEL,
   formatMicros,
@@ -82,6 +88,7 @@ export {
   RECIPE_CATALOG,
   recipeInfoFor,
   showsRange,
+  SOFTWARE_FEATURE_DEFAULTS,
   SOURCE_LABEL,
   statusLabel,
   timeAgo,
@@ -98,6 +105,7 @@ export type {
   AdminOptionValue,
   AdminProduct,
   AdminStatus,
+  AppliedModifierWire,
   AreaRecipeConfig,
   AttachSupplyBody,
   ConvertResponse,
@@ -114,11 +122,15 @@ export type {
   EstimateMutationResponse,
   EstimatePatch,
   EstimatePhoto,
+  EstimateRecurringWire,
+  EstimateRulesResponse,
+  EstimateRulesWire,
   EstimateSnapshot,
   EstimatorDelivery,
   EstimatorSettingsPatch,
   EstimatorSettingsWire,
   ExpireResponse,
+  FeatureHours,
   IssuedKeyResponse,
   IssueKeyBody,
   KeyWire,
@@ -127,6 +139,7 @@ export type {
   LinePatch,
   LinkedInvoice,
   LinkedVisit,
+  ModifierRuleWire,
   OptionInput,
   OptionPatch,
   OptionValueInput,
@@ -143,8 +156,13 @@ export type {
   ReadingWire,
   RecipeConfig,
   RecipeInfo,
+  RecurringRuleWire,
   SampleCatalogResponse,
   SendQuoteBody,
+  SoftwareFeatureCount,
+  SoftwareFeatureRecipeConfig,
+  SoftwareFeatureTier,
+  StarterRuleWire,
   StatusBody,
   SupplyInput,
   SupplyMutationResponse,
@@ -158,16 +176,20 @@ export type {
   BasisPoints,
   Cents,
   Confidence,
+  CustomerCompanyBand,
   CustomerField,
   CustomerInputs,
   EstimateSource,
   EstimateStatus,
+  FeatureStage,
   Instant,
+  ModifierAnswer,
   PricingBasis,
   PublicPrice,
   RangeMode,
   RecipeKey,
   UnitType,
+  UseType,
   WireErrorBody,
   WireErrorCode,
   WireIssue,

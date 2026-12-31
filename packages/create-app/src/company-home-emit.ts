@@ -5,7 +5,11 @@ import { companiesMode } from "./tenancy-emit.js";
  * src/server/company-home.ts — what a company's own public page shows
  * (create-app 0.36, the mini website at /t/{web address}): its tagline,
  * where it works and when, how to reach it, its services with "from $X", and
- * the one big thing to do.
+ * the one big thing to do. A business that prices estimates as a whole
+ * (estimator 0.10's estimate rules: a base product, a minimum) never shows a
+ * feature "from" a price below its minimum: each service reads "Builds from
+ * $X", the smallest build with it, and the base product and the add-ons are
+ * parts of a build, not services of their own (`startingPrices`' `basis`).
  *
  * Generated, because two of those are questions about the installed
  * features: the services come from the estimator's price book (products
@@ -35,7 +39,8 @@ export function renderCompanyHome(answers: Answers): string {
     `import { publicLine } from "@/server/tenant-settings";`,
   ].filter((line): line is string => line !== null);
   const services = estimator
-    ? `  // The price book's website products, each "from" its smallest job's price.
+    ? `  // The price book's website products, each "from" its smallest job's price;
+  // under estimate rules, "Builds from" the smallest build with it (never below the minimum).
   let services: readonly CompanyService[] = [];
   try {
     const settings = await resolveEstimatorSettings(db, tenantId, { company: estimatorCompany });
@@ -43,6 +48,7 @@ export function renderCompanyHome(answers: Answers): string {
       name: one.name,
       description: one.description,
       from: one.from,
+      fromLabel: one.basis === "build" ? "Builds from" : "From",
     }));
   } catch {
     services = [];
@@ -56,7 +62,13 @@ export interface CompanyService {
   readonly name: string;
   readonly description: string | null;
   /** "$1,450" — the least it costs, by the estimate page's own pricing; null: priced by quote. */
-  readonly from: string | null;
+  readonly from: string | null;${
+    estimator
+      ? `
+  /** The words before \`from\`: "From" (the least this job costs) or "Builds from" (the least a build with it costs, the minimum included). */
+  readonly fromLabel: "From" | "Builds from";`
+      : ""
+  }
 }
 
 /** Everything the ${noun}'s home page shows, from its settings and price book. */
@@ -110,4 +122,25 @@ ${services}
 /** Only companies have a public page of their own. */
 export function hasCompanyHome(answers: Answers): boolean {
   return companiesMode(answers);
+}
+
+/** The companies overlay's service card, where it says "From $X". */
+const FROM_LINE = `From <span className="text-lg font-semibold text-ink tabular-nums">{service.from}</span>`;
+
+/**
+ * src/components/CompanyHome.tsx with the estimator (estimator 0.10): the
+ * service card says the label company-home.ts gives each service, "From" or
+ * "Builds from" (a business with estimate rules never shows a feature "from"
+ * a price below its minimum). Without the estimator a project's services are
+ * empty and the overlay's file is left exactly as it is.
+ */
+export function withBuildsFrom(view: string): string {
+  const at = view.indexOf(FROM_LINE);
+  if (at === -1 || view.indexOf(FROM_LINE, at + FROM_LINE.length) !== -1) {
+    throw new Error(
+      "create-app: overlays/companies/src/components/CompanyHome.tsx no longer has exactly one service card's \"From $X\", " +
+        "where the estimator's \"Builds from\" is wired. Update src/company-home-emit.ts beside the overlay.",
+    );
+  }
+  return `${view.slice(0, at)}{service.fromLabel} <span className="text-lg font-semibold text-ink tabular-nums">{service.from}</span>${view.slice(at + FROM_LINE.length)}`;
 }

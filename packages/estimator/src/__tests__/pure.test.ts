@@ -29,7 +29,29 @@ function runtimeGraph(entry: string): Map<string, string[]> {
   return seen;
 }
 
-const FUNCTIONS = ["areaSqFt", "fmt", "fmtRange", "perimeterFt", "rampLengthFt", "restingLandings", "riseFromSteps", "round2", "snap", "toFeet"] as const;
+const FUNCTIONS = [
+  "areaSqFt",
+  "fmt",
+  "fmtRange",
+  "perimeterFt",
+  "rampLengthFt",
+  "restingLandings",
+  "riseFromSteps",
+  "round2",
+  "snap",
+  "toFeet",
+  // 0.10
+  "cents",
+  "composeEstimate",
+  "composeRecurring",
+  "foldHiddenAdjustments",
+  "isStarter",
+  "requiredAtPrice",
+  "requiredFirstTerm",
+  "requiredFor",
+  "splitByLargestRemainder",
+  "wholeUnits",
+] as const;
 
 describe("@adminigloo/estimator/pure", () => {
   it("loads no zod, no drizzle-orm, and no module but its own arithmetic", () => {
@@ -38,7 +60,9 @@ describe("@adminigloo/estimator/pure", () => {
     expect(all.filter((s) => s === "zod" || s.startsWith("zod/"))).toEqual([]);
     expect(all.filter((s) => s.startsWith("drizzle-orm"))).toEqual([]);
     expect(all.filter((s) => !s.startsWith("./"))).toEqual([]);
-    expect([...graph.keys()].sort()).toEqual(["math.ts", "pure.ts"]);
+    // 0.10: compose.ts, which loads only math.ts.
+    expect([...graph.keys()].sort()).toEqual(["compose.ts", "math.ts", "pure.ts"]);
+    expect(graph.get("compose.ts")).toEqual(["./math.js"]);
     // The module it does load imports nothing at all.
     expect(graph.get("math.ts")).toEqual([]);
   });
@@ -60,5 +84,13 @@ describe("@adminigloo/estimator/pure", () => {
     expect(pure.fmtRange(21, 24)).toBe("21–24");
     expect(pure.areaSqFt(30, 72, "in")).toBe(15);
     expect(pure.perimeterFt(10, 12, "ft")).toBe(44);
+  });
+
+  it("a monthly amount the engine works out is whole units, rounded half up (owner default A)", () => {
+    expect([pure.wholeUnits(62_460), pure.wholeUnits(62_450), pure.wholeUnits(62_449.5), pure.wholeUnits(25_000), pure.wholeUnits(0)]).toEqual([62_500, 62_500, 62_400, 25_000, 0]);
+    // Float noise a hair under the half is snapped first: it rounds as the half it is.
+    expect(pure.wholeUnits(62_450 - 1e-9)).toBe(62_500);
+    // 1.25% of $49,968 a month is $624.60: $625.
+    expect(pure.wholeUnits((4_996_800 * 1500) / 10_000 / 12)).toBe(62_500);
   });
 });

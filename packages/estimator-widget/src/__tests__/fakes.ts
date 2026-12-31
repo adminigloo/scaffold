@@ -52,8 +52,8 @@ function recording<T extends object>(handlers: Partial<Record<keyof T, (...args:
   return { transport, calls, of: (method: string) => calls.filter((c) => c.method === method) };
 }
 
-export type PublicHandlers = Partial<{ [K in keyof EstimatorPublicTransport]: (...args: Parameters<EstimatorPublicTransport[K]>) => unknown }>;
-export type AdminHandlers = Partial<{ [K in keyof EstimatorAdminTransport]: (...args: Parameters<EstimatorAdminTransport[K]>) => unknown }>;
+export type PublicHandlers = Partial<{ [K in keyof EstimatorPublicTransport]-?: (...args: Parameters<NonNullable<EstimatorPublicTransport[K]>>) => unknown }>;
+export type AdminHandlers = Partial<{ [K in keyof EstimatorAdminTransport]-?: (...args: Parameters<NonNullable<EstimatorAdminTransport[K]>>) => unknown }>;
 
 export function fakePublic(handlers: PublicHandlers) {
   return recording<EstimatorPublicTransport>(handlers as never);

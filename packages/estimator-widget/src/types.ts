@@ -16,7 +16,8 @@
 export type Instant = string;          // ISO 8601 UTC
 export type Cents = number;            // integer minor units of `currency`
 export type BasisPoints = number;      // 10000 = 100%
-export type RecipeKey = "ramp_over_steps" | "area" | "linear" | "count";
+/** 0.12 (estimator 0.10) adds `software_feature`: hours from tiers and counts, priced at a labor rate. */
+export type RecipeKey = "ramp_over_steps" | "area" | "linear" | "count" | "software_feature";
 export type Confidence = "low" | "medium" | "high";
 export type EstimateStatus = "draft" | "sent" | "viewed" | "approved" | "rejected" | "expired" | "converted";
 export type EstimateSource = "public_tool" | "photo" | "staff";
@@ -33,7 +34,9 @@ export type WireErrorCode =
   | "unpriced_lines" | "item_unavailable" | "option_unavailable" | "option_value_unavailable"
   | "component_unavailable" | "not_changeable" | "transition_not_allowed" | "quote_expired"
   | "already_answered" | "sample_already_loaded" | "settings_incomplete" | "quote_changed"
-  | "managed_externally" | "internal";
+  | "managed_externally"
+  | "invalid_estimate_rules"            // estimator 0.10, 400: estimate rules whose wording or references don't hold
+  | "internal";
 export interface WireIssue { path: Array<string | number>; message: string; code?: string }
 export interface WireErrorBody { error: { code: WireErrorCode; message: string; issues?: WireIssue[] } }
 
@@ -42,7 +45,15 @@ export interface CustomerFieldBase {
   key: string; label: string; help: string | null; required: boolean;
   presentation: "primary" | "secondary";   // secondary: behind a "More ways to measure" disclosure
 }
-export interface StepperField extends CustomerFieldBase { kind: "stepper"; min: number; max: number }
+export interface StepperField extends CustomerFieldBase {
+  kind: "stepper"; min: number; max: number;
+  /**
+   * Estimator 0.10, software features only: the label of a "Not sure" answer,
+   * which sends -1 (`NOT_SURE`). Absent when "not sure" isn't offered. A
+   * stepper with `max: 1` is a yes/no question: Yes sends 1, No sends 0.
+   */
+  notSure?: string;
+}
 export interface NumberField extends CustomerFieldBase {
   kind: "number"; min: number; max: number; step: number; unit: "in" | "ft" | null; placeholder: string | null;
 }
@@ -65,6 +76,8 @@ export interface PublicProduct {
   photo: { reading: boolean; tip: string | null };
   options: PublicProductOption[];
   measurementMode: "area" | "linear" | "unit";          // 0.2, for 0.1 widgets
+  /** Estimator 0.10, software features only: where the line sits in an estimate. Absent on every other recipe. */
+  stage?: FeatureStage;
 }
 export interface PublicConfig {
   businessName: string; contactEmail: string | null; contactPhone: string | null;
@@ -76,6 +89,12 @@ export interface PublicConfig {
   products: PublicProduct[];
   /** The business's logo (from its company profile), or null. */
   logoUrl: string | null;
+  /**
+   * Estimator 0.10: the estimate-level questions (modifiers a customer may ask
+   * for, how the software will be used, how many companies). Present only
+   * when the business's estimate rules have something public; absent otherwise.
+   */
+  estimate?: PublicEstimateQuestions;
 }
 
 export interface CalculateBody {
@@ -91,6 +110,8 @@ export interface PublicPrice {
   explanation: string[]; assumption: string | null; resultPhrase: string | null;
   reasons: string[];                    // why it's a range; [] when single
   taxNote: string | null;               // "Plus 7.25% sales tax."; null at 0%
+  /** Estimator 0.10, software features only: how the price was worked out, in words (never hours). Absent on every other recipe. */
+  working?: string[];
 }
 export interface LegacyRange { sqFt: number; linearFt: number; units: number; subtotal: Cents; estimateLow: Cents; estimateHigh: Cents }
 export interface CalculateResponse {
@@ -149,6 +170,10 @@ export interface SubmitBody {
   photoIds?: string[];                  // ≤ 3
   website?: string;                     // honeypot: empty or absent
   fillMs?: number;
+  /** Estimator 0.10, as `CalculateEstimateBody`: unknown or staff-only modifier ids are ignored. */
+  modifiers?: ModifierAnswer[];
+  useType?: UseType;
+  customerCompanyBand?: CustomerCompanyBand;
 }
 export interface SubmitResponse {
   estimateId: string; estimateNumber: string;
@@ -159,7 +184,24 @@ export interface SubmitResponse {
 }
 
 export type PublicQuoteStatus = "open" | "accepted" | "declined" | "expired" | "updating";
-export interface PublicQuoteLine { description: string; details: string[]; quantity: number; total: Cents }
+export interface PublicQuoteLine {
+  description: string; details: string[]; quantity: number; total: Cents;
+  /** Estimator 0.10: an estimate-level line (a modifier the customer sees, or the minimum). Absent on an ordinary line. */
+  kind?: "modifier" | "minimum";
+}
+/** Estimator 0.10: one monthly line under a quote's total, at the price the quote charges (outside the total). */
+export interface PublicQuoteRecurring {
+  label: string;
+  monthly: Cents;
+  /** Hours of changes the monthly price includes; null for a per-unit line. */
+  includedChangeHours: number | null;
+  termMonths: number | null;
+  /** Is the first term required at this quote's one-time price? */
+  required: "yes" | "no";
+  /** A per-unit line's count and unit words; null otherwise. */
+  units: number | null;
+  unit: { one: string; many: string } | null;
+}
 export interface PublicQuote {
   status: PublicQuoteStatus;
   estimateId: string;                   // for "book the work" links (VisitPicker's estimateId); the token holder is the customer
@@ -176,10 +218,96 @@ export interface PublicQuote {
   version: number;                      // the quote's send number: an answer names the version the customer saw
   /** The business's logo (from its company profile), or null. */
   logoUrl: string | null;
+  /** Estimator 0.10: the monthly lines, shown below the total and outside it (Accept is for the one-time price). Absent when there are none. */
+  recurring?: PublicQuoteRecurring[];
+  /** Estimator 0.10: their sum, a month. Absent when there are none. */
+  monthly?: Cents;
+  /** Estimator 0.10: the starter's terms (the business's quote wording, filled in). Absent unless the quote is a starter. */
+  starter?: string;
 }
 export interface QuoteResponse { quote: PublicQuote }
 export interface AcceptQuoteBody { version: number; name?: string; note?: string; website?: string }
 export interface DeclineQuoteBody { version: number; note?: string; website?: string }
+
+// ---- estimator 0.10: software features, estimate rules, multi-item estimates ------
+/** Where a software-feature line sits in an estimate: modifiers apply to `feature` lines only. */
+export type FeatureStage = "feature" | "addon" | "base";
+/** How the customer will use the software: anything but `internal` is licensed on the call. */
+export type UseType = "internal" | "customers_pay" | "source_copy" | "not_sure";
+/** How many companies will use it. */
+export type CustomerCompanyBand = "one" | "2_10" | "11_25" | "26_100" | "over_100" | "not_sure";
+/** A customer's answer to one estimate-level question ("Brand styling?"). No answer means no. */
+export interface ModifierAnswer { id: string; answer: "yes" | "not_sure" }
+/** The estimate-level questions the public tool asks (`PublicConfig.estimate`). */
+export interface PublicEstimateQuestions {
+  modifiers: Array<{ id: string; label: string; question: string }>;
+  askUseType: boolean;
+  askCompanyBand: boolean;
+}
+
+/** `POST {base}/v1/calculate-estimate`: every line of a multi-item estimate, priced together. */
+export interface CalculateEstimateBody {
+  items: CalculateBody[];               // 1–20
+  modifiers?: ModifierAnswer[];         // unknown or staff-only ids are ignored
+  useType?: UseType;
+  customerCompanyBand?: CustomerCompanyBand;
+}
+/** One monthly line of a public estimate, low to high. */
+export interface PublicEstimateRecurring {
+  label: string;
+  monthlyLow: Cents; monthlyHigh: Cents;
+  /** Hours of changes included a month, low to high; null for a per-unit line. */
+  includedChangeHours: { low: number; high: number } | null;
+  termMonths: number | null;
+  /** "yes": the first term is required at every price in the range; "no": at none; "if_under": only below `requiredBelowCents` (and whenever a part is priced on the call, which can push the final price over it). */
+  required: "yes" | "no" | "if_under";
+  requiredBelowCents: Cents | null;
+}
+export interface PublicEstimatePrice {
+  currency: string;
+  /** Every line, in the order the estimate lists them; a hidden adjustment is already spread over the feature lines. */
+  lines: Array<{
+    productId: string; description: string; low: Cents; high: Cents; single: boolean;
+    quoteOnly: boolean;                 // priced on the call: low and high are 0
+    working: string[];                  // how it was worked out, in words (never hours)
+    assumption: string | null;
+  }>;
+  /** The modifiers the customer sees ("Brand styling"), low to high. Never the minimum: see `minimumLifted`. */
+  adjustments: Array<{ label: string; low: Cents; high: Cents }>;
+  /** Before tax. */
+  oneTime: { low: Cents; high: Cents; single: boolean };
+  /** The estimate minimum lifted the low end (or the whole range). */
+  minimumLifted: boolean;
+  recurring: PublicEstimateRecurring[];
+  monthly: { low: Cents; high: Cents };
+  yearly: { low: Cents; high: Cents };
+  /** The estimate-level working, in words: the modifiers, the minimum, licensing, and what a line priced on the call leaves out. */
+  working: string[];
+  /** The starter's public wording, filled in, when the estimate is a starter; else null. */
+  starter: string | null;
+  /** Software the customer's own customers pay for (or a source copy) is licensed on the call; the labor shown is unchanged. */
+  licensedOnTheCall: boolean;
+  reasons: string[];
+  taxNote: string | null;
+  /**
+   * Estimator 0.10: lines priced on the call ("From scratch"). "part": the
+   * one-time price, the minimum and the monthly lines are for the parts
+   * priced here, and the rest is extra; "all": every feature is priced on the
+   * call, so there's no one-time price (`oneTime` is 0 and not shown). An
+   * older server's answer reads as "none".
+   */
+  onCall: "none" | "part" | "all";
+  /** "One-of-a-kind tool is extra: it's priced on the call, on top of the price here."; null for "none". */
+  onCallNote: string | null;
+}
+export interface CalculateEstimateResponse {
+  status: "priced" | "needs_inputs";
+  /** Per item (its index in `items`), the keys still to answer. */
+  missing: Array<{ index: number; keys: string[] }>;
+  price: PublicEstimatePrice | null;
+  /** needs_inputs with nothing missing: why there's no price ("Pick at least one feature…"). Absent otherwise. */
+  message?: string;
+}
 
 // ---------------------------------------------------------------------------
 // 0.1's types (kept: a 0.1 host's imports still compile)

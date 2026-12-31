@@ -29,6 +29,10 @@ export * from "./permissions.js";
 export * from "./catalog.js";
 export * from "./sample.js";
 export * from "./price-product.js";
+// 0.10: software features, estimate rules, and an estimate's order of operations.
+export * from "./compose.js";
+export * from "./estimate-rules.js";
+export * from "./estimate-lines.js";
 export * from "./starting-prices.js";
 export * from "./events.js";
 export * from "./estimates.js";

@@ -184,7 +184,11 @@ export function friendlyError(error: ClientError, context: ErrorContext): string
     case "invalid":
     case "invalid_measurement":
       if (context === "submit") {
-        return error.issues && error.issues.length > 0 ? "Please check the highlighted fields." : "Some details weren't accepted. Please check them and try again.";
+        if (error.issues && error.issues.length > 0) return "Please check the highlighted fields.";
+        // Estimator 0.10: a refusal with no field to point at says why in a customer's words
+        // ("Pick at least one feature…", "Answer the questions above…").
+        if (error.code === "invalid_measurement" && own) return own;
+        return "Some details weren't accepted. Please check them and try again.";
       }
       if (context === "calculate") return "Check the numbers above.";
       return "Something about this page isn't right. Please refresh and try again.";

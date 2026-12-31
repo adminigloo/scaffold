@@ -21,7 +21,17 @@ export interface EstimatorRoute<K extends string = string> {
 }
 
 export type EstimatorAdminRouteKind = AdminRouteKind;
-export type EstimatorPublicRouteKind = "config" | "options" | "calculate" | "photo" | "takeoff" | "submit" | "quote" | "accept" | "decline";
+export type EstimatorPublicRouteKind =
+  | "config"
+  | "options"
+  | "calculate"
+  | "calculate-estimate"
+  | "photo"
+  | "takeoff"
+  | "submit"
+  | "quote"
+  | "accept"
+  | "decline";
 
 /**
  * A 1×1 JPEG, base64: the smallest photo the photo routes accept, so their
@@ -97,6 +107,9 @@ const ADMIN_ROWS: readonly Row[] = [
   { kind: "key-issue", method: "POST", path: "v1/admin/keys", body: { label: "Probe key" } },
   { kind: "key-update", method: "POST", path: "v1/admin/keys/{key}", body: { label: "Renamed key" } },
   { kind: "key-revoke", method: "POST", path: "v1/admin/keys/{key}/revoke", body: {} },
+  // 0.10: the estimate rules (`{}` saves "no rules").
+  { kind: "estimate-rules-get", method: "GET", path: "v1/admin/estimate-rules" },
+  { kind: "estimate-rules-update", method: "POST", path: "v1/admin/estimate-rules", body: {} },
 ];
 
 export const ESTIMATOR_ADMIN_ROUTES: readonly EstimatorRoute<EstimatorAdminRouteKind>[] = freeze(
@@ -107,6 +120,13 @@ export const ESTIMATOR_PUBLIC_ROUTES: readonly EstimatorRoute<EstimatorPublicRou
   { kind: "config", method: "GET", path: "v1/config", permission: null },
   { kind: "options", method: "POST", path: "v1/options", permission: null, body: { productId: "{product}" } },
   { kind: "calculate", method: "POST", path: "v1/calculate", permission: null, body: { productId: "{product}", quantity: 1 } },
+  {
+    kind: "calculate-estimate",
+    method: "POST",
+    path: "v1/calculate-estimate",
+    permission: null,
+    body: { items: [{ productId: "{product}", quantity: 1 }] },
+  },
   { kind: "photo", method: "POST", path: "v1/photo", permission: null, body: { imageBase64: PROBE_JPEG_BASE64, mediaType: "image/jpeg" } },
   {
     kind: "takeoff",

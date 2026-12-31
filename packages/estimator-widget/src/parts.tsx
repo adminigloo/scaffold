@@ -577,3 +577,9 @@ export function Dialog({
     </div>
   );
 }
+
+export type HeadingTag = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+/** `h{level}`, kept to h1–h6. */
+export function headingTag(level: number): HeadingTag {
+  return `h${Math.max(1, Math.min(6, Math.trunc(level) || 2))}` as HeadingTag;
+}

@@ -240,6 +240,7 @@ CREATE TABLE "estimator_settings" (
   "brand_color" text,
   "sample_loaded_at" timestamp with time zone,
   "saved_at" timestamp with time zone,
+  "estimate_rules" jsonb,
   "created_at" timestamp with time zone NOT NULL DEFAULT now(),
   "updated_at" timestamp with time zone NOT NULL DEFAULT now()
 );
@@ -378,7 +379,13 @@ CREATE TABLE "estimator_estimates" (
   "created_at" timestamp with time zone NOT NULL DEFAULT now(),
   "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
   "entered_at" timestamp with time zone,
-  "entered_by" text
+  "entered_by" text,
+  "use_type" text,
+  "customer_company_band" text,
+  "modifiers" jsonb,
+  "minimum_cents" bigint,
+  "recurring" jsonb,
+  "terms" jsonb
 );
 CREATE INDEX "estimator_estimates_tenant_idx" ON "estimator_estimates" ("tenant_id", "status");
 CREATE UNIQUE INDEX "estimator_estimates_tenant_number_uniq" ON "estimator_estimates" ("tenant_id", "estimate_number");
@@ -408,7 +415,9 @@ CREATE TABLE "estimator_estimate_items" (
   "option_snapshot" jsonb,
   "sort_order" integer NOT NULL DEFAULT 0,
   "notes" text,
-  "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+  "line_kind" text NOT NULL DEFAULT 'item',
+  "modifier_id" text
 );
 CREATE INDEX "estimator_estimate_items_estimate_idx" ON "estimator_estimate_items" ("estimate_id");
 
@@ -1316,7 +1325,10 @@ The same functions the price build uses (`snap`, `round2`, `fmt`, `fmtRange`,
 drizzle-orm (a test reads its module graph), so a browser calculator can use
 it: through the package root those two came along, a 494 KB chunk on each of
 adminigloo-studio's calculator pages by its own build. The built entry is about
-1.5 KB.
+1.5 KB. From 0.10 it also carries `cents` and an estimate's order of
+operations (`composeEstimate`, `composeRecurring`, `foldHiddenAdjustments`,
+`isStarter`, `requiredFirstTerm`, `splitByLargestRemainder`), which load
+nothing but the arithmetic.
 
 ### The public config without a request
 
@@ -1436,6 +1448,165 @@ old default. An app that already wrote `instantEstimatesEnabled: false` on a
 company's setup (to get this behavior early) can keep that line or drop it. An
 app that relied on the page opening by itself should switch it on in its own
 setup, or tell the owner where the switch is.
+
+## 0.10: software features, estimate rules, estimates of several lines
+
+A software studio prices features, not square feet. 0.10 adds what that
+needs, and leaves every other recipe, and every business without rules,
+answering exactly as 0.9.1 did (a test holds the config, `calculate`, a lead's
+snapshot and emails, its rows and its quote to 0.9.1's, byte for byte).
+
+- **The `software_feature` recipe.** The customer picks a tier ("Stock",
+  "Tailored", "Extended", or "From scratch", priced on the call)
+  and answers counts (a yes/no is a count up to 1). Hours come from the
+  owner's bands, low, typical and high: the tier's band, times each "per"
+  count, plus each "extra" count above what's included. "Not sure" (-1,
+  `NOT_SURE`) prices a count at its own band and widens the line to 80%–130%.
+  The quantity is `hours`, priced at one hour of labor per hour, at the
+  product's rate and margin. A line whose every count is within what's
+  included is `included`: $0, left off the price card, and kept on the saved
+  estimate at $0 with what the customer answered ("2 connections
+  (included)"), so staff see it. An estimate whose every line is included
+  has nothing to price: `calculate-estimate` answers `needs_inputs` with
+  `message` ("Pick at least one feature…") and the submit refuses it
+  (`invalid_measurement`, the same words); a $0 lead is never saved. **Every
+  word a customer reads is in words, never hours** ("Tailored: your labels,
+  settings and roles", "3 connections (2 included)"), and a missing answer
+  on a software feature is "Answer the questions above", never "the
+  measurements".
+- **Estimate rules** (`GET|POST {base}/v1/admin/estimate-rules`,
+  `estimator.view` / `estimator.pricebook.manage`): modifiers (a percentage of
+  the feature work, asked once; "not sure" prices from 0), the base product
+  added to any estimate with a feature, the estimate minimum and what a
+  starter is, and the monthly lines (a percent of the one-time price with a
+  floor on every estimate, or per unit, added by staff).
+  `fillRuleWording` fills `{price}`, `{rate}`, `{upkeepFloor}`, `{months}`,
+  `{warrantyDays}`, `{requiredBelow}` and `{upkeepTerm}`; an unknown one, or
+  `{rate}` in the public wording, is refused `invalid_estimate_rules` (400).
+  `{upkeepTerm}` is the upkeep's term in the words every surface uses
+  ("required for the first year if the final price is under $8,000"), so a
+  starter whose range reaches the required-below amount never says anything
+  the monthly line contradicts. `PublicConfig.estimate` is present whenever
+  the business has rules (its lists empty when nothing is asked publicly).
+- **The order of operations** is one pure function, `composeEstimate`:
+  feature labor, the modifiers in order (they compound), everything else, the
+  discount at the point, the minimum last (only once something is priced),
+  tax over every line, then the monthly lines from the one-time price before
+  tax and before any staff discount (owner default B, below). A modifier the customer
+  isn't shown is its own line for staff and is spread over the feature lines
+  (`foldHiddenAdjustments`, by largest remainder) on every customer surface:
+  the public price, the quote, the event snapshot and its emails, and the
+  invoice (`customerLinesOf(items)`).
+- **`POST {base}/v1/calculate-estimate`** prices every line together, through
+  `priceEstimate`, the same function the submit saves with, so the range
+  saved is the range shown. It passes `rateLimit` in the `calculate` bucket
+  BEFORE its body is read, like every route; a host whose limiter counts
+  lines adds `rateLimitLines(req, { tenantId, keyId, lines })`, asked once
+  the body is parsed (false or a throw is a 429). The submit takes the same
+  `modifiers`, `useType` and `customerCompanyBand`. Any use but `internal` is
+  "licensed on the call": the labor shown is the same.
+- **A line priced on the call** ("From scratch"): beside features priced
+  here, the estimate reads as partial (`PublicEstimatePrice.onCall: "part"`):
+  the minimum and the monthly lines are worded "for the parts priced here",
+  and `onCallNote` says plainly the rest is extra ("One-of-a-kind tool is extra:
+  it's priced on the call, on top of the price here"); the lead's emails say
+  the same. Its upkeep is never flatly "required": the call can push the
+  final price over the required-below amount, so a first term that would be
+  required reads "required for the first year if the final price is under
+  $8,000" (`required: "if_under"`) on the card, in the emails and on the staff
+  detail. When every feature is priced on the call (`"all"`) there is no
+  one-time price, no base, no minimum and no monthly amount: the call prices
+  the whole build (staff add the base when they price it).
+- **Nothing priced, no upkeep.** An estimate with nothing priced here (every
+  feature on the call, or a staff estimate whose every line is included at
+  $0) works out no monthly amount and requires nothing: each monthly line is
+  `pending` ($0, `required: "no"`). The staff detail and the quote leave it
+  off, the event snapshot carries it with `pending: true` (its emails say
+  the upkeep "follows the price agreed on the call"), and the first priced
+  line brings it back at its price.
+- **Monthly lines are never items**: they live in the estimate's `recurring`,
+  outside tax, the discount and the invoice. The quote shows them below the
+  total; Accept is for the one-time price.
+- **What an estimate says is kept on it** (`terms`): the minimum's label, the
+  starter and its wordings, the change rate and the warranty days, as the
+  rules were when the estimate was made, beside its own minimum and monthly
+  lines (each rule as it was). The quote, the staff detail, the event
+  snapshot and its emails are worded from these, never from the rules as
+  they are now: editing or clearing the rules never changes an open quote.
+- **A business with rules is priced as a whole.** The widget's tool (0.12)
+  prices every estimate of a business whose config has `estimate` through
+  `calculate-estimate`, whatever its `multiItem` says, so the page shows what
+  the saved lead keeps (the base, the minimum, the monthly lines). The single
+  `calculate` route still prices one line, for hosts that show a line alone.
+- **`startingPrices` too.** For a business with rules, each service's "from"
+  is the low end of the smallest ESTIMATE with it (`priceEstimate`: the base
+  product and the minimum in), never a feature's own price below the
+  minimum, and `StartingPrice.basis` is `"build"` (a page says "Builds from
+  $4,000"; create-app's company page does). The base product and the add-ons
+  are parts of a build, not services: they aren't listed. A feature priced
+  only on the call has no "from". Every other business: `basis: "item"`, as
+  before.
+
+### Owner defaults (a host can change them)
+
+Three choices the kit makes by default, each one a host can change:
+
+- **A. Worked-out monthly amounts in whole dollars.** A monthly amount the
+  engine works out (a percent of the one-time price) is rounded to whole
+  units, half up, and stored that way (`wholeUnits`): a care plan of 1.25% of
+  $49,968 is $624.60, kept as 62,500 cents ($625). So the estimate, the quote
+  and an invoice all show the same monthly figure. An amount the business
+  set is never rounded: the floor (`floorMonthlyCents`) and a per-unit line's
+  amount each (`monthlyCentsEach`, times the count) are used exactly as
+  entered, so a $12.50 an account line for 3 accounts is $37.50. (The price
+  card and the emails print monthly amounts in whole dollars, the quote in
+  cents: set these in whole dollars and every surface shows the same
+  figure.) One-time amounts
+  are kept in cents: an estimate shows them in whole dollars, the quote
+  (what's billed) in cents. Every amount on the wire is cents.
+- **B. Upkeep before any discount; required by the final price.** A percent
+  monthly line's AMOUNT follows the one-time price before a staff discount
+  (lifted to the minimum), so a discount lowers the build, never the upkeep.
+  Whether its first term is REQUIRED follows the final price, after the
+  discount, decided the same way everywhere (`requiredAtPrice`): the quote
+  and the staff detail at the price charged, the `quote.sent` event's
+  snapshot (and its email, a follow-up's too) at the price being sent,
+  discount or not, and every other event's snapshot once staff set a
+  discount; an estimate with no final price yet (a range) says "required if
+  the final price is under $X" when the range reaches it. A
+  discount that takes the price under the amount makes the first term
+  required, and the staff detail says so exactly as the quote does. To make
+  the amount follow the discounted price too, set `afterDiscount: true` on
+  the rule (the rules screen's "Follows the price after a discount").
+- **C. A hidden modifier is folded into the feature lines** on everything a
+  customer sees, the invoice included (`customerLinesOf(items)`). To bill it
+  by name instead, pass `found.items` to `invoiceInputFromEstimate` in your
+  convert seam.
+
+### Upgrading from 0.9
+
+Every column is nullable or has a default, and nothing is backfilled: an
+estimate without the new columns recomputes as it did, and a business with
+no `estimate_rules` reads `EMPTY_ESTIMATE_RULES`.
+
+<!-- upgrade-0.10-sql -->
+```sql
+ALTER TABLE "estimator_settings" ADD COLUMN IF NOT EXISTS "estimate_rules" jsonb;
+ALTER TABLE "estimator_estimates" ADD COLUMN IF NOT EXISTS "use_type" text;
+ALTER TABLE "estimator_estimates" ADD COLUMN IF NOT EXISTS "customer_company_band" text;
+ALTER TABLE "estimator_estimates" ADD COLUMN IF NOT EXISTS "modifiers" jsonb;
+ALTER TABLE "estimator_estimates" ADD COLUMN IF NOT EXISTS "minimum_cents" bigint;
+ALTER TABLE "estimator_estimates" ADD COLUMN IF NOT EXISTS "recurring" jsonb;
+ALTER TABLE "estimator_estimates" ADD COLUMN IF NOT EXISTS "terms" jsonb;
+ALTER TABLE "estimator_estimate_items" ADD COLUMN IF NOT EXISTS "line_kind" text NOT NULL DEFAULT 'item';
+ALTER TABLE "estimator_estimate_items" ADD COLUMN IF NOT EXISTS "modifier_id" text;
+```
+
+An app that converts accepted estimates into invoices should pass
+`customerLinesOf(found.items)` instead of `found.items` to
+`invoiceInputFromEstimate`, so a hidden modifier is billed inside the feature
+lines and a minimum that lifted only the low end isn't billed as a $0 line.
+For an estimate made without rules the two are the same lines.
 
 ## Upgrading from 0.2
 

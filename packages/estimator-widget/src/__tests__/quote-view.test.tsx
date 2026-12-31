@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parsePublicQuote } from "../client.js";
 import { QuoteView } from "../QuoteView.js";
 import type { AcceptQuoteBody, DeclineQuoteBody } from "../types.js";
 import { button, click, fail, fakePublic, labelled, mount, ok, quote, submit, text, type } from "./fakes.js";
+import { studioQuote } from "./studio-fixtures.js";
 
 /**
  * <QuoteView> — the customer's quote page (contract 9.6): the business, the
@@ -162,5 +164,89 @@ describe("<QuoteView>", () => {
     expect(root.hasAttribute("data-brand")).toBe(true);
     expect(root.style.getPropertyValue("--aiew-bl-accent")).toBe("#1d4ed8");
     await unmount();
+  });
+});
+
+/**
+ * 0.12 (estimator 0.10): a quote made under estimate rules. Its estimate-level
+ * lines say what they are, its monthly lines sit BELOW the total and outside
+ * it (a care plan worked out from the price is whole dollars, the same
+ * figure the estimate showed: owner default A),
+ * the starter's terms follow, and Accept is for the one-time total, with what
+ * a month adds said beside it.
+ */
+describe("<QuoteView> with monthly lines and a starter (0.12)", () => {
+  it("shows the modifier for what it is, the monthly lines under the total, their terms, and the starter", async () => {
+    const fake = fakePublic({ quote: () => ok({ quote: studioQuote() }) });
+    const { container, unmount } = await mount(<QuoteView transport={fake.transport} token="tok_1" />);
+    const rows = [...container.querySelectorAll("[data-aiew-lines] tbody tr")].map((tr) => text(tr));
+    expect(rows[1]).toBe("Brand stylingon the feature work1$432.00");
+    expect(container.querySelector('[data-aiew-line-kind="modifier"]')).not.toBeNull();
+    expect(totalsRows(container)).toEqual(["Subtotal $5,472.00", "Sales tax (0%) $0.00", "Total $5,472.00"]);
+    const monthly = container.querySelector("[data-aiew-quote-monthly]")!;
+    expect(text(monthly.querySelector("h3"))).toBe("Every month");
+    expect(text(monthly)).toContain("Billed monthly, and not part of the total above.");
+    const monthlyRows = [...monthly.querySelectorAll("tbody tr")];
+    expect(monthlyRows.map((tr) => tr.getAttribute("data-aiew-recurring"))).toEqual(["yes", "no"]);
+    expect([...monthlyRows[0]!.querySelectorAll("li")].map((li) => text(li))).toEqual([
+      "1 hour of changes included a month",
+      "Required for the first year, then month to month",
+    ]);
+    expect(text(monthlyRows[0]!.querySelector(".aiew-num"))).toBe("$250.00");
+    expect([...monthlyRows[1]!.querySelectorAll("li")].map((li) => text(li))).toEqual(["3 accounts", "Optional"]);
+    expect(text(monthlyRows[1]!.querySelector(".aiew-num"))).toBe("$27.00");
+    expect(text(monthly.querySelector("[data-aiew-monthly-total]"))).toBe("Monthly$277.00");
+    expect(text(container.querySelector("[data-aiew-quote-starter]"))).toContain("Extras by change request at $120 an hour");
+    // The monthly lines come after the one-time total, and before the answer.
+    const html = container.innerHTML;
+    expect(html.indexOf("data-aiew-totals")).toBeLessThan(html.indexOf("data-aiew-quote-monthly"));
+    expect(html.indexOf("data-aiew-quote-monthly")).toBeLessThan(html.indexOf("data-aiew-respond"));
+    await unmount();
+  });
+
+  it("a care plan worked out at $505.80 is $506 here, the same whole dollars the estimate showed (owner default A)", async () => {
+    // The server rounds a monthly amount it works out, and stores that: the quote bills what the estimate said.
+    const fake = fakePublic({
+      quote: () =>
+        ok({ quote: studioQuote({ recurring: [{ label: "Care plan", monthly: 50_600, includedChangeHours: 2, termMonths: 12, required: "no", units: null, unit: null }], monthly: 50_600 }) }),
+    });
+    const { container, unmount } = await mount(<QuoteView transport={fake.transport} token="tok_1" />);
+    const monthly = container.querySelector("[data-aiew-quote-monthly]")!;
+    expect(text(monthly.querySelector("tbody .aiew-num"))).toBe("$506.00");
+    expect(text(monthly)).toContain("2 hours of changes included a month");
+    expect(text(monthly)).toContain("Optional");
+    await unmount();
+  });
+
+  it("Accept is for the one-time total, and says what a month adds; the answer names only the version", async () => {
+    const accepted = studioQuote({ status: "accepted", canRespond: false, respondedAt: "2026-11-03T16:00:00.000Z" });
+    const fake = fakePublic({ quote: () => ok({ quote: studioQuote() }), acceptQuote: () => ok({ quote: accepted }) });
+    const { container, unmount } = await mount(<QuoteView transport={fake.transport} token="tok_1" />);
+    await click(button(container, "Accept this quote"));
+    const confirm = container.querySelector('[data-aiew-confirm="accept"]')!;
+    expect(text(confirm.querySelector("h3"))).toBe("Accept this quote for $5,472.00?");
+    expect(text(confirm.querySelector("[data-aiew-accept-monthly]"))).toBe("Plus $277.00 a month, as listed above.");
+    await submit(confirm);
+    expect(fake.of("acceptQuote")[0]!.args[1]).toEqual({ version: 1, name: "Sam Rivera" } satisfies AcceptQuoteBody);
+    await unmount();
+  });
+
+  it("a quote of 0.9.1 (no monthly lines, no starter, no line kinds) shows none of it", async () => {
+    const fake = fakePublic({ quote: () => ok({ quote: quote() }) });
+    const { container, unmount } = await mount(<QuoteView transport={fake.transport} token="tok_1" />);
+    expect(container.querySelector("[data-aiew-quote-monthly]")).toBeNull();
+    expect(container.querySelector("[data-aiew-quote-starter]")).toBeNull();
+    expect(container.querySelector("[data-aiew-line-kind]")).toBeNull();
+    await click(button(container, "Accept this quote"));
+    expect(container.querySelector("[data-aiew-accept-monthly]")).toBeNull();
+    await unmount();
+  });
+
+  it("parsePublicQuote keeps the 0.10 fields when sent, and adds none to an older quote", () => {
+    expect(parsePublicQuote(JSON.parse(JSON.stringify(studioQuote())))).toEqual(studioQuote());
+    const old = parsePublicQuote(JSON.parse(JSON.stringify(quote())))!;
+    expect(old).toEqual(quote());
+    for (const key of ["recurring", "monthly", "starter"]) expect(key in old, key).toBe(false);
+    for (const line of old.lines) expect("kind" in line).toBe(false);
   });
 });

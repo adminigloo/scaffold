@@ -1,4 +1,4 @@
-import type { SubmitBody, SubmitItem, WireIssue } from "./types.js";
+import type { CustomerCompanyBand, ModifierAnswer, SubmitBody, SubmitItem, UseType, WireIssue } from "./types.js";
 
 /**
  * The customer's details form: its rules, the body it becomes, and the
@@ -102,9 +102,20 @@ export function mapSubmitIssues(issues: readonly WireIssue[] | undefined): { det
  * honeypot sent only when something filled it, and the fill time as a whole
  * number of milliseconds.
  */
-export function buildSubmitBody(input: { values: DetailsValues; item: SubmitItem; photoIds: readonly string[]; fillMs: number }): SubmitBody {
+export function buildSubmitBody(input: {
+  values: DetailsValues;
+  /** The one line (the single-product flow). */
+  item?: SubmitItem;
+  /** 0.12: every line of a multi-item estimate (`<EstimateTool multiItem>`), in order; wins over `item`. */
+  items?: readonly SubmitItem[];
+  photoIds: readonly string[];
+  fillMs: number;
+  /** 0.12 (estimator 0.10): the estimate-level answers, each sent only when given. */
+  estimate?: { modifiers?: readonly ModifierAnswer[]; useType?: UseType | null; customerCompanyBand?: CustomerCompanyBand | null };
+}): SubmitBody {
   const { values } = input;
-  const body: SubmitBody = { name: values.name.trim(), items: [input.item], fillMs: Math.max(0, Math.round(input.fillMs)) };
+  const items = input.items && input.items.length > 0 ? [...input.items] : input.item ? [input.item] : [];
+  const body: SubmitBody = { name: values.name.trim(), items, fillMs: Math.max(0, Math.round(input.fillMs)) };
   const email = values.email.trim();
   if (email) body.email = email;
   const phone = values.phone.trim();
@@ -115,5 +126,9 @@ export function buildSubmitBody(input: { values: DetailsValues; item: SubmitItem
   if (notes) body.notes = notes;
   if (input.photoIds.length > 0) body.photoIds = input.photoIds.slice(0, 3);
   if (values.website) body.website = values.website;
+  const estimate = input.estimate;
+  if (estimate?.modifiers && estimate.modifiers.length > 0) body.modifiers = estimate.modifiers.map((m) => ({ id: m.id, answer: m.answer }));
+  if (estimate?.useType) body.useType = estimate.useType;
+  if (estimate?.customerCompanyBand) body.customerCompanyBand = estimate.customerCompanyBand;
   return body;
 }

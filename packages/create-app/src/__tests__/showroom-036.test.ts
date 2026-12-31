@@ -171,10 +171,22 @@ describe("a company's public page is a mini website", () => {
     expect(all.get("app/(company)/t/[slug]/page.tsx")).toContain("<CompanyHomeView company={company} home={await companyHome(slug)} />");
     const view = code(all.get("src/components/CompanyHome.tsx")!);
     expect(view).toContain('page.path !== "/feedback"');
+    // Estimator 0.10: a business with estimate rules shows "Builds from" its minimum, never a
+    // feature's own price below it (startingPrices' basis "build", which also leaves the base and
+    // the add-ons off the list); every other business still reads "From".
+    expect(home).toContain('fromLabel: one.basis === "build" ? "Builds from" : "From",');
+    expect(home).toContain('readonly fromLabel: "From" | "Builds from";');
+    expect(view).toContain("{service.fromLabel} <span");
+    expect(view).not.toMatch(/>\s*From <span/);
     // Without the estimator: no services, and the big button is the next customer page.
-    const visits = code(files(await plan({ tenantNoun: "Company", includeScheduling: true })).get("src/server/company-home.ts")!);
+    const withoutEstimator = files(await plan({ tenantNoun: "Company", includeScheduling: true }));
+    const visits = code(withoutEstimator.get("src/server/company-home.ts")!);
     expect(visits).not.toContain("startingPrices");
     expect(visits).toContain('primary: { path: "/book-visit", label: "Book a visit"');
+    // ...and the overlay's card exactly as it is: "From", no label to read.
+    expect(visits).not.toContain("fromLabel");
+    expect(code(withoutEstimator.get("src/components/CompanyHome.tsx")!)).toMatch(/>\s*From <span/);
+    expect(withoutEstimator.get("src/components/CompanyHome.tsx")).not.toContain("fromLabel");
   });
 });
 

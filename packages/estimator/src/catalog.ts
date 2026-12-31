@@ -202,7 +202,10 @@ export async function createProduct(db: EstimatorDb, input: CreateProductInput):
       laborRateCents: parsed.laborRateCents ?? null,
       pricePerSqFt: parsed.pricePerSqFt ?? null,
       pricePerLinearFt: parsed.pricePerLinearFt ?? null,
-      contingencyBp: parsed.contingencyBp ?? null,
+      // A software feature's range is its own hours: no contingency unless the owner sets one (0.10).
+      contingencyBp: parsed.contingencyBp ?? (recipe === "software_feature" ? 0 : null),
+      // A software feature has no "how many" (0.10).
+      ...(recipe === "software_feature" ? { allowMultiple: false } : {}),
     })
     .returning();
   return row as ProductRow;

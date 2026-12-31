@@ -73,7 +73,9 @@ export type EstimatorRefusal =
   /** The customer answered a version of the quote that has since been revised. */
   | "quote_changed"
   /** A supply whose cost comes from the host's own price list. */
-  | "managed_externally";
+  | "managed_externally"
+  /** 0.10: estimate rules whose wording or references don't hold. */
+  | "invalid_estimate_rules";
 
 export class EstimatorInputError extends Error {
   readonly name = "EstimatorInputError";

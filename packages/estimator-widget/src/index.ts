@@ -32,17 +32,35 @@ export {
 // prices a job ahead of time (`initialPrice`) asks exactly what it will ask.
 export { calculateBodyFor, chosenOptionValueIds, defaultOptionValueIds, type EstimateAnswers } from "./answers.js";
 export { DEFAULT_NEXT_STEP, QuoteView, StatusBanner, type QuotePayment, type QuoteViewProps } from "./QuoteView.js";
-export { CustomerFields, RadioChips, Stepper, cleanInputs, hasAnyInput, inRange, rangeMessage, type ChipChoice, type CustomerFieldsProps } from "./fields.js";
+export { CustomerFields, RadioChips, Stepper, cleanInputs, hasAnyInput, inRange, NOT_SURE, rangeMessage, type ChipChoice, type CustomerFieldsProps } from "./fields.js";
 export { estimateLinesFor, PriceCard, priceSpoken, priceText, type EstimateLine, type PriceState } from "./price.js";
+// 0.12 (estimator 0.10): several things priced together.
+export { EstimatePriceCard, type EstimatePriceState } from "./estimate-price.js";
+export {
+  COMPANY_BAND_CHOICES,
+  COMPANY_BAND_QUESTION,
+  companyBandLabel,
+  includedChangesText,
+  moneyRange,
+  moneySpoken,
+  recurringTermText,
+  unitsText,
+  USE_TYPE_CHOICES,
+  USE_TYPE_QUESTION,
+  useTypeLabel,
+} from "./estimate-words.js";
 export { EstimatorProvider, EstimatorButton, EstimatorModal, useEstimator, type EstimatorReadyOptions } from "./widget.js";
 export { EstimatorTransport, type SubmitInput } from "./transport.js";
 
 export {
   createEstimatorClient,
   KEY_HEADER,
+  parseCalculateEstimateResponse,
   parseCalculateResponse,
   parseCustomerField,
+  parseEstimateQuestions,
   parsePublicConfig,
+  parsePublicEstimatePrice,
   parsePublicPrice,
   parsePublicProduct,
   parsePublicQuote,
@@ -107,31 +125,40 @@ export type {
   AcceptQuoteBody,
   BasisPoints,
   CalculateBody,
+  CalculateEstimateBody,
+  CalculateEstimateResponse,
   CalculateResponse,
   Cents,
   ChoiceField,
   Confidence,
+  CustomerCompanyBand,
   CustomerField,
   CustomerFieldBase,
   CustomerInputs,
   DeclineQuoteBody,
   EstimateSource,
   EstimateStatus,
+  FeatureStage,
   Instant,
   LegacyMeasurement,
   LegacyRange,
+  ModifierAnswer,
   NumberField,
   PhotoBody,
   PhotoMediaType,
   PhotoResponse,
   PricingBasis,
   PublicConfig,
+  PublicEstimatePrice,
+  PublicEstimateQuestions,
+  PublicEstimateRecurring,
   PublicOptionValue,
   PublicPrice,
   PublicProduct,
   PublicProductOption,
   PublicQuote,
   PublicQuoteLine,
+  PublicQuoteRecurring,
   PublicQuoteStatus,
   QuoteResponse,
   RangeMode,
@@ -145,6 +172,7 @@ export type {
   TakeoffResponse,
   TakeoffStatus,
   UnitType,
+  UseType,
   WireErrorBody,
   WireErrorCode,
   WireIssue,

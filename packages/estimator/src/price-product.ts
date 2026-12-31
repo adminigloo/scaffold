@@ -2,6 +2,16 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { buildPrice, pct, type BuildSupply, type PriceBuild, type SupplyUnitType } from "./build.js";
 import { getProductRow, recipeOf } from "./catalog.js";
+import { composeEstimate, foldHiddenAdjustments, isStarter, type AppliedModifier, type ComposedEstimate, type Ends, type FoldableLine, type StarterLineFacts } from "./compose.js";
+import {
+  estimateRulesActive,
+  fillRuleWording,
+  licensedOnTheCall as licensedFor,
+  resolveEstimateRules,
+  ruleMoney,
+  ruleWordingValues,
+  type EstimateRules,
+} from "./estimate-rules.js";
 import { measurementFitsMode, type EstimatePriceResult, type Measurement } from "./pricing.js";
 import {
   customerFieldsFor,
@@ -19,6 +29,7 @@ import {
   recipeConfigSchema,
   resolveRecipeConfig,
   round2,
+  softwareFeatureOnCall,
   type LineDerivation,
   type NormalizedObservation,
   type QuantityKind,
@@ -46,6 +57,12 @@ import type {
   PublicPrice,
   RecipeConfig,
   RecipeKey,
+  SoftwareFeatureRecipeConfig,
+  CustomerCompanyBand,
+  FeatureStage,
+  ModifierAnswer,
+  PublicEstimatePrice,
+  UseType,
 } from "./wire.js";
 
 /**
@@ -308,6 +325,7 @@ function legacyMeasurementFor(
         ? { widthIn: inputs["width"] ?? 0, heightIn: inputs["length"] ?? 0 }
         : { sqFt: point["sqFt"] ?? 0 };
     case "count":
+    case "software_feature":
       return null;
   }
 }
@@ -347,12 +365,14 @@ function resolveInputs(
   const wanted = parsed.quantity ?? 1;
   let quantity: number;
   if (audience === "public") {
-    if (recipe !== "count" && product.allowMultiple && wanted > product.maxQuantity) {
+    // A software feature is never sold in multiples to the public (0.10): it has no "how many".
+    const multiples = recipe !== "count" && recipe !== "software_feature" && product.allowMultiple;
+    if (multiples && wanted > product.maxQuantity) {
       throw new z.ZodError([
         { code: "custom", path: ["quantity"], message: `Up to ${product.maxQuantity}.`, input: undefined },
       ] as never);
     }
-    quantity = recipe !== "count" && product.allowMultiple ? wanted : 1;
+    quantity = multiples ? wanted : 1;
   } else {
     // CONTRACT: staff may price any quantity up to 1000 on any product; the
     // product's "How many?" switch and maximum are what CUSTOMERS are offered.
@@ -385,6 +405,22 @@ function resolveInputs(
   };
 }
 
+/** What an included line's build is: nothing, at every end. */
+const ZERO_BUILD = Object.freeze({
+  low: 0,
+  point: 0,
+  high: 0,
+  estimateLow: 0,
+  estimateHigh: 0,
+  single: true,
+  lineTotal: 0,
+  cost: 0,
+  marginBp: 0,
+  minimumApplied: false,
+  reasons: [] as string[],
+  breakdown: [] as PriceBuild["breakdown"],
+});
+
 function priceWith(
   core: PriceCore,
   outcome: Extract<InputsOutcome, { kind: "inputs" | "legacy" }>,
@@ -407,7 +443,8 @@ function priceWith(
       laborCost: product.laborCost,
     },
     labor: {
-      hoursPerUnitMilli: product.laborHoursPerUnitMilli,
+      // A software feature's quantity IS its hours: one hour of labor per hour (0.10).
+      hoursPerUnitMilli: recipe === "software_feature" ? 1000 : product.laborHoursPerUnitMilli,
       setupHoursMilli: product.laborSetupHoursMilli,
       rateCents: product.laborRateCents ?? settings.defaultLaborRateCents,
     },
@@ -427,6 +464,8 @@ function priceWith(
     currency: settings.currency,
     locale: settings.locale,
   });
+  // An included line (every count within what's included, 0.10) is priced at 0.
+  if (derivation.included) Object.assign(build, { ...ZERO_BUILD, reasons: [], breakdown: [] });
   // A price book extreme enough to leave the safe-integer range would store a
   // silently rounded total; refuse it as an unpriceable measurement instead.
   if (![build.low, build.high, build.estimateHigh, build.cost].every(Number.isSafeInteger)) {
@@ -509,6 +548,10 @@ export async function priceProduct(
     }
   }
 
+  // A software feature's "From scratch" tier is priced on the call (0.10).
+  if (outcome.kind === "inputs" && recipe === "software_feature" && softwareFeatureOnCall(config as SoftwareFeatureRecipeConfig, outcome.inputs)) {
+    return { status: "quote_only", product };
+  }
   const settings = options.settings ?? (await getEstimatorSettings(db, tenantId));
   const supplies = await loadSupplies(db, product);
   const priced = priceWith({ product, recipe, config, supplies, selections, settings }, outcome, reading);
@@ -516,7 +559,8 @@ export async function priceProduct(
   // nothing (saved before its supplies or labor rate were added) is priced
   // by a person: the customer leaves their details, the lead is a "quote
   // requested" line, and the admin names the product ("prices at $0").
-  if (audience === "public" && priced.build.point <= 0) return { status: "quote_only", product };
+  // An INCLUDED software-feature line is $0 on purpose (0.10): never refused.
+  if (audience === "public" && priced.build.point <= 0 && !priced.derivation.included) return { status: "quote_only", product };
   return priced;
 }
 
@@ -554,6 +598,8 @@ export function toPublicPrice(priced: PricedProduct, settings: EstimatorSettings
     resultPhrase: derivation.resultPhrase,
     reasons,
     taxNote: taxNoteFor(taxRateBp ?? effectiveTaxRateBp(settings)),
+    // 0.10: software features only, so every other answer stays as it was.
+    ...(priced.recipe === "software_feature" ? { working: [...(derivation.working ?? derivation.explanation)] } : {}),
   };
 }
 
@@ -750,6 +796,9 @@ export async function previewProductPrice(
   if (outcome.kind === "missing") {
     return { fields: customerFields, status: "needs_inputs", missing: outcome.missing, customerView: null, build: null, derivation: null };
   }
+  if (outcome.kind === "inputs" && recipe === "software_feature" && softwareFeatureOnCall(config as SoftwareFeatureRecipeConfig, outcome.inputs)) {
+    return { fields: customerFields, status: "quote_only", missing: [], customerView: null, build: null, derivation: null };
+  }
 
   let supplies: BuildSupply[];
   if (draftSupplies) {
@@ -898,4 +947,359 @@ export async function calculateEstimate(
     if (error instanceof EstimatorInputError) return null;
     throw error;
   }
+}
+
+// --- 0.10: an estimate of several lines, priced together ---------------------------------------
+
+/** A multi-item estimate's input: every line as `priceProduct` takes it, and the estimate's answers. */
+export interface PriceEstimateInput {
+  items: PriceProductInput[];
+  /** The customer's (or staff's) answers to the rules' modifiers. Unknown ids are ignored, and the public's staff-only ones. */
+  modifiers?: ModifierAnswer[] | null;
+  useType?: UseType | null;
+  customerCompanyBand?: CustomerCompanyBand | null;
+}
+
+/** One line of a priced estimate, in the order it's written. */
+export interface EstimatePlanLine {
+  /** Its index in the input's `items`; null for the base product the rules added. */
+  index: number | null;
+  /** The line as priced; null for a line priced by a person. */
+  priced: PricedProduct | null;
+  /** A line priced by a person ("quote requested"): its product. */
+  quoteOnly: ProductRow | null;
+  stage: FeatureStage | null;
+  /** The line at its low, point and high ends (the range shown; the point is what it's saved at). 0s for a quote-only line. */
+  ends: Ends;
+}
+
+export interface PricedEstimate {
+  status: "priced";
+  /** In plan order: features, add-ons and every other line, the base. Included lines are left out. */
+  lines: EstimatePlanLine[];
+  /** The indexes of the lines left out because everything on them is included. */
+  included: number[];
+  /** Those lines, priced at $0: a saved estimate keeps them, so staff see what the customer answered. */
+  includedLines: EstimatePlanLine[];
+  modifiers: AppliedModifier[];
+  composed: ComposedEstimate;
+  rules: EstimateRules;
+  /** The business has estimate rules: the estimate keeps its modifiers, minimum and monthly lines. */
+  rulesActive: boolean;
+  useType: UseType | null;
+  customerCompanyBand: CustomerCompanyBand | null;
+  licensedOnTheCall: boolean;
+  /** Every feature on a starter tier, nothing beyond it (and not licensed on the call). */
+  starter: boolean;
+  settings: EstimatorSettings;
+}
+
+/**
+ * Not priced yet: lines with answers missing (`missing`, each with its
+ * product's recipe), or (`message`, `missing` empty) nothing to price at all,
+ * every line included at no charge ("pick at least one feature").
+ */
+export type PriceEstimateNeedsInputs = {
+  status: "needs_inputs";
+  missing: Array<{ index: number; keys: string[]; recipe?: RecipeKey }>;
+  message?: string;
+};
+export type PriceEstimateResult = PricedEstimate | PriceEstimateNeedsInputs;
+
+/** What a customer reads when every line they picked is included at no charge (0.10). */
+export const NOTHING_TO_PRICE_MESSAGE =
+  "Pick at least one feature. What you've picked so far is included at no extra charge, so there's nothing to price yet.";
+
+/** Where a line goes in an estimate: features, (modifiers,) add-ons and other lines, the base, (the minimum). */
+export function planRank(stage: FeatureStage | null): number {
+  return stage === "feature" ? 0 : stage === "base" ? 3 : 2;
+}
+
+/**
+ * The modifiers an estimate applies, in the rules' order: "yes" at the
+ * rule's low, point and high; "not sure" from 0 at the low end. The public
+ * can't apply a staff-only one (ignored, as a hidden option is).
+ */
+export function appliedModifiersFor(
+  rules: EstimateRules,
+  answers: readonly ModifierAnswer[] | null | undefined,
+  audience: PricingAudience,
+): AppliedModifier[] {
+  const chosen = new Map<string, "yes" | "not_sure">();
+  for (const answer of answers ?? []) {
+    if (answer && typeof answer.id === "string" && (answer.answer === "yes" || answer.answer === "not_sure")) chosen.set(answer.id, answer.answer);
+  }
+  const out: AppliedModifier[] = [];
+  for (const rule of rules.modifiers) {
+    const answer = chosen.get(rule.id);
+    if (!answer) continue;
+    if (audience === "public" && !rule.public) continue;
+    out.push({
+      id: rule.id,
+      label: rule.label,
+      lowBp: answer === "not_sure" ? 0 : rule.lowBp,
+      pointBp: rule.pointBp,
+      highBp: rule.highBp,
+      shownToCustomer: rule.shownToCustomer,
+    });
+  }
+  return out;
+}
+
+/** What `isStarter` reads from a priced line. */
+export function starterFactsOf(line: Pick<EstimatePlanLine, "priced" | "stage">): StarterLineFacts {
+  const d = line.priced?.derivation;
+  return { stage: line.stage, tierKey: d?.tierKey ?? null, extras: d?.extras ?? false, aboveFree: d?.aboveFree ?? false };
+}
+
+function stageOfProduct(product: ProductRow): FeatureStage | null {
+  const { recipe, config } = recipeOf(product);
+  return recipe === "software_feature" ? (config as SoftwareFeatureRecipeConfig).stage : null;
+}
+
+function planLine(index: number | null, result: PricedProduct | { status: "quote_only"; product: ProductRow }): EstimatePlanLine {
+  if (result.status === "quote_only") {
+    return { index, priced: null, quoteOnly: result.product, stage: stageOfProduct(result.product), ends: { low: 0, point: 0, high: 0 } };
+  }
+  const { build } = result;
+  return {
+    index,
+    priced: result,
+    quoteOnly: null,
+    stage: result.derivation.stage ?? null,
+    ends: { low: build.estimateLow, point: build.lineTotal, high: build.estimateHigh },
+  };
+}
+
+/**
+ * Price a multi-item estimate (0.10): THE ONE PATH the public
+ * `calculate-estimate` route and the public submit share, so the range saved
+ * is the range shown. Never calls the model.
+ *
+ *   1. Price each item (`priceProduct`, this audience).
+ *   2. With a feature line and none that replaces the base, add the rules'
+ *      base product at its first tier, priced as staff (the server chose it).
+ *   3. Leave out included lines, keep quote-only ones ("quote requested"),
+ *      and compose (`composeEstimate`): the modifiers, the minimum, the
+ *      monthly lines.
+ *
+ * A business with no estimate rules gets its lines exactly as `priceProduct`
+ * prices them, in the order given, with nothing added.
+ */
+export async function priceEstimate(
+  db: EstimatorDb,
+  tenantId: string,
+  input: PriceEstimateInput,
+  options: {
+    audience?: PricingAudience;
+    settings?: EstimatorSettings;
+    strictTakeoff?: boolean;
+    /** Answer `needs_inputs` at the first line that needs answers, pricing none after it (the submit's order of refusals). */
+    stopAtMissing?: boolean;
+  } = {},
+): Promise<PriceEstimateResult> {
+  const audience = options.audience ?? "staff";
+  const settings = options.settings ?? (await getEstimatorSettings(db, tenantId));
+  const rules = resolveEstimateRules(settings.estimateRules ?? null);
+  const rulesActive = estimateRulesActive(rules);
+
+  const lines: EstimatePlanLine[] = [];
+  const missing: Array<{ index: number; keys: string[] }> = [];
+  for (const [index, item] of input.items.entries()) {
+    const result = await priceProduct(db, tenantId, item, {
+      audience,
+      settings,
+      ...(options.strictTakeoff !== undefined ? { strictTakeoff: options.strictTakeoff } : {}),
+    });
+    if (result.status === "needs_inputs") {
+      // Its recipe, so a refusal can word what is missing (a software feature has questions, not measurements).
+      const product = await getProductRow(db, tenantId, item.productId);
+      missing.push({ index, keys: result.missing, ...(product ? { recipe: recipeOf(product).recipe } : {}) });
+      if (options.stopAtMissing) break;
+    } else lines.push(planLine(index, result));
+  }
+  if (missing.length > 0) return { status: "needs_inputs", missing };
+
+  if (rulesActive && rules.baseProductId) {
+    const baseId = rules.baseProductId;
+    // A feature PRICED HERE brings the base: when every feature is priced on
+    // the call, the call prices the whole build, the base with it.
+    const hasFeature = lines.some((line) => line.stage === "feature" && line.priced !== null && line.priced.derivation.included !== true);
+    const replaced = lines.some((line) => line.priced?.derivation.replacesBase === true);
+    const already = lines.some((line) => (line.priced?.product.id ?? line.quoteOnly?.id) === baseId);
+    if (hasFeature && !replaced && !already) {
+      try {
+        const base = await priceProduct(db, tenantId, { productId: baseId, inputs: { tier: 0 } }, { audience: "staff", settings });
+        if (base.status !== "needs_inputs") lines.push(planLine(null, base));
+      } catch (error) {
+        // A base product retired since the rules were saved: the estimate goes on without it.
+        if (!(error instanceof EstimatorInputError)) throw error;
+      }
+    }
+  }
+
+  const includedLines = lines.filter((line) => line.priced?.derivation.included === true);
+  const included = includedLines.map((line) => line.index as number);
+  const kept = lines.filter((line) => line.priced?.derivation.included !== true);
+  // Nothing to price: every line is included at no charge (add-ons within
+  // what's included, picked alone). Never a $0 estimate with required upkeep.
+  if (kept.length === 0) return { status: "needs_inputs", missing: [], message: NOTHING_TO_PRICE_MESSAGE };
+  // Plan order, stable: an estimate of other recipes keeps the order it was given.
+  const ordered = kept
+    .map((line, at) => ({ line, at }))
+    .sort((a, b) => planRank(a.line.stage) - planRank(b.line.stage) || a.at - b.at)
+    .map((x) => x.line);
+
+  const modifiers = rulesActive ? appliedModifiersFor(rules, input.modifiers, audience) : [];
+  const composed = composeEstimate({
+    lines: ordered.map((line) => ({ ...line.ends, stage: line.stage, onCall: line.priced === null })),
+    modifiers,
+    discount: 0,
+    minimum: rulesActive && rules.minimum ? { amountCents: rules.minimum.amountCents, label: rules.minimum.label } : null,
+    recurring: rulesActive ? rules.recurring.filter((rule) => rule.auto).map((rule) => ({ rule })) : [],
+  });
+  const useType = input.useType ?? null;
+  const licensed = licensedFor(useType);
+  const starter = rulesActive && !licensed && isStarter(ordered.map(starterFactsOf), modifiers, rules.minimum?.starter ?? null);
+  return {
+    status: "priced",
+    lines: ordered,
+    included,
+    includedLines,
+    modifiers,
+    composed,
+    rules,
+    rulesActive,
+    useType,
+    customerCompanyBand: input.customerCompanyBand ?? null,
+    licensedOnTheCall: licensed,
+    starter,
+    settings,
+  };
+}
+
+/** A starter's wording, filled from the rules (public or quote); null when it can't be. */
+export function starterWording(rules: EstimateRules, which: "public" | "quote", money: { currency: string; locale: string }): string | null {
+  const starter = rules.minimum?.starter;
+  if (!starter) return null;
+  try {
+    return fillRuleWording(which === "public" ? starter.publicWording : starter.quoteWording, ruleWordingValues(rules), money);
+  } catch {
+    return null;
+  }
+}
+
+function pctRange(lowBp: number, highBp: number): string {
+  return lowBp === highBp ? pct(lowBp) : `${pct(lowBp)}–${pct(highBp)}`;
+}
+
+/**
+ * What the customer sees for a priced estimate (`PublicEstimatePrice`): each
+ * line's range and its working in words, the modifiers they see, the
+ * one-time price, the monthly lines, the starter and the licensing note. A
+ * hidden modifier is spread over the feature lines; hours, costs, margins and
+ * the breakdown never leave the server.
+ */
+export function toPublicEstimatePrice(estimate: PricedEstimate, taxRateBp?: number): PublicEstimatePrice {
+  const { settings, composed } = estimate;
+  type Row = FoldableLine & { plan: EstimatePlanLine | null; label: string };
+  const rows: Row[] = estimate.lines.map((line) => ({ ...line.ends, kind: "item" as const, stage: line.stage, shownToCustomer: true, plan: line, label: "" }));
+  // The modifiers go after the features, as the estimate lists them; the minimum is said in words.
+  const at = rows.filter((row) => row.stage === "feature").length;
+  rows.splice(
+    at,
+    0,
+    ...composed.adjustments
+      .filter((a) => a.kind === "modifier")
+      .map((a) => ({ low: a.low, point: a.point, high: a.high, kind: "modifier" as const, stage: null, shownToCustomer: a.shownToCustomer, plan: null, label: a.label })),
+  );
+  const folded = foldHiddenAdjustments(rows);
+  const money = { currency: settings.currency, locale: settings.locale };
+  const reasons: string[] = [];
+  const lines: PublicEstimatePrice["lines"] = [];
+  for (const row of folded) {
+    if (row.kind !== "item" || !row.plan) continue;
+    const plan = row.plan;
+    const product = plan.priced?.product ?? (plan.quoteOnly as ProductRow);
+    const view = plan.priced ? toPublicPrice(plan.priced, settings, taxRateBp) : null;
+    for (const reason of view?.reasons ?? []) if (!reasons.includes(reason)) reasons.push(reason);
+    lines.push({
+      productId: product.id,
+      description: product.name,
+      low: row.low,
+      high: row.high,
+      single: row.low === row.high,
+      quoteOnly: plan.priced === null,
+      working: view ? [...(view.working ?? view.explanation)] : ["Priced on the call"],
+      assumption: view?.assumption ?? null,
+    });
+  }
+  const working: string[] = [];
+  for (const modifier of estimate.modifiers) {
+    if (!modifier.shownToCustomer) continue;
+    const notSure = modifier.lowBp === 0 && modifier.pointBp > 0;
+    working.push(
+      notSure
+        ? `${modifier.label} (not sure yet): up to ${pct(modifier.highBp)} of the feature work`
+        : `${modifier.label}: ${pctRange(modifier.lowBp, modifier.highBp)} of the feature work`,
+    );
+    if (notSure) {
+      const reason = `You weren't sure about ${modifier.label.toLowerCase()}, so the range allows for it`;
+      if (!reasons.includes(reason)) reasons.push(reason);
+    }
+  }
+  // 0.10: a line priced on the call. "part": the price covers the parts
+  // priced here, and says so; "all" (every feature on the call): no one-time
+  // price, no minimum, no monthly amounts, only the lines priced here.
+  const onCall = composed.onCall;
+  const all = onCall === "all";
+  const forParts = onCall === "part" ? " for the parts priced here" : "";
+  const minimum = estimate.rules.minimum;
+  if (composed.minimumLifted && minimum && !all) working.push(`${minimum.label}: ${ruleMoney(minimum.amountCents, money)}${forParts} (it lifted this price)`);
+  // The monthly lines are the rules' automatic ones, in order: the first percent one is the upkeep.
+  const auto = estimate.rulesActive ? estimate.rules.recurring.filter((rule) => rule.auto) : [];
+  const upkeep = composed.recurring.find((_line, i) => auto[i]?.kind === "percent_of_one_time");
+  if (upkeep && onCall === "part") working.push(`${upkeep.label} is worked out${forParts}; the part priced on the call adds to it.`);
+  if (upkeep && all) working.push(`${upkeep.label} follows the price agreed on the call.`);
+  if (estimate.licensedOnTheCall) working.push("Licensing for software your customers pay for, or a copy of the source, is agreed on the call.");
+  const oneTime = all
+    ? { low: 0, high: 0, single: true }
+    : { low: composed.oneTime.low, high: composed.oneTime.high, single: composed.oneTime.low === composed.oneTime.high };
+  const recurring = all ? [] : composed.recurring;
+  return {
+    currency: settings.currency,
+    lines,
+    adjustments: folded.filter((row) => row.kind === "modifier").map((row) => ({ label: row.label, low: row.low, high: row.high })),
+    oneTime,
+    minimumLifted: composed.minimumLifted && !all,
+    recurring: recurring.map((line) => ({
+      label: line.label,
+      monthlyLow: line.monthly.low,
+      monthlyHigh: line.monthly.high,
+      includedChangeHours: line.includedChangeHours ? { ...line.includedChangeHours } : null,
+      termMonths: line.termMonths,
+      required: line.required,
+      requiredBelowCents: line.requiredBelowCents,
+    })),
+    monthly: all ? { low: 0, high: 0 } : { low: composed.monthly.low, high: composed.monthly.high },
+    yearly: all ? { low: 0, high: 0 } : { low: composed.yearly.low, high: composed.yearly.high },
+    working,
+    starter: estimate.starter ? starterWording(estimate.rules, "public", money) : null,
+    licensedOnTheCall: estimate.licensedOnTheCall,
+    reasons: oneTime.single ? [] : reasons,
+    taxNote: taxNoteFor(taxRateBp ?? effectiveTaxRateBp(settings)),
+    onCall,
+    onCallNote: onCallNote(onCall, estimate.lines.filter((line) => line.priced === null).map((line) => (line.quoteOnly as ProductRow).name)),
+  };
+}
+
+/** "One-of-a-kind tool is extra: it's priced on the call, on top of the price here." (0.10); null for none. */
+export function onCallNote(onCall: "none" | "part" | "all", names: readonly string[]): string | null {
+  if (onCall === "none" || names.length === 0) return null;
+  const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const verb = names.length === 1 ? "is" : "are";
+  const it = names.length === 1 ? "it's" : "they're";
+  return onCall === "all"
+    ? `${list} ${verb} priced on the call, with the rest of the build, so there's no price here yet.`
+    : `${list} ${verb} extra: ${it} priced on the call, on top of the price here.`;
 }

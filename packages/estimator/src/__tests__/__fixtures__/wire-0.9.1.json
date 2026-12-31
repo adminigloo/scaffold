@@ -1,0 +1,2362 @@
+{
+  "lawn": {
+    "config": {
+      "businessName": "Frozen Wire Co",
+      "contactEmail": "office@frozen.test",
+      "contactPhone": "(555) 010-0199",
+      "currency": "USD",
+      "locale": "en-US",
+      "timeZone": "America/Denver",
+      "brandColor": null,
+      "instantEstimatesEnabled": true,
+      "photos": {
+        "attach": false,
+        "reading": false,
+        "maxEdgePx": 768,
+        "maxBytes": 600000,
+        "jpegQuality": 0.8
+      },
+      "emailsEnabled": true,
+      "minFillMs": 2000,
+      "products": [
+        {
+          "id": "fz-lawn_product_lawn-mowing",
+          "name": "Lawn mowing",
+          "category": "Lawn",
+          "description": "Mow, trim and edge, and blow the clippings off hard surfaces. Priced per visit by yard size.",
+          "recipe": "count",
+          "fields": [
+            {
+              "key": "count",
+              "kind": "stepper",
+              "label": "How many visits?",
+              "help": null,
+              "required": true,
+              "min": 1,
+              "max": 52,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [
+            {
+              "id": "fz-lawn_product_lawn-mowing_option_yard-size",
+              "name": "Yard size",
+              "values": [
+                {
+                  "id": "fz-lawn_product_lawn-mowing_option_yard-size_small-up-to-1-4-acre",
+                  "label": "Small (up to 1/4 acre)",
+                  "priceModifier": 0,
+                  "isDefault": true
+                },
+                {
+                  "id": "fz-lawn_product_lawn-mowing_option_yard-size_medium-1-4-to-1-2-acre",
+                  "label": "Medium (1/4 to 1/2 acre)",
+                  "priceModifier": 2500,
+                  "isDefault": false
+                },
+                {
+                  "id": "fz-lawn_product_lawn-mowing_option_yard-size_large-1-2-to-1-acre",
+                  "label": "Large (1/2 to 1 acre)",
+                  "priceModifier": 5500,
+                  "isDefault": false
+                }
+              ]
+            }
+          ],
+          "measurementMode": "unit"
+        },
+        {
+          "id": "fz-lawn_product_aeration-and-overseeding",
+          "name": "Aeration and overseeding",
+          "category": "Lawn",
+          "description": "Core aeration, then seed and starter fertilizer over the whole lawn.",
+          "recipe": "area",
+          "fields": [
+            {
+              "key": "preset",
+              "kind": "choice",
+              "label": "Common sizes",
+              "help": null,
+              "required": false,
+              "presentation": "primary",
+              "choices": [
+                {
+                  "value": "0",
+                  "label": "Small yard (50 × 50 ft)",
+                  "sets": {
+                    "width": 50,
+                    "length": 50
+                  }
+                },
+                {
+                  "value": "1",
+                  "label": "Medium yard (50 × 100 ft)",
+                  "sets": {
+                    "width": 50,
+                    "length": 100
+                  }
+                },
+                {
+                  "value": "2",
+                  "label": "Large yard (100 × 100 ft)",
+                  "sets": {
+                    "width": 100,
+                    "length": 100
+                  }
+                }
+              ]
+            },
+            {
+              "key": "width",
+              "kind": "number",
+              "label": "Width",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 1000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            },
+            {
+              "key": "length",
+              "kind": "number",
+              "label": "Length",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 1000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "area"
+        },
+        {
+          "id": "fz-lawn_product_mulch-installation",
+          "name": "Mulch installation",
+          "category": "Beds",
+          "description": "Weed barrier and fresh mulch in your beds, old debris hauled away.",
+          "recipe": "area",
+          "fields": [
+            {
+              "key": "preset",
+              "kind": "choice",
+              "label": "Common sizes",
+              "help": null,
+              "required": false,
+              "presentation": "primary",
+              "choices": [
+                {
+                  "value": "0",
+                  "label": "One bed (10 × 4 ft)",
+                  "sets": {
+                    "width": 10,
+                    "length": 4
+                  }
+                },
+                {
+                  "value": "1",
+                  "label": "Front beds (30 × 4 ft)",
+                  "sets": {
+                    "width": 30,
+                    "length": 4
+                  }
+                },
+                {
+                  "value": "2",
+                  "label": "Whole yard (60 × 5 ft)",
+                  "sets": {
+                    "width": 60,
+                    "length": 5
+                  }
+                }
+              ]
+            },
+            {
+              "key": "width",
+              "kind": "number",
+              "label": "Width",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 1000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            },
+            {
+              "key": "length",
+              "kind": "number",
+              "label": "Length",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 1000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "area"
+        },
+        {
+          "id": "fz-lawn_product_bed-edging",
+          "name": "Bed edging",
+          "category": "Beds",
+          "description": "Steel edging set along your bed lines, staked every three feet.",
+          "recipe": "linear",
+          "fields": [
+            {
+              "key": "length",
+              "kind": "number",
+              "label": "How many feet of edging?",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 5000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "linear"
+        },
+        {
+          "id": "fz-lawn_product_something-else",
+          "name": "Something else",
+          "category": "Lawn",
+          "description": "Tree work, drainage, a full redesign or anything unusual: we'll call to talk it through.",
+          "recipe": "count",
+          "fields": [
+            {
+              "key": "count",
+              "kind": "stepper",
+              "label": "How many?",
+              "help": null,
+              "required": true,
+              "min": 1,
+              "max": 50,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": false,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "unit"
+        }
+      ],
+      "logoUrl": null
+    },
+    "calculations": [
+      {
+        "request": {
+          "productId": "fz-lawn_product_lawn-mowing",
+          "inputs": {
+            "count": 1
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 5883,
+            "high": 5883,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 visit"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 5883,
+            "estimateLow": 5883,
+            "estimateHigh": 5883
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_lawn-mowing",
+          "inputs": {
+            "count": 1
+          },
+          "optionValueIds": [
+            "fz-lawn_product_lawn-mowing_option_yard-size_medium-1-4-to-1-2-acre"
+          ]
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 8383,
+            "high": 8383,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 visit"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 8383,
+            "estimateLow": 8383,
+            "estimateHigh": 8383
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_lawn-mowing",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "count"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_aeration-and-overseeding",
+          "inputs": {
+            "width": 50,
+            "length": 50
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 33600,
+            "high": 33600,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "50 ft × 50 ft = 2500 sq ft"
+            ],
+            "assumption": null,
+            "resultPhrase": "That's 2500 sq ft.",
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 2500,
+            "linearFt": 200,
+            "units": 1,
+            "subtotal": 33600,
+            "estimateLow": 33600,
+            "estimateHigh": 33600
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_aeration-and-overseeding",
+          "inputs": {
+            "width": 50,
+            "length": 50
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 33600,
+            "high": 33600,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "50 ft × 50 ft = 2500 sq ft"
+            ],
+            "assumption": null,
+            "resultPhrase": "That's 2500 sq ft.",
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 2500,
+            "linearFt": 200,
+            "units": 1,
+            "subtotal": 33600,
+            "estimateLow": 33600,
+            "estimateHigh": 33600
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_aeration-and-overseeding",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "width",
+            "length"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_mulch-installation",
+          "inputs": {
+            "width": 10,
+            "length": 4
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 19130,
+            "high": 19130,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "10 ft × 4 ft = 40 sq ft"
+            ],
+            "assumption": null,
+            "resultPhrase": "That's 40 sq ft.",
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 40,
+            "linearFt": 28,
+            "units": 1,
+            "subtotal": 19130,
+            "estimateLow": 19130,
+            "estimateHigh": 19130
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_mulch-installation",
+          "inputs": {
+            "width": 10,
+            "length": 4
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 19130,
+            "high": 19130,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "10 ft × 4 ft = 40 sq ft"
+            ],
+            "assumption": null,
+            "resultPhrase": "That's 40 sq ft.",
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 40,
+            "linearFt": 28,
+            "units": 1,
+            "subtotal": 19130,
+            "estimateLow": 19130,
+            "estimateHigh": 19130
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_mulch-installation",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "width",
+            "length"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_bed-edging",
+          "inputs": {
+            "length": 20
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 24850,
+            "high": 24850,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "20 ft"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 20,
+            "units": 1,
+            "subtotal": 24850,
+            "estimateLow": 24850,
+            "estimateHigh": 24850
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_bed-edging",
+          "inputs": {
+            "length": 20
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 24850,
+            "high": 24850,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "20 ft"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 20,
+            "units": 1,
+            "subtotal": 24850,
+            "estimateLow": 24850,
+            "estimateHigh": 24850
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_bed-edging",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "length"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_something-else",
+          "inputs": {
+            "count": 1
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_something-else",
+          "inputs": {
+            "count": 1
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-lawn_product_something-else",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      }
+    ]
+  },
+  "cleaning": {
+    "config": {
+      "businessName": "Frozen Wire Co",
+      "contactEmail": "office@frozen.test",
+      "contactPhone": "(555) 010-0199",
+      "currency": "USD",
+      "locale": "en-US",
+      "timeZone": "America/Denver",
+      "brandColor": null,
+      "instantEstimatesEnabled": true,
+      "photos": {
+        "attach": false,
+        "reading": false,
+        "maxEdgePx": 768,
+        "maxBytes": 600000,
+        "jpegQuality": 0.8
+      },
+      "emailsEnabled": true,
+      "minFillMs": 2000,
+      "products": [
+        {
+          "id": "fz-cleaning_product_standard-home-cleaning",
+          "name": "Standard home cleaning",
+          "category": "Cleaning",
+          "description": "Kitchens, bathrooms, dusting, floors and tidying. Priced per visit by home size.",
+          "recipe": "count",
+          "fields": [
+            {
+              "key": "count",
+              "kind": "stepper",
+              "label": "How many visits?",
+              "help": null,
+              "required": true,
+              "min": 1,
+              "max": 52,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [
+            {
+              "id": "fz-cleaning_product_standard-home-cleaning_option_home-size",
+              "name": "Home size",
+              "values": [
+                {
+                  "id": "fz-cleaning_product_standard-home-cleaning_option_home-size_1-to-2-bedrooms",
+                  "label": "1 to 2 bedrooms",
+                  "priceModifier": 0,
+                  "isDefault": true
+                },
+                {
+                  "id": "fz-cleaning_product_standard-home-cleaning_option_home-size_3-bedrooms",
+                  "label": "3 bedrooms",
+                  "priceModifier": 4000,
+                  "isDefault": false
+                },
+                {
+                  "id": "fz-cleaning_product_standard-home-cleaning_option_home-size_4-or-more-bedrooms",
+                  "label": "4 or more bedrooms",
+                  "priceModifier": 8500,
+                  "isDefault": false
+                }
+              ]
+            }
+          ],
+          "measurementMode": "unit"
+        },
+        {
+          "id": "fz-cleaning_product_deep-cleaning",
+          "name": "Deep cleaning",
+          "category": "Cleaning",
+          "description": "Top-to-bottom: inside cabinets and appliances, baseboards, vents and grout.",
+          "recipe": "area",
+          "fields": [
+            {
+              "key": "preset",
+              "kind": "choice",
+              "label": "Common sizes",
+              "help": null,
+              "required": false,
+              "presentation": "primary",
+              "choices": [
+                {
+                  "value": "0",
+                  "label": "Apartment (about 800 sq ft)",
+                  "sets": {
+                    "width": 20,
+                    "length": 40
+                  }
+                },
+                {
+                  "value": "1",
+                  "label": "House (about 1,800 sq ft)",
+                  "sets": {
+                    "width": 30,
+                    "length": 60
+                  }
+                },
+                {
+                  "value": "2",
+                  "label": "Large house (about 3,000 sq ft)",
+                  "sets": {
+                    "width": 50,
+                    "length": 60
+                  }
+                }
+              ]
+            },
+            {
+              "key": "width",
+              "kind": "number",
+              "label": "Width",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 1000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            },
+            {
+              "key": "length",
+              "kind": "number",
+              "label": "Length",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 1000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "area"
+        },
+        {
+          "id": "fz-cleaning_product_window-cleaning",
+          "name": "Window cleaning",
+          "category": "Windows",
+          "description": "Inside and out, screens and sills wiped.",
+          "recipe": "count",
+          "fields": [
+            {
+              "key": "count",
+              "kind": "stepper",
+              "label": "How many windows?",
+              "help": null,
+              "required": true,
+              "min": 1,
+              "max": 100,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "unit"
+        },
+        {
+          "id": "fz-cleaning_product_carpet-cleaning",
+          "name": "Carpet cleaning",
+          "category": "Carpets",
+          "description": "Hot-water extraction, priced by the room.",
+          "recipe": "count",
+          "fields": [
+            {
+              "key": "count",
+              "kind": "stepper",
+              "label": "How many rooms?",
+              "help": null,
+              "required": true,
+              "min": 1,
+              "max": 20,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "unit"
+        },
+        {
+          "id": "fz-cleaning_product_something-else",
+          "name": "Something else",
+          "category": "Cleaning",
+          "description": "Move-out, post-construction or anything unusual: we'll call to talk it through.",
+          "recipe": "count",
+          "fields": [
+            {
+              "key": "count",
+              "kind": "stepper",
+              "label": "How many?",
+              "help": null,
+              "required": true,
+              "min": 1,
+              "max": 50,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": false,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "unit"
+        }
+      ],
+      "logoUrl": null
+    },
+    "calculations": [
+      {
+        "request": {
+          "productId": "fz-cleaning_product_standard-home-cleaning",
+          "inputs": {
+            "count": 1
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 14040,
+            "high": 14040,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 visit"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 14040,
+            "estimateLow": 14040,
+            "estimateHigh": 14040
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_standard-home-cleaning",
+          "inputs": {
+            "count": 1
+          },
+          "optionValueIds": [
+            "fz-cleaning_product_standard-home-cleaning_option_home-size_3-bedrooms"
+          ]
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 18040,
+            "high": 18040,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 visit"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 18040,
+            "estimateLow": 18040,
+            "estimateHigh": 18040
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_standard-home-cleaning",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "count"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_deep-cleaning",
+          "inputs": {
+            "width": 20,
+            "length": 40
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 25000,
+            "high": 25000,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "20 ft × 40 ft = 800 sq ft"
+            ],
+            "assumption": null,
+            "resultPhrase": "That's 800 sq ft.",
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 800,
+            "linearFt": 120,
+            "units": 1,
+            "subtotal": 25000,
+            "estimateLow": 25000,
+            "estimateHigh": 25000
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_deep-cleaning",
+          "inputs": {
+            "width": 20,
+            "length": 40
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 25000,
+            "high": 25000,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "20 ft × 40 ft = 800 sq ft"
+            ],
+            "assumption": null,
+            "resultPhrase": "That's 800 sq ft.",
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 800,
+            "linearFt": 120,
+            "units": 1,
+            "subtotal": 25000,
+            "estimateLow": 25000,
+            "estimateHigh": 25000
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_deep-cleaning",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "width",
+            "length"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_window-cleaning",
+          "inputs": {
+            "count": 1
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 9000,
+            "high": 9000,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 window"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 9000,
+            "estimateLow": 9000,
+            "estimateHigh": 9000
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_window-cleaning",
+          "inputs": {
+            "count": 1
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 9000,
+            "high": 9000,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 window"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 9000,
+            "estimateLow": 9000,
+            "estimateHigh": 9000
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_window-cleaning",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "count"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_carpet-cleaning",
+          "inputs": {
+            "count": 1
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 12000,
+            "high": 12000,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 room"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 12000,
+            "estimateLow": 12000,
+            "estimateHigh": 12000
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_carpet-cleaning",
+          "inputs": {
+            "count": 1
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 12000,
+            "high": 12000,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 room"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 12000,
+            "estimateLow": 12000,
+            "estimateHigh": 12000
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_carpet-cleaning",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "count"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_something-else",
+          "inputs": {
+            "count": 1
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_something-else",
+          "inputs": {
+            "count": 1
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-cleaning_product_something-else",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      }
+    ]
+  },
+  "ramps": {
+    "config": {
+      "businessName": "Frozen Wire Co",
+      "contactEmail": "office@frozen.test",
+      "contactPhone": "(555) 010-0199",
+      "currency": "USD",
+      "locale": "en-US",
+      "timeZone": "America/Denver",
+      "brandColor": null,
+      "instantEstimatesEnabled": true,
+      "photos": {
+        "attach": false,
+        "reading": false,
+        "maxEdgePx": 768,
+        "maxBytes": 600000,
+        "jpegQuality": 0.8
+      },
+      "emailsEnabled": true,
+      "minFillMs": 2000,
+      "products": [
+        {
+          "id": "fz-ramps_product_modular-aluminum-ramp",
+          "name": "Modular aluminum ramp",
+          "category": "Ramps",
+          "description": "An ADA-sloped aluminum ramp with handrails both sides, a top landing, permit and delivery.",
+          "recipe": "ramp_over_steps",
+          "fields": [
+            {
+              "key": "steps",
+              "kind": "stepper",
+              "label": "How many steps go up to the door?",
+              "help": "Count every step up, including the last one onto the porch or landing: 2 steps and the porch is 3.",
+              "required": true,
+              "min": 1,
+              "max": 20,
+              "presentation": "primary"
+            },
+            {
+              "key": "stepHeightIn",
+              "kind": "number",
+              "label": "Height of one step (optional)",
+              "help": "Measure from the top of one step to the top of the next.",
+              "required": false,
+              "min": 3,
+              "max": 12,
+              "step": 0.25,
+              "unit": "in",
+              "placeholder": "e.g. 7.5",
+              "presentation": "primary"
+            },
+            {
+              "key": "totalRiseIn",
+              "kind": "number",
+              "label": "Or the total height, ground to door threshold (optional)",
+              "help": "If you measured the whole height instead, enter it here.",
+              "required": false,
+              "min": 3,
+              "max": 360,
+              "step": 0.25,
+              "unit": "in",
+              "placeholder": null,
+              "presentation": "secondary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": "Stand to the side so every step shows."
+          },
+          "options": [
+            {
+              "id": "fz-ramps_product_modular-aluminum-ramp_option_surface",
+              "name": "Surface",
+              "values": [
+                {
+                  "id": "fz-ramps_product_modular-aluminum-ramp_option_surface_standard-grit",
+                  "label": "Standard grit",
+                  "priceModifier": 0,
+                  "isDefault": true
+                },
+                {
+                  "id": "fz-ramps_product_modular-aluminum-ramp_option_surface_heavy-duty-grit",
+                  "label": "Heavy-duty grit",
+                  "priceModifier": 12000,
+                  "isDefault": false
+                }
+              ]
+            },
+            {
+              "id": "fz-ramps_product_modular-aluminum-ramp_option_layout",
+              "name": "Layout",
+              "values": [
+                {
+                  "id": "fz-ramps_product_modular-aluminum-ramp_option_layout_straight-run",
+                  "label": "Straight run",
+                  "priceModifier": 0,
+                  "isDefault": true
+                },
+                {
+                  "id": "fz-ramps_product_modular-aluminum-ramp_option_layout_one-switchback",
+                  "label": "One switchback",
+                  "priceModifier": 45000,
+                  "isDefault": false
+                }
+              ]
+            }
+          ],
+          "measurementMode": "linear"
+        },
+        {
+          "id": "fz-ramps_product_threshold-ramp",
+          "name": "Threshold ramp",
+          "category": "Ramps",
+          "description": "A rubber ramp for a doorway sill or one low step.",
+          "recipe": "count",
+          "fields": [
+            {
+              "key": "count",
+              "kind": "stepper",
+              "label": "How many doorways need one?",
+              "help": null,
+              "required": true,
+              "min": 1,
+              "max": 10,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "unit"
+        },
+        {
+          "id": "fz-ramps_product_concrete-landing-pad",
+          "name": "Concrete landing pad",
+          "category": "Concrete",
+          "description": "A poured pad at the bottom of a ramp or by a door.",
+          "recipe": "area",
+          "fields": [
+            {
+              "key": "preset",
+              "kind": "choice",
+              "label": "Common sizes",
+              "help": null,
+              "required": false,
+              "presentation": "primary",
+              "choices": [
+                {
+                  "value": "0",
+                  "label": "4 × 4 ft",
+                  "sets": {
+                    "width": 4,
+                    "length": 4
+                  }
+                },
+                {
+                  "value": "1",
+                  "label": "5 × 5 ft",
+                  "sets": {
+                    "width": 5,
+                    "length": 5
+                  }
+                },
+                {
+                  "value": "2",
+                  "label": "6 × 8 ft",
+                  "sets": {
+                    "width": 6,
+                    "length": 8
+                  }
+                }
+              ]
+            },
+            {
+              "key": "width",
+              "kind": "number",
+              "label": "Width",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 1000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            },
+            {
+              "key": "length",
+              "kind": "number",
+              "label": "Length",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 1000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "area"
+        },
+        {
+          "id": "fz-ramps_product_handrail-only",
+          "name": "Handrail only",
+          "category": "Ramps",
+          "description": "Handrail added to existing steps.",
+          "recipe": "linear",
+          "fields": [
+            {
+              "key": "length",
+              "kind": "number",
+              "label": "How many feet of handrail?",
+              "help": null,
+              "required": true,
+              "min": 0.5,
+              "max": 5000,
+              "step": 0.5,
+              "unit": "ft",
+              "placeholder": null,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": true,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "linear"
+        },
+        {
+          "id": "fz-ramps_product_something-else",
+          "name": "Something else",
+          "category": "Ramps",
+          "description": "Platform lifts, multi-level access or anything unusual: we'll call to talk it through.",
+          "recipe": "count",
+          "fields": [
+            {
+              "key": "count",
+              "kind": "stepper",
+              "label": "How many?",
+              "help": null,
+              "required": true,
+              "min": 1,
+              "max": 50,
+              "presentation": "primary"
+            }
+          ],
+          "quantity": null,
+          "isEstimatable": false,
+          "photo": {
+            "reading": false,
+            "tip": null
+          },
+          "options": [],
+          "measurementMode": "unit"
+        }
+      ],
+      "logoUrl": null
+    },
+    "calculations": [
+      {
+        "request": {
+          "productId": "fz-ramps_product_modular-aluminum-ramp",
+          "inputs": {
+            "steps": 3
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 647262,
+            "high": 714588,
+            "single": false,
+            "currency": "USD",
+            "explanation": [
+              "3 steps × 7–8 in each (estimated) = 21–24 in rise",
+              "ADA 1:12 slope (1 ft of ramp per inch of rise) → 21–24 ft of ramp"
+            ],
+            "assumption": "Based on an estimated step height of 7–8 in. Measure one step and enter it for a tighter estimate.",
+            "resultPhrase": "That's about a 21–24 ft ramp.",
+            "reasons": [
+              "Step height 7–8 in (estimated)"
+            ],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 23,
+            "units": 1,
+            "subtotal": 692146,
+            "estimateLow": 647262,
+            "estimateHigh": 714588
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_modular-aluminum-ramp",
+          "inputs": {
+            "steps": 3
+          },
+          "optionValueIds": [
+            "fz-ramps_product_modular-aluminum-ramp_option_surface_heavy-duty-grit",
+            "fz-ramps_product_modular-aluminum-ramp_option_layout_one-switchback"
+          ]
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 704262,
+            "high": 771588,
+            "single": false,
+            "currency": "USD",
+            "explanation": [
+              "3 steps × 7–8 in each (estimated) = 21–24 in rise",
+              "ADA 1:12 slope (1 ft of ramp per inch of rise) → 21–24 ft of ramp"
+            ],
+            "assumption": "Based on an estimated step height of 7–8 in. Measure one step and enter it for a tighter estimate.",
+            "resultPhrase": "That's about a 21–24 ft ramp.",
+            "reasons": [
+              "Step height 7–8 in (estimated)"
+            ],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 23,
+            "units": 1,
+            "subtotal": 749146,
+            "estimateLow": 704262,
+            "estimateHigh": 771588
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_modular-aluminum-ramp",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "steps"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_threshold-ramp",
+          "inputs": {
+            "count": 1
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 21680,
+            "high": 21680,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 doorway"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 21680,
+            "estimateLow": 21680,
+            "estimateHigh": 21680
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_threshold-ramp",
+          "inputs": {
+            "count": 1
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 21680,
+            "high": 21680,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "1 doorway"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 0,
+            "units": 1,
+            "subtotal": 21680,
+            "estimateLow": 21680,
+            "estimateHigh": 21680
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_threshold-ramp",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "count"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_concrete-landing-pad",
+          "inputs": {
+            "width": 4,
+            "length": 4
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 60000,
+            "high": 60000,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "4 ft × 4 ft = 16 sq ft"
+            ],
+            "assumption": null,
+            "resultPhrase": "That's 16 sq ft.",
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 16,
+            "linearFt": 16,
+            "units": 1,
+            "subtotal": 60000,
+            "estimateLow": 60000,
+            "estimateHigh": 60000
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_concrete-landing-pad",
+          "inputs": {
+            "width": 4,
+            "length": 4
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 60000,
+            "high": 60000,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "4 ft × 4 ft = 16 sq ft"
+            ],
+            "assumption": null,
+            "resultPhrase": "That's 16 sq ft.",
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 16,
+            "linearFt": 16,
+            "units": 1,
+            "subtotal": 60000,
+            "estimateLow": 60000,
+            "estimateHigh": 60000
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_concrete-landing-pad",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "width",
+            "length"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_handrail-only",
+          "inputs": {
+            "length": 20
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 127820,
+            "high": 127820,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "20 ft"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 20,
+            "units": 1,
+            "subtotal": 127820,
+            "estimateLow": 127820,
+            "estimateHigh": 127820
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_handrail-only",
+          "inputs": {
+            "length": 20
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "priced",
+          "missing": [],
+          "price": {
+            "low": 127820,
+            "high": 127820,
+            "single": true,
+            "currency": "USD",
+            "explanation": [
+              "20 ft"
+            ],
+            "assumption": null,
+            "resultPhrase": null,
+            "reasons": [],
+            "taxNote": "Plus 7.25% sales tax."
+          },
+          "result": {
+            "sqFt": 0,
+            "linearFt": 20,
+            "units": 1,
+            "subtotal": 127820,
+            "estimateLow": 127820,
+            "estimateHigh": 127820
+          }
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_handrail-only",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "needs_inputs",
+          "missing": [
+            "length"
+          ],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_something-else",
+          "inputs": {
+            "count": 1
+          }
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_something-else",
+          "inputs": {
+            "count": 1
+          },
+          "optionValueIds": []
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      },
+      {
+        "request": {
+          "productId": "fz-ramps_product_something-else",
+          "inputs": {}
+        },
+        "status": 200,
+        "response": {
+          "status": "quote_only",
+          "missing": [],
+          "price": null,
+          "result": null
+        }
+      }
+    ]
+  },
+  "lead": {
+    "submit": {
+      "status": 201,
+      "body": {
+        "estimateId": "<uuid>",
+        "estimateNumber": "EST-2026-0001",
+        "range": {
+          "low": 680222,
+          "high": 747548,
+          "single": false
+        },
+        "currency": "USD",
+        "emailed": true,
+        "id": "<uuid>",
+        "subtotal": 725106,
+        "taxAmount": 52570,
+        "total": 777676
+      }
+    },
+    "snapshot": {
+      "id": "<uuid>",
+      "number": "EST-2026-0001",
+      "status": "draft",
+      "source": "public_tool",
+      "customerName": "Pat Lee",
+      "customerEmail": "pat@example.test",
+      "customerPhone": "(555) 010-0142",
+      "jobAddress": "12 Elm St",
+      "notes": "Side door too.",
+      "currency": "USD",
+      "subtotal": 725106,
+      "discount": 0,
+      "taxRateBp": 725,
+      "taxAmount": 52570,
+      "total": 777676,
+      "rangeLow": 680222,
+      "rangeHigh": 747548,
+      "rangeReasons": [
+        "Step height 7–8 in (estimated)"
+      ],
+      "validUntil": null,
+      "sentAt": null,
+      "viewedAt": null,
+      "respondedAt": null,
+      "approvedAt": null,
+      "rejectedAt": null,
+      "expiredAt": null,
+      "convertedAt": null,
+      "archivedAt": null,
+      "responseName": null,
+      "responseNote": null,
+      "quoteMessage": null,
+      "quoteSequence": 0,
+      "photoCount": 0,
+      "lines": [
+        {
+          "description": "Modular aluminum ramp",
+          "inputsSummary": "3 steps",
+          "quantity": 1,
+          "total": 692146,
+          "lowTotal": 647262,
+          "highTotal": 714588,
+          "options": [],
+          "assumption": "Based on an estimated step height of 7–8 in. Measure one step and enter it for a tighter estimate."
+        },
+        {
+          "description": "Threshold ramp",
+          "inputsSummary": "2 doorways",
+          "quantity": 2,
+          "total": 32960,
+          "lowTotal": 32960,
+          "highTotal": 32960,
+          "options": [],
+          "assumption": null
+        }
+      ],
+      "createdAt": "2026-12-01T17:00:00.000Z",
+      "updatedAt": "2026-12-01T17:00:00.000Z"
+    },
+    "emailVars": {
+      "firstName": "Pat",
+      "customerName": "Pat Lee",
+      "customerEmail": "pat@example.test",
+      "customerPhone": "(555) 010-0142",
+      "address": "12 Elm St",
+      "notes": "Side door too.",
+      "businessName": "Frozen Wire Co",
+      "estimateNumber": "EST-2026-0001",
+      "rangeText": "$6,802 – $7,475",
+      "estimateLine": "Estimate: $6,802 – $7,475, plus 7.25% sales tax.",
+      "totalText": "$7,776.76, including $525.70 sales tax",
+      "lineSummary": "• Modular aluminum ramp: 3 steps, $6,473 – $7,146\n• Threshold ramp: 2 doorways, $330",
+      "assumptionLine": "Based on an estimated step height of 7–8 in. Reply with the height of one step (from the top of one step to the top of the next) for a tighter price.",
+      "rangeWhyLine": "",
+      "readingLine": "",
+      "correctionLine": "",
+      "photoLine": "",
+      "adminLine": "Open it in your estimates.",
+      "quoteUrl": "",
+      "quoteLine": "Use the link in our earlier email to see it, or reply to this one.",
+      "validUntilText": "",
+      "sentDateText": "",
+      "messageLine": "Here's your quote for the work we talked about.",
+      "nextStepLine": "We'll be in touch soon to schedule the work.",
+      "contactLine": "Questions? Call (555) 010-0199 or email office@frozen.test.",
+      "subjectTag": "Quote update",
+      "headline": "Quote EST-2026-0001 for Pat Lee has changed.",
+      "responseNoteLine": ""
+    },
+    "staffEmailVars": {
+      "firstName": "Pat",
+      "customerName": "Pat Lee",
+      "customerEmail": "pat@example.test",
+      "customerPhone": "(555) 010-0142",
+      "address": "12 Elm St",
+      "notes": "Side door too.",
+      "businessName": "Frozen Wire Co",
+      "estimateNumber": "EST-2026-0001",
+      "rangeText": "$6,802 – $7,475",
+      "estimateLine": "Estimate: $6,802 – $7,475, plus 7.25% sales tax.",
+      "totalText": "$7,776.76, including $525.70 sales tax",
+      "lineSummary": "• Modular aluminum ramp: 3 steps, $6,473 – $7,146\n• Threshold ramp: 2 doorways, $330",
+      "assumptionLine": "Based on an estimated step height of 7–8 in. Reply with the height of one step (from the top of one step to the top of the next) for a tighter price.",
+      "rangeWhyLine": "Why it's a range: Step height 7–8 in (estimated).",
+      "readingLine": "",
+      "correctionLine": "",
+      "photoLine": "",
+      "adminLine": "Open it: https://frozen.test/admin/e",
+      "quoteUrl": "",
+      "quoteLine": "Use the link in our earlier email to see it, or reply to this one.",
+      "validUntilText": "",
+      "sentDateText": "",
+      "messageLine": "Here's your quote for the work we talked about.",
+      "nextStepLine": "We'll be in touch soon to schedule the work.",
+      "contactLine": "Questions? Call (555) 010-0199 or email office@frozen.test.",
+      "subjectTag": "Quote update",
+      "headline": "Quote EST-2026-0001 for Pat Lee has changed.",
+      "responseNoteLine": ""
+    },
+    "updateStatus": 200,
+    "rows": {
+      "estimate": {
+        "tenantId": "frozen-ramps",
+        "estimateNumber": "EST-2026-0001",
+        "status": "draft",
+        "customerName": "Pat Lee",
+        "customerEmail": "pat@example.test",
+        "customerPhone": "(555) 010-0142",
+        "jobAddress": "12 Elm St",
+        "subtotal": 725106,
+        "taxRateBp": 725,
+        "taxAmount": 52208,
+        "discount": 5000,
+        "total": 772314,
+        "rangeLow": 680222,
+        "rangeHigh": 747548,
+        "rangeReasons": [
+          "Step height 7–8 in (estimated)"
+        ],
+        "currency": "USD",
+        "cost": 514990,
+        "notes": "Side door too.",
+        "internalNotes": null,
+        "source": "public_tool",
+        "photoUrl": null,
+        "quoteMessage": null,
+        "quoteSequence": 0,
+        "validUntil": null,
+        "sentAt": null,
+        "viewedAt": null,
+        "respondedAt": null,
+        "approvedAt": null,
+        "rejectedAt": null,
+        "expiredAt": null,
+        "convertedAt": null,
+        "archivedAt": null,
+        "expiryNotifiedAt": null,
+        "responseName": null,
+        "responseNote": null,
+        "createdBy": null,
+        "createdAt": "2026-12-01T17:00:00.000Z",
+        "updatedAt": "2026-12-01T17:00:00.000Z",
+        "enteredAt": null,
+        "enteredBy": null
+      },
+      "items": [
+        {
+          "productId": "fz-ramps_product_modular-aluminum-ramp",
+          "description": "Modular aluminum ramp",
+          "measurement": {
+            "linearFt": 23
+          },
+          "quantity": 1,
+          "unitPrice": 692146,
+          "laborPrice": 0,
+          "total": 692146,
+          "lowTotal": 647262,
+          "highTotal": 714588,
+          "priceOverridden": false,
+          "cost": 494390,
+          "recipe": "ramp_over_steps",
+          "inputs": {
+            "steps": 3,
+            "totalRiseIn": null,
+            "stepHeightIn": null
+          },
+          "derived": {
+            "basis": "assumed",
+            "exact": false,
+            "recipe": "ramp_over_steps",
+            "reasons": [
+              "Step height 7–8 in (estimated)"
+            ],
+            "assumption": "Based on an estimated step height of 7–8 in. Measure one step and enter it for a tighter estimate.",
+            "quantities": {
+              "low": {
+                "sqFt": 0,
+                "units": 1,
+                "rampFt": 21,
+                "landings": 0,
+                "linearFt": 21
+              },
+              "high": {
+                "sqFt": 0,
+                "units": 1,
+                "rampFt": 24,
+                "landings": 0,
+                "linearFt": 24
+              },
+              "point": {
+                "sqFt": 0,
+                "units": 1,
+                "rampFt": 23,
+                "landings": 0,
+                "linearFt": 23
+              }
+            },
+            "quoteBasis": "3 steps, 7.5 in each (estimated), 23 ft of ramp",
+            "explanation": [
+              "3 steps × 7–8 in each (estimated) = 21–24 in rise",
+              "ADA 1:12 slope (1 ft of ramp per inch of rise) → 21–24 ft of ramp"
+            ],
+            "resultPhrase": "That's about a 21–24 ft ramp.",
+            "inputsSummary": "3 steps"
+          },
+          "takeoffId": null,
+          "corrections": [],
+          "selectedOptions": {},
+          "optionSnapshot": [],
+          "sortOrder": 0,
+          "notes": null
+        },
+        {
+          "productId": "fz-ramps_product_threshold-ramp",
+          "description": "Threshold ramp",
+          "measurement": null,
+          "quantity": 2,
+          "unitPrice": 16480,
+          "laborPrice": 0,
+          "total": 32960,
+          "lowTotal": 32960,
+          "highTotal": 32960,
+          "priceOverridden": false,
+          "cost": 20600,
+          "recipe": "count",
+          "inputs": {
+            "count": 2
+          },
+          "derived": {
+            "basis": "exact",
+            "exact": true,
+            "recipe": "count",
+            "reasons": [],
+            "assumption": null,
+            "quantities": {
+              "low": {
+                "item": 1,
+                "sqFt": 0,
+                "units": 1,
+                "linearFt": 0
+              },
+              "high": {
+                "item": 1,
+                "sqFt": 0,
+                "units": 1,
+                "linearFt": 0
+              },
+              "point": {
+                "item": 1,
+                "sqFt": 0,
+                "units": 1,
+                "linearFt": 0
+              }
+            },
+            "quoteBasis": null,
+            "explanation": [
+              "2 doorways"
+            ],
+            "resultPhrase": null,
+            "inputsSummary": "2 doorways"
+          },
+          "takeoffId": null,
+          "corrections": [],
+          "selectedOptions": {},
+          "optionSnapshot": [],
+          "sortOrder": 1,
+          "notes": null
+        }
+      ]
+    },
+    "sendStatus": 200,
+    "sentEmailVars": {
+      "firstName": "Pat",
+      "customerName": "Pat Lee",
+      "customerEmail": "pat@example.test",
+      "customerPhone": "(555) 010-0142",
+      "address": "12 Elm St",
+      "notes": "Side door too.",
+      "businessName": "Frozen Wire Co",
+      "estimateNumber": "EST-2026-0001",
+      "rangeText": "$6,802 – $7,475",
+      "estimateLine": "Estimate: $6,802 – $7,475, plus 7.25% sales tax.",
+      "totalText": "$7,723.14, including $522.08 sales tax",
+      "lineSummary": "• Modular aluminum ramp: 3 steps, $6,473 – $7,146\n• Threshold ramp: 2 doorways, $330",
+      "assumptionLine": "Based on an estimated step height of 7–8 in. Reply with the height of one step (from the top of one step to the top of the next) for a tighter price.",
+      "rangeWhyLine": "",
+      "readingLine": "",
+      "correctionLine": "",
+      "photoLine": "",
+      "adminLine": "Open it in your estimates.",
+      "quoteUrl": "https://frozen.test/quote/TOKEN",
+      "quoteLine": "See the details and accept or decline it here, no account needed:\nhttps://frozen.test/quote/TOKEN",
+      "validUntilText": "December 31, 2026",
+      "sentDateText": "December 1, 2026",
+      "messageLine": "Thanks for asking.",
+      "nextStepLine": "We'll be in touch soon to schedule the work.",
+      "contactLine": "Questions? Call (555) 010-0199 or email office@frozen.test.",
+      "subjectTag": "Quote update",
+      "headline": "Quote EST-2026-0001 for Pat Lee has changed.",
+      "responseNoteLine": ""
+    },
+    "quote": {
+      "status": 200,
+      "body": {
+        "quote": {
+          "status": "open",
+          "version": 1,
+          "estimateId": "<uuid>",
+          "number": "EST-2026-0001",
+          "businessName": "Frozen Wire Co",
+          "contactEmail": "office@frozen.test",
+          "contactPhone": "(555) 010-0199",
+          "brandColor": null,
+          "currency": "USD",
+          "locale": "en-US",
+          "timeZone": "America/Denver",
+          "customerName": "Pat Lee",
+          "jobAddress": "12 Elm St",
+          "message": "Thanks for asking.",
+          "footer": null,
+          "sentAt": "2026-12-01T17:00:00.000Z",
+          "validUntil": "2026-12-31T17:00:00.000Z",
+          "respondedAt": null,
+          "responseName": null,
+          "lines": [
+            {
+              "description": "Modular aluminum ramp",
+              "details": [
+                "3 steps, 7.5 in each (estimated), 23 ft of ramp"
+              ],
+              "quantity": 1,
+              "total": 692146
+            },
+            {
+              "description": "Threshold ramp",
+              "details": [
+                "2 doorways"
+              ],
+              "quantity": 2,
+              "total": 32960
+            }
+          ],
+          "subtotal": 725106,
+          "discount": 5000,
+          "taxRateBp": 725,
+          "taxAmount": 52208,
+          "total": 772314,
+          "canRespond": true,
+          "logoUrl": null
+        }
+      }
+    }
+  }
+}

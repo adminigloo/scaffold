@@ -79,6 +79,7 @@ describe("the error table", () => {
         "invalid_measurement", "invalid_options", "invalid_supply_basis", "invalid_recipe_config", "invalid_price_range",
         "discount_exceeds_subtotal", "empty_estimate", "no_customer_email", "unpriced_lines", "photo_unavailable",
         "takeoff_unavailable", "item_unavailable", "option_unavailable", "option_value_unavailable", "component_unavailable",
+        "invalid_estimate_rules", // 0.10
       ].sort(),
     );
     expect(by(401)).toEqual(["unauthorized"]);
@@ -417,6 +418,9 @@ describe("admin: permissions", () => {
     ["POST", "keys", "estimator.settings.manage"],
     ["POST", "keys/k1", "estimator.settings.manage"],
     ["POST", "keys/k1/revoke", "estimator.settings.manage"],
+    // 0.10: the estimate rules.
+    ["GET", "estimate-rules", "estimator.view"],
+    ["POST", "estimate-rules", "estimator.pricebook.manage"],
   ];
 
   it("each route asks authorize for exactly the permission in the table; false is 403 and does nothing", async () => {

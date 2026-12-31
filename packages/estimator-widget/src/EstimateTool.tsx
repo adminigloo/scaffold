@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { calculateBodyFor, calculateKey, chosenOptionValueIds, type EstimateAnswers } from "./answers.js";
 import type { EstimatorPublicTransport } from "./client.js";
+import { DetailsSection } from "./details.js";
+import { Done } from "./done.js";
 import { cleanInputs, CustomerFields, RadioChips, Stepper } from "./fields.js";
 import {
   buildSubmitBody,
   EMPTY_DETAILS,
   firstInvalidField,
-  LIMITS,
   mapSubmitIssues,
   validateDetails,
   type DetailsErrors,
@@ -20,9 +21,7 @@ import {
   CheckIcon,
   ContactLinks,
   CrossIcon,
-  describedBy,
-  Field,
-  Honeypot,
+  headingTag,
   Notice,
   resolveAccent,
   Skeleton,
@@ -34,10 +33,12 @@ import {
 import { NOT_A_PHOTO, resizePhoto } from "./photo.js";
 import { estimateLinesFor, PriceCard, type PriceState } from "./price.js";
 import { usePublicTransport, wait } from "./transport.js";
+import { MultiItemFlow } from "./MultiItemFlow.js";
 import type {
   CalculateResponse,
   CustomerInputs,
   PublicConfig,
+  PublicEstimatePrice,
   PublicPrice,
   PublicProduct,
   SubmitItem,
@@ -107,6 +108,29 @@ export interface EstimateToolProps extends ChromeProps {
   config?: PublicConfig;
   /** With `config`: when to ask the server again. "mount" (default) at once, "idle" when the browser is idle, false never. */
   revalidate?: "mount" | "idle" | false;
+  /**
+   * 0.12 (estimator 0.10): several things priced together, one estimate.
+   * The customer picks every feature they need (a tier for each, in plain
+   * words, and its counts; "Not sure" on every question), answers the
+   * estimate's own questions (a custom design, how the software will be
+   * used, how many companies), and sees one price through
+   * `POST {base}/v1/calculate-estimate`: each line, the one-time price, the
+   * monthly lines and the starter's terms. Default false: today's flow,
+   * untouched. Needs a transport with `calculateEstimate`. Photos,
+   * `initialAnswers` and `initialPrice` belong to the single flow; with
+   * `productId` that product starts picked.
+   *
+   * A BUSINESS WITH ESTIMATE RULES (its config has `estimate`) always gets
+   * this flow, whatever `multiItem` says: its estimates are priced as a
+   * whole (the base, the minimum, the monthly lines), so pricing one line
+   * alone would show a price the saved lead doesn't keep. With `productId`
+   * and `lockProduct` it is that one product, priced as the whole estimate.
+   * A transport without `calculateEstimate` then says plainly that the page
+   * can't price here, instead of showing a line's price.
+   */
+  multiItem?: boolean;
+  /** 0.12, with `multiItem`: the estimate on the card, on mount and whenever it changes; null when none is shown. */
+  onEstimatePriceChange?: (price: PublicEstimatePrice | null) => void;
   /**
    * Answers the flow opens with (0.9), for the product they name (default:
    * the one it opens on, and `productId` is preselected from them): a
@@ -222,11 +246,7 @@ function phaseOf(configState: ConfigState, done: boolean): string {
   return done ? "done" : "ready";
 }
 
-type HeadingTag = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-/** `h{level}`, kept to h1–h6. */
-export function headingTag(level: number): HeadingTag {
-  return `h${Math.max(1, Math.min(6, Math.trunc(level) || 2))}` as HeadingTag;
-}
+export { headingTag };
 
 export function EstimateTool(props: EstimateToolProps) {
   const transport = usePublicTransport(props.transport, props.baseUrl, props.clientKey);
@@ -356,6 +376,11 @@ export function EstimateFlow(props: EstimateFlowProps) {
   const configState = props.configState ?? own.state;
   const reload = props.reload ?? own.reload;
   const config = configState.status === "ready" ? configState.config : null;
+  // Estimator 0.10: a business with estimate rules prices every estimate as
+  // a whole (`calculate-estimate`), so this flow never prices one line alone
+  // for it: the page shows what the saved lead keeps.
+  const composed = Boolean(config?.estimate);
+  const multi = props.multiItem === true || composed;
   const locale = props.locale ?? config?.locale ?? "en-US";
   const ids = useId();
   const mounted = useMounted();
@@ -499,7 +524,7 @@ export function EstimateFlow(props: EstimateFlowProps) {
 
   // ---- calculate: 300 ms after the last change, newest answer only ---------
   useEffect(() => {
-    if (!product || !product.isEstimatable || result || !body) return;
+    if (multi || !product || !product.isEstimatable || result || !body) return;
     // The page's own answer to the job the flow opened on (`initialPrice`):
     // used while the request is that same job, and spent by the first change
     // (kept until then, so an effect run twice in development still finds it).
@@ -812,7 +837,8 @@ export function EstimateFlow(props: EstimateFlowProps) {
   };
 
   // ---- the phase, for the root's data attribute ------------------------------
-  const phase = phaseOf(configState, result !== null);
+  const [multiDone, setMultiDone] = useState(false);
+  const phase = phaseOf(configState, multi ? multiDone : result !== null);
   const { onPhase } = props;
   useEffect(() => {
     onPhase?.(phase);
@@ -890,6 +916,27 @@ export function EstimateFlow(props: EstimateFlowProps) {
           </p>
         ) : null}
       </section>,
+    );
+  }
+
+  if (multi) {
+    return (
+      <MultiItemFlow
+        composed={composed}
+        config={config}
+        transport={transport}
+        locale={locale}
+        ids={ids}
+        level={level}
+        header={header}
+        presetId={presetId ?? null}
+        lockProduct={props.lockProduct === true}
+        bookHref={props.bookHref}
+        poweredBy={props.poweredBy}
+        onSubmitted={props.onSubmitted}
+        onEstimatePriceChange={props.onEstimatePriceChange}
+        onDone={setMultiDone}
+      />
     );
   }
 
@@ -1005,102 +1052,18 @@ export function EstimateFlow(props: EstimateFlowProps) {
       ) : null}
 
       {showDetails ? (
-        <section className="aiew-section" aria-labelledby={`${ids}-details`} data-aiew-details="">
-          <Section className="aiew-h3" id={`${ids}-details`}>
-            Your details
-          </Section>
-          <form className="aiew-form" noValidate onSubmit={(event) => void submit(event)} data-aiew-form="">
-            <Field id={fieldId("name")} label="Your name" error={detailErrors.name}>
-              <input
-                id={fieldId("name")}
-                name="name"
-                className="aiew-input"
-                type="text"
-                autoComplete="name"
-                maxLength={LIMITS.name}
-                required
-                value={details.name}
-                aria-invalid={detailErrors.name ? true : undefined}
-                aria-describedby={describedBy(fieldId("name"), false, detailErrors.name)}
-                onChange={(event) => updateDetail("name", event.target.value)}
-              />
-            </Field>
-            <p className="aiew-hint" id={`${ids}-reach`}>
-              An email or a phone number so we can reach you.
-            </p>
-            <div className="aiew-row2">
-              <Field id={fieldId("email")} label="Email" error={detailErrors.email}>
-                <input
-                  id={fieldId("email")}
-                  name="email"
-                  className="aiew-input"
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  maxLength={LIMITS.email}
-                  value={details.email}
-                  aria-invalid={detailErrors.email ? true : undefined}
-                  aria-describedby={[`${ids}-reach`, detailErrors.email ? `${fieldId("email")}-error` : null].filter(Boolean).join(" ")}
-                  onChange={(event) => updateDetail("email", event.target.value)}
-                />
-              </Field>
-              <Field id={fieldId("phone")} label="Phone" error={detailErrors.phone}>
-                <input
-                  id={fieldId("phone")}
-                  name="phone"
-                  className="aiew-input"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  maxLength={LIMITS.phone}
-                  value={details.phone}
-                  aria-invalid={detailErrors.phone ? true : undefined}
-                  aria-describedby={[`${ids}-reach`, detailErrors.phone ? `${fieldId("phone")}-error` : null].filter(Boolean).join(" ")}
-                  onChange={(event) => updateDetail("phone", event.target.value)}
-                />
-              </Field>
-            </div>
-            <Field id={fieldId("address")} label="Address of the job" optional hint="Street, city and ZIP code." error={detailErrors.address}>
-              <input
-                id={fieldId("address")}
-                name="address"
-                className="aiew-input"
-                type="text"
-                autoComplete="street-address"
-                maxLength={LIMITS.address}
-                value={details.address}
-                aria-invalid={detailErrors.address ? true : undefined}
-                aria-describedby={describedBy(fieldId("address"), true, detailErrors.address)}
-                onChange={(event) => updateDetail("address", event.target.value)}
-              />
-            </Field>
-            <Field id={fieldId("notes")} label="Anything else we should know?" optional hint="Access, timing, anything unusual." error={detailErrors.notes}>
-              <textarea
-                id={fieldId("notes")}
-                name="notes"
-                className="aiew-input"
-                rows={3}
-                maxLength={LIMITS.notes}
-                value={details.notes}
-                aria-invalid={detailErrors.notes ? true : undefined}
-                aria-describedby={describedBy(fieldId("notes"), true, detailErrors.notes)}
-                onChange={(event) => updateDetail("notes", event.target.value)}
-              />
-            </Field>
-            <Honeypot id={fieldId("website")} value={details.website} onChange={(value) => updateDetail("website", value)} />
-
-            {submitError ? <Notice tone="error">{submitError}</Notice> : null}
-
-            <button type="submit" className="aiew-btn aiew-btn-primary aiew-btn-block" disabled={submitting} aria-busy={submitting || undefined}>
-              {submitting ? "Sending…" : "Send me this estimate"}
-            </button>
-            <p className="aiew-hint">
-              {config.emailsEnabled
-                ? `We'll email you a copy, and ${config.businessName || "the business"} will be in touch.`
-                : `${config.businessName || "The business"} will be in touch.`}
-            </p>
-          </form>
-        </section>
+        <DetailsSection
+          ids={ids}
+          heading={Section}
+          values={details}
+          errors={detailErrors}
+          onChange={updateDetail}
+          onSubmit={(event) => void submit(event)}
+          submitError={submitError}
+          submitting={submitting}
+          emailsEnabled={config.emailsEnabled}
+          businessName={config.businessName}
+        />
       ) : null}
 
       {props.poweredBy ? <p className="aiew-powered">Powered by AdminIgloo</p> : null}
@@ -1229,91 +1192,5 @@ function ReadingCard({ reading, onChangeCount }: { reading: TakeoffReading; onCh
         </button>
       ) : null}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Saved
-// ---------------------------------------------------------------------------
-
-function Done({
-  result,
-  config,
-  locale,
-  price,
-  name,
-  photoCount,
-  bookHref,
-  headingRef,
-  level = 2,
-  onStartOver,
-  poweredBy,
-}: {
-  result: SubmitResponse;
-  config: PublicConfig;
-  locale: string;
-  price: PublicPrice | null;
-  name: string;
-  photoCount: number;
-  bookHref?: string;
-  headingRef: Ref<HTMLHeadingElement>;
-  /** The flow's title level: the saved message takes its place. */
-  level?: number;
-  onStartOver: () => void;
-  poweredBy?: boolean;
-}) {
-  const titleId = useId();
-  const Title = headingTag(level);
-  const Sub = headingTag(level + 1);
-  const first = firstName(name);
-  const business = config.businessName || "The business";
-  const range = formatRange(result.range.low, result.range.single ? result.range.low : result.range.high, result.currency, locale);
-  const next: ReactNode[] = [
-    `${business} looks over your estimate${photoCount > 0 ? ` and your photo${photoCount === 1 ? "" : "s"}` : ""}.`,
-    "They'll get in touch to confirm the price, usually once they've seen the job.",
-  ];
-  return (
-    <section className="aiew-done" aria-labelledby={titleId} data-aiew-done="">
-      <div className="aiew-done-head">
-        <span className="aiew-badge">
-          <CheckIcon />
-        </span>
-        <Title className="aiew-done-title" id={titleId} ref={headingRef} tabIndex={-1}>
-          {first ? `Thanks, ${first}.` : "Thanks."} Your estimate {result.estimateNumber} is saved.
-        </Title>
-      </div>
-      <p className="aiew-sub" data-aiew-emailed={result.emailed ? "yes" : "no"}>
-        {result.emailed ? "We've emailed you a copy." : `Keep this reference: ${result.estimateNumber}.`}
-      </p>
-      <div className="aiew-price" data-aiew-recap="">
-        <p className="aiew-price-label">Your estimate</p>
-        <p className="aiew-amount">{range}</p>
-        {price?.taxNote ? <p className="aiew-tax">{price.taxNote}</p> : null}
-      </div>
-      <div className="aiew-next">
-        <Sub className="aiew-h3">What happens next</Sub>
-        <ul className="aiew-list">
-          {next.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
-          {config.contactPhone || config.contactEmail ? (
-            <li>
-              Questions before then? <ContactLinks phone={config.contactPhone} email={config.contactEmail} />
-            </li>
-          ) : null}
-        </ul>
-      </div>
-      <div className="aiew-actions">
-        {bookHref && result.estimateId ? (
-          <a className="aiew-btn aiew-btn-primary" href={withParam(bookHref, "estimate", result.estimateId)} data-aiew-book="">
-            Book a visit to measure
-          </a>
-        ) : null}
-        <button type="button" className="aiew-btn aiew-btn-secondary" onClick={onStartOver}>
-          Start another estimate
-        </button>
-      </div>
-      {poweredBy ? <p className="aiew-powered">Powered by AdminIgloo</p> : null}
-    </section>
   );
 }

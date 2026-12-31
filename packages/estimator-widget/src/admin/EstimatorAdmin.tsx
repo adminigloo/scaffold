@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { EmbedKeys } from "./EmbedKeys.js";
 import { EstimateEditor } from "./EstimateEditor.js";
+import { EstimateRules } from "./EstimateRules.js";
 import { EstimatesQueue } from "./EstimatesQueue.js";
 import { EstimatorSettings } from "./EstimatorSettings.js";
 import { PriceBook } from "./PriceBook.js";
@@ -18,10 +19,15 @@ import { AdminNotices, AdminRoot, AdminShellProvider, shownNotices, useAdminTran
  * settings on their own admin routes).
  */
 
-export type EstimatorAdminSection = "estimates" | "pricebook" | "settings" | "keys";
+/** 0.12: `rules` (estimate rules, for software features) is offered only when named in `sections`. */
+export type EstimatorAdminSection = "estimates" | "pricebook" | "rules" | "settings" | "keys";
 
 export interface EstimatorAdminProps extends AdminChromeProps {
-  /** Which tabs, in this order. Default all four. */
+  /**
+   * Which tabs, in this order. Default the four every business has
+   * (estimates, price book, settings, website embed); a business that sells
+   * software features adds `"rules"` (0.12).
+   */
   sections?: EstimatorAdminSection[];
   initialSection?: EstimatorAdminSection;
   /** Links to an estimate's own page instead of opening it in place. */
@@ -31,7 +37,7 @@ export interface EstimatorAdminProps extends AdminChromeProps {
 }
 
 const ALL: EstimatorAdminSection[] = ["estimates", "pricebook", "settings", "keys"];
-const LABEL: Record<Exclude<EstimatorAdminSection, "estimates">, string> = { pricebook: "Price book", settings: "Settings", keys: "Website embed" };
+const LABEL: Record<Exclude<EstimatorAdminSection, "estimates">, string> = { pricebook: "Price book", rules: "Estimate rules", settings: "Settings", keys: "Website embed" };
 
 export function EstimatorAdmin(props: EstimatorAdminProps) {
   const transport = useAdminTransport(props.transport, props.baseUrl);
@@ -104,6 +110,8 @@ export function EstimatorAdmin(props: EstimatorAdminProps) {
               )
             ) : section === "pricebook" ? (
               <PriceBook {...child} />
+            ) : section === "rules" ? (
+              <EstimateRules {...child} />
             ) : section === "settings" ? (
               <EstimatorSettings {...child} />
             ) : (

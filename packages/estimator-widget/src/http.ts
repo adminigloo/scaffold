@@ -90,6 +90,13 @@ export const WIRE_ERROR_CODES: ReadonlySet<WireErrorCode> = new Set<WireErrorCod
   "quote_expired",
   "already_answered",
   "sample_already_loaded",
+  // 0.12: the codes the wire gained after this set was written (a 409
+  // `quote_changed` read as `bad_response` here, so the quote page never
+  // reloaded the new version over HTTP), and estimator 0.10's rules refusal.
+  "settings_incomplete",
+  "quote_changed",
+  "managed_externally",
+  "invalid_estimate_rules",
   "internal",
 ]);
 

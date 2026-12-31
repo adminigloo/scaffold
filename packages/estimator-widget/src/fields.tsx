@@ -20,8 +20,8 @@ import type { ChoiceField, CustomerField, CustomerInputs, NumberField, StepperFi
 
 // rangeMessage, inRange, cleanInputs and hasAnyInput live in inputs.ts (no
 // React, for the server-safe `./answers` entry, 0.9); re-exported here.
-export { cleanInputs, hasAnyInput, inRange, rangeMessage } from "./inputs.js";
-import { cleanInputs, inRange, rangeMessage } from "./inputs.js";
+export { cleanInputs, hasAnyInput, inRange, NOT_SURE, rangeMessage } from "./inputs.js";
+import { cleanInputs, inRange, NOT_SURE, rangeMessage } from "./inputs.js";
 
 /** Parse what was typed: "" → null; "7.5" / "7,5" → 7.5; anything else → NaN. */
 export function parseTyped(text: string): number | null {
@@ -61,6 +61,7 @@ export function RadioChips({
   label,
   disabled,
   data,
+  describedBy: describedById,
 }: {
   choices: readonly ChipChoice[];
   value: string | null;
@@ -69,6 +70,8 @@ export function RadioChips({
   label?: string;
   disabled?: boolean;
   data?: string;
+  /** 0.12: the id(s) of a hint or error the group is described by. */
+  describedBy?: string;
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const checkedIndex = choices.findIndex((c) => c.value === value);
@@ -90,7 +93,14 @@ export function RadioChips({
     onChange(choices[next]!.value);
   };
   return (
-    <div className="aiew-chips" role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : label} data-aiew-chips={data}>
+    <div
+      className="aiew-chips"
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      aria-label={labelledBy ? undefined : label}
+      aria-describedby={describedById}
+      data-aiew-chips={data}
+    >
       {choices.map((choice, i) => (
         <button
           key={choice.value}
@@ -346,6 +356,22 @@ export function CustomerFields({ fields, values, onChange, errors, readOnlyBadge
     const check = checks?.[field.key] ?? null;
     const described = [describedBy(id, Boolean(field.help), error), check ? `${id}-check` : null].filter(Boolean).join(" ") || undefined;
     if (field.kind === "choice") return <ChoiceInput key={field.key} id={id} field={field} values={values} onChange={onChange} disabled={disabled} />;
+    // Estimator 0.10: a count up to 1 is a yes/no question (Yes 1, No 0, and
+    // "Not sure" -1 where the business offers it), asked as chips.
+    if (field.kind === "stepper" && field.max === 1) {
+      return (
+        <YesNoInput
+          key={field.key}
+          id={id}
+          field={field}
+          value={values[field.key] ?? null}
+          onValue={(value) => set(field.key, value)}
+          optional={optional}
+          error={errors?.[field.key] ?? null}
+          disabled={disabled}
+        />
+      );
+    }
     return (
       <div
         key={field.key}
@@ -368,7 +394,36 @@ export function CustomerFields({ fields, values, onChange, errors, readOnlyBadge
           </span>
           {badge}
         </label>
-        {field.kind === "stepper" ? (
+        {field.kind === "stepper" && field.notSure ? (
+          // Estimator 0.10: the stepper and a "Not sure" toggle beside it. Not
+          // sure sends -1 and empties the number; a tap on − / + or a typed
+          // number answers it again.
+          <div className="aiew-stepper-row" data-aiew-not-sure-row={field.key}>
+            <Stepper
+              id={id}
+              label={field.label}
+              value={values[field.key] === NOT_SURE ? null : (values[field.key] ?? null)}
+              min={field.min}
+              max={field.max}
+              onValue={(value) => set(field.key, value)}
+              invalid={Boolean(error)}
+              describedById={described}
+              disabled={disabled}
+            />
+            <button
+              type="button"
+              className="aiew-chip aiew-not-sure"
+              aria-pressed={values[field.key] === NOT_SURE}
+              aria-label={`${field.notSure}: ${field.label}`}
+              disabled={disabled}
+              data-aiew-not-sure={field.key}
+              onClick={() => set(field.key, values[field.key] === NOT_SURE ? null : NOT_SURE)}
+            >
+              <CheckIcon className="aiew-chip-check" />
+              <span>{field.notSure}</span>
+            </button>
+          </div>
+        ) : field.kind === "stepper" ? (
           <Stepper
             id={id}
             label={field.label}
@@ -431,6 +486,67 @@ export function CustomerFields({ fields, values, onChange, errors, readOnlyBadge
             {secondary.map(render)}
           </div>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Estimator 0.10: a count that goes up to 1, asked as a yes/no question
+ * ("Should it read customers' photos?"). Yes sends 1, No sends 0 (shown only
+ * when 0 is allowed), "Not sure" sends -1 where the business offers it.
+ * Unanswered, nothing is sent and the server takes the least (No).
+ */
+function YesNoInput({
+  id,
+  field,
+  value,
+  onValue,
+  optional,
+  error,
+  disabled,
+}: {
+  id: string;
+  field: StepperField;
+  value: number | null;
+  onValue: (value: number | null) => void;
+  optional: boolean;
+  error: string | null;
+  disabled?: boolean;
+}) {
+  const choices: Array<{ value: string; label: string; n: number }> = [
+    { value: "yes", label: "Yes", n: 1 },
+    ...(field.min <= 0 ? [{ value: "no", label: "No", n: 0 }] : []),
+    ...(field.notSure ? [{ value: "not_sure", label: field.notSure, n: NOT_SURE }] : []),
+  ];
+  const chosen = choices.find((c) => c.n === value) ?? null;
+  return (
+    <div className="aiew-field" data-aiew-field={field.key} data-aiew-yes-no="">
+      <span className="aiew-label" id={`${id}-label`}>
+        <span>
+          {field.label} {optional ? <span className="aiew-optional">(optional)</span> : null}
+        </span>
+      </span>
+      <RadioChips
+        labelledBy={`${id}-label`}
+        describedBy={[field.help ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined}
+        choices={choices.map((c) => ({ value: c.value, label: c.label }))}
+        value={chosen?.value ?? null}
+        disabled={disabled}
+        onChange={(next) => {
+          const choice = choices.find((c) => c.value === next);
+          if (choice) onValue(choice.n);
+        }}
+      />
+      {field.help ? (
+        <span className="aiew-hint" id={`${id}-hint`}>
+          {field.help}
+        </span>
+      ) : null}
+      {error ? (
+        <span className="aiew-field-error" id={`${id}-error`}>
+          {error}
+        </span>
       ) : null}
     </div>
   );

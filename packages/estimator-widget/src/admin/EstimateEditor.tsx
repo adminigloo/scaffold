@@ -4,11 +4,21 @@ import { formatDate, formatDateTime, formatMoney, formatPercent, formatRange } f
 import type { ClientError, Result } from "../http.js";
 import { CameraIcon, ChevronIcon, copyText, CopyField, Dialog, Field, Loading, Notice, SparkIcon, useMounted } from "../parts.js";
 import { resizePhoto } from "../photo.js";
-import type { CustomerInputs } from "../types.js";
+import { COMPANY_BAND_CHOICES, companyBandLabel, includedChangesText, recurringTermText, USE_TYPE_CHOICES, useTypeLabel } from "../estimate-words.js";
+import type { CustomerCompanyBand, CustomerInputs, ModifierAnswer, UseType } from "../types.js";
 import type { EstimatorAdminTransport } from "./client.js";
 import { hrefFor } from "./EstimatesQueue.js";
 import { adminErrorText, bpToInput, centsToInput, nationalPhone, parseMoneyInput, parsePercentInput, SOURCE_LABEL, statusLabel } from "./helpers.js";
-import type { AdminProduct, EstimateAction, EstimateDetail, EstimateLineWire, EstimateMutationResponse, EstimatePhoto, LinkedInvoice } from "./types.js";
+import type {
+  AdminProduct,
+  EstimateAction,
+  EstimateDetail,
+  EstimateLineWire,
+  EstimateMutationResponse,
+  EstimatePhoto,
+  EstimateRulesWire,
+  LinkedInvoice,
+} from "./types.js";
 import { AdminFrame, Check, LoadError, Panel, ToastRegion, useAdminBasics, useAdminTransport, useAdminWords, useToasts, type AdminChromeProps } from "./ui.js";
 
 /**
@@ -25,6 +35,10 @@ import { AdminFrame, Check, LoadError, Panel, ToastRegion, useAdminBasics, useAd
  *              the customer finally said ("The customer changed: steps 3 → 4")
  *   totals     subtotal, discount, tax, total; what the customer was shown;
  *              cost and margin for those who may see them
+ *   terms      0.12 (estimator 0.10), on an estimate of software features:
+ *              its modifiers, minimum and monthly lines, how the software
+ *              will be used and by how many companies. Its modifier and
+ *              minimum lines are read-only; changing the terms re-prices it
  *   actions    send the quote (and say exactly what the customer gets),
  *              resend, revise, record a yes or a no, copy the link, archive,
  *              duplicate, make an invoice, book the visit
@@ -112,6 +126,7 @@ export function EstimateEditor(props: EstimateEditorProps) {
   const [invoice, setInvoice] = useState<LinkedInvoice | null>(null);
   const { toasts, push, dismiss } = useToasts();
   const [products, setProducts] = useState<Record<string, AdminProduct>>({});
+  const [rules, setRules] = useState<EstimateRulesWire | null>(null);
   const [catalog, setCatalog] = useState<AdminProduct[] | null>(null);
   const asked = useRef(new Set<string>());
 
@@ -127,6 +142,21 @@ export function EstimateEditor(props: EstimateEditorProps) {
       alive = false;
     };
   }, [transport, props.estimateId, reload]);
+
+  // 0.12: the estimate rules, asked once, only for an estimate of software
+  // features (or one made under the rules): an estimate of anything else
+  // never asks, and reads as it did.
+  const termsShown = estimate !== null && hasEstimateTerms(estimate);
+  useEffect(() => {
+    if (!termsShown || !transport.getEstimateRules) return;
+    let alive = true;
+    void transport.getEstimateRules().then((res) => {
+      if (alive && res.ok) setRules(res.data.rules);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [termsShown, transport]);
 
   // The products behind the lines, each asked once (their fields are what the line asks).
   const productIds = useMemo(() => [...new Set((estimate?.lines ?? []).map((l) => l.productId).filter((id): id is string => Boolean(id)))], [estimate]);
@@ -205,7 +235,8 @@ export function EstimateEditor(props: EstimateEditorProps) {
   const status = statusLabel(estimate);
   const id = estimate.id;
   const has = (action: EstimateAction) => actions.includes(action);
-  const sendBlock = !estimate.customerEmail ? "Add the customer's email address to send the quote." : estimate.lines.length === 0 ? "Add at least one line before sending." : null;
+  const workLines = estimate.lines.filter((l) => !l.kind);
+  const sendBlock = !estimate.customerEmail ? "Add the customer's email address to send the quote." : workLines.length === 0 ? "Add at least one line before sending." : null;
   const emailsOff = basics.status ? !basics.status.delivery.emails : false;
 
   const copyLink = async () => {
@@ -413,6 +444,8 @@ export function EstimateEditor(props: EstimateEditorProps) {
       </Panel>
 
       <TotalsPanel estimate={estimate} editable={editable} money={money} locale={locale} shownDiffers={shownDiffers} mutate={mutate} transport={transport} />
+
+      {termsShown ? <TermsPanel estimate={estimate} rules={rules} editable={editable} money={money} locale={locale} mutate={mutate} transport={transport} /> : null}
 
       {estimate.links.visits.length > 0 || linkedInvoice ? (
         <Panel id="linked" title="Linked">
@@ -795,6 +828,38 @@ function LineCard({
     timer.current = setTimeout(() => saveInputs(next), 500);
   };
 
+  // 0.12 (estimator 0.10): a modifier or minimum line is the estimate's, not
+  // the line's: it can't be edited or removed here (the server refuses with
+  // `not_changeable`); change the estimate's terms and it is re-priced.
+  if (line.kind) {
+    const ranged = line.lowTotal !== line.highTotal;
+    return (
+      <article className="aiew-line" data-aiew-line={line.id} data-aiew-line-kind={line.kind} aria-labelledby={`${ids}-title`}>
+        <div className="aiew-line-head">
+          <div className="aiew-stack-sm aiew-grow">
+            <h4 className="aiew-h3" id={`${ids}-title`}>
+              {n}. {line.description}
+            </h4>
+            <p className="aiew-muted">
+              {line.kind === "modifier"
+                ? `A share of the feature work${line.shownToCustomer === false ? ", spread over the features on everything the customer sees" : ""}.`
+                : "Brings the estimate up to its minimum."}{" "}
+              It changes with the estimate&apos;s terms below.
+            </p>
+          </div>
+          <span className="aiew-line-total" data-aiew-line-total="">
+            {money(line.total)}
+          </span>
+        </div>
+        {ranged ? (
+          <p className="aiew-why" data-aiew-shown="">
+            Range {money(line.lowTotal)} – {money(line.highTotal)}
+          </p>
+        ) : null}
+      </article>
+    );
+  }
+
   const reading = line.reading;
   const readingPhoto = reading ? photos.find((p) => p.takeoffId === reading.takeoffId) : undefined;
   const ranged = line.lowTotal !== line.highTotal;
@@ -809,6 +874,12 @@ function LineCard({
             {n}. {line.description}
           </h4>
           {line.inputsSummary ? <p className="aiew-muted">{line.inputsSummary}</p> : null}
+          {line.stage ? (
+            <p className="aiew-muted" data-aiew-line-stage={line.stage}>
+              {line.stage === "feature" ? "A feature" : line.stage === "addon" ? "An add-on" : "The project base"}
+              {line.hours ? ` · ${hoursText(line.hours)}` : ""}
+            </p>
+          ) : null}
         </div>
         <span className="aiew-line-total" data-aiew-line-total="">
           {money(line.total)}
@@ -1229,6 +1300,255 @@ function TotalsPanel({
           Cost {money(estimate.cost)}
           {estimate.marginBp !== null ? ` · Margin ${formatPercent(estimate.marginBp)}` : ""}
         </p>
+      ) : null}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Estimator 0.10: the estimate's terms (software features)
+// ---------------------------------------------------------------------------
+
+/** "10–26 h (typical 18 h)": a feature line's hours, for staff who may see costs. */
+export function hoursText(hours: { low: number; point: number; high: number }): string {
+  const n = (h: number) => String(Number.parseFloat(h.toFixed(2)));
+  return hours.low === hours.high ? `${n(hours.point)} h` : `${n(hours.low)}–${n(hours.high)} h (typical ${n(hours.point)} h)`;
+}
+
+/** Does this estimate carry 0.10's terms (made under estimate rules, or of software features)? */
+export function hasEstimateTerms(estimate: EstimateDetail): boolean {
+  return (
+    estimate.modifiers !== undefined ||
+    estimate.recurring !== undefined ||
+    estimate.minimumCents !== undefined ||
+    estimate.useType !== undefined ||
+    estimate.customerCompanyBand !== undefined ||
+    estimate.lines.some((line) => line.stage !== undefined || line.kind !== undefined)
+  );
+}
+
+type ModifierChoice = "no" | "yes" | "not_sure";
+
+function TermsPanel({
+  estimate,
+  rules,
+  editable,
+  money,
+  locale,
+  mutate,
+  transport,
+}: {
+  estimate: EstimateDetail;
+  rules: EstimateRulesWire | null;
+  editable: boolean;
+  money: (cents: number) => string;
+  locale: string;
+  mutate: Mutate;
+  transport: EstimatorAdminTransport;
+}) {
+  const ids = useId();
+  const save = (patch: Parameters<EstimatorAdminTransport["updateEstimate"]>[1], ok = "Saved. The estimate is re-priced.") =>
+    void mutate("terms", () => transport.updateEstimate(estimate.id, patch), ok);
+  const applied = estimate.modifiers ?? [];
+  // A "not sure" is priced from 0 at the low end; a rule that starts above 0 was answered "not sure".
+  const choiceOf = (id: string): ModifierChoice => {
+    const one = applied.find((m) => m.id === id);
+    if (!one) return "no";
+    const rule = rules?.modifiers.find((m) => m.id === id);
+    return one.lowBp === 0 && (rule ? rule.lowBp > 0 : one.pointBp > 0) ? "not_sure" : "yes";
+  };
+  const answersWith = (id: string, choice: ModifierChoice): ModifierAnswer[] => {
+    const keys = new Set([...(rules?.modifiers ?? []).map((m) => m.id), ...applied.map((m) => m.id)]);
+    const out: ModifierAnswer[] = [];
+    for (const key of keys) {
+      const value = key === id ? choice : choiceOf(key);
+      if (value !== "no") out.push({ id: key, answer: value });
+    }
+    return out;
+  };
+  const modifiers = rules ? rules.modifiers : applied.map((m) => ({ id: m.id, label: m.label, lowBp: m.lowBp, pointBp: m.pointBp, highBp: m.highBp, shownToCustomer: m.shownToCustomer, public: false, question: m.label }));
+  const recurring = estimate.recurring ?? [];
+  const recurringBody = (next: Array<{ ruleId: string; units?: number }>) => save({ recurring: next });
+  const current = recurring.map((r) => ({ ruleId: r.ruleId, ...(r.kind === "per_unit_monthly" ? { units: r.units ?? 1 } : {}) }));
+  const addable = (rules?.recurring ?? []).filter((r) => !recurring.some((line) => line.ruleId === r.id));
+  const [adding, setAdding] = useState("");
+  const [minimum, setMinimum] = useState(centsToInput(estimate.minimumCents ?? null));
+  useEffect(() => setMinimum(centsToInput(estimate.minimumCents ?? null)), [estimate.minimumCents]);
+
+  return (
+    <Panel id="terms" title="Estimate terms" hint="Modifiers, the minimum and the monthly lines. A change re-prices the estimate.">
+      <div className="aiew-grid2">
+        <Field id={`${ids}-use`} label="How the software will be used">
+          <select
+            id={`${ids}-use`}
+            className="aiew-input"
+            disabled={!editable}
+            value={estimate.useType ?? ""}
+            onChange={(e) => save({ useType: (e.target.value || null) as UseType | null }, "Saved.")}
+          >
+            <option value="">Not asked</option>
+            {USE_TYPE_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id={`${ids}-band`} label="How many companies will use it">
+          <select
+            id={`${ids}-band`}
+            className="aiew-input"
+            disabled={!editable}
+            value={estimate.customerCompanyBand ?? ""}
+            onChange={(e) => save({ customerCompanyBand: (e.target.value || null) as CustomerCompanyBand | null }, "Saved.")}
+          >
+            <option value="">Not asked</option>
+            {COMPANY_BAND_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      {estimate.licensedOnTheCall ? (
+        <Notice tone="info" data="licensed">
+          {useTypeLabel(estimate.useType) ?? "This use"}: licensing is agreed on the call. The labor shown is unchanged.
+          {estimate.customerCompanyBand ? ` Companies: ${companyBandLabel(estimate.customerCompanyBand)}.` : ""}
+        </Notice>
+      ) : null}
+
+      {modifiers.length > 0 ? (
+        <div className="aiew-stack-sm" data-aiew-terms-modifiers="">
+          <strong>Modifiers</strong>
+          <div className="aiew-grid2">
+            {modifiers.map((m) => (
+              <Field
+                key={m.id}
+                id={`${ids}-mod-${m.id}`}
+                label={`${m.label} (${m.lowBp === m.highBp ? formatPercent(m.lowBp) : `${formatPercent(m.lowBp)}–${formatPercent(m.highBp)}`})`}
+              >
+                <select
+                  id={`${ids}-mod-${m.id}`}
+                  className="aiew-input"
+                  disabled={!editable}
+                  value={choiceOf(m.id)}
+                  onChange={(e) => save({ modifiers: answersWith(m.id, e.target.value as ModifierChoice) })}
+                >
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="not_sure">Not sure</option>
+                </select>
+              </Field>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="aiew-inline" data-aiew-terms-minimum="">
+        <label className="aiew-label" htmlFor={`${ids}-min`}>
+          Minimum ($)
+        </label>
+        <input
+          id={`${ids}-min`}
+          className="aiew-input aiew-number"
+          inputMode="decimal"
+          disabled={!editable}
+          placeholder="None"
+          value={minimum}
+          onChange={(event) => setMinimum(event.target.value)}
+          onBlur={() => {
+            const cents = parseMoneyInput(minimum);
+            if (cents !== null && Number.isNaN(cents)) return;
+            if (cents !== (estimate.minimumCents ?? null)) save({ minimumCents: cents });
+          }}
+        />
+        <span className="aiew-hint">Empty: no minimum on this estimate.</span>
+      </div>
+
+      <div className="aiew-stack-sm" data-aiew-terms-monthly="">
+        <strong>Monthly lines</strong>
+        {recurring.length === 0 ? <p className="aiew-muted">None.</p> : null}
+        {recurring.map((line, i) => {
+          const included = includedChangesText(line.includedChangeHours);
+          return (
+            <div key={`${i}:${line.ruleId}`} className="aiew-sub-box" data-aiew-term-line={line.ruleId}>
+              <div className="aiew-row">
+                <strong className="aiew-grow">{line.label}</strong>
+                <span data-aiew-term-amount="">
+                  {money(line.monthly)} a month
+                  {line.monthlyLow !== line.monthlyHigh ? ` (${money(line.monthlyLow)} – ${money(line.monthlyHigh)})` : ""}
+                </span>
+              </div>
+              <p className="aiew-hint">
+                {[included, recurringTermText(line, { currency: estimate.currency, locale })].filter(Boolean).join(". ")}
+              </p>
+              {line.kind === "per_unit_monthly" ? (
+                <div className="aiew-inline">
+                  <label className="aiew-label" htmlFor={`${ids}-units-${i}`}>
+                    How many {line.unit?.many ?? "units"}
+                  </label>
+                  <Stepper
+                    id={`${ids}-units-${i}`}
+                    label={`How many ${line.unit?.many ?? "units"}`}
+                    value={line.units ?? 1}
+                    min={1}
+                    max={10_000}
+                    disabled={!editable}
+                    onValue={(units) => {
+                      if (units && units !== line.units) recurringBody(current.map((c, n) => (n === i ? { ruleId: c.ruleId, units } : c)));
+                    }}
+                  />
+                </div>
+              ) : null}
+              {editable ? (
+                <button type="button" className="aiew-btn aiew-btn-secondary aiew-btn-sm" style={{ justifySelf: "start" }} onClick={() => recurringBody(current.filter((_, n) => n !== i))}>
+                  Remove {line.label}
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+        {editable && addable.length > 0 ? (
+          <div className="aiew-inline">
+            <label className="aiew-label" htmlFor={`${ids}-add-monthly`}>
+              Add a monthly line
+            </label>
+            <select id={`${ids}-add-monthly`} className="aiew-input" value={adding} onChange={(e) => setAdding(e.target.value)}>
+              <option value="">Pick one…</option>
+              {addable.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="aiew-btn aiew-btn-secondary aiew-btn-sm"
+              disabled={!adding}
+              onClick={() => {
+                const rule = addable.find((r) => r.id === adding);
+                if (!rule) return;
+                setAdding("");
+                recurringBody([...current, { ruleId: rule.id, ...(rule.kind === "per_unit_monthly" ? { units: 1 } : {}) }]);
+              }}
+            >
+              Add
+            </button>
+          </div>
+        ) : null}
+        {estimate.monthly ? (
+          <p data-aiew-terms-monthly-total="">
+            Monthly total {money(estimate.monthly.point)}
+            {estimate.monthly.low !== estimate.monthly.high ? ` (range ${money(estimate.monthly.low)} – ${money(estimate.monthly.high)})` : ""}
+          </p>
+        ) : null}
+      </div>
+      {estimate.starter ? (
+        <div className="aiew-sub-box" data-aiew-terms-starter="">
+          <strong>Starter terms on the quote</strong>
+          <p>{estimate.starter}</p>
+        </div>
       ) : null}
     </Panel>
   );

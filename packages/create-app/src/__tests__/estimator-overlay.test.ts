@@ -329,7 +329,8 @@ describe("the glue, by what else is installed", () => {
     const convert = services.slice(services.indexOf("export const convertEstimateToInvoice"));
     expect(convert).toContain("await getEstimate(db, tenantId, estimateId)");
     expect(convert).toContain("db.transaction(async (tx) =>");
-    expect(convert).toContain("invoiceInputFromEstimate(found.estimate, found.items)");
+    // Estimator 0.10: the lines the customer accepted (a hidden modifier spread over the features).
+    expect(convert).toContain("invoiceInputFromEstimate(found.estimate, customerLinesOf(found.items))");
     // Created, THEN claimed, both on `tx`: a failed claim rolls the invoice back.
     expect(convert.indexOf("createInvoice(")).toBeLessThan(convert.indexOf("markEstimateConverted(tx, tenantId, estimateId)"));
     expect(convert).toContain('throw new EstimatorInputError("transition_not_allowed"');
@@ -378,8 +379,8 @@ describe("answers, packages and the CLI", () => {
     // The release lines: estimator 0.8 (visitor keys under a daily salt, publicConfigFor, the photo log),
     // estimator-widget 0.10 (0.9: ready from a passed-in config, headingLevel; 0.10: the estimate sheet).
     // 0.9 / 0.11: instant estimates start off for a new business, and the widget's first run says so.
-    expect(versionRangeFor("@adminigloo/estimator")).toMatch(/^\^0\.9\.\d+$/);
-    expect(versionRangeFor("@adminigloo/estimator-widget")).toMatch(/^\^0\.11\.\d+$/);
+    expect(versionRangeFor("@adminigloo/estimator")).toMatch(/^\^0\.10\.\d+$/);
+    expect(versionRangeFor("@adminigloo/estimator-widget")).toMatch(/^\^0\.12\.\d+$/);
   });
 
   it("brings comms, storage and email with the estimator unless each is declined", async () => {

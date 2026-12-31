@@ -10,4 +10,4 @@
  * is built WITHOUT the banner and imports no React.
  */
 export { calculateBodyFor, calculateKey, chosenOptionValueIds, defaultOptionValueIds, priceOf, type EstimateAnswers } from "./answers.js";
-export { cleanInputs, inRange } from "./inputs.js";
+export { cleanInputs, inRange, NOT_SURE } from "./inputs.js";

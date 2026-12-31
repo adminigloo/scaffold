@@ -11,6 +11,8 @@ import {
   bpToInput,
   centsToInput,
   configFor,
+  featureConfigProblem,
+  hasNaN,
   milliToInput,
   parseMilliInput,
   parseMoneyInput,
@@ -28,7 +30,11 @@ import type {
   PreviewResponse,
   ProductDraft,
   ProductInput,
+  FeatureHours,
   RecipeConfig,
+  SoftwareFeatureCount,
+  SoftwareFeatureRecipeConfig,
+  SoftwareFeatureTier,
   SupplyWire,
 } from "./types.js";
 import { Check, errorSummary, Outcome, Panel, Switch } from "./ui.js";
@@ -169,8 +175,12 @@ export function formProblem(form: ProductForm): string | null {
     form.pricePerLinearFt,
     form.laborCost,
   ];
-  if (numbers.some(bad) || Object.values(form.recipeConfig as unknown as Record<string, unknown>).some((v) => typeof v === "number" && Number.isNaN(v))) {
+  if (numbers.some(bad) || hasNaN(form.recipeConfig)) {
     return "Some numbers aren't numbers yet. Check the fields marked.";
+  }
+  if (form.recipe === "software_feature") {
+    const featureProblem = featureConfigProblem(form.recipeConfig as SoftwareFeatureRecipeConfig);
+    if (featureProblem) return featureProblem;
   }
   if (form.pricingBasis === "margin" && (form.marginBp ?? 0) > 9500) return "A target margin can be at most 95%.";
   if (form.rangeMode === "percent" && (form.estimateLowBp ?? 0) > (form.estimateHighBp ?? 0)) return "The low end of the band can't be above the high end.";
@@ -203,7 +213,7 @@ export function productInputFromForm(form: ProductForm): ProductInput {
     isEstimatable: form.isEstimatable,
     recipe: form.recipe,
     recipeConfig: form.recipeConfig,
-    allowMultiple: form.recipe === "count" ? false : form.allowMultiple,
+    allowMultiple: form.recipe === "count" || form.recipe === "software_feature" ? false : form.allowMultiple,
     multipleLabel: form.multipleLabel.trim() || null,
     maxQuantity: form.maxQuantity ?? 10,
     laborHoursPerUnitMilli: form.laborHoursPerUnitMilli ?? 0,
@@ -517,7 +527,7 @@ export function ProductEditor(props: ProductEditorProps) {
               </Notice>
             ) : null}
             <RecipeSettings ids={ids} recipe={form.recipe} config={form.recipeConfig} onChange={setConfig} />
-            {form.recipe !== "count" ? (
+            {form.recipe !== "count" && form.recipe !== "software_feature" ? (
               <div className="aiew-sub-box">
                 <Switch
                   checked={form.allowMultiple}
@@ -554,9 +564,18 @@ export function ProductEditor(props: ProductEditorProps) {
           )}
 
           <Panel id="labor" title="Labor">
+            {form.recipe === "software_feature" ? (
+              <p className="aiew-hint" data-aiew-feature-labor="">
+                The hours come from the tiers and counts above; each one is priced at the hourly rate.
+              </p>
+            ) : null}
             <div className="aiew-grid3">
-              <NumField id={`${ids}-hours`} label={`Hours per ${perPrimaryLabel(info)}`} kind="milli" value={form.laborHoursPerUnitMilli} onValue={(v) => set("laborHoursPerUnitMilli", v)} />
-              <NumField id={`${ids}-setup`} label="Setup hours (once per job)" kind="milli" hint="Loading, travel, setting up." value={form.laborSetupHoursMilli} onValue={(v) => set("laborSetupHoursMilli", v)} />
+              {form.recipe === "software_feature" ? null : (
+                <>
+                  <NumField id={`${ids}-hours`} label={`Hours per ${perPrimaryLabel(info)}`} kind="milli" value={form.laborHoursPerUnitMilli} onValue={(v) => set("laborHoursPerUnitMilli", v)} />
+                  <NumField id={`${ids}-setup`} label="Setup hours (once per job)" kind="milli" hint="Loading, travel, setting up." value={form.laborSetupHoursMilli} onValue={(v) => set("laborSetupHoursMilli", v)} />
+                </>
+              )}
               {costsHidden ? null : (
                 <NumField id={`${ids}-rate`} label="Hourly rate ($)" kind="money" optional hint={rateHint} value={form.laborRateCents} onValue={(v) => set("laborRateCents", v)} />
               )}
@@ -799,6 +818,10 @@ function RecipeSettings({ ids, recipe, config, onChange }: { ids: string; recipe
     </div>
   );
 
+  if (recipe === "software_feature") {
+    return <FeatureSettings ids={ids} config={config as SoftwareFeatureRecipeConfig} onChange={onChange} nounFields={nounFields("resultNoun", "Call it a")} />;
+  }
+
   if (recipe === "ramp_over_steps") {
     const h = (c.stepHeightIn as { typical: number; low: number; high: number } | undefined) ?? { typical: 7.5, low: 7, high: 8 };
     return (
@@ -930,6 +953,272 @@ function RecipeSettings({ ids, recipe, config, onChange }: { ids: string; recipe
         />
         <TextField id={`${ids}-cpt`} label="Photo tip" optional value={text("photoTip")} maxLength={120} onChange={(v) => onChange({ photoTip: nullable(v) })} />
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// A software feature's settings (estimator 0.10)
+// ---------------------------------------------------------------------------
+
+const BAND_DEFAULT: FeatureHours = { low: 0, point: 0, high: 0 };
+
+/** Three hour fields side by side: low, typical (what the line is saved at), high. */
+function HoursFields({ id, label, hours, onHours }: { id: string; label: string; hours: FeatureHours; onHours: (hours: FeatureHours) => void }) {
+  const cell = (end: keyof FeatureHours, name: string) => {
+    const value = hours[end];
+    const error = bad(value) ? "Enter a number." : null;
+    return (
+      <Field id={`${id}-${end}`} label={name} error={error}>
+        <NumText id={`${id}-${end}`} kind="plain" value={value} error={error} onValue={(v) => onHours({ ...hours, [end]: v ?? 0 })} />
+      </Field>
+    );
+  };
+  return (
+    <fieldset className="aiew-stack-sm" data-aiew-hours={id}>
+      <legend className="aiew-label">{label}</legend>
+      <div className="aiew-grid3">
+        {cell("low", "Low")}
+        {cell("point", "Typical")}
+        {cell("high", "High")}
+      </div>
+    </fieldset>
+  );
+}
+
+/** The next free key like `tier_3`. */
+function freshKey(prefix: string, taken: readonly string[]): string {
+  for (let n = taken.length + 1; ; n += 1) if (!taken.includes(`${prefix}_${n}`)) return `${prefix}_${n}`;
+}
+
+/**
+ * A software feature's tiers ("Stock: switched on as built", "Tailored: your
+ * labels, settings and roles", "Extended: new screens or logic"), its
+ * counts, "not sure", where it sits in an estimate, and its name. Hours are
+ * the owner's; the customer reads only the tier's words and a price.
+ */
+function FeatureSettings({
+  ids,
+  config,
+  onChange,
+  nounFields,
+}: {
+  ids: string;
+  config: SoftwareFeatureRecipeConfig;
+  onChange: (patch: Record<string, unknown>) => void;
+  nounFields: ReactNode;
+}) {
+  const tiers = Array.isArray(config.tiers) ? config.tiers : [];
+  const counts = Array.isArray(config.counts) ? config.counts : [];
+  const widen = config.notSureWidenBp ?? { low: 8000, high: 13000 };
+  const setTier = (i: number, patch: Partial<SoftwareFeatureTier>) => onChange({ tiers: tiers.map((t, n) => (n === i ? { ...t, ...patch } : t)) });
+  const setCount = (i: number, patch: Partial<SoftwareFeatureCount>) => onChange({ counts: counts.map((t, n) => (n === i ? { ...t, ...patch } : t)) });
+  const priced = tiers.filter((t) => t.hours !== "on_call");
+  return (
+    <div className="aiew-stack" data-aiew-recipe-settings="software_feature">
+      <p className="aiew-hint">Customers see your words and a price, never hours.</p>
+
+      <div className="aiew-sub-box" data-aiew-tiers="">
+        <strong>How far it goes</strong>
+        <TextField id={`${ids}-tl`} label="The question" value={config.tierLabel ?? ""} maxLength={120} onChange={(v) => onChange({ tierLabel: v })} />
+        <TextField id={`${ids}-th`} label="Its help" optional value={config.tierHelp ?? ""} onChange={(v) => onChange({ tierHelp: v.trim() ? v : null })} />
+        <p className="aiew-hint">Each tier is a choice the customer reads, with your hours behind it. Leave out a tier you don&apos;t offer. With no tiers, the feature is its counts alone (an add-on).</p>
+        {tiers.map((tier, i) => {
+          const onCall = tier.hours === "on_call";
+          return (
+            <fieldset key={i} className="aiew-sub-box" data-aiew-tier={i}>
+              <legend className="aiew-label">Tier {i + 1}</legend>
+              <div className="aiew-grid2">
+                <TextField id={`${ids}-tier-${i}-label`} label="What the customer reads" value={tier.label} maxLength={120} onChange={(v) => setTier(i, { label: v })} />
+                <TextField
+                  id={`${ids}-tier-${i}-key`}
+                  label="Key"
+                  hint="Lowercase letters, digits and _. A starter names its tiers by key."
+                  value={tier.key}
+                  maxLength={40}
+                  onChange={(v) => setTier(i, { key: v.trim() })}
+                />
+              </div>
+              <Check checked={onCall} onChange={(v) => setTier(i, { hours: v ? "on_call" : { ...BAND_DEFAULT } })} label="Priced on the call (no instant price)" />
+              {onCall ? null : (
+                <HoursFields id={`${ids}-tier-${i}-hours`} label="Hours" hours={tier.hours as FeatureHours} onHours={(hours) => setTier(i, { hours })} />
+              )}
+              <button
+                type="button"
+                className="aiew-btn aiew-btn-secondary aiew-btn-sm"
+                style={{ justifySelf: "start" }}
+                onClick={() =>
+                  onChange({
+                    tiers: tiers.filter((_, n) => n !== i),
+                    ...(config.notSureTier === tier.key ? { notSureTier: null } : {}),
+                  })
+                }
+              >
+                Remove tier {i + 1}
+              </button>
+            </fieldset>
+          );
+        })}
+        {tiers.length < 8 ? (
+          <button
+            type="button"
+            className="aiew-btn aiew-btn-secondary aiew-btn-sm"
+            style={{ justifySelf: "start" }}
+            onClick={() => onChange({ tiers: [...tiers, { key: freshKey("tier", tiers.map((t) => t.key)), label: "", hours: { ...BAND_DEFAULT } }] })}
+          >
+            Add a tier
+          </button>
+        ) : null}
+        {priced.length > 0 ? (
+          <Field id={`${ids}-nst`} label="When the customer isn't sure how far it goes" hint="Their price is this tier's, with a wider range.">
+            <select
+              id={`${ids}-nst`}
+              className="aiew-input"
+              value={config.notSureTier ?? ""}
+              aria-describedby={`${ids}-nst-hint`}
+              onChange={(e) => onChange({ notSureTier: e.target.value || null })}
+            >
+              <option value="">Don&apos;t offer &ldquo;Not sure&rdquo;</option>
+              {priced.map((tier) => (
+                <option key={tier.key} value={tier.key}>
+                  Price it as {tier.label || tier.key}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
+      </div>
+
+      <div className="aiew-sub-box" data-aiew-counts="">
+        <strong>Counts</strong>
+        <p className="aiew-hint">Questions with a number for an answer: how many integrations, roles or data sources. A count that goes up to 1 is asked as yes or no.</p>
+        {counts.map((count, i) => (
+          <fieldset key={i} className="aiew-sub-box" data-aiew-count={i}>
+            <legend className="aiew-label">Count {i + 1}</legend>
+            <TextField id={`${ids}-count-${i}-label`} label="The question" value={count.label} maxLength={120} onChange={(v) => setCount(i, { label: v })} />
+            <TextField id={`${ids}-count-${i}-help`} label="Its help" optional value={count.help ?? ""} onChange={(v) => setCount(i, { help: v.trim() ? v : null })} />
+            <div className="aiew-grid3">
+              <TextField
+                id={`${ids}-count-${i}-key`}
+                label="Key"
+                hint="Lowercase letters, digits and _."
+                value={count.key}
+                maxLength={40}
+                onChange={(v) => setCount(i, { key: v.trim() })}
+              />
+              <TextField
+                id={`${ids}-count-${i}-one`}
+                label="Called (one)"
+                optional
+                value={count.noun?.one ?? ""}
+                maxLength={40}
+                onChange={(v) => setCount(i, { noun: v.trim() || count.noun?.many ? { one: v, many: count.noun?.many ?? "" } : null })}
+              />
+              <TextField
+                id={`${ids}-count-${i}-many`}
+                label="Called (more than one)"
+                optional
+                value={count.noun?.many ?? ""}
+                maxLength={40}
+                onChange={(v) => setCount(i, { noun: v.trim() || count.noun?.one ? { one: count.noun?.one ?? "", many: v } : null })}
+              />
+            </div>
+            <Field id={`${ids}-count-${i}-mode`} label="How it adds up">
+              <select
+                id={`${ids}-count-${i}-mode`}
+                className="aiew-input"
+                value={count.mode}
+                onChange={(e) => {
+                  const mode = e.target.value === "per" ? "per" : "extra";
+                  setCount(i, { mode, hoursEach: mode === "extra" ? (count.hoursEach ?? { ...BAND_DEFAULT }) : null });
+                }}
+              >
+                <option value="extra">Each one above what&apos;s included adds hours</option>
+                <option value="per">Each one repeats the tier&apos;s hours</option>
+              </select>
+            </Field>
+            {count.mode === "extra" ? (
+              <HoursFields id={`${ids}-count-${i}-each`} label="Hours for each one" hours={count.hoursEach ?? BAND_DEFAULT} onHours={(hoursEach) => setCount(i, { hoursEach })} />
+            ) : null}
+            <div className="aiew-grid3">
+              <NumField id={`${ids}-count-${i}-free`} label="Included" kind="plain" hint="How many come with it at no extra." value={count.free} onValue={(v) => setCount(i, { free: v ?? 0 })} />
+              <NumField id={`${ids}-count-${i}-min`} label="Fewest" kind="plain" value={count.min} onValue={(v) => setCount(i, { min: v ?? 0 })} />
+              <NumField id={`${ids}-count-${i}-max`} label="Most" kind="plain" hint="1 makes it a yes or no question." value={count.max} onValue={(v) => setCount(i, { max: v ?? 1 })} />
+            </div>
+            <Check
+              checked={count.notSure !== null && count.notSure !== undefined}
+              onChange={(v) => setCount(i, { notSure: v ? { low: count.min, typical: Math.min(count.max, Math.max(count.min, 1)), high: count.max === 1 ? 1 : Math.min(count.max, Math.max(count.min, 1) + 1) } : null })}
+              label="Offer “Not sure”"
+            />
+            {count.notSure ? (
+              <fieldset className="aiew-stack-sm">
+                <legend className="aiew-label">A &ldquo;Not sure&rdquo; is priced as</legend>
+                <div className="aiew-grid3">
+                  {(["low", "typical", "high"] as const).map((end) => (
+                    <NumField
+                      key={end}
+                      id={`${ids}-count-${i}-ns-${end}`}
+                      label={end === "low" ? "Low" : end === "typical" ? "Typical" : "High"}
+                      kind="plain"
+                      value={count.notSure![end]}
+                      onValue={(v) => setCount(i, { notSure: { ...count.notSure!, [end]: v ?? 0 } })}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+            <button type="button" className="aiew-btn aiew-btn-secondary aiew-btn-sm" style={{ justifySelf: "start" }} onClick={() => onChange({ counts: counts.filter((_, n) => n !== i) })}>
+              Remove count {i + 1}
+            </button>
+          </fieldset>
+        ))}
+        {counts.length < 8 ? (
+          <button
+            type="button"
+            className="aiew-btn aiew-btn-secondary aiew-btn-sm"
+            style={{ justifySelf: "start" }}
+            onClick={() =>
+              onChange({
+                counts: [
+                  ...counts,
+                  { key: freshKey("count", counts.map((c) => c.key)), label: "", help: null, noun: null, mode: "extra", hoursEach: { ...BAND_DEFAULT }, free: 0, min: 0, max: 10, notSure: null },
+                ],
+              })
+            }
+          >
+            Add a count
+          </button>
+        ) : null}
+      </div>
+
+      <div className="aiew-grid2">
+        <NumField
+          id={`${ids}-wlo`}
+          label="“Not sure” low end (% of the hours)"
+          kind="percent"
+          hint="80 means the low end drops to 80%."
+          value={widen.low}
+          onValue={(v) => onChange({ notSureWidenBp: { ...widen, low: v ?? 0 } })}
+        />
+        <NumField
+          id={`${ids}-whi`}
+          label="“Not sure” high end (% of the hours)"
+          kind="percent"
+          hint="130 means the high end rises to 130%."
+          value={widen.high}
+          onValue={(v) => onChange({ notSureWidenBp: { ...widen, high: v ?? 0 } })}
+        />
+      </div>
+
+      <Field id={`${ids}-stage`} label="In an estimate it is" hint="Modifiers, like a custom design, apply to features only.">
+        <select id={`${ids}-stage`} className="aiew-input" value={config.stage ?? "feature"} aria-describedby={`${ids}-stage-hint`} onChange={(e) => onChange({ stage: e.target.value })}>
+          <option value="feature">A feature</option>
+          <option value="addon">An add-on</option>
+          <option value="base">The project base</option>
+        </select>
+      </Field>
+      <Check checked={config.replacesBase === true} onChange={(v) => onChange({ replacesBase: v })} label="It brings its own base, so the estimate's base product isn't added" />
+      {nounFields}
     </div>
   );
 }

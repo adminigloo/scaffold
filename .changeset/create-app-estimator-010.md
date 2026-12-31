@@ -1,0 +1,5 @@
+---
+"@adminigloo/create-app": minor
+---
+
+New projects install `@adminigloo/estimator` 0.10 and `@adminigloo/estimator-widget` 0.12 (software features, estimate rules, several features priced together, monthly lines on the quote). An invoice made from an accepted quote bills the lines the customer accepted, `invoiceInputFromEstimate(found.estimate, customerLinesOf(found.items))`: a modifier the customer wasn't shown is spread over the features, so the invoice matches the quote to the cent. For every estimate without estimate rules, `customerLinesOf` returns its lines as they are, so its invoice is unchanged. An existing project runs estimator 0.10's `upgrade-0.10-sql` before installing it. A company's public page never shows a feature "from" a price below the business's estimate minimum: with estimate rules, each service reads "Builds from $X" (the smallest build with it, estimator 0.10's `startingPrices` `basis: "build"`), and the base product and the add-ons aren't listed as services; every other business still reads "From $X" (`CompanyService.fromLabel`).

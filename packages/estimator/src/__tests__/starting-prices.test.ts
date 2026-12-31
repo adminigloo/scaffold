@@ -1,10 +1,27 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listProducts, updateProduct } from "../catalog.js";
 import { priceProduct } from "../price-product.js";
-import { loadSampleCatalog } from "../sample.js";
+import { catalogIds, loadCatalog, loadSampleCatalog } from "../sample.js";
 import { getEstimatorSettings, updateEstimatorSettings } from "../settings.js";
 import { startingPrices } from "../starting-prices.js";
 import { createTestDb, type TestDb } from "./pglite.js";
+import {
+  BASE,
+  BESPOKE,
+  CALENDAR,
+  CONNECTIONS,
+  DOCS,
+  FORMS,
+  FRANCHISE,
+  GALLERY,
+  LANGUAGES,
+  LOCATIONS,
+  NEWSLETTER,
+  PORTAL,
+  SOFTWARE_STUDIO_CATALOG,
+  STUDIO_SETTINGS,
+  studioRules,
+} from "./software-studio-book.js";
 
 /**
  * "From $X" on a business's public page (create-app 0.36): the services the
@@ -65,5 +82,44 @@ describe("startingPrices", () => {
     const closed = await startingPrices(t.db, "from-2", { settings: await getEstimatorSettings(t.db, "from-2") });
     expect(closed.length).toBe(rest.length);
     expect(closed.every((s) => s.fromCents === null && s.from === null)).toBe(true);
+    expect(shown.every((s) => s.basis === "item")).toBe(true);
+  });
+});
+
+describe("startingPrices for a business with estimate rules (0.10)", () => {
+  const FEATURES = [LOCATIONS, GALLERY, FORMS, NEWSLETTER, CALENDAR, PORTAL, DOCS, FRANCHISE, BESPOKE];
+
+  it("never shows a 'from' below the minimum: each is the smallest BUILD with it, the base and the minimum in; the base and the add-ons aren't services", async () => {
+    const ids = catalogIds("sp3");
+    await loadCatalog(t.db, "from-3", SOFTWARE_STUDIO_CATALOG, { ids, showInEstimator: true, settings: STUDIO_SETTINGS, estimateRules: studioRules(ids) });
+    const services = await startingPrices(t.db, "from-3");
+    expect(services.map((s) => s.name)).toEqual(FEATURES);
+    for (const name of [BASE, CONNECTIONS, LANGUAGES]) expect(services.map((s) => s.name)).not.toContain(name);
+    expect(services.every((s) => s.basis === "build")).toBe(true);
+    // The calendar's own smallest job is 3 h = $360, the foundation's 12 h = $1,440: $1,800, lifted to the $4,000 minimum.
+    const calendar = services.find((s) => s.name === CALENDAR)!;
+    expect([calendar.fromCents, calendar.from]).toEqual([400_000, "$4,000"]);
+    for (const service of services.filter((s) => s.fromCents !== null)) expect(service.fromCents).toBeGreaterThanOrEqual(400_000);
+    // Priced only on the call: no "from".
+    expect(services.find((s) => s.name === BESPOKE)).toMatchObject({ fromCents: null, from: null });
+    // The limit counts services, not the parts of a build.
+    expect((await startingPrices(t.db, "from-3", { limit: 3 })).map((s) => s.name)).toEqual(FEATURES.slice(0, 3));
+  });
+
+  it("with rules and no minimum, a build still carries the base: the calendar from $1,800, never its own $360", async () => {
+    const ids = catalogIds("sp4");
+    await loadCatalog(t.db, "from-4", SOFTWARE_STUDIO_CATALOG, { ids, showInEstimator: true, settings: STUDIO_SETTINGS, estimateRules: { ...studioRules(ids), minimum: null } });
+    const services = await startingPrices(t.db, "from-4");
+    expect(services.find((s) => s.name === CALENDAR)).toMatchObject({ fromCents: 180_000, from: "$1,800", basis: "build" });
+    // The many-location base brings its own: stock 14 h = $1,680, no foundation added.
+    expect(services.find((s) => s.name === FRANCHISE)).toMatchObject({ fromCents: 168_000, basis: "build" });
+  });
+
+  it("negative control: the same catalog with no rules lists every product at its own smallest job", async () => {
+    const ids = catalogIds("sp5");
+    await loadCatalog(t.db, "from-5", SOFTWARE_STUDIO_CATALOG, { ids, showInEstimator: true, settings: STUDIO_SETTINGS });
+    const services = await startingPrices(t.db, "from-5");
+    expect(services.map((s) => s.name)).toEqual([...FEATURES, LANGUAGES, CONNECTIONS, BASE]);
+    expect(services.find((s) => s.name === CALENDAR)).toMatchObject({ fromCents: 36_000, from: "$360", basis: "item" });
   });
 });

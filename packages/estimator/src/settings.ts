@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { parseEstimateRules, resolveEstimateRules, type EstimateRules } from "./estimate-rules.js";
 import { DEFAULT_TAX_RATE_BP } from "./pricing.js";
 import { estimatorSettings } from "./schema.js";
 import { CONTROL_CHARS } from "./text.js";
@@ -56,6 +57,12 @@ export interface EstimatorSettings extends EstimatorSettingsValues {
   managedByCompany: boolean;
   /** The ceiling that applied to aiDailyBudgetCents, when one did (D14). */
   aiBudgetCeilingCents: number | null;
+  /**
+   * 0.10: the business's estimate rules, present only when it has saved some
+   * (`estimate_rules` set). Read them with `resolveEstimateRules(settings.estimateRules)`:
+   * absent is `EMPTY_ESTIMATE_RULES`.
+   */
+  estimateRules?: EstimateRules;
 }
 
 export const DEFAULT_ESTIMATOR_SETTINGS: Readonly<EstimatorSettingsValues> = Object.freeze({
@@ -202,6 +209,7 @@ function fromRow(row: SettingsRow): EstimatorSettings {
     logoUrl: null,
     managedByCompany: false,
     aiBudgetCeilingCents: null,
+    ...(row.estimateRules !== null && row.estimateRules !== undefined ? { estimateRules: resolveEstimateRules(row.estimateRules) } : {}),
   };
 }
 
@@ -253,6 +261,38 @@ export async function updateEstimatorSettings(
     .onConflictDoUpdate({ target: estimatorSettings.tenantId, set: { ...values, savedAt: now, updatedAt: now } })
     .returning()) as SettingsRow[];
   return fromRow(row as SettingsRow);
+}
+
+/** This business's estimate rules (0.10): `EMPTY_ESTIMATE_RULES` when it has none. Never writes. */
+export async function getEstimateRules(db: EstimatorDb, tenantId: string): Promise<EstimateRules> {
+  const [row] = (await db
+    .select({ estimateRules: estimatorSettings.estimateRules })
+    .from(estimatorSettings)
+    .where(eq(estimatorSettings.tenantId, tenantId))
+    .limit(1)) as Array<{ estimateRules: unknown }>;
+  return resolveEstimateRules(row?.estimateRules ?? null);
+}
+
+/**
+ * Save this business's estimate rules (0.10), whole: parsed and checked
+ * (`parseEstimateRules`: a ZodError on a field, `invalid_estimate_rules` for
+ * wording that can't be filled). Saving rules isn't saving settings: `saved_at`
+ * is left as it is, and a new row is off like any other.
+ */
+export async function updateEstimateRules(
+  db: EstimatorDb,
+  tenantId: string,
+  input: unknown,
+  options: { now?: Date } = {},
+): Promise<EstimateRules> {
+  const rules = parseEstimateRules(input);
+  const now = options.now ?? new Date();
+  const stored = rules as unknown as Record<string, unknown>;
+  await db
+    .insert(estimatorSettings)
+    .values({ tenantId, instantEstimatesEnabled: DEFAULT_ESTIMATOR_SETTINGS.instantEstimatesEnabled, estimateRules: stored, updatedAt: now })
+    .onConflictDoUpdate({ target: estimatorSettings.tenantId, set: { estimateRules: stored, updatedAt: now } });
+  return rules;
 }
 
 /**

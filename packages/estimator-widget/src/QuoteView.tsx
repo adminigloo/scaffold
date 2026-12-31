@@ -17,6 +17,7 @@ import {
   WidgetRoot,
   type ChromeProps,
 } from "./parts.js";
+import { includedChangesText, recurringTermText, unitsText } from "./estimate-words.js";
 import { usePublicTransport } from "./transport.js";
 import type { PublicQuote } from "./types.js";
 
@@ -29,6 +30,13 @@ import type { PublicQuote } from "./types.js";
  * The token in the URL is the customer's key to this one quote. The page the
  * host mounts this on is noindex and no-referrer (the server's headers say
  * so too); links out of here carry no referrer.
+ *
+ * 0.12 (estimator 0.10): a quote made under estimate rules also shows its
+ * estimate-level lines for what they are (a modifier "on the feature work",
+ * the minimum), its monthly lines BELOW the total and outside it (each with
+ * what it includes and whether its first term is required), and the
+ * starter's terms. Accept is for the one-time total; the form says what a
+ * month adds.
  *
  * A quote can change under the customer: staff revise it ("updating"), it
  * expires, or another tab already answered. Every refusal of that kind
@@ -302,6 +310,11 @@ function QuoteBody({
             <tr key={`${i}:${line.description}`}>
               <td>
                 <span>{line.description}</span>
+                {line.kind ? (
+                  <span className="aiew-line-kind" data-aiew-line-kind={line.kind}>
+                    {line.kind === "modifier" ? "on the feature work" : "brings the price up to the minimum"}
+                  </span>
+                ) : null}
                 {line.details.length > 0 ? (
                   <ul className="aiew-line-details">
                     {line.details.map((detail, d) => (
@@ -338,9 +351,69 @@ function QuoteBody({
         </div>
       </div>
 
+      {quote.recurring && quote.recurring.length > 0 ? (
+        <section className="aiew-quote-monthly" aria-labelledby={`${ids}-monthly`} data-aiew-quote-monthly="">
+          <h3 className="aiew-h3" id={`${ids}-monthly`}>
+            Every month
+          </h3>
+          <p className="aiew-hint">Billed monthly, and not part of the total above.</p>
+          <table className="aiew-lines" data-aiew-monthly-lines="">
+            <caption className="aiew-sr">Monthly lines</caption>
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col" className="aiew-num">
+                  A month
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {quote.recurring.map((line, i) => {
+                const details = [
+                  unitsText(line.units, line.unit),
+                  includedChangesText(line.includedChangeHours),
+                  recurringTermText(line, { currency: quote.currency, locale }),
+                ].filter((d): d is string => Boolean(d));
+                return (
+                  <tr key={`${i}:${line.label}`} data-aiew-recurring={line.required}>
+                    <td>
+                      <span>{line.label}</span>
+                      <ul className="aiew-line-details">
+                        {details.map((detail, d) => (
+                          <li key={`${d}:${detail}`}>{detail}</li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td className="aiew-num">{money(line.monthly)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="aiew-totals" data-aiew-monthly-total="">
+            <div className="aiew-total">
+              <span>Monthly</span>
+              <span>{money(quote.monthly ?? quote.recurring.reduce((sum, line) => sum + line.monthly, 0))}</span>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {quote.starter ? (
+        <p className="aiew-quote-starter" data-aiew-quote-starter="">
+          {quote.starter}
+        </p>
+      ) : null}
+
       {quote.canRespond && quote.status === "open" ? (
         answering === "accept" ? (
-          <AcceptForm total={total} defaultName={quote.customerName ?? ""} onCancel={() => setAnswering(null)} onConfirm={onAccept} />
+          <AcceptForm
+            total={total}
+            monthly={quote.recurring && quote.recurring.length > 0 ? money(quote.monthly ?? quote.recurring.reduce((sum, line) => sum + line.monthly, 0)) : null}
+            defaultName={quote.customerName ?? ""}
+            onCancel={() => setAnswering(null)}
+            onConfirm={onAccept}
+          />
         ) : answering === "decline" ? (
           <DeclineForm onCancel={() => setAnswering(null)} onConfirm={onDecline} />
         ) : (
@@ -490,11 +563,14 @@ export function StatusBanner({
 
 function AcceptForm({
   total,
+  monthly = null,
   defaultName,
   onCancel,
   onConfirm,
 }: {
   total: string;
+  /** 0.12: the monthly lines' sum, said under the question; null when there are none. */
+  monthly?: string | null;
   defaultName: string;
   onCancel: () => void;
   onConfirm: (body: { name: string; note: string; website: string }) => Promise<void>;
@@ -521,6 +597,11 @@ function AcceptForm({
       <h3 className="aiew-h3" ref={headingRef} tabIndex={-1}>
         Accept this quote for {total}?
       </h3>
+      {monthly ? (
+        <p className="aiew-hint" data-aiew-accept-monthly="">
+          Plus {monthly} a month, as listed above.
+        </p>
+      ) : null}
       <Field id={`${ids}-name`} label="Your name" optional hint="So the business knows who said yes.">
         <input id={`${ids}-name`} className="aiew-input" type="text" autoComplete="name" maxLength={120} value={name} aria-describedby={`${ids}-name-hint`} onChange={(e) => setName(e.target.value)} />
       </Field>

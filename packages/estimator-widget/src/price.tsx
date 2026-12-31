@@ -86,7 +86,7 @@ export function estimateLinesFor(
 }
 
 /** "November 29, 2026" and "2026-11-29", on the visitor's own clock. */
-function sheetDate(date: Date, locale: string): { text: string; iso: string } | null {
+export function sheetDate(date: Date, locale: string): { text: string; iso: string } | null {
   if (!Number.isFinite(date.getTime())) return null;
   const options: Intl.DateTimeFormatOptions = { month: "long", day: "numeric", year: "numeric" };
   let text: string;
@@ -143,19 +143,22 @@ export function PriceCard({
 
   const shown = state.status === "priced" ? state.price : state.status === "error" || loading ? (previous ?? null) : null;
   const rows = shown && lines && lines.length > 0 ? lines : null;
+  // A software feature (estimator 0.10) says how it was worked out in
+  // `working`, in words; every other recipe has none and reads as before.
+  const steps = shown ? (shown.working ?? shown.explanation) : [];
   const work = shown ? (
     <>
       {shown.resultPhrase ? <p className="aiew-result">{shown.resultPhrase}</p> : null}
-      {shown.explanation.length > 0 ? (
+      {steps.length > 0 ? (
         <ol className="aiew-explain" aria-label="How we worked it out" data-aiew-explain="">
-          {shown.explanation.map((line, i) => (
+          {steps.map((line, i) => (
             <li key={`${i}:${line}`}>{line}</li>
           ))}
         </ol>
       ) : null}
     </>
   ) : null;
-  const hasWork = Boolean(shown && (shown.resultPhrase || shown.explanation.length > 0));
+  const hasWork = Boolean(shown && (shown.resultPhrase || steps.length > 0));
 
   return (
     <section

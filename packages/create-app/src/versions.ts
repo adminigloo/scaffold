@@ -393,7 +393,11 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // proofs switch them on (`instantEstimatesEnabled: true`) before driving the
   // public routes, and the next steps and DEPLOYMENT.md name the switch; a
   // project on 0.8.x would open every new company's page on its first save.
-  estimator: "0.9.1",
+  // 0.10.0: software features, estimate rules and estimates of several lines
+  // priced together (`calculate-estimate`, `customerLinesOf`, the 0.10 columns
+  // its README's upgrade SQL adds). The widget 0.12 a project installs speaks
+  // that wire, so the two move together.
+  estimator: "0.10.0",
   // 0.2.0: the estimate page, the quote page and the four staff pages render
   // its components (EstimateTool, QuoteView, EstimatesQueue, EstimateEditor,
   // PriceBook, EstimatorSettings, EmbedKeys). It speaks 0.3's wire, so it
@@ -415,7 +419,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.11.0: its first-run form tells the truth about estimator 0.9's default
   // (saving no longer opens the estimate page), plus `noun`, `words`,
   // `onConverted`, `formatPhone`, notice lists and the next-step line.
-  "estimator-widget": "0.11.2",
+  // 0.12.0: `<EstimateTool multiItem>`, `<EstimatePriceCard>`, the quote's
+  // monthly lines and starter, `<EstimateRules>` and the software-feature
+  // editors, against estimator 0.10's wire.
+  "estimator-widget": "0.12.0",
   // 0.3.0: the emitted public procedures call findPublicSlots (PublicSlots only —
   // 0.2's slots route returned the previous customer's street address) and
   // requestPublicBooking with a requesterKey (server-derived times and crew,

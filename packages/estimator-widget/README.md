@@ -159,6 +159,8 @@ yet.", with a note for the site owner, instead of an endless spinner.
 | `initialPrice` | | The server's answer to `calculateBodyFor(product, initialAnswers)`: shown from the first render, and the flow's first price request is answered from it (0.9). |
 | `onPriceChange` | | Told the price on the card, once on mount and whenever it changes; `null` when none is shown (0.9). |
 | `headingLevel` | `2` | The title's level (`1`, `2` or `3`); the sections are one level down. Given, the title also shows while loading, closed or failed (0.9). |
+| `multiItem` | `false` | Several features priced together, one estimate (0.12, estimator 0.10). See **Several features, one estimate**. |
+| `onEstimatePriceChange` | | With `multiItem`: told the estimate on the card, once on mount and whenever it changes; `null` when none is shown (0.12). |
 | `theme`, `locale`, `nonce`, `className`, `style` | | See **Theme**. |
 
 What the customer sees, in order: the products as chips (skipped with one); the
@@ -197,6 +199,79 @@ three photos.
 **Spam.** A hidden honeypot field and the form's fill time go with the
 estimate. A customer faster than the server's floor (autofill) waits it out
 ("Sending…") instead of being turned away.
+
+### Several features, one estimate (0.12)
+
+For a business that sells software features (estimator 0.10's
+`software_feature` recipe and its estimate rules), `multiItem` turns the
+flow into one estimate for several things. Default `false`: without it the
+flow is exactly 0.11's, **except for a business with estimate rules** (its
+config has `estimate`): its estimates are priced as a whole (the base, the
+minimum, the monthly lines the server adds), so the tool, and the modal,
+always use this flow for it. Pricing one line alone would show a price the
+saved lead doesn't keep. With `productId` and `lockProduct` it is that one
+product, priced as the whole estimate.
+
+```tsx
+<EstimateTool baseUrl="/api/estimator" multiItem />
+```
+
+- **What do you need?** Every feature, and the add-ons under their own label,
+  as toggles (`aria-pressed`). A product whose stage is `base` (the project
+  base) isn't offered: the server adds it to any estimate with a feature, and
+  it shows on the price as a line. `productId` starts that one picked.
+- **A card per pick**: its name, its description, and its questions as the
+  server words them. A tier is a chip in the business's own words ("Stock:
+  switched on as built", "Tailored: your labels, settings and roles",
+  "Extended: new screens or logic"), with **Not sure** where the business offers
+  it. A count up to 1 is **Yes / No / Not sure**; a larger count is a stepper
+  with a **Not sure** toggle beside it. "Not sure" sends `-1` (`NOT_SURE`).
+  **Remove** takes the card away and puts focus back on its toggle. A card
+  the server still needs an answer for says which ("Still to answer: How far
+  should it go?").
+- **About the whole project**, when the business asks: each modifier ("Should
+  it be styled to your brand?": Yes / No / Not sure), how the software will be
+  used, and how many companies will use it.
+- **The estimate** (`<EstimatePriceCard>`), 300 ms after the last change,
+  through `POST {base}/v1/calculate-estimate`: each line with its range and
+  its working in words, the modifiers the customer sees, the one-time price
+  (the one live region), the starter's wording when the estimate is one, the
+  monthly lines (what each includes, and "Required for the first year, then
+  month to month", "Required for the first year if the final price is under
+  $8,000" (the words a starter's `{upkeepTerm}` fills), or "Optional"), the
+  monthly and yearly totals, then the notes (the minimum, licensing, why it's
+  a range). Amounts are whole dollars here; the quote shows one-time amounts
+  in cents. A monthly amount the server works out (a percent of the price)
+  is whole dollars everywhere: the server rounds it when it works it out
+  (estimator 0.10's owner default A), so the card, the quote and an invoice
+  show the same figure. An amount the business set (a floor, a per-unit
+  amount) is used as entered: the card shows it in whole dollars, the quote
+  to the cent.
+- **A line priced on the call** says "Priced on the call". Beside lines priced
+  here, the one-time price and the monthly lines read "for the parts priced
+  here" and the server's `onCallNote` says the rest is extra; when every
+  feature is priced on the call, the total reads "Priced on the call" with no
+  amount, no minimum and no monthly amounts. The saved message says the same.
+- **Nothing to price** (every pick included at no charge): the card shows the
+  server's `message` ("Pick at least one feature…") and the details form
+  waits for a price.
+- **Your details** are the single flow's form; the lead carries every line
+  (`items`), the modifiers answered Yes or Not sure, `useType` and
+  `customerCompanyBand`. The saved message recaps the monthly lines, and
+  `bookHref` reads **Book a call**.
+
+**No hours, rates, costs or margins** reach the customer: the wire carries
+none (`PublicEstimatePrice`), the parser keeps only its own fields, and every
+sentence is the server's, in words. The one "hours" a customer reads is a
+monthly plan's included changes, a term the business publishes. A test walks
+a whole estimate and checks the requests, the props and the page.
+
+It needs a transport with `calculateEstimate` (the HTTP client has it; a
+host's own transport may add it, and without it the flow says it can't price
+several things together, or, for a business with estimate rules, that it
+can't price this business's estimates here). Photos, `initialAnswers` and
+`initialPrice` belong to the single flow. The modal (`<EstimatorModal>`)
+keeps the single flow unless the business has estimate rules.
 
 ### Ready from the first byte (0.9)
 
@@ -286,6 +361,14 @@ banner says what happens next instead, in the accepted email's own words:
 (the banner before 0.11). **Print or save as PDF** prints a clean page without
 the buttons.
 
+**Monthly lines and a starter** (0.12, estimator 0.10). A quote made under
+estimate rules says what its estimate-level lines are (a modifier "on the
+feature work", the minimum), lists its monthly lines **below the total and
+outside it** ("Every month": each line, a per-unit line's count, the changes
+it includes, whether its first term is required, the monthly total, in
+cents), then the starter's terms. **Accept** is for the one-time total; the
+confirmation adds "Plus $345.00 a month, as listed above."
+
 ## The staff screens (`./admin`)
 
 Every admin component takes `baseUrl` (the staff handlers) or `transport`, the
@@ -338,6 +421,34 @@ labor rates and margins appear only for people the server lets see them.
   photos and the AI's daily limit, with what readings have cost.
 - **`<EmbedKeys>`** (`embedBaseUrl`): keys for other websites, shown once, the
   snippet, "Test this key", the websites each works on, revoke.
+- **`<EstimateRules>`** (0.12, estimator 0.10; `canManage`, `onSaved`): for a
+  business that sells software features. Modifiers (a share of the feature
+  work, low / typical / high; asked on the website or added by staff; shown as
+  a line or spread over the features), the project base, the minimum and its
+  starter (the tiers it's made of, its wording for the website and for the
+  quote: `{price}`, `{upkeepFloor}`, `{months}`, `{warrantyDays}`, and
+  `{rate}` on the quote only), monthly lines (upkeep as a share of the price
+  a year with a floor a month and changes included, or a price per unit staff
+  add), the change rate and warranty, and the two website questions. One
+  **Save the rules**; wording that names something unknown is refused in
+  words before it's sent. In `<EstimatorAdmin>` it is a tab only when named:
+  `sections={["estimates", "pricebook", "rules", "settings", "keys"]}`.
+
+**Software features in the price book** (0.12). "A software feature" is a
+fifth way of measuring: the tier question, each tier's words and its hours
+(low, typical, high) or **Priced on the call**, the counts (their question,
+key, what they're called, "each one repeats the tier's hours" or "each one
+above what's included adds hours", included / fewest / most, and what a "Not
+sure" is priced as), which tier a "Not sure" is priced as and how far it
+widens the range, where it sits in an estimate (a feature, an add-on, the
+project base) and whether it brings its own base. Labor asks only the rate:
+the hours are the tiers'. **Test a quote** shows the customer's tier chips.
+On an estimate of software features, `<EstimateEditor>` shows each line's
+stage and, to staff who may see costs, its hours ("10–26 h (typical 18 h)");
+modifier and minimum lines are read-only; **Estimate terms** sets the
+modifiers, the minimum, the monthly lines (a per-unit line's count), how the
+software will be used and by how many companies, and each change re-prices
+the estimate. An estimate of anything else never asks for the rules.
 
 ### A back office's words, its invoice, its phones and its notices (0.11)
 
@@ -472,6 +583,10 @@ const transport: EstimatorPublicTransport = {
   // … photo, takeoff, submit, quote, acceptQuote, declineQuote
 };
 ```
+
+`calculateEstimate` (0.12) is optional on `EstimatorPublicTransport`, as are
+`getEstimateRules` and `updateEstimateRules` on `EstimatorAdminTransport`, so
+a transport written before them still compiles; the HTTP clients have them.
 
 **For the staff screens, mount `createEstimatorAdminHandlers`** behind your own
 `authorize` rather than re-implementing it: the screens read the handler's wire

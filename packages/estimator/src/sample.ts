@@ -8,6 +8,7 @@ import {
   estimatorProducts,
   estimatorSettings,
 } from "./schema.js";
+import { parseEstimateRules } from "./estimate-rules.js";
 import { DEFAULT_ESTIMATOR_SETTINGS, type EstimatorSettingsValues } from "./settings.js";
 import { EstimatorInputError, type EstimatorDb, type SettingsRow } from "./types.js";
 
@@ -61,6 +62,13 @@ export interface SampleProduct {
   markupBp: number;
   minimumCharge: number;
   options: Array<{ name: string; values: Array<{ label: string; priceModifier: number; isDefault: boolean }> }>;
+  // 0.10, each optional (a 0.9 catalog reads as before): a margin-priced
+  // product, and its range. Defaults: markup, 0 margin, measured, the
+  // settings' contingency (a software feature: 0).
+  pricingBasis?: "markup" | "margin";
+  marginBp?: number;
+  rangeMode?: "measured" | "percent";
+  contingencyBp?: number | null;
 }
 
 export interface SampleCatalog {
@@ -483,6 +491,12 @@ const CLEANING_SAMPLE: SampleCatalog = {
   ],
 };
 
+/** A catalog product's contingency: its own, else null (the settings'), but 0 for a software feature (0.10). */
+function sampleContingency(product: Pick<SampleProduct, "recipe" | "contingencyBp">): number | null {
+  if (product.contingencyBp !== undefined) return product.contingencyBp;
+  return product.recipe === "software_feature" ? 0 : null;
+}
+
 /** Every trade's sample price book. `SAMPLE_CATALOG` (the ramps one) stays for 0.3 callers. */
 export const SAMPLE_CATALOGS: Readonly<Record<SampleTrade, Readonly<SampleCatalog>>> = Object.freeze({
   lawn: Object.freeze(LAWN_SAMPLE),
@@ -559,11 +573,12 @@ export async function loadSampleCatalog(
           laborSetupHoursMilli: product.laborSetupHoursMilli,
           laborRateCents: product.laborRateCents,
           wasteBp: product.wasteBp,
-          pricingBasis: "markup",
+          pricingBasis: product.pricingBasis ?? "markup",
           markupBp: product.markupBp,
+          ...(product.marginBp !== undefined ? { marginBp: product.marginBp } : {}),
           minimumCharge: product.minimumCharge,
-          rangeMode: "measured",
-          contingencyBp: null,
+          rangeMode: product.rangeMode ?? "measured",
+          contingencyBp: sampleContingency(product),
           showInEstimator,
           isEstimatable: product.isEstimatable,
           sortOrder: index * 10,
@@ -676,6 +691,13 @@ export interface LoadCatalogOptions {
   /** The most of one product a customer may ask for. Default 10. */
   maxQuantity?: number;
   now?: Date;
+  /**
+   * 0.10: the business's estimate rules, saved with it (checked as
+   * `updateEstimateRules` checks them). `baseProductId` may name one of this
+   * catalog's products by its id (`ids.product(name)`). Absent: the rules are
+   * left as they are.
+   */
+  estimateRules?: unknown;
 }
 
 /**
@@ -716,6 +738,9 @@ export async function loadCatalog(
       for (const value of option.values) plan(ids.optionValue(optionId, value.label), `"${option.name}: ${value.label}"`);
     }
   }
+
+  // Checked before anything is written (0.10).
+  const estimateRules = options.estimateRules !== undefined ? (parseEstimateRules(options.estimateRules) as unknown as Record<string, unknown>) : undefined;
 
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`estimator-sample:${tenantId}`}))`);
@@ -785,11 +810,12 @@ export async function loadCatalog(
         laborSetupHoursMilli: product.laborSetupHoursMilli,
         laborRateCents: product.laborRateCents,
         wasteBp: product.wasteBp,
-        pricingBasis: "markup",
+        pricingBasis: product.pricingBasis ?? "markup",
         markupBp: product.markupBp,
+        ...(product.marginBp !== undefined ? { marginBp: product.marginBp } : {}),
         minimumCharge: product.minimumCharge,
-        rangeMode: "measured",
-        contingencyBp: null,
+        rangeMode: product.rangeMode ?? "measured",
+        contingencyBp: sampleContingency(product),
         showInEstimator: options.showInEstimator === true,
         isEstimatable: product.isEstimatable,
         sortOrder: index * 10,
@@ -826,9 +852,12 @@ export async function loadCatalog(
       }
     }
 
-    const stamp = options.settings
-      ? { ...options.settings, sampleLoadedAt: version, savedAt: now, updatedAt: now }
-      : { sampleLoadedAt: version, updatedAt: now };
+    const stamp = {
+      ...(options.settings
+        ? { ...options.settings, sampleLoadedAt: version, savedAt: now, updatedAt: now }
+        : { sampleLoadedAt: version, updatedAt: now }),
+      ...(estimateRules !== undefined ? { estimateRules } : {}),
+    };
     await tx
       .insert(estimatorSettings)
       // A new row is off unless `settings` names it (0.9); an existing row keeps its value.

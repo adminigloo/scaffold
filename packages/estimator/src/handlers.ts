@@ -15,7 +15,8 @@ import {
 import { sha256Hex } from "./image.js";
 import { ESTIMATOR_KEY_HEADER, originAllowed, verifyClientKey } from "./keys.js";
 import { decodePhoto, keepPublicPhoto, type EstimatorPhotoStore, type PublicPhotoLimits } from "./photos.js";
-import { customerInputsSchema, priceProduct, publicMeasurementSchema, toLegacyRange, toPublicPrice } from "./price-product.js";
+import { CUSTOMER_COMPANY_BANDS, USE_TYPES } from "./estimate-rules.js";
+import { customerInputsSchema, priceEstimate, priceProduct, publicMeasurementSchema, toLegacyRange, toPublicEstimatePrice, toPublicPrice } from "./price-product.js";
 import { clientIpKey } from "./client-ip.js";
 import { acceptQuote, declineQuote, getQuoteByToken } from "./quotes.js";
 import { resolveEstimatorSettings, type EstimatorAdmission, type EstimatorCompany } from "./company.js";
@@ -26,7 +27,7 @@ import { effectiveTaxRateBp, publicEstimatesOpen, type EstimatorSettings } from 
 import { runPhotoTakeoff } from "./takeoff-run.js";
 import type { TakeoffModel, TakeoffUsage } from "./takeoff.js";
 import type { EstimatorDb } from "./types.js";
-import type { CalculateResponse, PhotoResponse, PublicConfig, QuoteResponse, SubmitResponse } from "./wire.js";
+import type { CalculateEstimateResponse, CalculateResponse, PhotoResponse, PublicConfig, QuoteResponse, SubmitResponse } from "./wire.js";
 
 /**
  * The HTTP surface the customer-facing widget (`<EstimateTool>`, `<QuoteView>`)
@@ -40,6 +41,7 @@ import type { CalculateResponse, PhotoResponse, PublicConfig, QuoteResponse, Sub
  *   GET  {base}/v1/config                    → PublicConfig
  *   POST {base}/v1/options    { productId }  → { options }       (0.2; kept)
  *   POST {base}/v1/calculate  CalculateBody  → CalculateResponse (never calls the model)
+ *   POST {base}/v1/calculate-estimate CalculateEstimateBody → CalculateEstimateResponse (0.10: every line together)
  *   POST {base}/v1/photo      PhotoBody      → 201 PhotoResponse (keep a photo for the business)
  *   POST {base}/v1/takeoff    TakeoffBody    → TakeoffResponse   (read a photo: observations only)
  *   POST {base}/v1/submit     SubmitBody     → 201 SubmitResponse (the lead)
@@ -83,6 +85,17 @@ export interface CreateEstimatorHandlersOptions {
     req: Request,
     bucket: EstimatorRateLimitBucket,
     context: { tenantId: string; keyId: string | null },
+  ) => boolean | Promise<boolean>;
+  /**
+   * 0.10, optional: for a limiter that counts LINES. A `calculate-estimate`
+   * passes `rateLimit` (the `calculate` bucket, once) BEFORE its body is
+   * read, like every route; then, once its body is read and parsed, this is
+   * asked with how many lines it prices. false (or a throw) → 429. Without
+   * it, a calculate-estimate counts once, whatever its lines.
+   */
+  rateLimitLines?: (
+    req: Request,
+    context: { tenantId: string; keyId: string | null; lines: number },
   ) => boolean | Promise<boolean>;
   /**
    * Who is asking, for the per-visitor photo-reading count and photo cap.
@@ -150,7 +163,7 @@ export interface EstimatorHandlers {
 export { clientIpKey, createClientIpKey, type ClientIpKeyOptions } from "./client-ip.js";
 
 type Route =
-  | { kind: "config" | "options" | "calculate" | "photo" | "takeoff" | "submit" }
+  | { kind: "config" | "options" | "calculate" | "calculate-estimate" | "photo" | "takeoff" | "submit" }
   | { kind: "quote" | "accept" | "decline"; token: string };
 
 function route(method: string, pathname: string): Route | null {
@@ -158,6 +171,8 @@ function route(method: string, pathname: string): Route | null {
   if (/\/v1\/admin(\/|$)/.test(path)) return null;
   if (method === "GET" && path.endsWith("/v1/config")) return { kind: "config" };
   if (method === "POST") {
+    // 0.10. By suffix, so `/v1/calculate` is untouched.
+    if (path.endsWith("/v1/calculate-estimate")) return { kind: "calculate-estimate" };
     for (const kind of ["options", "calculate", "photo", "takeoff", "submit"] as const) {
       if (path.endsWith(`/v1/${kind}`)) return { kind };
     }
@@ -175,6 +190,7 @@ function route(method: string, pathname: string): Route | null {
 function bucketOf(kind: Route["kind"]): EstimatorRateLimitBucket {
   switch (kind) {
     case "calculate":
+    case "calculate-estimate":
       return "calculate";
     case "photo":
       return "photo";
@@ -201,6 +217,16 @@ const calculateBodySchema = z.object({
   optionValueIds: z.array(z.string().min(1).max(200)).max(50).optional(),
   takeoffId: z.string().max(200).nullish(),
   measurement: legacyMeasurement,
+});
+/** 0.10: every line of an estimate, priced together. The items are `calculate` bodies. */
+const calculateEstimateBodySchema = z.object({
+  items: z.array(calculateBodySchema).min(1, "Pick what you need.").max(20, "Up to 20 lines."),
+  modifiers: z
+    .array(z.object({ id: z.string().min(1).max(60), answer: z.enum(["yes", "not_sure"]) }))
+    .max(20)
+    .optional(),
+  useType: z.enum(USE_TYPES as unknown as ["internal", "customers_pay", "source_copy", "not_sure"]).optional(),
+  customerCompanyBand: z.enum(CUSTOMER_COMPANY_BANDS as unknown as ["one", "2_10", "11_25", "26_100", "over_100", "not_sure"]).optional(),
 });
 const photoBodySchema = z.object({
   imageBase64: z.string().max(MAX_PHOTO_BODY_CHARS),
@@ -294,6 +320,7 @@ export function createEstimatorHandlers(options: CreateEstimatorHandlersOptions)
     settings: EstimatorSettings,
     now: Date,
     cors: Record<string, string>,
+    keyId: string | null = null,
   ): Promise<Response> {
     const db = options.db;
     const events = {
@@ -340,6 +367,49 @@ export function createEstimatorHandlers(options: CreateEstimatorHandlersOptions)
             result: toLegacyRange(priced),
           };
         }
+        return respond(response, 200, cors, false);
+      }
+      case "calculate-estimate": {
+        if (!publicEstimatesOpen(settings)) throw new HttpError("estimates_closed", CLOSED_MESSAGE);
+        // The body is read only after the request passed the rate limit (step 3).
+        const body = calculateEstimateBodySchema.parse(await readJsonBody(req));
+        if (options.rateLimitLines) {
+          let allowed = false;
+          try {
+            allowed = await options.rateLimitLines(req, { tenantId, keyId, lines: body.items.length });
+          } catch {
+            allowed = false;
+          }
+          if (!allowed) throw new HttpError("rate_limited", "Too many requests. Please slow down and try again shortly.");
+        }
+        // Never calls the model, as `calculate`: the same pricing the submit saves.
+        const priced = await priceEstimate(
+          db,
+          tenantId,
+          {
+            items: body.items.map((item) => ({
+              productId: item.productId,
+              inputs: item.inputs ?? null,
+              measurement: item.inputs ? null : (item.measurement ?? null),
+              ...(item.quantity !== undefined ? { quantity: item.quantity } : {}),
+              optionValueIds: item.optionValueIds ?? [],
+              takeoffId: item.takeoffId ?? null,
+            })),
+            modifiers: body.modifiers ?? null,
+            useType: body.useType ?? null,
+            customerCompanyBand: body.customerCompanyBand ?? null,
+          },
+          { audience: "public", settings },
+        );
+        const response: CalculateEstimateResponse =
+          priced.status === "needs_inputs"
+            ? {
+                status: "needs_inputs",
+                missing: priced.missing.map((line) => ({ index: line.index, keys: line.keys })),
+                price: null,
+                ...(priced.message ? { message: priced.message } : {}),
+              }
+            : { status: "priced", missing: [], price: toPublicEstimatePrice(priced, await legacyTaxRate(tenantId, settings)) };
         return respond(response, 200, cors, false);
       }
       case "photo": {
@@ -421,6 +491,10 @@ export function createEstimatorHandlers(options: CreateEstimatorHandlersOptions)
             notes: raw["notes"] as string | null | undefined,
             items: raw["items"] as never,
             photoIds: (raw["photoIds"] ?? []) as string[],
+            // 0.10: the estimate's answers, only when sent.
+            ...(raw["modifiers"] !== undefined ? { modifiers: raw["modifiers"] as never } : {}),
+            ...(raw["useType"] !== undefined ? { useType: raw["useType"] as never } : {}),
+            ...(raw["customerCompanyBand"] !== undefined ? { customerCompanyBand: raw["customerCompanyBand"] as never } : {}),
           },
           {
             tenantId,
@@ -559,7 +633,9 @@ export function createEstimatorHandlers(options: CreateEstimatorHandlersOptions)
       }
       // 2. The route.
       if (!matched) throw new HttpError("not_found", NOT_FOUND_MESSAGE);
-      // 3. The rate limit. A throw is a 429 too: every bucket fails closed.
+      // 3. The rate limit, BEFORE any body is read. A throw is a 429 too:
+      // every bucket fails closed. (0.10: a calculate-estimate's lines are
+      // weighed after its body is read, by `rateLimitLines`.)
       if (options.rateLimit) {
         let allowed = false;
         try {
@@ -583,7 +659,7 @@ export function createEstimatorHandlers(options: CreateEstimatorHandlersOptions)
           }
         },
       });
-      return await dispatch(req, matched, tenantId, key !== null, settings, clock(), cors);
+      return await dispatch(req, matched, tenantId, key !== null, settings, clock(), cors, keyId);
     } catch (error) {
       return failure(error, cors, tokenRoute, { tenantId, route: routeName }, matched?.kind === "submit" ? SUBMIT_RENAMES : {});
     }

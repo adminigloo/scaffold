@@ -14,6 +14,10 @@ import type {
   RecipeConfig,
   RecipeInfo,
   RecipeKey,
+  FeatureHours,
+  FeatureStage,
+  SoftwareFeatureCount,
+  SoftwareFeatureRecipeConfig,
   StepperField,
 } from "./wire.js";
 
@@ -45,7 +49,10 @@ import type {
 
 export type { RecipeKey } from "./wire.js";
 
-export const RECIPE_KEYS: readonly RecipeKey[] = Object.freeze(["ramp_over_steps", "area", "linear", "count"]);
+export const RECIPE_KEYS: readonly RecipeKey[] = Object.freeze(["ramp_over_steps", "area", "linear", "count", "software_feature"]);
+
+/** A customer's "not sure" (0.10, software features): the tier or a count sent as -1. */
+export const NOT_SURE = -1;
 
 // --- Numbers and words ------------------------------------------------------------
 
@@ -88,6 +95,7 @@ export const RECIPE_QUANTITY_KEYS: Readonly<
   ],
   linear: [{ key: "linearFt", kind: "length", label: "ft" }],
   count: [{ key: "item", kind: "count", label: "item" }],
+  software_feature: [{ key: "hours", kind: "count", label: "hour" }],
 });
 
 /** The supply bases a product on this recipe may use: its quantity keys, then `item`, then `job`. */
@@ -220,6 +228,15 @@ export const MEASUREMENT_RECIPES: Readonly<Record<RecipeKey, RecipeDefinition>> 
     quantityKeys: RECIPE_QUANTITY_KEYS.count,
     photoReading: true,
   },
+  software_feature: {
+    key: "software_feature",
+    label: "A software feature",
+    description:
+      "The customer picks how far it goes (a tier) and answers a few counts; the hours come from your tiers and are priced at your labor rate. Customers see prices and words, never hours.",
+    primaryKey: "hours",
+    quantityKeys: RECIPE_QUANTITY_KEYS.software_feature,
+    photoReading: false,
+  },
 });
 
 /** Does this product's recipe read photos, with this config? (A count only with a `photoSubject`.) */
@@ -252,7 +269,7 @@ export function effectiveRecipe(product: { recipe: string | null; measurementMod
 
 /** `measurement_mode` kept in step with the recipe (0.1 widgets and 0.2 hosts still read it). */
 export function measurementModeFor(recipe: RecipeKey): "area" | "linear" | "unit" {
-  return recipe === "area" ? "area" : recipe === "count" ? "unit" : "linear";
+  return recipe === "area" ? "area" : recipe === "count" || recipe === "software_feature" ? "unit" : "linear";
 }
 
 // --- Configs: defaults and the write-side schemas ---------------------------------------
@@ -316,6 +333,26 @@ export const DEFAULT_COUNT_CONFIG: Readonly<CountRecipeConfig> = Object.freeze({
   photoSubject: null,
   photoTip: null,
 }) as CountRecipeConfig;
+
+/**
+ * A software feature with no tiers or counts yet (0.10): the owner adds the
+ * tiers ("Stock: switched on as built", …) and counts. A "not sure" widens the range
+ * to 80%–130% of its hours.
+ */
+export const DEFAULT_SOFTWARE_FEATURE_CONFIG: Readonly<SoftwareFeatureRecipeConfig> = Object.freeze({
+  tierLabel: "How far should it go?",
+  tierHelp: null,
+  tiers: Object.freeze([]) as unknown as SoftwareFeatureRecipeConfig["tiers"],
+  counts: Object.freeze([]) as unknown as SoftwareFeatureRecipeConfig["counts"],
+  notSureTier: null,
+  notSureWidenBp: Object.freeze({ low: 8000, high: 13000 }),
+  stage: "feature",
+  replacesBase: false,
+  resultNoun: Object.freeze({ one: "feature", many: "features" }),
+}) as SoftwareFeatureRecipeConfig;
+
+/** The input keys a software feature's counts may not take: the tier's, and the quantity's. */
+export const SOFTWARE_FEATURE_RESERVED_KEYS: readonly string[] = Object.freeze(["tier", "hours", "quantity"]);
 
 /** An owner-typed label a customer reads: one line, trimmed, `min`–`max` characters. */
 function labelText(max: number, min = 1) {
@@ -389,11 +426,50 @@ const countFields = {
   photoTip: helpText(120),
 };
 
+const featureKey = z.string().regex(/^[a-z][a-zA-Z0-9_]{0,39}$/, "Use a short key: letters, digits and underscores, starting with a lowercase letter.");
+const featureHours = z.object({
+  low: z.number().min(0).max(100_000),
+  point: z.number().min(0).max(100_000),
+  high: z.number().min(0).max(100_000),
+});
+const softwareFeatureFields = {
+  tierLabel: labelText(120),
+  tierHelp: helpText(300),
+  tiers: z
+    .array(z.object({ key: featureKey, label: labelText(120), hours: z.union([featureHours, z.literal("on_call")]) }))
+    .max(8, "Up to 8 tiers."),
+  counts: z
+    .array(
+      z.object({
+        key: featureKey,
+        label: labelText(120),
+        help: helpText(300),
+        noun: nounSchema.nullable().default(null),
+        mode: z.enum(["per", "extra"]),
+        hoursEach: featureHours.nullable().default(null),
+        free: z.number().int().min(0).max(1000).default(0),
+        min: z.number().int().min(0).max(1000).default(0),
+        max: z.number().int().min(1).max(1000),
+        notSure: z
+          .object({ low: z.number().int().min(0).max(1000), typical: z.number().int().min(0).max(1000), high: z.number().int().min(0).max(1000) })
+          .nullable()
+          .default(null),
+      }),
+    )
+    .max(8, "Up to 8 counts."),
+  notSureTier: featureKey.nullable(),
+  notSureWidenBp: z.object({ low: z.number().int().min(0).max(10_000), high: z.number().int().min(10_000).max(30_000) }),
+  stage: z.enum(["feature", "addon", "base"]),
+  replacesBase: z.boolean(),
+  resultNoun: nounSchema,
+};
+
 const FIELD_SCHEMAS: Record<RecipeKey, Record<string, z.ZodType>> = {
   ramp_over_steps: rampFields,
   area: areaFields,
   linear: linearFields,
   count: countFields,
+  software_feature: softwareFeatureFields,
 };
 
 /**
@@ -420,6 +496,14 @@ function defaultsFor(recipe: RecipeKey, unit?: "ft" | "in"): RecipeConfig {
       return defaultLinearConfig(unit);
     case "count":
       return { ...DEFAULT_COUNT_CONFIG, noun: { ...DEFAULT_COUNT_CONFIG.noun } };
+    case "software_feature":
+      return {
+        ...DEFAULT_SOFTWARE_FEATURE_CONFIG,
+        tiers: [],
+        counts: [],
+        notSureWidenBp: { ...DEFAULT_SOFTWARE_FEATURE_CONFIG.notSureWidenBp },
+        resultNoun: { ...DEFAULT_SOFTWARE_FEATURE_CONFIG.resultNoun },
+      };
   }
 }
 
@@ -481,6 +565,52 @@ export function recipeConfigProblem(recipe: RecipeKey, merged: Record<string, un
         }
       }
     }
+  }
+  if (recipe === "software_feature") return softwareFeatureProblem(merged);
+  return null;
+}
+
+function hoursOrdered(hours: unknown): boolean {
+  if (!hours || typeof hours !== "object") return true;
+  const h = hours as { low?: number; point?: number; high?: number };
+  return (h.low ?? 0) <= (h.point ?? 0) && (h.point ?? 0) <= (h.high ?? 0);
+}
+
+/** A software feature's config that doesn't hold together (0.10), in a sentence; else null. */
+function softwareFeatureProblem(merged: Record<string, unknown>): string | null {
+  const tiers = Array.isArray(merged["tiers"]) ? (merged["tiers"] as Array<{ key?: string; label?: string; hours?: unknown }>) : [];
+  const counts = Array.isArray(merged["counts"]) ? (merged["counts"] as Array<Partial<SoftwareFeatureCount>>) : [];
+  const tierKeys = new Set<string>();
+  for (const tier of tiers) {
+    const tierKey = tier.key ?? "";
+    if (tierKeys.has(tierKey)) return `Two tiers share the key "${tierKey}".`;
+    tierKeys.add(tierKey);
+    if (tier.hours !== "on_call" && !hoursOrdered(tier.hours)) return `The hours for "${tier.label ?? tierKey}" must go low ≤ typical ≤ high.`;
+  }
+  const countKeys = new Set<string>();
+  for (const count of counts) {
+    const countKey = count.key ?? "";
+    if (SOFTWARE_FEATURE_RESERVED_KEYS.includes(countKey)) return `"${countKey}" is taken: give the count "${count.label ?? countKey}" another key.`;
+    if (countKeys.has(countKey)) return `Two counts share the key "${countKey}".`;
+    countKeys.add(countKey);
+    const name = count.label ?? countKey;
+    const min = count.min ?? 0;
+    const max = count.max ?? 1;
+    if (min > max) return `"${name}" can't start above its largest answer.`;
+    if ((count.free ?? 0) > max) return `"${name}" can't include more than its largest answer.`;
+    if (count.mode === "extra" && !count.hoursEach) return `"${name}" adds hours for each one above what's included: give its hours.`;
+    if (!hoursOrdered(count.hoursEach)) return `The hours for each "${name}" must go low ≤ typical ≤ high.`;
+    const notSure = count.notSure;
+    if (notSure) {
+      if (!(notSure.low <= notSure.typical && notSure.typical <= notSure.high)) return `"Not sure" for "${name}" must go low ≤ typical ≤ high.`;
+      if (notSure.low < min || notSure.high > max) return `"Not sure" for "${name}" must stay between ${min} and ${max}.`;
+    }
+  }
+  const notSureTier = merged["notSureTier"];
+  if (typeof notSureTier === "string") {
+    const tier = tiers.find((t) => t.key === notSureTier);
+    if (!tier) return `"Not sure" is priced as the tier "${notSureTier}", which isn't one of this feature's tiers.`;
+    if (tier.hours === "on_call") return `"Not sure" can't be priced as "${tier.label ?? notSureTier}": that tier is priced on the call.`;
   }
   return null;
 }
@@ -644,8 +774,45 @@ export function customerFieldsFor(recipe: RecipeKey, config: RecipeConfig): Cust
         } satisfies StepperField,
       ];
     }
+    case "software_feature": {
+      const c = config as SoftwareFeatureRecipeConfig;
+      const fields: CustomerField[] = [];
+      if (c.tiers.length > 0) {
+        const notSure = c.notSureTier !== null && c.tiers.some((tier) => tier.key === c.notSureTier);
+        fields.push({
+          key: "tier",
+          kind: "choice",
+          label: c.tierLabel,
+          help: c.tierHelp,
+          required: true,
+          presentation: "primary",
+          choices: [
+            ...c.tiers.map((tier, index) => ({ value: tier.key, label: tier.label, sets: { tier: index } })),
+            ...(notSure ? [{ value: "not_sure", label: NOT_SURE_LABEL, sets: { tier: NOT_SURE } }] : []),
+          ],
+        } satisfies ChoiceField);
+      }
+      for (const count of c.counts) {
+        fields.push({
+          key: count.key,
+          kind: "stepper",
+          label: count.label,
+          help: count.help,
+          // An add-on of counts alone asks them; on a tiered feature they default to the least.
+          required: c.tiers.length === 0,
+          min: count.min,
+          max: count.max,
+          presentation: "primary",
+          ...(count.notSure ? { notSure: NOT_SURE_LABEL } : {}),
+        } satisfies StepperField);
+      }
+      return fields;
+    }
   }
 }
+
+/** The words of a "not sure" answer (0.10). */
+export const NOT_SURE_LABEL = "Not sure";
 
 /** The product-level "How many ramps?" (null when the product isn't sold in multiples, and always for a count). */
 export function quantityQuestion(
@@ -653,7 +820,7 @@ export function quantityQuestion(
   config: RecipeConfig,
   product: { allowMultiple: boolean; multipleLabel: string | null; maxQuantity: number },
 ): { label: string; max: number } | null {
-  if (recipe === "count" || !product.allowMultiple) return null;
+  if (recipe === "count" || recipe === "software_feature" || !product.allowMultiple) return null;
   const noun = (config as { resultNoun?: { many: string } }).resultNoun?.many ?? "items";
   return { label: product.multipleLabel?.trim() || `How many ${noun}?`, max: product.maxQuantity };
 }
@@ -754,6 +921,27 @@ export function parseCustomerInputs(
       missing = readValue(source, "count") === null ? ["count"] : [];
       break;
     }
+    case "software_feature": {
+      const c = config as SoftwareFeatureRecipeConfig;
+      if (c.tiers.length > 0) {
+        const notSure = c.notSureTier !== null && c.tiers.some((tier) => tier.key === c.notSureTier);
+        values["tier"] = take(
+          "tier",
+          (n) => (Number.isInteger(n) && n >= 0 && n < c.tiers.length) || (notSure && n === NOT_SURE),
+          "Pick one.",
+        );
+        if (readValue(source, "tier") === null) missing.push("tier");
+      }
+      for (const count of c.counts) {
+        values[count.key] = take(
+          count.key,
+          (n) => (Number.isInteger(n) && n >= count.min && n <= count.max) || (count.notSure !== null && n === NOT_SURE),
+          count.max === 1 ? "Pick yes or no." : `Enter a whole number from ${count.min} to ${count.max}.`,
+        );
+        if (c.tiers.length === 0 && readValue(source, count.key) === null) missing.push(count.key);
+      }
+      break;
+    }
   }
   if (issues.length > 0) throw inputsError(issues);
   if (missing.length > 0) return { ok: false, missing };
@@ -792,6 +980,7 @@ export function legacyInputs(
     case "count":
       return { inputs: { count: quantity }, quantity: 1 };
     case "ramp_over_steps":
+    case "software_feature":
       return null;
   }
 }
@@ -840,6 +1029,19 @@ export interface LineDerivation {
    * where the inputs say it all (a width × length, a length, a count).
    */
   quoteBasis: string | null;
+  // --- 0.10, software features only (absent on every other recipe) ---
+  /** Where the line sits in an estimate. */
+  stage?: FeatureStage;
+  /** Every hour is 0 (every count within what's included): an estimate leaves the line out. */
+  included?: boolean;
+  /** The feature brings its own base: the estimate's base product isn't added. */
+  replacesBase?: boolean;
+  /** How the price was worked out, in words (never hours). */
+  working?: string[];
+  /** For `isStarter`: the tier's key (null: none, or "not sure"), anything beyond it, and a count above what's included. */
+  tierKey?: string | null;
+  extras?: boolean;
+  aboveFree?: boolean;
 }
 
 /**
@@ -1004,6 +1206,170 @@ function exactRange(set: Quantities): QuantityRange {
   return { low: { ...set }, point: { ...set }, high: { ...set } };
 }
 
+// --- Software features (0.10) ---------------------------------------------------------------
+
+/** The tier a software feature's inputs chose ("not sure": the tier it's priced as), or null (no tiers, or none chosen). */
+export function softwareFeatureTier(
+  config: SoftwareFeatureRecipeConfig,
+  inputs: CustomerInputs,
+): { tier: SoftwareFeatureRecipeConfig["tiers"][number]; notSure: boolean } | null {
+  const value = inputs["tier"];
+  if (typeof value !== "number") return null;
+  if (value === NOT_SURE) {
+    const tier = config.tiers.find((t) => t.key === config.notSureTier);
+    return tier ? { tier, notSure: true } : null;
+  }
+  const tier = config.tiers[value];
+  return tier ? { tier, notSure: false } : null;
+}
+
+/** Is the chosen tier priced on the call ("From scratch")? Then the line is quote-only. */
+export function softwareFeatureOnCall(config: SoftwareFeatureRecipeConfig, inputs: CustomerInputs): boolean {
+  return softwareFeatureTier(config, inputs)?.tier.hours === "on_call";
+}
+
+function capitalized(text: string): string {
+  return text.length > 0 ? text[0]!.toUpperCase() + text.slice(1) : text;
+}
+
+function countName(count: Pick<SoftwareFeatureCount, "noun" | "label">, n: number): string {
+  return count.noun ? `${n} ${plural(n, count.noun.one, count.noun.many)}` : `${count.label}: ${n}`;
+}
+
+/** The answer to each count, and whether it was "not sure" (a missing count is its least). */
+function countAnswer(count: SoftwareFeatureCount, inputs: CustomerInputs): { n: number | null; notSure: boolean } {
+  const value = inputs[count.key];
+  if (value === NOT_SURE && count.notSure) return { n: null, notSure: true };
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return { n: Math.trunc(value), notSure: false };
+  return { n: count.min, notSure: false };
+}
+
+/**
+ * The words for a software feature's answers, one per tier or count that says
+ * something: "Tailored: your labels, settings and roles", "Signatures",
+ * "3 connections (2 included)", "Connections: not sure yet".
+ * Counts and labels only: NEVER HOURS (a customer reads these).
+ */
+export function softwareFeatureWords(config: SoftwareFeatureRecipeConfig, inputs: CustomerInputs): string[] {
+  const words: string[] = [];
+  const chosen = softwareFeatureTier(config, inputs);
+  if (chosen) words.push(chosen.notSure ? `Not sure how far it goes (priced as ${chosen.tier.label})` : chosen.tier.label);
+  for (const count of config.counts) {
+    const { n, notSure } = countAnswer(count, inputs);
+    const one = count.noun?.one ?? count.label;
+    if (notSure) {
+      words.push(`${capitalized(count.max === 1 ? one : (count.noun?.many ?? count.label))}: not sure yet`);
+      continue;
+    }
+    if (n === null || n === 0) continue;
+    if (count.max === 1) {
+      words.push(one);
+      continue;
+    }
+    if (count.mode === "per") {
+      words.push(countName(count, n));
+      continue;
+    }
+    words.push(
+      count.free <= 0
+        ? countName(count, n)
+        : n <= count.free
+          ? `${countName(count, n)} (included)`
+          : `${countName(count, n)} (${count.free} included)`,
+    );
+  }
+  return words;
+}
+
+/**
+ * A software feature's hours at the low, point and high ends: the tier's
+ * band, times each "per" count, plus each "extra" count above what's
+ * included. A "not sure" count is priced at its own low, typical and high
+ * answers; any "not sure" scales the low and high hours once by
+ * `notSureWidenBp` (80% and 130% by default).
+ */
+export function softwareFeatureHours(
+  config: SoftwareFeatureRecipeConfig,
+  inputs: CustomerInputs,
+): { hours: FeatureHours; notSure: boolean; extras: boolean; aboveFree: boolean } {
+  const chosen = softwareFeatureTier(config, inputs);
+  if (config.tiers.length > 0 && !chosen) throw new Error("deriveQuantities: a software feature needs its tier (parse the inputs first)");
+  let notSure = chosen?.notSure ?? false;
+  let extras = false;
+  let aboveFree = false;
+  const band = chosen && chosen.tier.hours !== "on_call" ? chosen.tier.hours : { low: 0, point: 0, high: 0 };
+  const hours = { ...band };
+  const ends = ["low", "point", "high"] as const;
+  const answers = config.counts.map((count) => ({ count, ...countAnswer(count, inputs) }));
+  const nAt = (answer: (typeof answers)[number], end: (typeof ends)[number]): number => {
+    if (!answer.notSure || !answer.count.notSure) return answer.n ?? answer.count.min;
+    return end === "low" ? answer.count.notSure.low : end === "point" ? answer.count.notSure.typical : answer.count.notSure.high;
+  };
+  for (const answer of answers.filter((a) => a.count.mode === "per")) {
+    if (answer.notSure) {
+      notSure = true;
+      extras = true;
+    } else if ((answer.n ?? 0) > 1) {
+      extras = true;
+    }
+    for (const end of ends) hours[end] *= nAt(answer, end);
+  }
+  for (const answer of answers.filter((a) => a.count.mode === "extra")) {
+    const each = answer.count.hoursEach ?? { low: 0, point: 0, high: 0 };
+    if (answer.notSure) {
+      notSure = true;
+      extras = true;
+    }
+    for (const end of ends) {
+      const above = Math.max(0, nAt(answer, end) - answer.count.free);
+      hours[end] += each[end] * above;
+    }
+    if (!answer.notSure && (answer.n ?? 0) > answer.count.free) {
+      if (answer.count.max === 1) extras = true;
+      else aboveFree = true;
+    }
+  }
+  if (notSure) {
+    hours.low = hours.low * (config.notSureWidenBp.low / 10_000);
+    hours.high = hours.high * (config.notSureWidenBp.high / 10_000);
+  }
+  return { hours: { low: snap(hours.low), point: snap(hours.point), high: snap(hours.high) }, notSure, extras, aboveFree };
+}
+
+/** A software feature's derivation: its hours as the quantity, and every sentence in words. */
+function deriveSoftwareFeature(config: SoftwareFeatureRecipeConfig, inputs: CustomerInputs): LineDerivation {
+  const { hours, notSure, extras, aboveFree } = softwareFeatureHours(config, inputs);
+  const set = (h: number): Quantities => ({ hours: h, sqFt: 0, linearFt: 0, units: 1 });
+  const quantities: QuantityRange = { low: set(hours.low), point: set(hours.point), high: set(hours.high) };
+  const exact = hours.low === hours.high;
+  const included = hours.low === 0 && hours.point === 0 && hours.high === 0;
+  const words = softwareFeatureWords(config, inputs);
+  const reasons: string[] = [];
+  if (!exact) {
+    reasons.push("The work depends on details agreed before it starts");
+    if (notSure) reasons.push("Some answers were \"not sure\", so the range is wider");
+  }
+  const chosen = softwareFeatureTier(config, inputs);
+  return {
+    recipe: "software_feature",
+    quantities,
+    exact,
+    basis: notSure ? "assumed" : "exact",
+    explanation: [...words],
+    assumption: notSure ? "Where you weren't sure, it's priced at a typical answer with a wider range. We'll confirm it with you." : null,
+    resultPhrase: null,
+    reasons,
+    quoteBasis: words.length > 0 ? words.join("; ") : null,
+    stage: config.stage,
+    included,
+    ...(config.replacesBase ? { replacesBase: true } : {}),
+    working: [...words],
+    tierKey: chosen && !chosen.notSure ? chosen.tier.key : null,
+    extras: extras || notSure,
+    aboveFree,
+  };
+}
+
 /**
  * The three quantity sets a line is priced at, and the sentences that explain
  * them. Pass PARSED inputs (`parseCustomerInputs`). For a ramp with neither a
@@ -1078,6 +1444,8 @@ export function deriveQuantities(
         quoteBasis: null,
       };
     }
+    case "software_feature":
+      return deriveSoftwareFeature(config as SoftwareFeatureRecipeConfig, inputs);
   }
 }
 
@@ -1128,6 +1496,9 @@ export function inputsSummary(recipe: RecipeKey, config: RecipeConfig, inputs: C
       const count = inputs["count"] ?? 0;
       return `${count} ${plural(count, c.noun.one, c.noun.many)}`;
     }
+    case "software_feature":
+      // Words, never hours: "Tailored: your labels, settings and roles, Signatures".
+      return softwareFeatureWords(config as SoftwareFeatureRecipeConfig, inputs).join(", ");
   }
 }
 
@@ -1151,6 +1522,15 @@ export function exampleInputsFor(recipe: RecipeKey, config: RecipeConfig): Custo
       return { length: (config as LinearRecipeConfig).unit === "in" ? 240 : 20 };
     case "count":
       return { count: 1 };
+    case "software_feature": {
+      // The first tier priced by hours; an add-on of counts alone, one past what's included.
+      const c = config as SoftwareFeatureRecipeConfig;
+      if (c.tiers.length > 0) {
+        const index = c.tiers.findIndex((tier) => tier.hours !== "on_call");
+        return { tier: Math.max(0, index) };
+      }
+      return Object.fromEntries(c.counts.map((count) => [count.key, Math.min(count.max, Math.max(count.min, count.free + 1))]));
+    }
   }
 }
 
@@ -1163,6 +1543,7 @@ export function inputLabel(key: string): string {
     width: "Width",
     length: "Length",
     count: "Count",
+    tier: "How far it goes",
   };
   return labels[key] ?? key;
 }

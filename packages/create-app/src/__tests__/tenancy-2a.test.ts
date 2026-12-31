@@ -618,7 +618,7 @@ describe("the feature glue, companies variants (11.5)", () => {
     expect(services).toContain("async function visitsForEstimate(estimateId: string, tenantId: string)");
     expect(services).toContain("eq(schedulingBookings.tenantId, tenantId)");
     expect(services).toContain("async function invoiceForEstimate(estimateId: string, tenantId: string)");
-    expect(services).toContain("{ tenantId, ...invoiceInputFromEstimate(found.estimate, found.items), dueDate }");
+    expect(services).toContain("{ tenantId, ...invoiceInputFromEstimate(found.estimate, customerLinesOf(found.items)), dueDate }");
     expect(services).toContain("url: `/app/invoices/${encodeURIComponent(invoice.id)}`");
     expect(services).toContain("bookVisitUrl: async (estimate, tenantId) => (await companyLinks(tenantId)).bookVisit(estimate.id)");
     expect(services).not.toContain("invoicePreviewPath");
@@ -1183,8 +1183,8 @@ describe("what the project claims and documents (11.13)", () => {
       ["tenancy-widget", "^0.7.0"],
       ["scheduling", "^0.7.0"],
       ["scheduling-widget", "^0.5.0"],
-      ["estimator", "^0.9.0"],
-      ["estimator-widget", "^0.11.0"],
+      ["estimator", "^0.10.0"],
+      ["estimator-widget", "^0.12.0"],
       ["invoicing", "^0.8.0"],
       ["invoicing-widget", "^0.4.0"],
       ["comms", "^0.6.0"],

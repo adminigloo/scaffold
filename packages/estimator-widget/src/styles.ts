@@ -314,6 +314,10 @@ const CSS_TEXT = `
 .aiew-chip[aria-checked="true"] .aiew-chip-check { display: inline-block; }
 .aiew-mod { font-weight: 500; color: var(--aiew-muted); font-size: 13.5px; }
 .aiew-chip[aria-checked="true"] .aiew-mod { color: var(--aiew-accent-ink); }
+/* 0.12: a toggle chip (a product picked for a multi-item estimate, a "Not sure"): on reads as a checked chip. */
+.aiew-chip[aria-pressed="true"] { border-color: var(--aiew-accent); background: var(--aiew-accent-soft); color: var(--aiew-accent-ink); box-shadow: inset 0 0 0 1px var(--aiew-accent); }
+.aiew-chip[aria-pressed="true"] .aiew-chip-check { display: inline-block; }
+.aiew-stepper-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .aiew-group-label { font-size: 14px; font-weight: 600; color: var(--aiew-ink); }
 
 /* Fields */
@@ -453,6 +457,23 @@ textarea.aiew-input { min-height: 88px; resize: vertical; }
 .aiew-sheet-notes > p { font-size: 13px; line-height: 1.5; color: var(--aiew-muted); overflow-wrap: anywhere; }
 .aiew-price .aiew-note { padding: 0; border: 0; border-radius: 0; background: none; color: var(--aiew-ink); }
 .aiew-price .aiew-why strong { color: var(--aiew-ink); font-weight: 600; }
+/* 0.12: the multi-item estimate (cards, its sheet's working, the monthly lines). */
+.aiew-pick-card {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 16px;
+  border-radius: var(--aiew-radius-sm); background: var(--aiew-surface); border: 1px solid var(--aiew-line);
+}
+@media (max-width: 480px) { .aiew-pick-card { padding: 14px 12px; } }
+.aiew-pick-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
+.aiew-pick-head > .aiew-h3 { min-width: 0; overflow-wrap: anywhere; }
+.aiew-working { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; font-size: 13px; color: var(--aiew-muted); overflow-wrap: anywhere; }
+.aiew-sheet-notes .aiew-working { gap: 4px; }
+.aiew-estimate-price .aiew-starter { margin-top: 12px; font-size: 13.5px; line-height: 1.5; }
+.aiew-monthly { display: grid; gap: 4px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--aiew-line-strong); }
+.aiew-monthly .aiew-sheet-line:first-child .aiew-sheet-item { font-weight: 500; }
+.aiew-monthly-totals { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--aiew-line); font-variant-numeric: tabular-nums; }
+.aiew-monthly-totals > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; font-size: 14.5px; color: var(--aiew-ink); }
+.aiew-monthly-totals dt { font-weight: 700; }
+.aiew-monthly-totals dd { margin-left: auto; text-align: right; font-weight: 600; }
 
 /* Buttons */
 .aiew-btn {
@@ -586,6 +607,11 @@ textarea.aiew-input { min-height: 88px; resize: vertical; }
 .aiew-totals { display: grid; gap: 6px; justify-self: end; width: min(340px, 100%); font-variant-numeric: tabular-nums; }
 .aiew-totals div { display: flex; justify-content: space-between; gap: 16px; }
 .aiew-totals .aiew-total { font-size: 18px; font-weight: 800; padding-top: 8px; border-top: 2px solid var(--aiew-line-strong); }
+/* 0.12: a quote's estimate-level line, and its monthly lines under the total. */
+.aiew-line-kind { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--aiew-muted); }
+.aiew-quote-monthly { display: grid; gap: 10px; min-width: 0; }
+.aiew-quote-monthly .aiew-totals { width: min(340px, 100%); }
+.aiew-quote-starter { font-size: 14px; line-height: 1.55; color: var(--aiew-ink); overflow-wrap: anywhere; }
 .aiew-banner { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--aiew-radius-sm); border: 1px solid var(--aiew-line); background: var(--aiew-ground); }
 .aiew-banner-ok { background: var(--aiew-ok-soft); color: var(--aiew-ok); border-color: transparent; }
 .aiew-banner-warn { background: var(--aiew-warn-soft); color: var(--aiew-warn); border-color: transparent; }

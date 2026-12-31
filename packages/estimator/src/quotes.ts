@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { emitEvents, derivedOf, optionLabels } from "./events.js";
 import { getEstimate, getEstimateRow, lockEstimate, QUOTE_REQUEST_NOTE, sendWarningsFor, type EstimatorWriteOptions } from "./estimates.js";
+import { customerLinesOf, estimateStarter, isComposedEstimate, isPendingRecurring, lineKindOf, quoteRecurring, storedRecurringOf } from "./estimate-lines.js";
 import { estimatorEstimateItems, estimatorEstimates, estimatorQuoteTokens } from "./schema.js";
 import { estimatorReady, getEstimatorSettings, SETTINGS_INCOMPLETE_MESSAGE, type EstimatorSettings } from "./settings.js";
 import { generateToken, hashToken, looksLikeToken } from "./tokens.js";
@@ -154,6 +155,18 @@ export function publicQuoteStatus(status: string): PublicQuoteStatus {
  */
 export function toPublicQuote(row: EstimateRow, items: readonly EstimateItemRow[], settings: EstimatorSettings, now: Date): PublicQuote {
   const status = publicQuoteStatus(row.status);
+  // 0.10: an estimate made under estimate rules shows its lines as a customer
+  // sees them (a hidden modifier spread over the features), its monthly lines
+  // below the total, and the starter's terms. Every other quote is as it was.
+  const composed = isComposedEstimate(row);
+  const shown = composed ? customerLinesOf(items) : [...items].sort((a, b) => a.sortOrder - b.sortOrder);
+  // A monthly line still waiting for a price isn't on a quote.
+  const stored = composed ? (storedRecurringOf(row.recurring) ?? []).filter((entry) => !isPendingRecurring(entry)) : [];
+  const charged = row.subtotal - row.discount;
+  // The starter is worded from the estimate's own terms (kept when it was
+  // made), never the rules as they are now: editing or clearing the rules
+  // never changes an open quote.
+  const starter = composed ? estimateStarter(row, items, { currency: row.currency, locale: settings.locale }) : null;
   return {
     status,
     version: row.quoteSequence,
@@ -174,21 +187,21 @@ export function toPublicQuote(row: EstimateRow, items: readonly EstimateItemRow[
     validUntil: row.validUntil ? row.validUntil.toISOString() : null,
     respondedAt: row.respondedAt ? row.respondedAt.toISOString() : null,
     responseName: row.responseName,
-    lines: [...items]
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((item) => {
-        // What the price rests on ("3 steps, 7.5 in each (estimated), 23 ft
-        // of ramp"), so the business can point to it when the crew measures
-        // (review EST-R05); a line from before it was stored says what was asked.
-        const derived = derivedOf(item);
-        const summary = derived.quoteBasis ?? derived.inputsSummary;
-        return {
-          description: item.description,
-          details: [...(summary ? [summary] : []), ...optionLabels(item)],
-          quantity: item.quantity,
-          total: item.total,
-        };
-      }),
+    lines: shown.map((item) => {
+      // What the price rests on ("3 steps, 7.5 in each (estimated), 23 ft
+      // of ramp"), so the business can point to it when the crew measures
+      // (review EST-R05); a line from before it was stored says what was asked.
+      const derived = derivedOf(item);
+      const summary = derived.quoteBasis ?? derived.inputsSummary;
+      const kind = lineKindOf(item);
+      return {
+        description: item.description,
+        details: [...(summary ? [summary] : []), ...optionLabels(item)],
+        quantity: item.quantity,
+        total: item.total,
+        ...(kind !== "item" ? { kind } : {}),
+      };
+    }),
     subtotal: row.subtotal,
     discount: row.discount,
     taxRateBp: row.taxRateBp,
@@ -196,6 +209,10 @@ export function toPublicQuote(row: EstimateRow, items: readonly EstimateItemRow[
     total: row.total,
     canRespond: status === "open" && row.validUntil !== null && row.validUntil.getTime() > now.getTime(),
     logoUrl: settings.logoUrl ?? null,
+    ...(stored.length > 0
+      ? { recurring: quoteRecurring(stored, charged), monthly: stored.reduce((sum, entry) => sum + entry.result.monthly.point, 0) }
+      : {}),
+    ...(starter ? { starter } : {}),
   };
 }
 
@@ -250,9 +267,11 @@ export async function sendQuote(
       throw new EstimatorInputError("not_changeable", "This quote has been sent. Revise it to make changes.");
     }
     const items = await itemsOf(tx, id);
-    if (items.length === 0) throw new EstimatorInputError("empty_estimate", "Add at least one line before sending.");
+    // 0.10: an estimate-level line (a modifier, the minimum) is never "a line": it neither fills an estimate nor needs a price.
+    const lines = items.filter((item) => lineKindOf(item) === "item");
+    if (lines.length === 0) throw new EstimatorInputError("empty_estimate", "Add at least one line before sending.");
     if (!row.customerEmail) throw new EstimatorInputError("no_customer_email", "Add the customer's email address to send the quote.");
-    const unpriced = items.filter((item) => item.notes === QUOTE_REQUEST_NOTE && !item.priceOverridden && item.total === 0);
+    const unpriced = lines.filter((item) => item.notes === QUOTE_REQUEST_NOTE && !item.priceOverridden && item.total === 0);
     if (unpriced.length > 0) {
       throw new EstimatorInputError(
         "unpriced_lines",

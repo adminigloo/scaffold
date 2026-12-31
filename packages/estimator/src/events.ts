@@ -2,7 +2,22 @@ import { newId } from "./columns.js";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { estimatorEstimateItems, estimatorEstimates, estimatorPhotos } from "./schema.js";
 import type { EstimateItemRow, EstimateRow, EstimatorDb } from "./types.js";
-import type { EstimateSnapshot, EstimateSource, EstimateStatus } from "./wire.js";
+import { onCallOf } from "./compose.js";
+import {
+  customerLinesOf,
+  estimateStarter,
+  isComposedEstimate,
+  isIncludedLine,
+  isOnCallLine,
+  lineKindOf,
+  recurringWire,
+  stageOfLine,
+  storedRecurringOf,
+  storedTermsOf,
+} from "./estimate-lines.js";
+import type { EstimateRules } from "./estimate-rules.js";
+import { getEstimatorSettings } from "./settings.js";
+import type { CustomerCompanyBand, EstimateSnapshot, EstimateSource, EstimateStatus, UseType } from "./wire.js";
 
 /**
  * Events: one envelope for everything that happens to an estimate, so the
@@ -132,7 +147,30 @@ export function optionLabels(item: Pick<EstimateItemRow, "optionSnapshot">): str
  * row and its lines; nothing staff-only (cost, internal notes) and nothing
  * secret has a field here.
  */
-export function toEstimateSnapshot(row: EstimateRow, items: readonly EstimateItemRow[], photoCount: number): EstimateSnapshot {
+export function toEstimateSnapshot(
+  row: EstimateRow,
+  items: readonly EstimateItemRow[],
+  photoCount: number,
+  /**
+   * 0.10: the locale the starter's money is written in. The starter and the
+   * warranty come from the estimate's own terms (`terms`), never the rules as
+   * they are now; `rules` is accepted and ignored. `atSentPrice`: the
+   * snapshot of a quote being sent (`quote.sent`), whose monthly lines are
+   * judged at the price being sent (see `loadSnapshots`).
+   */
+  context: { rules?: EstimateRules | null; locale?: string; atSentPrice?: boolean } = {},
+): EstimateSnapshot {
+  // 0.10: an estimate made under estimate rules shows its lines as a customer
+  // sees them (a hidden modifier spread over the features; the minimum kept,
+  // for the range), and its monthly lines, starter and answers. Each new
+  // field only when set, so every other snapshot is as it was.
+  const composed = isComposedEstimate(row);
+  const shown = composed ? customerLinesOf(items, { keepZeroAdjustments: true }) : [...items].sort((a, b) => a.sortOrder - b.sortOrder);
+  const recurring = composed ? (storedRecurringOf(row.recurring) ?? []) : [];
+  const starter = composed ? estimateStarter(row, items, { currency: row.currency, locale: context.locale ?? "en-US" }) : null;
+  const warrantyDays = composed ? (storedTermsOf(row.terms)?.warrantyDays ?? null) : null;
+  const itemLines = items.filter((item) => lineKindOf(item) === "item");
+  const onCall = composed ? onCallOf(itemLines.map((item) => ({ stage: stageOfLine(item), onCall: isOnCallLine(item) }))) : "none";
   return {
     id: row.id,
     number: row.estimateNumber,
@@ -166,31 +204,52 @@ export function toEstimateSnapshot(row: EstimateRow, items: readonly EstimateIte
     quoteMessage: row.quoteMessage,
     quoteSequence: row.quoteSequence,
     photoCount,
-    lines: [...items]
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((item) => {
-        const derived = derivedOf(item);
-        return {
-          description: item.description,
-          inputsSummary: derived.inputsSummary ?? null,
-          quantity: item.quantity,
-          total: item.total,
-          lowTotal: item.lowTotal,
-          highTotal: item.highTotal,
-          options: optionLabels(item),
-          assumption: derived.assumption ?? null,
-        };
-      }),
+    lines: shown.map((item) => {
+      const derived = derivedOf(item);
+      const kind = lineKindOf(item);
+      return {
+        description: item.description,
+        inputsSummary: derived.inputsSummary ?? null,
+        quantity: item.quantity,
+        total: item.total,
+        lowTotal: item.lowTotal,
+        highTotal: item.highTotal,
+        options: optionLabels(item),
+        assumption: derived.assumption ?? null,
+        ...(kind !== "item" ? { kind } : {}),
+        ...(composed && kind === "item" && isIncludedLine(item) ? { included: true as const } : {}),
+        ...(composed && kind === "item" && isOnCallLine(item) ? { onCall: true as const } : {}),
+      };
+    }),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    // A quote being sent: required or not at the price it charges (the subtotal less the discount, before tax),
+    // discount or not, exactly as the quote and the staff detail decide it. Otherwise as composed.
+    ...(recurring.length > 0
+      ? { recurring: recurringWire(recurring, context.atSentPrice === true ? { atPrice: row.subtotal - row.discount, onCall } : {}) }
+      : {}),
+    ...(starter ? { starter } : {}),
+    ...(row.useType ? { useType: row.useType as UseType } : {}),
+    ...(row.customerCompanyBand ? { customerCompanyBand: row.customerCompanyBand as CustomerCompanyBand } : {}),
+    ...(warrantyDays !== null ? { warrantyDays } : {}),
+    ...(onCall !== "none" ? { onCall } : {}),
   };
 }
 
-/** Snapshots of these estimates as they are NOW, in three queries. */
+/**
+ * Snapshots of these estimates as they are NOW, in three queries.
+ * `atSentPrice` (0.10): the snapshots of quotes being sent (`quote.sent`,
+ * a follow-up's too). Each monthly line's first term is then judged at the
+ * price being sent (`requiredAtPrice` of the subtotal less the discount),
+ * discount or not, so the email says what the quote and the staff detail
+ * say; every other event's snapshot judges the range until staff set a
+ * discount.
+ */
 export async function loadSnapshots(
   db: EstimatorDb,
   tenantId: string,
   ids: readonly string[],
+  options: { atSentPrice?: boolean } = {},
 ): Promise<Map<string, EstimateSnapshot>> {
   const wanted = [...new Set(ids)];
   const out = new Map<string, EstimateSnapshot>();
@@ -223,6 +282,9 @@ export async function loadSnapshots(
       ),
     )
     .groupBy(estimatorPhotos.estimateId)) as Array<{ estimateId: string; count: number | string }>;
+  // 0.10: the starter's money is written in the business's locale, read only when an estimate was made under rules.
+  const settings = rows.some((row) => isComposedEstimate(row)) ? await getEstimatorSettings(db, tenantId) : null;
+  const context = { ...(settings ? { locale: settings.locale } : {}), ...(options.atSentPrice === true ? { atSentPrice: true } : {}) };
   for (const row of rows) {
     const photoCount = Number(counts.find((c) => c.estimateId === row.id)?.count ?? 0);
     out.set(
@@ -231,6 +293,7 @@ export async function loadSnapshots(
         row,
         items.filter((item) => item.estimateId === row.id),
         photoCount,
+        context,
       ),
     );
   }
@@ -245,14 +308,15 @@ export async function buildEvents(
   context: Pick<EmitContext, "now">,
 ): Promise<EstimatorEvent[]> {
   if (specs.length === 0) return [];
-  const snapshots = await loadSnapshots(
-    db,
-    tenantId,
-    specs.map((spec) => spec.estimateId),
-  );
+  // A quote being sent is judged at the price it sends (`atSentPrice`); every other event as composed.
+  const idsOf = (sent: boolean) => specs.filter((spec) => (spec.type === "quote.sent") === sent).map((spec) => spec.estimateId);
+  const sentIds = idsOf(true);
+  const otherIds = idsOf(false);
+  const snapshots = otherIds.length > 0 ? await loadSnapshots(db, tenantId, otherIds) : new Map<string, EstimateSnapshot>();
+  const sentSnapshots = sentIds.length > 0 ? await loadSnapshots(db, tenantId, sentIds, { atSentPrice: true }) : new Map<string, EstimateSnapshot>();
   const events: EstimatorEvent[] = [];
   for (const spec of specs) {
-    const estimate = snapshots.get(spec.estimateId);
+    const estimate = (spec.type === "quote.sent" ? sentSnapshots : snapshots).get(spec.estimateId);
     if (!estimate) continue;
     const data: EstimatorEvent["data"] = {
       estimate,
