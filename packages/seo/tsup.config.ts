@@ -5,7 +5,7 @@ import { defineConfig } from "tsup";
 const analyticsVersion: string = JSON.parse(readFileSync("node_modules/@adminigloo/analytics/package.json", "utf8")).version;
 
 /**
- * Four entries, one build: none of them is a client module.
+ * Five entries, one build: none of them is a client module.
  *
  *   - `.` is the pure core: no React, no Next, no Node APIs (it runs on the
  *     edge). It BUNDLES @adminigloo/analytics' `crawlers` module (a
@@ -16,6 +16,10 @@ const analyticsVersion: string = JSON.parse(readFileSync("node_modules/@adminigl
  *   - `./react` is a server-safe component (no hooks), so it gets NO
  *     "use client" banner: structured data belongs in the server HTML.
  *   - `./og` imports `next/og`, an optional peer, kept external.
+ *   - `./catalog-feed` is pure too (no React, no database): a Meta/Instagram/
+ *     Google Merchant Center catalog CSV from items the host's own product
+ *     query already built. Deliberately its own entry, not folded into `.`,
+ *     so a page bundle that never serves a catalog feed never carries it.
  *   - `./testing` is no-network helpers a project's own vitest suite calls
  *     (NAP consistency, metadata-fits). Pure too, and deliberately separate
  *     from `.`: a page bundle that only ever imports from `.` never carries
@@ -30,7 +34,7 @@ const analyticsVersion: string = JSON.parse(readFileSync("node_modules/@adminigl
  * package.
  */
 export default defineConfig({
-  entry: ["src/index.ts", "src/react.tsx", "src/og.tsx", "src/testing.ts"],
+  entry: ["src/index.ts", "src/react.tsx", "src/og.tsx", "src/catalog-feed.ts", "src/testing.ts"],
   format: ["esm", "cjs"],
   dts: true,
   clean: false,

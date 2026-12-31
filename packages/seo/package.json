@@ -1,7 +1,7 @@
 {
   "name": "@adminigloo/seo",
   "version": "0.6.1",
-  "description": "Search and answer-engine plumbing for an app's own site, with no database: page metadata whose canonical is always the page itself and whose brand is added once, schema.org JSON-LD as one linked @graph with escaping, robots.txt from one path list and the same AI-bot list @adminigloo/analytics classifies, sitemaps with real lastmod that split themselves, llms.txt and llms-full.txt from the app's own content, IndexNow, and a share-image template for next/og.",
+  "description": "Search and answer-engine plumbing for an app's own site, with no database: page metadata whose canonical is always the page itself and whose brand is added once, schema.org JSON-LD as one linked @graph with escaping, robots.txt from one path list and the same AI-bot list @adminigloo/analytics classifies, sitemaps with real lastmod that split themselves, llms.txt and llms-full.txt from the app's own content, IndexNow, a share-image template for next/og, and a Meta/Instagram/Google Merchant Center catalog CSV feed.",
   "license": "UNLICENSED",
   "type": "module",
   "repository": {
@@ -42,6 +42,16 @@
       "require": {
         "types": "./dist/og.d.cts",
         "default": "./dist/og.cjs"
+      }
+    },
+    "./catalog-feed": {
+      "import": {
+        "types": "./dist/catalog-feed.d.ts",
+        "default": "./dist/catalog-feed.js"
+      },
+      "require": {
+        "types": "./dist/catalog-feed.d.cts",
+        "default": "./dist/catalog-feed.cjs"
       }
     },
     "./testing": {
