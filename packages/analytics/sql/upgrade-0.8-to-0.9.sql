@@ -48,8 +48,11 @@ create table if not exists "analytics_ad_tags" (
   "ga4_measurement_id" text,
   "google_ads_id" text,
   "google_ads_purchase_label" text,
+  "google_ads_sign_up_label" text,
+  "google_ads_lead_label" text,
   "tiktok_pixel_id" text,
   "pinterest_tag_id" text,
+  "send_hashed_email" boolean not null default false,
   "updated_at" timestamptz not null default now(),
   "updated_by" text
 );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as ads from "../ads.js";
 import { adRuleFor as sharedAdRuleFor, AD_CHOICE_COOKIE as SHARED_COOKIE, adEventId as sharedEventId } from "../ad-shared.js";
-import { AD_TAG_FIELD_RULES, adTagFieldErrors, NO_AD_TAG_IDS, toPublicAdIds } from "../ad-tags.js";
+import { AD_TAG_FIELD_RULES, adTagFieldErrors, NO_AD_TAG_IDS, toGoogleAdsConversions, toPublicAdIds } from "../ad-tags.js";
 import {
   AD_CHOICE_COOKIE,
   adCookieValue,
@@ -212,18 +212,34 @@ describe("skip reasons", () => {
 
 const BASE_FACTS: AdRequestFacts = { consent: "allowed", country: "US", gaClientId: null, gaSessionId: null, fbp: "fb.1.1700000000000.abc", fbc: null, ttp: "ttp-value", ttclid: null, userAgent: "ua", ip: "203.0.113.7" };
 
+// sendHashedEmail: true by default so the existing "the email is hashed" tests below keep testing
+// that path; the opt-in-off behavior (the actual 0.9 default) gets its own describe block further down.
 function input(overrides: Partial<ServerConversionInput> = {}): ServerConversionInput {
-  return { tenantId: "t1", conversionKey: "order-1", kind: "purchase", eventId: adEventId("purchase", "order-1"), value: 42.5, currency: "usd", email: "Hiker@Example.com", facts: BASE_FACTS, ids: { meta: "123456789012", tiktok: "ABCDEFGHIJKLMNOP", ga4: "G-ABC123" }, ...overrides };
+  return {
+    tenantId: "t1",
+    conversionKey: "order-1",
+    kind: "purchase",
+    eventId: adEventId("purchase", "order-1"),
+    value: 42.5,
+    currency: "usd",
+    email: "Hiker@Example.com",
+    sendHashedEmail: true,
+    facts: BASE_FACTS,
+    ids: { meta: "123456789012", tiktok: "ABCDEFGHIJKLMNOP", ga4: "G-ABC123" },
+    ...overrides,
+  };
 }
 
 describe("payload builders (pure)", () => {
-  it("buildMetaPayload: event_id is exactly the input's, money and items go under custom_data, the email is hashed, never plain", () => {
+  it("buildMetaPayload: event_id is exactly the input's, money and items go under custom_data, the email is hashed, never plain (sendHashedEmail: true)", () => {
     const body = buildMetaPayload(input({ items: [{ id: "sku-1", quantity: 2, price: 10 }] }), { now: NOW }) as { data: Array<Record<string, unknown>> };
     const event = body.data[0]!;
     expect(event.event_id).toBe("purchase-order-1");
     expect(event.event_name).toBe("Purchase");
     expect(JSON.stringify(event)).not.toContain("Hiker@Example.com");
     expect((event.user_data as Record<string, unknown>).em).toEqual([hashEmail("Hiker@Example.com")]);
+    expect((event.user_data as Record<string, unknown>).client_ip_address).toBe("203.0.113.7");
+    expect((event.user_data as Record<string, unknown>).client_user_agent).toBe("ua");
     expect((event.custom_data as Record<string, unknown>).value).toBe(42.5);
     expect((event.custom_data as Record<string, unknown>).currency).toBe("USD");
     expect((event.custom_data as Record<string, unknown>).order_id).toBe("order-1");
@@ -241,6 +257,50 @@ describe("payload builders (pure)", () => {
     expect(event.event_id).toBe("purchase-order-1");
     expect(event.event).toBe("CompletePayment");
     expect((event.properties as Record<string, unknown>).value).toBe(42.5);
+  });
+
+  describe("hashed email is opt-in (0.9): default off, a per-tenant switch, a per-call override that only narrows", () => {
+    it("with no sendHashedEmail at all (the real default), neither platform's payload carries em/email, ip or user agent — fbp/fbc/ttp/ttclid still do", () => {
+      const i = input({ sendHashedEmail: undefined });
+      const meta = (buildMetaPayload(i, { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
+      const metaUser = meta.user_data as Record<string, unknown>;
+      expect(metaUser.em).toBeUndefined();
+      expect(metaUser.client_ip_address).toBeUndefined();
+      expect(metaUser.client_user_agent).toBeUndefined();
+      expect(metaUser.fbp).toBe("fb.1.1700000000000.abc");
+      const tiktok = (buildTikTokPayload(i, "PIXEL123", { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
+      const tiktokUser = tiktok.user as Record<string, unknown>;
+      expect(tiktokUser.email).toBeUndefined();
+      expect(tiktokUser.ip).toBeUndefined();
+      expect(tiktokUser.user_agent).toBeUndefined();
+      expect(tiktokUser.ttp).toBe("ttp-value");
+    });
+
+    it("sendHashedEmail: false behaves exactly like leaving it unset", () => {
+      const i = input({ sendHashedEmail: false });
+      const meta = (buildMetaPayload(i, { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
+      expect((meta.user_data as Record<string, unknown>).em).toBeUndefined();
+    });
+
+    it("a per-call email: false wins over sendHashedEmail: true — no em, no ip, no user agent for that call", () => {
+      const i = input({ sendHashedEmail: true, email: false });
+      const meta = (buildMetaPayload(i, { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
+      const metaUser = meta.user_data as Record<string, unknown>;
+      expect(metaUser.em).toBeUndefined();
+      expect(metaUser.client_ip_address).toBeUndefined();
+      expect(metaUser.client_user_agent).toBeUndefined();
+      const tiktok = (buildTikTokPayload(i, "PIXEL123", { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
+      expect((tiktok.user as Record<string, unknown>).email).toBeUndefined();
+    });
+
+    it("sendHashedEmail: true with no usable email sends no em, but still allows ip/user agent (matching is allowed, there's just nothing to hash)", () => {
+      const i = input({ sendHashedEmail: true, email: null });
+      const meta = (buildMetaPayload(i, { now: NOW }) as { data: Array<Record<string, unknown>> }).data[0]!;
+      const metaUser = meta.user_data as Record<string, unknown>;
+      expect(metaUser.em).toBeUndefined();
+      expect(metaUser.client_ip_address).toBe("203.0.113.7");
+      expect(metaUser.client_user_agent).toBe("ua");
+    });
   });
 
   it("buildGa4Payload: transaction_id is the shared event id, session id rides along when present, null with no client id anywhere", () => {
@@ -300,40 +360,169 @@ describe("ad tag id validation (./ad-tags, re-exported from ./ads)", () => {
   });
 
   it("adTagFieldErrors flags a bad shape with a plain-words message, and a purchase label with no Google Ads id", () => {
-    const errors = adTagFieldErrors({ metaPixelId: "abc", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "a-label-1234", tiktokPixelId: "", pinterestTagId: "" });
+    const errors = adTagFieldErrors({
+      metaPixelId: "abc",
+      ga4MeasurementId: "",
+      googleAdsId: "",
+      googleAdsPurchaseLabel: "a-label-1234",
+      googleAdsSignUpLabel: "",
+      googleAdsLeadLabel: "",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+    });
     expect(errors.metaPixelId).toMatch(/8 to 20 numbers/);
     expect(errors.googleAdsPurchaseLabel).toMatch(/Add the Google Ads tag ID/);
   });
 
+  it("adTagFieldErrors flags the same 'needs the Ads id' error for a sign-up or lead label on its own", () => {
+    const signUpOnly = adTagFieldErrors({
+      metaPixelId: "",
+      ga4MeasurementId: "",
+      googleAdsId: "",
+      googleAdsPurchaseLabel: "",
+      googleAdsSignUpLabel: "a-sign-up-label",
+      googleAdsLeadLabel: "",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+    });
+    expect(signUpOnly.googleAdsSignUpLabel).toMatch(/Add the Google Ads tag ID/);
+    const leadOnly = adTagFieldErrors({
+      metaPixelId: "",
+      ga4MeasurementId: "",
+      googleAdsId: "",
+      googleAdsPurchaseLabel: "",
+      googleAdsSignUpLabel: "",
+      googleAdsLeadLabel: "a-lead-label",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+    });
+    expect(leadOnly.googleAdsLeadLabel).toMatch(/Add the Google Ads tag ID/);
+    // All three beside the Ads id: no error on any of them.
+    expect(
+      adTagFieldErrors({
+        metaPixelId: "",
+        ga4MeasurementId: "",
+        googleAdsId: "AW-123456789",
+        googleAdsPurchaseLabel: "a-purchase-label",
+        googleAdsSignUpLabel: "a-sign-up-label",
+        googleAdsLeadLabel: "a-lead-label",
+        tiktokPixelId: "",
+        pinterestTagId: "",
+      }),
+    ).toEqual({});
+  });
+
   it("adTagFieldErrors is empty for every field left blank, or correctly shaped", () => {
-    expect(adTagFieldErrors({ metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" })).toEqual({});
-    expect(adTagFieldErrors({ metaPixelId: "123456789012", ga4MeasurementId: "G-ABC123XY", googleAdsId: "AW-123456789", googleAdsPurchaseLabel: "abc-123_XYZ", tiktokPixelId: "ABCDEFGHIJKLMNOPQRST", pinterestTagId: "123456789012" })).toEqual({});
+    expect(
+      adTagFieldErrors({ metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" }),
+    ).toEqual({});
+    expect(
+      adTagFieldErrors({
+        metaPixelId: "123456789012",
+        ga4MeasurementId: "G-ABC123XY",
+        googleAdsId: "AW-123456789",
+        googleAdsPurchaseLabel: "abc-123_XYZ",
+        googleAdsSignUpLabel: "def-456_UVW",
+        googleAdsLeadLabel: "ghi-789_RST",
+        tiktokPixelId: "ABCDEFGHIJKLMNOPQRST",
+        pinterestTagId: "123456789012",
+      }),
+    ).toEqual({});
   });
 
   it("toPublicAdIds: off when disabled, or non-production, and drops a value that doesn't match its own rule even if the db stored it", () => {
-    expect(toPublicAdIds({ enabled: false, metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { nonProduction: false })).toEqual(NO_AD_TAG_IDS);
-    expect(toPublicAdIds({ enabled: true, metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { nonProduction: true })).toEqual(NO_AD_TAG_IDS);
-    const tampered = toPublicAdIds({ enabled: true, metaPixelId: "not-digits", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { nonProduction: false });
+    const base = { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" };
+    expect(toPublicAdIds({ enabled: false, ...base }, { nonProduction: false })).toEqual(NO_AD_TAG_IDS);
+    expect(toPublicAdIds({ enabled: true, ...base }, { nonProduction: true })).toEqual(NO_AD_TAG_IDS);
+    const tampered = toPublicAdIds({ enabled: true, ...base, metaPixelId: "not-digits" }, { nonProduction: false });
     expect(tampered.metaPixelId).toBeNull();
   });
 
-  it("toPublicAdIds drops the Google Ads purchase label when there is no Google Ads id, even if both are individually well-formed", () => {
-    const ids = toPublicAdIds({ enabled: true, metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "abc-123_XYZ", tiktokPixelId: "", pinterestTagId: "" }, { nonProduction: false });
+  it("toPublicAdIds drops every Google Ads conversion label when there is no Google Ads id, even if all are individually well-formed", () => {
+    const ids = toPublicAdIds(
+      {
+        enabled: true,
+        metaPixelId: "",
+        ga4MeasurementId: "",
+        googleAdsId: "",
+        googleAdsPurchaseLabel: "abc-123_XYZ",
+        googleAdsSignUpLabel: "def-456_UVW",
+        googleAdsLeadLabel: "ghi-789_RST",
+        tiktokPixelId: "",
+        pinterestTagId: "",
+      },
+      { nonProduction: false },
+    );
     expect(ids.googleAdsPurchaseLabel).toBeNull();
+    expect(ids.googleAdsSignUpLabel).toBeNull();
+    expect(ids.googleAdsLeadLabel).toBeNull();
+  });
+
+  it("toPublicAdIds keeps all three Google Ads labels beside a well-formed Ads id", () => {
+    const ids = toPublicAdIds(
+      {
+        enabled: true,
+        metaPixelId: "",
+        ga4MeasurementId: "",
+        googleAdsId: "AW-123456789",
+        googleAdsPurchaseLabel: "abc-123_XYZ",
+        googleAdsSignUpLabel: "def-456_UVW",
+        googleAdsLeadLabel: "ghi-789_RST",
+        tiktokPixelId: "",
+        pinterestTagId: "",
+      },
+      { nonProduction: false },
+    );
+    expect(ids.googleAdsPurchaseLabel).toBe("abc-123_XYZ");
+    expect(ids.googleAdsSignUpLabel).toBe("def-456_UVW");
+    expect(ids.googleAdsLeadLabel).toBe("ghi-789_RST");
+  });
+});
+
+describe("toGoogleAdsConversions: the public ID set -> <AdTags googleConversions>", () => {
+  it("builds one 'AW-.../label' send_to value per kind that has a label, keyed by AdConversionKind", () => {
+    expect(
+      toGoogleAdsConversions({ googleAdsId: "AW-123456789", googleAdsPurchaseLabel: "AbCdEf", googleAdsSignUpLabel: "GhIjKl", googleAdsLeadLabel: "MnOpQr" }),
+    ).toEqual({ purchase: "AW-123456789/AbCdEf", sign_up: "AW-123456789/GhIjKl", lead: "AW-123456789/MnOpQr" });
+  });
+
+  it("leaves a kind out entirely when its own label is null, and returns nothing at all with no Google Ads id", () => {
+    expect(toGoogleAdsConversions({ googleAdsId: "AW-123456789", googleAdsPurchaseLabel: "AbCdEf", googleAdsSignUpLabel: null, googleAdsLeadLabel: null })).toEqual({ purchase: "AW-123456789/AbCdEf" });
+    expect(toGoogleAdsConversions({ googleAdsId: null, googleAdsPurchaseLabel: "AbCdEf", googleAdsSignUpLabel: "GhIjKl", googleAdsLeadLabel: "MnOpQr" })).toEqual({});
   });
 });
 
 describe("envAdTagIds: the NEXT_PUBLIC_* fallback", () => {
-  it("splits the combined google tag prop into its GA4 and Google Ads halves", () => {
-    const ids = envAdTagIds({ NEXT_PUBLIC_META_PIXEL_ID: "123456789012", NEXT_PUBLIC_GOOGLE_TAG_ID: "AW-123456789,G-ABC123XYZ", NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST", NEXT_PUBLIC_PINTEREST_TAG_ID: "123456789012" });
+  it("splits the combined google tag prop into its GA4 and Google Ads halves, and reads the three Google Ads conversion labels", () => {
+    const ids = envAdTagIds({
+      NEXT_PUBLIC_META_PIXEL_ID: "123456789012",
+      NEXT_PUBLIC_GOOGLE_TAG_ID: "AW-123456789,G-ABC123XYZ",
+      NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL: "AbCdEf",
+      NEXT_PUBLIC_GOOGLE_ADS_SIGN_UP_LABEL: "GhIjKl",
+      NEXT_PUBLIC_GOOGLE_ADS_LEAD_LABEL: "MnOpQr",
+      NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST",
+      NEXT_PUBLIC_PINTEREST_TAG_ID: "123456789012",
+    });
     expect(ids.metaPixelId).toBe("123456789012");
     expect(ids.ga4MeasurementId).toBe("G-ABC123XYZ");
     expect(ids.googleAdsId).toBe("AW-123456789");
+    expect(ids.googleAdsPurchaseLabel).toBe("AbCdEf");
+    expect(ids.googleAdsSignUpLabel).toBe("GhIjKl");
+    expect(ids.googleAdsLeadLabel).toBe("MnOpQr");
     expect(ids.tiktokPixelId).toBe("ABCDEFGHIJKLMNOPQRST");
     expect(ids.pinterestTagId).toBe("123456789012");
   });
 
   it("every field is null when nothing is set", () => {
-    expect(envAdTagIds({})).toEqual({ metaPixelId: null, ga4MeasurementId: null, googleAdsId: null, googleAdsPurchaseLabel: null, tiktokPixelId: null, pinterestTagId: null });
+    expect(envAdTagIds({})).toEqual({
+      metaPixelId: null,
+      ga4MeasurementId: null,
+      googleAdsId: null,
+      googleAdsPurchaseLabel: null,
+      googleAdsSignUpLabel: null,
+      googleAdsLeadLabel: null,
+      tiktokPixelId: null,
+      pinterestTagId: null,
+    });
   });
 });

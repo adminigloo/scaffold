@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   checkVerificationTags,
   checkPrivacyClause,
+  checkPrivacyContradiction,
   checkTestEventCodeInProd,
   checkAdSpendCron,
   runMarketingDoctor,
@@ -77,6 +78,66 @@ describe("checkPrivacyClause", () => {
     expect(result.status).toBe("FAIL");
     expect(result.detail).toContain("TikTok");
     expect(result.detail).not.toContain("Meta,");
+  });
+});
+
+describe("checkPrivacyContradiction", () => {
+  it("skips when no privacy content is given", () => {
+    expect(checkPrivacyContradiction(["env.NEXT_PUBLIC_META_PIXEL_ID"], []).status).toBe("SKIP");
+  });
+
+  it("passes when nothing is wired and nothing is available, regardless of the privacy text", () => {
+    const result = checkPrivacyContradiction(["export const x = 1;"], ["We do not share it with advertisers."]);
+    expect(result.status).toBe("PASS");
+  });
+
+  it("passes when an ad tag is wired but the privacy text carries none of the denial phrases", () => {
+    const result = checkPrivacyContradiction(["env.NEXT_PUBLIC_META_PIXEL_ID"], ['{ name: "Meta", purpose: "Ad tags" }']);
+    expect(result.status).toBe("PASS");
+  });
+
+  it("fails when an ad tag is wired and the privacy text denies sharing with advertisers", () => {
+    const result = checkPrivacyContradiction(["env.NEXT_PUBLIC_META_PIXEL_ID"], ["We do not share it with advertisers."]);
+    expect(result.status).toBe("FAIL");
+    expect(result.detail).toContain("An ad tag is");
+    expect(result.detail).toContain("do not share it with advertisers");
+  });
+
+  it("fails when an ad tag is wired and the privacy text denies advertising cookies", () => {
+    const result = checkPrivacyContradiction(["env.NEXT_PUBLIC_GOOGLE_TAG_ID"], ["We do not use advertising cookies."]);
+    expect(result.status).toBe("FAIL");
+    expect(result.detail).toContain("do not use advertising cookies");
+  });
+
+  it("fails when an ad tag is wired and the privacy text says the data is not used for advertising", () => {
+    const result = checkPrivacyContradiction(["env.NEXT_PUBLIC_TIKTOK_PIXEL_ID"], ["Your data is not used for advertising."]);
+    expect(result.status).toBe("FAIL");
+    expect(result.detail).toContain("not used for advertising");
+  });
+
+  it("fails when NO ad tag is wired but marketing-pro's hashed-email-matching switch is present and the privacy text denies it", () => {
+    const result = checkPrivacyContradiction(["sendHashedEmail: boolean"], ["We do not share it with advertisers."]);
+    expect(result.status).toBe("FAIL");
+    expect(result.detail).toContain("Marketing-pro's hashed-email-matching switch is");
+    expect(result.detail).not.toContain("An ad tag is wired, and");
+  });
+
+  it("also recognizes the schema's own snake_case column name as the switch being present", () => {
+    const result = checkPrivacyContradiction(["send_hashed_email boolean not null default false"], ["We do not share it with advertisers."]);
+    expect(result.status).toBe("FAIL");
+  });
+
+  it("names both, and reports every matched phrase, when an ad tag and the switch are both present", () => {
+    const result = checkPrivacyContradiction(["env.NEXT_PUBLIC_META_PIXEL_ID", "sendHashedEmail"], ["We do not share it with advertisers. We do not use advertising cookies."]);
+    expect(result.status).toBe("FAIL");
+    expect(result.detail).toContain("An ad tag is wired, and marketing-pro's hashed-email-matching switch is");
+    expect(result.detail).toContain("do not share it with advertisers");
+    expect(result.detail).toContain("do not use advertising cookies");
+  });
+
+  it("matches case-insensitively", () => {
+    const result = checkPrivacyContradiction(["env.NEXT_PUBLIC_META_PIXEL_ID"], ["WE DO NOT SHARE IT WITH ADVERTISERS."]);
+    expect(result.status).toBe("FAIL");
   });
 });
 
@@ -210,6 +271,22 @@ describe("runMarketingDoctor (integration, real files on disk)", () => {
       (dir) => runMarketingDoctor(dir),
     );
     expect(results.every((r) => r.status !== "FAIL")).toBe(true);
+  });
+
+  it("catches Riddler Go's real contradiction: an ad tag wired and marketing-pro installed, against a policy that denies both", () => {
+    const results = withProject(
+      (dir) => {
+        mkdirSync(join(dir, "src/server"), { recursive: true });
+        writeFileSync(join(dir, "src/site.ts"), "export const site = { pixelEnv: process.env.NEXT_PUBLIC_META_PIXEL_ID, verify: process.env.NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION };");
+        writeFileSync(join(dir, "src/legal.ts"), 'export const rows = [{ name: "Meta" }]; // policy text: "We do not share it with advertisers."');
+        writeFileSync(join(dir, "src/server/marketing-pro.ts"), "export const MARKETING_PRO_TENANT = 'site'; export async function getRawAdTagValues() { return { sendHashedEmail: false }; }");
+      },
+      (dir) => runMarketingDoctor(dir),
+    );
+    const byId = Object.fromEntries(results.map((r) => [r.id, r]));
+    expect(byId["privacy-contradiction"].status).toBe("FAIL");
+    expect(byId["verification-tags"].status).toBe("PASS"); // the fixture above intentionally gets this one right
+    expect(byId["privacy-clause"].status).toBe("PASS"); // "Meta" IS named — the contradiction is a different mistake entirely
   });
 
   it("fails when a committed .env.production leaves a real test-event-code set", () => {

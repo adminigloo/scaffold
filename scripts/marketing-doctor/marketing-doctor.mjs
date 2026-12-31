@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 //
-// THE MARKETING DOCTOR: a static check of a project's own files for the four
+// THE MARKETING DOCTOR: a static check of a project's own files for the five
 // marketing-pro mistakes that have actually happened (see
 // docs/marketing-bundle.md's "Pitfalls already hit"), none of which a build
 // or a type-check catches:
@@ -21,9 +21,18 @@
 //   4. marketing-pro's ad-spend cron route exists but vercel.json's `crons`
 //      array never schedules it — the daily Meta spend re-import silently
 //      never runs.
+//   5. An ad tag, or marketing-pro's hashed-email-matching switch, is wired
+//      in this project's own code while the privacy content FLATLY DENIES
+//      sharing data with advertisers or using advertising cookies — the
+//      exact contradiction a real app shipped (Riddler Go, December 2026:
+//      its live policy said "We do not share it with advertisers" and "We
+//      do not use advertising cookies" while a pixel was already live, and
+//      analytics_ad_tags.send_hashed_email makes the same mistake possible
+//      for hashed-email matching with no code change at all — an admin can
+//      flip that switch on at any time).
 //
-// UNLIKE scripts/seo-doctor (which doesn't exist in this repo yet — see
-// docs/marketing-bundle.md's note), this doctor makes NO network call: every
+// UNLIKE scripts/seo-doctor (the SEO & AEO bundle's own doctor — see
+// docs/seo-bundle.md), this doctor makes NO network call: every
 // check reads only the files a project would already commit. It cannot see
 // what value a hosting provider's dashboard actually has for an env var
 // (nor should it try to — keys stay off this computer), so "wired" below
@@ -130,6 +139,49 @@ export function checkPrivacyClause(sources, privacySources) {
     id: "privacy-clause",
     status: "FAIL",
     detail: `An ad tag is wired for ${missing.join(", ")}, but the privacy content never names ${missing.length > 1 ? "them" : "it"}. The policy must name the ad partner and disclose the server-side copy (if marketing-pro is on) BEFORE the pixel goes live — Riddler Go's shipped policy said "we do not share it with advertisers" while a pixel was already live.`,
+  };
+}
+
+/** Phrases a privacy page sometimes ships that flatly contradict running an ad tag or sending hashed-email matching data at all — the exact wording Riddler Go's real, shipped policy had. Matched case-insensitively, as a plain substring (no fuzzy wording beyond this list — a project is free to phrase its policy however it likes; this only catches these specific, already-seen denials). */
+export const PRIVACY_DENIAL_PHRASES = ["not used for advertising", "do not share it with advertisers", "do not use advertising cookies"];
+
+/** Source markers for marketing-pro's hashed-email-matching switch (the admin form's checkbox, the schema column, the server read) — present in a project's own files whenever marketing-pro is installed, REGARDLESS of whether the switch's live database value happens to be on. Like every other "wired" check here, this doctor can't read that live value and doesn't try to. */
+const EMAIL_MATCHING_MARKERS = ["sendHashedEmail", "send_hashed_email"];
+
+/**
+ * Check 5 — a privacy-text contradiction. If an ad tag is wired, OR this
+ * project carries marketing-pro's hashed-email-matching switch at all (an
+ * admin can turn that on with no further code change, so its mere presence
+ * is the thing that matters here, not today's database value), AND the
+ * privacy content still carries one of `PRIVACY_DENIAL_PHRASES`, that is a
+ * standing contradiction: the policy promises something the code is already
+ * able to break the moment someone wires an ID or flips a switch.
+ *
+ * @param {readonly string[]} sources every source file's text
+ * @param {readonly string[]} privacySources the privacy/legal page's own text (src/legal.ts, the rendered privacy page, or both)
+ * @returns {CheckResult}
+ */
+export function checkPrivacyContradiction(sources, privacySources) {
+  if (privacySources.length === 0) {
+    return { id: "privacy-contradiction", status: "SKIP", detail: "No privacy/legal content given to check (pass src/legal.ts or the rendered privacy page)." };
+  }
+  const adTagWired = Object.values(AD_TAG_ENV_NAMES).some((name) => mentionsEnvName(sources, name));
+  const emailMatchingAvailable = EMAIL_MATCHING_MARKERS.some((marker) => mentionsEnvName(sources, marker));
+  if (!adTagWired && !emailMatchingAvailable) {
+    return { id: "privacy-contradiction", status: "PASS", detail: "No ad tag is wired and marketing-pro's hashed-email-matching switch isn't in this project, so there is nothing for the privacy content to contradict." };
+  }
+  const privacyText = privacySources.join("\n").toLowerCase();
+  const found = PRIVACY_DENIAL_PHRASES.filter((phrase) => privacyText.includes(phrase));
+  if (found.length === 0) {
+    return { id: "privacy-contradiction", status: "PASS", detail: "The privacy content carries none of the known denial phrases." };
+  }
+  const subject = adTagWired && emailMatchingAvailable ? "An ad tag is wired, and marketing-pro's hashed-email-matching switch is" : adTagWired ? "An ad tag is" : "Marketing-pro's hashed-email-matching switch is";
+  return {
+    id: "privacy-contradiction",
+    status: "FAIL",
+    detail:
+      `${subject} present in this project's own code, but the privacy content says ${found.map((p) => `"${p}"`).join(" and ")} — the same contradiction a real app shipped (Riddler Go, December 2026: its live policy said "We do not share it with advertisers" and "We do not use advertising cookies" while a pixel was already live). ` +
+      `Fix the words before the tag goes live or the switch is turned on, never after.`,
   };
 }
 
@@ -243,6 +295,7 @@ export function runMarketingDoctor(projectDir) {
   return [
     checkVerificationTags(sources),
     checkPrivacyClause(sources, privacySources),
+    checkPrivacyContradiction(sources, privacySources),
     checkTestEventCodeInProd(shippedConfigFiles),
     checkAdSpendCron(adSpendRouteExists, vercelJsonText ?? undefined),
   ];

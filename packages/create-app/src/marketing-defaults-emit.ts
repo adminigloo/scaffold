@@ -1685,7 +1685,8 @@ export async function sendSiteConversion(input: {
   readonly eventId?: string;
   readonly value?: number | null;
   readonly currency?: string | null;
-  readonly email?: string | null;
+  /** Pass \`false\` (never \`null\` — that just means no address to hash) to force hashed-email matching off for THIS send regardless of the site's own switch below. */
+  readonly email?: string | null | false;
   readonly facts: AdRequestFacts;
   readonly internalOrTest?: boolean;
 }) {
@@ -1698,16 +1699,19 @@ export async function sendSiteConversion(input: {
     value: input.value,
     currency: input.currency,
     email: input.email,
+    // Opt-in, off until this site's own admin form (/admin/marketing) turns it on: ids.sendHashedEmail is analytics_ad_tags.send_hashed_email, re-read fresh every call, never cached.
+    sendHashedEmail: ids.sendHashedEmail,
     facts: input.facts,
     ids: { meta: ids.metaPixelId, tiktok: ids.tiktokPixelId, ga4: ids.ga4MeasurementId },
     internalOrTest: input.internalOrTest,
   });
 }
 
-/** The saved row's own values, blanks kept blank — what the admin FORM shows (never the env-merged, masked \`getAdTagIds\` result: a blank field there would show the env value and hide that it's a fallback, not a save). */
-export async function getRawAdTagValues(): Promise<Record<AdTagField, string>> {
+/** The saved row's own values, blanks kept blank — what the admin FORM shows (never the env-merged, masked \`getAdTagIds\` result: a blank field there would show the env value and hide that it's a fallback, not a save). \`sendHashedEmail\` has no env fallback (a privacy-policy decision, not a deployment default): false with no saved row. */
+export async function getRawAdTagValues(): Promise<Record<AdTagField, string> & { sendHashedEmail: boolean }> {
   const [row] = await db.select().from(analyticsTables.adTags).where(eq(analyticsTables.adTags.tenantId, MARKETING_PRO_TENANT)).limit(1);
-  return Object.fromEntries(AD_TAG_FIELDS.map((field) => [field, (row?.[field as keyof typeof row] as string | null) ?? ""])) as Record<AdTagField, string>;
+  const values = Object.fromEntries(AD_TAG_FIELDS.map((field) => [field, (row?.[field as keyof typeof row] as string | null) ?? ""])) as Record<AdTagField, string>;
+  return { ...values, sendHashedEmail: row?.sendHashedEmail === true };
 }
 
 /** Meta's import: configured or not, and how current it is — read from the spend table itself, since the package tracks no "last run" of its own (the cron is the only runner; this just reports what it left behind). */
@@ -1934,9 +1938,9 @@ async function requireManage(): Promise<string | null> {
   return principal?.userId ?? null;
 }
 
-export async function saveAdTagIdsAction(values: Readonly<Record<AdTagField, string>>): Promise<{ ok: boolean; errors: Partial<Record<AdTagField, string>> }> {
+export async function saveAdTagIdsAction(values: Readonly<Record<AdTagField, string>>, sendHashedEmail: boolean): Promise<{ ok: boolean; errors: Partial<Record<AdTagField, string>> }> {
   const updatedBy = await requireManage();
-  const result = await saveAdTagIds(db, MARKETING_PRO_TENANT, values, { updatedBy });
+  const result = await saveAdTagIds(db, MARKETING_PRO_TENANT, values, { updatedBy, sendHashedEmail });
   revalidatePath("/admin/marketing");
   return result;
 }
@@ -1962,8 +1966,17 @@ import { AdTagSettingsForm, AdSpendPanel, type AdSpendImportStatus, type ManualA
 import type { AdTagField } from "${answers.scope}/analytics/ads";
 import { saveAdTagIdsAction, saveManualAdSpendAction } from "@/server/marketing-pro-actions";
 
-export function MarketingProAdminForms({ initialValues, metaStatus }: { initialValues: Readonly<Record<AdTagField, string>>; metaStatus: AdSpendImportStatus }) {
+export function MarketingProAdminForms({
+  initialValues,
+  initialSendHashedEmail,
+  metaStatus,
+}: {
+  initialValues: Readonly<Record<AdTagField, string>>;
+  initialSendHashedEmail: boolean;
+  metaStatus: AdSpendImportStatus;
+}) {
   const [values, setValues] = useState(initialValues);
+  const [sendHashedEmail, setSendHashedEmail] = useState(initialSendHashedEmail);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [manual, setManual] = useState<ManualAdSpendValues>({ platform: "tiktok", date: new Date().toISOString().slice(0, 10), dollars: "" });
@@ -1974,12 +1987,14 @@ export function MarketingProAdminForms({ initialValues, metaStatus }: { initialV
       <AdTagSettingsForm
         values={values}
         onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))}
+        sendHashedEmail={sendHashedEmail}
+        onSendHashedEmailChange={setSendHashedEmail}
         saving={saving}
         savedAt={savedAt}
-        onSave={async (next) => {
+        onSave={async (next, nextSendHashedEmail) => {
           setSaving(true);
           try {
-            const result = await saveAdTagIdsAction(next);
+            const result = await saveAdTagIdsAction(next, nextSendHashedEmail);
             if (result.ok) setSavedAt(new Date().toISOString());
             return result;
           } finally {
@@ -2067,7 +2082,7 @@ export default async function MarketingProPage() {
       <PageHeader title="Marketing" description="Ad tag IDs, server-side conversions, ad spend and the Paid Campaigns report — the marketing-pro bundle." />
       ${withAnalytics ? "<MarketReadiness report={readiness} />" : `<Notice tone="info">Market Readiness and the Paid Campaigns/ROAS report need --analytics (website visits). Ad tags, server-side conversions and ad spend work without it.</Notice>`}
       {canManage ? (
-        <MarketingProAdminForms initialValues={adTagValues} metaStatus={metaStatus} />
+        <MarketingProAdminForms initialValues={adTagValues} initialSendHashedEmail={adTagValues.sendHashedEmail} metaStatus={metaStatus} />
       ) : (
         <Notice tone="info">You can see this page but not change these settings.</Notice>
       )}

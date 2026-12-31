@@ -984,6 +984,8 @@ const AD_TAG_FIELD_LABELS: Readonly<Record<AdTagField, string>> = {
   ga4MeasurementId: "GA4 Measurement ID",
   googleAdsId: "Google Ads tag ID",
   googleAdsPurchaseLabel: "Google Ads purchase conversion label",
+  googleAdsSignUpLabel: "Google Ads sign-up conversion label",
+  googleAdsLeadLabel: "Google Ads lead conversion label",
   tiktokPixelId: "TikTok Pixel ID",
   pinterestTagId: "Pinterest Tag ID",
 };
@@ -992,6 +994,8 @@ const AD_TAG_FIELD_PLACEHOLDERS: Readonly<Record<AdTagField, string>> = {
   ga4MeasurementId: "G-ABC123DEF4",
   googleAdsId: "AW-123456789",
   googleAdsPurchaseLabel: "AbCdEfGhIjKlMnOp",
+  googleAdsSignUpLabel: "QrStUvWxYzAbCdEf",
+  googleAdsLeadLabel: "GhIjKlMnOpQrStUv",
   tiktokPixelId: "C4ABCDEF12GHIJ34KLMN",
   pinterestTagId: "123456789012345",
 };
@@ -1008,6 +1012,8 @@ const AD_TAG_FIELD_PLACEHOLDERS: Readonly<Record<AdTagField, string>> = {
 export function AdTagSettingsForm({
   values,
   onChange,
+  sendHashedEmail,
+  onSendHashedEmailChange,
   onSave,
   saving = false,
   savedAt,
@@ -1015,7 +1021,10 @@ export function AdTagSettingsForm({
 }: {
   values: Readonly<Record<AdTagField, string>>;
   onChange: (field: AdTagField, value: string) => void;
-  onSave: (values: Readonly<Record<AdTagField, string>>) => Promise<{ ok: boolean; errors: Partial<Record<AdTagField, string>> } | void>;
+  /** The per-tenant "send hashed email for matching" switch (`analytics_ad_tags.send_hashed_email`), OFF by default — see the warning this form shows beside it. */
+  sendHashedEmail: boolean;
+  onSendHashedEmailChange: (value: boolean) => void;
+  onSave: (values: Readonly<Record<AdTagField, string>>, sendHashedEmail: boolean) => Promise<{ ok: boolean; errors: Partial<Record<AdTagField, string>> } | void>;
   saving?: boolean;
   /** An ISO timestamp from the last successful save, for "Saved just now" / "Saved 3 hours ago". */
   savedAt?: string | null;
@@ -1026,7 +1035,7 @@ export function AdTagSettingsForm({
   const liveErrors = useMemo(() => adTagFieldErrors(values), [values]);
   const errors = { ...liveErrors, ...serverErrors };
   const submit = async () => {
-    const result = await onSave(values);
+    const result = await onSave(values, sendHashedEmail);
     setServerErrors(result?.errors ?? {});
   };
   return (
@@ -1064,6 +1073,14 @@ export function AdTagSettingsForm({
           </label>
         ))}
       </div>
+      <label className="aim-field" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 }}>
+        <input type="checkbox" checked={sendHashedEmail} onChange={(e) => onSendHashedEmailChange(e.target.checked)} />
+        <span>Send hashed email for matching</span>
+      </label>
+      <p className="aim-note">
+        <span className="aim-tag aim-tag-warn">Off by default.</span> Turn this on only after your privacy policy says you share hashed contact details with ad platforms. While off, server-side
+        conversions never include a customer's email, IP address or browser (user agent) — only the platform's own first-party click id, when one was set.
+      </p>
       {savedAt ? <div className="aim-empty" style={{ textAlign: "left", padding: "10px 0 0" }}>Saved {formatAgo(savedAt)}.</div> : null}
     </Panel>
   );

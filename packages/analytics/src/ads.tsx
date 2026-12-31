@@ -48,7 +48,19 @@ export type { AdConversionKind, AdRule } from "./ad-shared.js";
 // re-exported here so an app's own settings form imports them from `./ads`,
 // exactly as the task names it. `./server-conversions`' `getAdTagIds` imports
 // the same module.
-export { AD_TAG_FIELD_RULES, AD_TAG_FIELDS, adTagFieldErrors, LABEL_NEEDS_ADS_ID_MESSAGE, NO_AD_TAG_IDS, toPublicAdIds } from "./ad-tags.js";
+export {
+  AD_TAG_FIELD_RULES,
+  AD_TAG_FIELDS,
+  adTagFieldErrors,
+  GOOGLE_ADS_LABEL_FIELD_FOR_KIND,
+  LABEL_NEEDS_ADS_ID_MESSAGE,
+  NO_AD_PRIVACY_SETTINGS,
+  NO_AD_TAG_IDS,
+  toAdPrivacySettings,
+  toGoogleAdsConversions,
+  toPublicAdIds,
+} from "./ad-tags.js";
+export type { AdPrivacySettings } from "./ad-tags.js";
 export type { AdTagField, PublicAdTagIds } from "./ad-tags.js";
 
 /** The variables an app reads its IDs from, by convention (the SEO doctor looks for them). */

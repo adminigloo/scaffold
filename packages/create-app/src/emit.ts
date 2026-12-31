@@ -9650,14 +9650,21 @@ export function renderLegalRecord(answers: Answers): string {
   //
   // MARKETING PRO (create-app 0.5x) adds a SECOND, server-side copy of the
   // same event (Meta CAPI, TikTok Events, GA4) — the whole reason it exists
-  // is to reach the platform when the browser copy, above, is blocked — and
-  // that copy can carry a hashed email, IP address and user agent for match
-  // quality, which the browser-only rows below say nothing about. So each
-  // row's disclosure grows rather than a fifth row repeating "ad tags":
-  // one entity, two channels, named together.
+  // is to reach the platform when the browser copy, above, is blocked.
+  // Worded CONDITIONALLY, not as something that always happens: analytics
+  // 0.9 made the one-way hashed email (and, tied to the same switch, the
+  // IP address/browser that ride with it) an OFF-BY-DEFAULT, admin-toggled
+  // setting (Marketing admin settings' "Send hashed email for matching",
+  // analytics_ad_tags.send_hashed_email) — this generated text can't read
+  // that live database value at project-creation time, so it says the
+  // truth that holds either way: the server-side copy of the event itself
+  // always runs once marketing pro is installed, and the extra matching
+  // data only goes along once that switch is turned on. So each row's
+  // disclosure grows rather than a fifth row repeating "ad tags": one
+  // entity, two channels, named together.
   if (adsOn(answers)) {
     const serverCopy = answers.includeMarketingPro
-      ? " With marketing pro, a server-side copy of the same event too (a one-way hashed email, your IP address and browser) — sent whether or not the browser copy above reaches them, with the SAME choice governing both."
+      ? " With marketing pro, a server-side copy of the same event too — sent whether or not the browser copy above reaches them, with the SAME choice governing both — plus, only once this deployment turns on \"Send hashed email for matching\" in its Marketing admin settings, a one-way hashed email and the IP address/browser that ride with it."
       : "";
     subprocessors.push(
       {

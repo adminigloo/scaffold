@@ -208,7 +208,7 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
   it("saveAdTagIds refuses a bad value and writes nothing", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
-    const result = await saveAdTagIds(db, t, { metaPixelId: "not-digits", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    const result = await saveAdTagIds(db, t, { metaPixelId: "not-digits", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" });
     expect(result.ok).toBe(false);
     expect(result.errors.metaPixelId).toBeDefined();
     const ids = await getAdTagIds(db, t, { env: {} });
@@ -219,11 +219,11 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
   it("a saved row beats the environment field by field, and upserting again replaces it (not appends)", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
-    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { updatedBy: "owner@example.com" });
+    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" }, { updatedBy: "owner@example.com" });
     const first = await getAdTagIds(db, t, { env: { NEXT_PUBLIC_META_PIXEL_ID: "999999999999", NEXT_PUBLIC_TIKTOK_PIXEL_ID: "ABCDEFGHIJKLMNOPQRST" } });
     expect(first.metaPixelId).toBe("123456789012"); // the DB row wins over env for the field it set
     expect(first.tiktokPixelId).toBe("ABCDEFGHIJKLMNOPQRST"); // env still fills in the field the row left blank
-    await saveAdTagIds(db, t, { metaPixelId: "222222222222", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    await saveAdTagIds(db, t, { metaPixelId: "222222222222", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" });
     const second = await getAdTagIds(db, t, { env: {} });
     expect(second.metaPixelId).toBe("222222222222");
     const rows = await db.select().from((await import("../schema.js")).analyticsAdTags).where(eq((await import("../schema.js")).analyticsAdTags.tenantId, t));
@@ -234,9 +234,126 @@ describe("getAdTagIds / saveAdTagIds: the admin-DB ad tag IDs, env fallback, re-
   it("nonProduction nulls out every id even with a saved row", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
-    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", tiktokPixelId: "", pinterestTagId: "" });
+    await saveAdTagIds(db, t, { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" });
     const ids = await getAdTagIds(db, t, { nonProduction: true });
     expect(ids.metaPixelId).toBeNull();
+    await close();
+  });
+
+  it("saves and round-trips all three Google Ads conversion labels (purchase, sign-up, lead) beside the Ads id", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const result = await saveAdTagIds(db, t, {
+      metaPixelId: "",
+      ga4MeasurementId: "",
+      googleAdsId: "AW-123456789",
+      googleAdsPurchaseLabel: "AbCdEf",
+      googleAdsSignUpLabel: "GhIjKl",
+      googleAdsLeadLabel: "MnOpQr",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+    });
+    expect(result.ok).toBe(true);
+    const ids = await getAdTagIds(db, t, { env: {} });
+    expect(ids.googleAdsId).toBe("AW-123456789");
+    expect(ids.googleAdsPurchaseLabel).toBe("AbCdEf");
+    expect(ids.googleAdsSignUpLabel).toBe("GhIjKl");
+    expect(ids.googleAdsLeadLabel).toBe("MnOpQr");
+    await close();
+  });
+
+  it("saveAdTagIds refuses a sign-up or lead label with no Google Ads id, and writes nothing", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const result = await saveAdTagIds(db, t, {
+      metaPixelId: "",
+      ga4MeasurementId: "",
+      googleAdsId: "",
+      googleAdsPurchaseLabel: "",
+      googleAdsSignUpLabel: "GhIjKl",
+      googleAdsLeadLabel: "",
+      tiktokPixelId: "",
+      pinterestTagId: "",
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.googleAdsSignUpLabel).toBeDefined();
+    const ids = await getAdTagIds(db, t, { env: {} });
+    expect(ids.googleAdsSignUpLabel).toBeNull();
+    await close();
+  });
+
+  it("sendHashedEmail defaults to false for a tenant that never saved a row", async () => {
+    const { db, close } = await createTestDb();
+    const ids = await getAdTagIds(db, tenant(), { env: {} });
+    expect(ids.sendHashedEmail).toBe(false);
+    await close();
+  });
+
+  it("sendHashedEmail is false under nonProduction even when the saved row turned it on", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    await saveAdTagIds(
+      db,
+      t,
+      { metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" },
+      { sendHashedEmail: true },
+    );
+    expect((await getAdTagIds(db, t, { env: {} })).sendHashedEmail).toBe(true);
+    expect((await getAdTagIds(db, t, { env: {}, nonProduction: true })).sendHashedEmail).toBe(false);
+    await close();
+  });
+});
+
+describe("sendServerConversion: hashed email is opt-in end to end (db-resolved sendHashedEmail -> the actual HTTP body)", () => {
+  /** Captures each request's JSON body, keyed by host, instead of asserting on it blind. */
+  function capturingFetch(bodies: Record<string, unknown>) {
+    return (async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const href = String(url);
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (href.includes("facebook.com")) {
+        bodies.meta = body;
+        return new Response(JSON.stringify({ events_received: 1, fbtrace_id: "fb1" }), { status: 200 });
+      }
+      if (href.includes("tiktok.com")) {
+        bodies.tiktok = body;
+        return new Response(JSON.stringify({ code: 0, request_id: "tt1" }), { status: 200 });
+      }
+      return new Response(null, { status: 200 });
+    }) as typeof fetch;
+  }
+
+  it("a tenant with sendHashedEmail: true (the saved row) gets em/ip/ua in Meta and TikTok's actual request bodies", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    await saveAdTagIds(
+      db,
+      t,
+      { metaPixelId: "", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" },
+      { sendHashedEmail: true },
+    );
+    const { sendHashedEmail } = await getAdTagIds(db, t, { env: {} });
+    const bodies: Record<string, unknown> = {};
+    await sendServerConversion(db, { ...baseInput(t), sendHashedEmail }, { now: NOW, config: FULL_CONFIG, fetchFn: capturingFetch(bodies) });
+    const metaEvent = (bodies.meta as { data: Array<Record<string, unknown>> }).data[0]!;
+    expect((metaEvent.user_data as Record<string, unknown>).em).toBeDefined();
+    expect((metaEvent.user_data as Record<string, unknown>).client_ip_address).toBe("203.0.113.7");
+    const tiktokEvent = (bodies.tiktok as { data: Array<Record<string, unknown>> }).data[0]!;
+    expect((tiktokEvent.user as Record<string, unknown>).email).toBeDefined();
+    await close();
+  });
+
+  it("a tenant that never turned the switch on (the default) sends no em/ip/ua to either platform", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const { sendHashedEmail } = await getAdTagIds(db, t, { env: {} }); // no row saved at all: false
+    expect(sendHashedEmail).toBe(false);
+    const bodies: Record<string, unknown> = {};
+    await sendServerConversion(db, { ...baseInput(t), sendHashedEmail }, { now: NOW, config: FULL_CONFIG, fetchFn: capturingFetch(bodies) });
+    const metaEvent = (bodies.meta as { data: Array<Record<string, unknown>> }).data[0]!;
+    expect((metaEvent.user_data as Record<string, unknown>).em).toBeUndefined();
+    expect((metaEvent.user_data as Record<string, unknown>).client_ip_address).toBeUndefined();
+    const tiktokEvent = (bodies.tiktok as { data: Array<Record<string, unknown>> }).data[0]!;
+    expect((tiktokEvent.user as Record<string, unknown>).email).toBeUndefined();
     await close();
   });
 });

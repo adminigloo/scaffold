@@ -3,7 +3,7 @@ import { and, desc, eq, lt, sql } from "drizzle-orm";
 import type { AnalyticsDb } from "./context.js";
 import { analyticsTables, type AnalyticsTables } from "./schema.js";
 import { AD_CHOICE_COOKIE, adEventId, adRuleFor, type AdConversionKind } from "./ad-shared.js";
-import { AD_TAG_FIELDS, adTagFieldErrors, toPublicAdIds, type AdTagField, type PublicAdTagIds } from "./ad-tags.js";
+import { AD_TAG_FIELDS, adTagFieldErrors, toAdPrivacySettings, toPublicAdIds, type AdPrivacySettings, type AdTagField, type PublicAdTagIds } from "./ad-tags.js";
 
 /**
  * Server-side ad conversions — the `./server-conversions` entry (0.9, w1).
@@ -12,12 +12,23 @@ import { AD_TAG_FIELDS, adTagFieldErrors, toPublicAdIds, type AdTagField, type P
  * handler that imports it never pulls React into its bundle.
  *
  *   const facts = adRequestFacts(request.headers);                       // read once, on the request the conversion happened on
+ *   const { sendHashedEmail, ...ids } = await getAdTagIds(db, tenantId);  // sendHashedEmail: the tenant's own opt-in switch, default false
  *   await sendServerConversion(db, {
  *     tenantId, conversionKey: order.number, kind: "purchase",
  *     eventId: adEventId("purchase", order.number),                      // the SAME id the browser's <AdConversion> tag used
- *     value: order.total, currency: "USD", email: order.email,
- *     ids: await getAdTagIds(db, tenantId), facts,
+ *     value: order.total, currency: "USD", email: order.email, sendHashedEmail,
+ *     ids, facts,
  *   });
+ *
+ * HASHED EMAIL IS OPT-IN (0.9). `email`/`sendHashedEmail` above decide
+ * whether Meta's and TikTok's payloads carry a SHA-256 of the email at all
+ * — and, tied to the SAME decision, the visitor's IP address and user
+ * agent (this bundle's privacy clause names "hashed email, IP, user agent"
+ * as one disclosure). `sendHashedEmail` is `getAdTagIds`' tenant-level
+ * setting, OFF until the admin form turns it on; pass `email: false`
+ * (never `null` — that just means "no address to hash") on any single call
+ * to force matching off for THAT send regardless of the tenant switch — an
+ * override that can only narrow consent, never widen it.
  *
  * WHY A SERVER SEND AT ALL, when `./ads`' `<AdConversion>` already reports
  * every sale from the browser: ad blockers and Safari's tracking prevention
@@ -132,7 +143,26 @@ export interface ServerConversionInput {
   /** ISO 4217; default "USD" when there is a value. */
   readonly currency?: string | null;
   readonly items?: readonly ServerConversionItem[];
-  readonly email?: string | null;
+  /**
+   * The customer's email, when there is one — hashed and sent only when
+   * BOTH this is a usable address AND `sendHashedEmail` is true. Pass
+   * `false` (not `null`) to force this call's hashed-email matching off
+   * regardless of `sendHashedEmail`: an override that can only narrow
+   * consent, never widen it past what the tenant setting allows.
+   */
+  readonly email?: string | null | false;
+  /**
+   * The tenant's own "send hashed email for matching" switch
+   * (`getAdTagIds`' `sendHashedEmail`, `analytics_ad_tags.send_hashed_email`
+   * — OFF unless the admin form turned it on). Tied to the SAME switch: the
+   * visitor's IP address and user agent, which otherwise never leave this
+   * function either — see `buildMetaPayload`/`buildTikTokPayload`'s own
+   * doc comment for why IP/UA follow email rather than sending
+   * unconditionally. Default false (the conservative reading), so an old
+   * caller that never passes this sends no email, IP or user agent at all,
+   * exactly like the opt-in default.
+   */
+  readonly sendHashedEmail?: boolean;
   readonly facts: AdRequestFacts;
   /** The public tag ID for each platform (from `getAdTagIds`), null/absent: that platform is skipped with "no-public-id". */
   readonly ids: ServerConversionIds;
@@ -402,6 +432,17 @@ function moneyOf(value: number | null | undefined, currency: string | null | und
   return typeof value === "number" && Number.isFinite(value) ? { value, currency: currency?.trim().toUpperCase() || "USD" } : null;
 }
 
+/**
+ * Whether THIS call may include hashed-email matching data at all: the
+ * tenant's own switch is on, AND the caller hasn't forced it off for this
+ * one send with `email: false`. `email` being `null`/absent isn't a
+ * refusal, just nothing to hash — matching is still "allowed", it just has
+ * nothing to send.
+ */
+function emailMatchAllowed(input: Pick<ServerConversionInput, "email" | "sendHashedEmail">): boolean {
+  return input.sendHashedEmail === true && input.email !== false;
+}
+
 export interface BuildPayloadOptions {
   readonly now: Date;
   /** The confirmation/landing page's address, without its query (it may carry payment ids). */
@@ -409,10 +450,23 @@ export interface BuildPayloadOptions {
   readonly testEventCode?: string | null;
 }
 
-/** Meta Conversions API body. `event_id` is exactly `input.eventId`, so Meta pairs it with the pixel's `eventID` and counts the sale once. */
+/**
+ * Meta Conversions API body. `event_id` is exactly `input.eventId`, so Meta
+ * pairs it with the pixel's `eventID` and counts the sale once.
+ *
+ * `em`/`client_ip_address`/`client_user_agent` are OPT-IN, all three tied to
+ * ONE switch (`emailMatchAllowed`): this bundle's privacy clause names
+ * "hashed email, IP, user agent" as a single disclosure, not three separate
+ * ones, so IP/UA follow the email switch rather than sending
+ * unconditionally — the conservative reading when the policy text doesn't
+ * spell out each one on its own. `fbp`/`fbc` (Meta's own first-party
+ * browser/click-id cookies) are NOT gated here: they identify a visit the
+ * pixel itself already disclosed, not a new piece of contact information.
+ */
 export function buildMetaPayload(input: ServerConversionInput, options: BuildPayloadOptions): Record<string, unknown> {
   const money = moneyOf(input.value, input.currency);
-  const emailHash = hashEmail(input.email);
+  const matching = emailMatchAllowed(input);
+  const emailHash = matching ? hashEmail(typeof input.email === "string" ? input.email : null) : null;
   const event = {
     event_name: EVENT_NAMES.meta[input.kind],
     event_time: eventTimeSeconds(input.occurredAt ?? options.now, options.now),
@@ -421,8 +475,8 @@ export function buildMetaPayload(input: ServerConversionInput, options: BuildPay
     event_source_url: options.sourceUrl ?? undefined,
     user_data: present({
       em: emailHash ? [emailHash] : null,
-      client_ip_address: input.facts.ip,
-      client_user_agent: input.facts.userAgent,
+      client_ip_address: matching ? input.facts.ip : null,
+      client_user_agent: matching ? input.facts.userAgent : null,
       fbp: input.facts.fbp,
       fbc: input.facts.fbc,
     }),
@@ -439,10 +493,16 @@ export function buildMetaPayload(input: ServerConversionInput, options: BuildPay
   return { data: [event], ...(options.testEventCode ? { test_event_code: options.testEventCode } : {}) };
 }
 
-/** TikTok Events API body. `event_id` matches the pixel's own `event_id` for the same sale. */
+/**
+ * TikTok Events API body. `event_id` matches the pixel's own `event_id` for
+ * the same sale. `email`/`ip`/`user_agent` follow the SAME opt-in switch as
+ * Meta's payload above, for the same reason (one privacy disclosure, not
+ * three); `ttp`/`ttclid` (TikTok's own first-party ids) are not gated.
+ */
 export function buildTikTokPayload(input: ServerConversionInput, pixelId: string, options: BuildPayloadOptions): Record<string, unknown> {
   const money = moneyOf(input.value, input.currency);
-  const emailHash = hashEmail(input.email);
+  const matching = emailMatchAllowed(input);
+  const emailHash = matching ? hashEmail(typeof input.email === "string" ? input.email : null) : null;
   return {
     event_source: "web",
     event_source_id: pixelId,
@@ -452,7 +512,7 @@ export function buildTikTokPayload(input: ServerConversionInput, pixelId: string
         event: EVENT_NAMES.tiktok[input.kind],
         event_time: eventTimeSeconds(input.occurredAt ?? options.now, options.now),
         event_id: input.eventId,
-        user: present({ email: emailHash, ip: input.facts.ip, user_agent: input.facts.userAgent, ttp: input.facts.ttp, ttclid: input.facts.ttclid }),
+        user: present({ email: emailHash, ip: matching ? input.facts.ip : null, user_agent: matching ? input.facts.userAgent : null, ttp: input.facts.ttp, ttclid: input.facts.ttclid }),
         ...(money || input.items
           ? {
               properties: {
@@ -740,6 +800,8 @@ export function envAdTagIds(env: Record<string, string | undefined> = process.en
     ga4MeasurementId: ga4MeasurementIdFromTag(googleTag ?? null),
     googleAdsId,
     googleAdsPurchaseLabel: env.NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL?.trim() || null,
+    googleAdsSignUpLabel: env.NEXT_PUBLIC_GOOGLE_ADS_SIGN_UP_LABEL?.trim() || null,
+    googleAdsLeadLabel: env.NEXT_PUBLIC_GOOGLE_ADS_LEAD_LABEL?.trim() || null,
     tiktokPixelId: env.NEXT_PUBLIC_TIKTOK_PIXEL_ID?.trim() || null,
     pinterestTagId: env.NEXT_PUBLIC_PINTEREST_TAG_ID?.trim() || null,
   };
@@ -748,9 +810,12 @@ export function envAdTagIds(env: Record<string, string | undefined> = process.en
 export interface GetAdTagIdsOptions {
   readonly tables?: AdTagTables;
   readonly env?: Record<string, string | undefined>;
-  /** Local dev and previews must never send test traffic to the ad accounts: true forces every ID to null, exactly like `./ad-tags`' `toPublicAdIds`. Pass `isLocalRun()` from `@adminigloo/env`, or your own check. Default false. */
+  /** Local dev and previews must never send test traffic to the ad accounts: true forces every ID to null (and `sendHashedEmail` to false), exactly like `./ad-tags`' `toPublicAdIds`/`toAdPrivacySettings`. Pass `isLocalRun()` from `@adminigloo/env`, or your own check. Default false. */
   readonly nonProduction?: boolean;
 }
+
+/** `getAdTagIds`' result: the public ID set, plus the one tenant-level privacy setting that lives on the same row — whether `sendServerConversion` may send a hashed email (and, tied to the same switch, IP/user agent) for match quality. OFF unless the tenant's own admin form turned it on. */
+export type AdTagIdsAndSettings = PublicAdTagIds & AdPrivacySettings;
 
 /**
  * The ad tag IDs for a tenant: the admin-saved row first, falling back to the
@@ -759,14 +824,18 @@ export interface GetAdTagIdsOptions {
  * working on env alone) — then RE-VALIDATED against `AD_TAG_FIELD_RULES`
  * regardless of where each came from, and all nulled out under
  * `nonProduction`. A row is never trusted just because it is in the
- * database.
+ * database. `sendHashedEmail` has NO env fallback (it's a privacy-policy
+ * decision, never a deployment default): with no saved row it is false.
  */
-export async function getAdTagIds(db: AnalyticsDb, tenantId: string, options: GetAdTagIdsOptions = {}): Promise<PublicAdTagIds> {
+export async function getAdTagIds(db: AnalyticsDb, tenantId: string, options: GetAdTagIdsOptions = {}): Promise<AdTagIdsAndSettings> {
   const tables = options.tables ?? analyticsTables;
   const envIds = envAdTagIds(options.env);
+  const nonProduction = options.nonProduction ?? false;
   const [row] = await db.select().from(tables.adTags).where(eq(tables.adTags.tenantId, tenantId)).limit(1);
   const merged = Object.fromEntries(AD_TAG_FIELDS.map((field) => [field, (row?.[field as keyof typeof row] as string | null | undefined) ?? envIds[field] ?? ""])) as Record<AdTagField, string>;
-  return toPublicAdIds({ enabled: true, ...merged }, { nonProduction: options.nonProduction ?? false });
+  const ids = toPublicAdIds({ enabled: true, ...merged }, { nonProduction });
+  const privacy = toAdPrivacySettings({ enabled: true, sendHashedEmail: row?.sendHashedEmail }, { nonProduction });
+  return { ...ids, ...privacy };
 }
 
 export interface SaveAdTagIdsResult {
@@ -774,8 +843,19 @@ export interface SaveAdTagIdsResult {
   readonly errors: Partial<Record<AdTagField, string>>;
 }
 
-/** Validates every field (the admin form's own errors, checked again here — the one check that counts) and upserts the tenant's row. Writes nothing when any field fails. */
-export async function saveAdTagIds(db: AnalyticsDb, tenantId: string, values: Readonly<Record<AdTagField, string>>, options: { tables?: AdTagTables; updatedBy?: string | null; now?: Date } = {}): Promise<SaveAdTagIdsResult> {
+/**
+ * Validates every ID field (the admin form's own errors, checked again here
+ * — the one check that counts) and upserts the tenant's row, including the
+ * `sendHashedEmail` switch (default false — a save that omits it turns it
+ * off, matching the form's own checkbox rather than silently keeping
+ * whatever the row already had). Writes nothing when any ID field fails.
+ */
+export async function saveAdTagIds(
+  db: AnalyticsDb,
+  tenantId: string,
+  values: Readonly<Record<AdTagField, string>>,
+  options: { tables?: AdTagTables; updatedBy?: string | null; now?: Date; sendHashedEmail?: boolean } = {},
+): Promise<SaveAdTagIdsResult> {
   const errors = adTagFieldErrors(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const tables = options.tables ?? analyticsTables;
@@ -787,8 +867,11 @@ export async function saveAdTagIds(db: AnalyticsDb, tenantId: string, values: Re
     ga4MeasurementId: blank(values.ga4MeasurementId),
     googleAdsId: blank(values.googleAdsId),
     googleAdsPurchaseLabel: blank(values.googleAdsPurchaseLabel),
+    googleAdsSignUpLabel: blank(values.googleAdsSignUpLabel),
+    googleAdsLeadLabel: blank(values.googleAdsLeadLabel),
     tiktokPixelId: blank(values.tiktokPixelId),
     pinterestTagId: blank(values.pinterestTagId),
+    sendHashedEmail: options.sendHashedEmail === true,
     updatedAt: now,
     updatedBy: options.updatedBy ?? null,
   };

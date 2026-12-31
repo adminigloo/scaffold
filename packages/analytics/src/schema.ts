@@ -413,8 +413,18 @@ export function defineAnalyticsTables(options: DefineAnalyticsTablesOptions = {}
     ga4MeasurementId: text("ga4_measurement_id"),
     googleAdsId: text("google_ads_id"),
     googleAdsPurchaseLabel: text("google_ads_purchase_label"),
+    googleAdsSignUpLabel: text("google_ads_sign_up_label"),
+    googleAdsLeadLabel: text("google_ads_lead_label"),
     tiktokPixelId: text("tiktok_pixel_id"),
     pinterestTagId: text("pinterest_tag_id"),
+    /**
+     * OPT-IN, default false: whether `sendServerConversion` may include a
+     * SHA-256 hash of the customer's email (and, tied to the same switch,
+     * the visitor's IP/user agent) in its Meta/TikTok sends for match
+     * quality. Turning this on is a privacy-policy decision — see
+     * `./ad-tags`' `toAdPrivacySettings` and `AdTagSettingsForm`'s warning.
+     */
+    sendHashedEmail: boolean("send_hashed_email").notNull().default(false),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     updatedBy: text("updated_by"),
   });
