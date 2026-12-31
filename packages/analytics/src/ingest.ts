@@ -20,6 +20,7 @@ import type { CrawlerVerifier } from "./verify.js";
 import { AnalyticsError, DEFAULT_LIMITS, type AnalyticsContext, type AnalyticsDb } from "./context.js";
 import { DEFAULT_ANALYTICS_PREFIX } from "./schema.js";
 import { bareHost, type ResolvedSite } from "./websites.js";
+import { cleanUtmValue } from "./utm.js";
 
 /**
  * The WRITE side: the beacon endpoint, server-side conversions, the crawler
@@ -108,9 +109,14 @@ export function scrubLabel(value: string | null | undefined, max = DEFAULT_LIMIT
   return text.slice(0, max);
 }
 
-/** A UTM value: a campaign name, not a subscriber id — length capped, odd characters stripped, emails and tokens refused. */
+/**
+ * A UTM value: a campaign name, not a subscriber id. A double-encoded tag is
+ * read as its name first (`cleanUtmValue`: "Utah+Deck+-+..." and
+ * "Advantage%2B" from a phone's in-app browser), then the length is capped,
+ * odd characters stripped, and emails and tokens refused.
+ */
 export function scrubUtm(value: string | null | undefined, max = DEFAULT_LIMITS.maxUtmLength): string | null {
-  const text = value?.trim();
+  const text = cleanUtmValue(value)?.trim();
   if (!text) return null;
   if (EMAIL.test(text) || looksLikeToken(text)) return null;
   const cleaned = text.replace(/[^\p{L}\p{N} _.:/+-]/gu, "").slice(0, max).trim();

@@ -31,6 +31,13 @@
 //      for hashed-email matching with no code change at all — an admin can
 //      flip that switch on at any time).
 //
+// CHECKS 2 AND 5 READ TWO KINDS OF "PRIVACY CONTENT": `src/legal.ts` (the
+// generated DATA record — derived, pinned to the packages installed) AND
+// every rendered `page.*` under `app/` whose path names "privacy" (hand-
+// written prose a person edits freely — the event app's own contradiction
+// lived in its POLICY PAGE, not in any generated record, and a doctor that
+// read only the record would have missed it).
+//
 // UNLIKE scripts/seo-doctor (the SEO & AEO bundle's own doctor — see
 // docs/seo-bundle.md), this doctor makes NO network call: every
 // check reads only the files a project would already commit. It cannot see
@@ -46,7 +53,7 @@
 //   --project <folder>   The project's root folder (with package.json)
 //   --json                Print the results as JSON instead of text
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -55,15 +62,16 @@ import { pathToFileURL } from "node:url";
  * @typedef {{ id: string, status: CheckStatus, detail: string }} CheckResult
  */
 
-/** Env names read for the four ad platforms' browser pixels (create-app 0.49's `@adminigloo/analytics/ads`). */
+/** Env names read for the five ad platforms' browser pixels (create-app 0.49's `@adminigloo/analytics/ads`; LinkedIn added 0.10). */
 export const AD_TAG_ENV_NAMES = /** @type {const} */ ({
   meta: "NEXT_PUBLIC_META_PIXEL_ID",
   google: "NEXT_PUBLIC_GOOGLE_TAG_ID",
   tiktok: "NEXT_PUBLIC_TIKTOK_PIXEL_ID",
   pinterest: "NEXT_PUBLIC_PINTEREST_TAG_ID",
+  linkedin: "NEXT_PUBLIC_LINKEDIN_PARTNER_ID",
 });
 
-/** The two domain-verification tags a wired Meta or Pinterest pixel needs before that platform will trust this domain. */
+/** The two domain-verification tags a wired Meta or Pinterest pixel needs before that platform will trust this domain. LinkedIn has no domain-verification step in this bundle, so it's deliberately not here — see check 1's own doc comment. */
 export const VERIFICATION_ENV_NAMES = /** @type {const} */ ({
   meta: "NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION",
   pinterest: "NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION",
@@ -75,6 +83,7 @@ export const PRIVACY_PLATFORM_NAMES = /** @type {const} */ ({
   google: "Google",
   tiktok: "TikTok",
   pinterest: "Pinterest",
+  linkedin: "LinkedIn",
 });
 
 /** The two test-event-code env names that must never carry a real value in a file this project would ship. */
@@ -88,7 +97,9 @@ function mentionsEnvName(sources, name) {
 /**
  * Check 1 — verification tags. For each of Meta/Pinterest: if the pixel env
  * name appears anywhere in the project's sources, the matching verification
- * env name must appear too.
+ * env name must appear too. LinkedIn is not part of this check: it has no
+ * domain-verification step in this bundle (confirmed against its own docs —
+ * a wired LinkedIn Insight Tag needs no matching verification env name).
  *
  * @param {readonly string[]} sources every source file's text, concatenation-searched
  * @returns {CheckResult}
@@ -126,7 +137,7 @@ export function checkPrivacyClause(sources, privacySources) {
   const privacyText = privacySources.join("\n");
   /** @type {string[]} */
   const missing = [];
-  for (const platform of /** @type {const} */ (["meta", "google", "tiktok", "pinterest"])) {
+  for (const platform of /** @type {const} */ (["meta", "google", "tiktok", "pinterest", "linkedin"])) {
     const wired = mentionsEnvName(sources, AD_TAG_ENV_NAMES[platform]);
     if (!wired) continue;
     const named = privacyText.toLowerCase().includes(PRIVACY_PLATFORM_NAMES[platform].toLowerCase());
@@ -250,6 +261,63 @@ export function checkAdSpendCron(adSpendRouteExists, vercelJsonText) {
 }
 
 /**
+ * Every `page.{tsx,ts,jsx,js}` under `app/` whose path names "privacy"
+ * (`app/(site)/privacy/page.tsx`, `app/privacy-choices/page.tsx`, a nested
+ * `app/legal/privacy/page.tsx`, …) — the actual rendered page a visitor
+ * reads, which can say something `src/legal.ts`'s generated record does not:
+ * `src/legal.ts` is a derived DATA record (checked separately, by check 2
+ * above), but the PAGE itself is free-form prose a person edits by hand, and
+ * that prose is exactly where the real, already-shipped contradiction this
+ * doctor is named for lived (an event app's policy page, not its data
+ * record, said "We do not share it with advertisers").
+ *
+ * Bounded to `app/` (never the whole project — no risk of a careless walk
+ * reaching `node_modules`), and to a page file's own small size category by
+ * construction (Next.js `page.*` files are hand-written route components,
+ * never generated bundles) — still capped at a few hundred files visited so
+ * a pathological tree can't turn this into an unbounded walk.
+ *
+ * @param {string} appDir
+ * @returns {string[]} each matching file's own text
+ */
+function findPrivacyPageFiles(appDir) {
+  const PAGE_FILE = /^page\.(tsx|ts|jsx|js)$/;
+  const MAX_ENTRIES_VISITED = 500;
+  /** @type {string[]} */
+  const texts = [];
+  let visited = 0;
+  /** @param {string} dir */
+  const walk = (dir) => {
+    if (visited >= MAX_ENTRIES_VISITED) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (visited >= MAX_ENTRIES_VISITED) return;
+      visited += 1;
+      if (entry.name === "node_modules") continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (PAGE_FILE.test(entry.name) && full.toLowerCase().includes("privacy")) {
+        try {
+          texts.push(readFileSync(full, "utf8"));
+        } catch {
+          /* unreadable — skip it, don't fail the whole doctor over one file */
+        }
+      }
+    }
+  };
+  if (existsSync(appDir)) walk(appDir);
+  return texts;
+}
+
+/**
  * Runs all four checks against a project read from disk.
  *
  * @param {string} projectDir
@@ -280,7 +348,10 @@ export function runMarketingDoctor(projectDir) {
   ];
   const sources = candidatePaths.map(read).filter((text) => typeof text === "string");
   const legalText = read("src/legal.ts");
-  const privacySources = legalText !== null ? [legalText] : [];
+  // The generated DATA record (src/legal.ts) AND the rendered privacy page(s)
+  // themselves (app/**/privacy/page.tsx and similar) — a contradiction can
+  // live in either, and before this only the first was ever read.
+  const privacySources = [...(legalText !== null ? [legalText] : []), ...findPrivacyPageFiles(join(projectDir, "app"))];
 
   const vercelJsonText = read("vercel.json");
   /** @type {Record<string, string>} */

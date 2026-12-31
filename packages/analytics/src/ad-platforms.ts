@@ -11,7 +11,7 @@
  */
 
 /** Platforms `analytics_ad_spend_daily` can carry spend for. */
-export const AD_PLATFORMS = ["meta", "tiktok", "google", "pinterest"] as const;
+export const AD_PLATFORMS = ["meta", "tiktok", "google", "pinterest", "linkedin"] as const;
 
 export type AdPlatform = (typeof AD_PLATFORMS)[number];
 
@@ -23,6 +23,7 @@ export const PLATFORM_LABELS: Record<ReportPlatform, string> = {
   tiktok: "TikTok",
   google: "Google",
   pinterest: "Pinterest",
+  linkedin: "LinkedIn",
   other: "Other / untagged",
 };
 
@@ -51,6 +52,12 @@ const SOURCE_TO_PLATFORM: Record<string, AdPlatform> = {
   adwords: "google",
   youtube: "google",
   pinterest: "pinterest",
+  // 0.10 (w+linkedin): "li" is how some hand-built links abbreviate it; LinkedIn's own ad
+  // click has no {{site_source_name}}-style macro that fills utm_source automatically
+  // (unlike Meta's), so this only ever matches a utm_source someone typed by hand.
+  linkedin: "linkedin",
+  linkedin_ads: "linkedin",
+  li: "linkedin",
 };
 
 /**
@@ -91,4 +98,20 @@ export const AD_LINK_TAGS = [
     params: "utm_source=tiktok&utm_medium=paid_social&utm_campaign=__CAMPAIGN_NAME__&utm_term=__AID_NAME__&utm_content=__CID_NAME__",
     where: "In TikTok Ads Manager, edit the ad and add this to the end of its destination URL (after a ?), or paste it into the ad's URL parameters / tracking settings.",
   },
+  // 0.10 (w+linkedin): LinkedIn DOES have real dynamic macros — CAMPAIGN_NAME,
+  // CREATIVE_ID, CREATIVE_NAME (CREATIVE_NAME from API version 202606) — but
+  // unlike Meta/TikTok there is no Campaign Manager UI field to paste a
+  // tracking template into. Setting them requires a PUT to the
+  // /adTrackingParameters API (rw_ads scope), campaign-by-campaign or once
+  // for the whole ad account (202608+):
+  // https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/dynamic-utm-tracking
+  // That's an API integration, not something this helper card can hand an
+  // owner to paste in — so, like Google Ads and Pinterest, LinkedIn is left
+  // off the macro list below and tagged by hand instead: type the exact
+  // campaign and ad name into the ad's own destination-URL field when
+  // building it in Campaign Manager (any query string typed there reaches
+  // the landing page unchanged — confirmed via LinkedIn's "Legacy Static UTM
+  // Tracking" docs, which describe appending utm_ params to that same URL:
+  // https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/utm-tracking).
+  // Not verified against a live LinkedIn ad account.
 ] as const;

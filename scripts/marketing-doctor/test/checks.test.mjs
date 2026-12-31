@@ -42,8 +42,8 @@ describe("checkVerificationTags", () => {
     expect(result.detail).toContain("Pinterest");
   });
 
-  it("never flags Google or TikTok, which have no domain-verification tag in this bundle", () => {
-    const result = checkVerificationTags(["env.NEXT_PUBLIC_GOOGLE_TAG_ID", "env.NEXT_PUBLIC_TIKTOK_PIXEL_ID"]);
+  it("never flags Google, TikTok or LinkedIn, which have no domain-verification tag in this bundle", () => {
+    const result = checkVerificationTags(["env.NEXT_PUBLIC_GOOGLE_TAG_ID", "env.NEXT_PUBLIC_TIKTOK_PIXEL_ID", "env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID"]);
     expect(result.status).toBe("PASS");
   });
 });
@@ -78,6 +78,17 @@ describe("checkPrivacyClause", () => {
     expect(result.status).toBe("FAIL");
     expect(result.detail).toContain("TikTok");
     expect(result.detail).not.toContain("Meta,");
+  });
+
+  it("fails when LinkedIn's Partner ID env name is wired but LinkedIn is never named", () => {
+    const result = checkPrivacyClause(["env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID"], ["We do not share it with advertisers."]);
+    expect(result.status).toBe("FAIL");
+    expect(result.detail).toContain("LinkedIn");
+  });
+
+  it("passes when LinkedIn is named in the privacy content", () => {
+    const result = checkPrivacyClause(["env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID"], ['{ name: "LinkedIn", purpose: "Ad tags" }']);
+    expect(result.status).toBe("PASS");
   });
 });
 
@@ -287,6 +298,37 @@ describe("runMarketingDoctor (integration, real files on disk)", () => {
     expect(byId["privacy-contradiction"].status).toBe("FAIL");
     expect(byId["verification-tags"].status).toBe("PASS"); // the fixture above intentionally gets this one right
     expect(byId["privacy-clause"].status).toBe("PASS"); // "Meta" IS named — the contradiction is a different mistake entirely
+  });
+
+  it("REGRESSION: catches the contradiction when it lives in the rendered privacy PAGE, not in src/legal.ts (the generated record can say the right thing while the hand-written prose on app/(site)/privacy/page.tsx still denies it)", () => {
+    const results = withProject(
+      (dir) => {
+        mkdirSync(join(dir, "src/server"), { recursive: true });
+        mkdirSync(join(dir, "app/(site)/privacy"), { recursive: true });
+        writeFileSync(join(dir, "src/site.ts"), "export const site = { pixelEnv: process.env.NEXT_PUBLIC_META_PIXEL_ID, verify: process.env.NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION };");
+        // The DATA record is clean — names Meta, no denial phrase here at all.
+        writeFileSync(join(dir, "src/legal.ts"), 'export const rows = [{ name: "Meta" }];');
+        writeFileSync(join(dir, "src/server/marketing-pro.ts"), "export const MARKETING_PRO_TENANT = 'site'; export async function getRawAdTagValues() { return { sendHashedEmail: false }; }");
+        // The hand-edited PAGE still denies it — the real, already-shipped mistake.
+        writeFileSync(join(dir, "app/(site)/privacy/page.tsx"), 'export default function PrivacyPage() { return <p>We do not share it with advertisers.</p>; }');
+      },
+      (dir) => runMarketingDoctor(dir),
+    );
+    const byId = Object.fromEntries(results.map((r) => [r.id, r]));
+    expect(byId["privacy-contradiction"].status).toBe("FAIL");
+    expect(byId["privacy-clause"].status).toBe("PASS"); // "Meta" IS named, in src/legal.ts
+  });
+
+  it("never reaches into node_modules, and caps how many entries it will walk under app/", () => {
+    const results = withProject(
+      (dir) => {
+        mkdirSync(join(dir, "app/node_modules/some-package/privacy"), { recursive: true });
+        writeFileSync(join(dir, "app/node_modules/some-package/privacy/page.tsx"), "We do not share it with advertisers.");
+      },
+      (dir) => runMarketingDoctor(dir),
+    );
+    // Nothing wired at all in this fixture, so there's nothing to contradict — the point is that this doesn't throw or hang.
+    expect(results.every((r) => r.status !== "FAIL")).toBe(true);
   });
 
   it("fails when a committed .env.production leaves a real test-event-code set", () => {

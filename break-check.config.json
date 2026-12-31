@@ -40,6 +40,8 @@
     "@adminigloo/feedback#boardFilterSchema",
     "@adminigloo/feedback#FeedbackRateLimitInfo.action",
     "@adminigloo/feedback-widget#FeedbackContextValue.finishAnnotating",
-    "@adminigloo/feedback-widget#FeedbackContextValue.reportAnnotationMarks"
+    "@adminigloo/feedback-widget#FeedbackContextValue.reportAnnotationMarks",
+    "@adminigloo/feedback#addMessageSchema",
+    "@adminigloo/feedback#captureFailureSchema"
   ]
 }

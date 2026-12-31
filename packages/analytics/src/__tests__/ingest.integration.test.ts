@@ -302,6 +302,22 @@ describe("printedQrPaths (0.8): an untagged scan of a known printed path", () =>
   });
 });
 
+describe("ad link tags are stored as their names", () => {
+  it("a double-encoded tag from a phone's in-app browser is stored clean", async () => {
+    const tenantId = tenant("utm_clean");
+    const { handler } = handlerFor(tenantId);
+    // What Meta's {{campaign.name}} looks like after an in-app browser encodes it twice.
+    const q = "?utm_source=facebook&utm_medium=paid_social&utm_campaign=Utah%2BDeck%2B-%2BIG%2Bpost%2B60%2Bhikes%2B-%2BSales&utm_term=UT%2B-%2BHikers%2B-%2BAdvantage%252B&utm_content=Advantage%252B";
+    await handler.handle(beacon({ t: "pageview", d: "doc_utm_00000001", p: "/", q }, { "x-forwarded-for": "203.0.113.30" }));
+    const [row] = await sessionsOf(tenantId);
+    expect(row?.utmCampaign).toBe("Utah Deck - IG post 60 hikes - Sales");
+    expect(row?.utmTerm).toBe("UT - Hikers - Advantage+");
+    expect(row?.utmContent).toBe("Advantage+");
+    expect(row?.utmSource).toBe("facebook");
+    expect(row?.sourceBucket).toBe("paid");
+  });
+});
+
 describe("server-side conversions honour the visitor's privacy signals", () => {
   it("an opted-out request records nothing, though a visit with its key is live", async () => {
     const tenantId = tenant("conv");

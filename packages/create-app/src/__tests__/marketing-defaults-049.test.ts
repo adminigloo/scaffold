@@ -131,10 +131,12 @@ describe("ad tags and the privacy choice", () => {
     const slot = code(file(p, "src/components/SiteAdTagsSlot.tsx"));
     expect(slot).toContain("meta={env.NEXT_PUBLIC_META_PIXEL_ID}");
     expect(slot).toContain("pinterest={env.NEXT_PUBLIC_PINTEREST_TAG_ID}");
+    expect(slot).toContain("linkedin={env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID}");
     const tags = file(p, "src/components/SiteAdTags.tsx");
     expect(tags.startsWith('"use client";')).toBe(true);
     expect(tags).toContain('import { AdTags } from "@adminigloo/analytics/ads";');
     expect(tags).toContain("disabled={adTagsOff(path)}");
+    expect(code(tags)).toContain("linkedin={linkedin ?? null}");
     const off = file(p, "src/ad-tags.ts");
     for (const path of ["/account", "/checkout", "/store/thanks", "/invoice", "/book/manage", "/sign-in", "/t", "/email-list"]) {
       expect(NO_AD_TAG_PATHS).toContain(path);
@@ -149,6 +151,7 @@ describe("ad tags and the privacy choice", () => {
     expect(file(p, "src/components/PrivacyChoicesSlot.tsx")).toContain('<PrivacyChoicesLink privacyHref="/privacy"');
     const page = code(file(p, "app/(site)/privacy-choices/page.tsx"));
     expect(page).toContain("PLATFORMS.filter((platform) => platform.id)");
+    expect(page).toContain('{ name: "LinkedIn", id: env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID }');
     expect(page).toContain("runs no ad tags right now");
     expect(page).toContain("<h1");
     // No visit-counting claim in a project that counts no visits.
@@ -176,15 +179,17 @@ describe("ad tags and the privacy choice", () => {
   it("the IDs are optional, shaped, in the client env and .env.example; the privacy policy names the platforms", async () => {
     const p = await plan(MARKETING);
     const env = file(p, "src/env.ts");
-    for (const name of ["NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID"]) {
+    for (const name of ["NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID", "NEXT_PUBLIC_LINKEDIN_PARTNER_ID"]) {
       expect(env).toContain(`${name}: process.env.${name}`);
       expect(file(p, ".env.example")).toContain(`${name}=`);
       expect(optionalEnvFor(answers(MARKETING))).toContain(name);
       expect(requiredEnvFor(answers(MARKETING))).not.toContain(name);
     }
     expect(env).toContain("NEXT_PUBLIC_META_PIXEL_ID: z.string().regex(/^\\d{6,20}$/");
+    expect(env).toContain("NEXT_PUBLIC_LINKEDIN_PARTNER_ID: z.string().regex(/^\\d{4,15}$/");
     const legal = file(p, "src/legal.ts");
     expect(legal).toContain('activatedBy: "NEXT_PUBLIC_META_PIXEL_ID"');
+    expect(legal).toContain('activatedBy: "NEXT_PUBLIC_LINKEDIN_PARTNER_ID"');
     expect(legal).toContain("Ad tags and your choice");
   });
 
@@ -204,6 +209,7 @@ describe("ad tags and the privacy choice", () => {
       expect(has(p, "src/ad-tags.ts")).toBe(false);
       expect(has(p, "app/(site)/privacy-choices/page.tsx")).toBe(false);
       expect(file(p, "src/env.ts")).not.toContain("NEXT_PUBLIC_META_PIXEL_ID");
+      expect(file(p, "src/env.ts")).not.toContain("NEXT_PUBLIC_LINKEDIN_PARTNER_ID");
       expect(capabilitiesFor(answers(overrides))).not.toContain("ads.tags");
     }
     expect(packagesFor(answers(INTERNAL))).not.toContain("@adminigloo/analytics");

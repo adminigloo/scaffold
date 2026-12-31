@@ -1,6 +1,6 @@
 ---
 name: add-marketing
-description: Walk a create-app project through adding the marketing-pro bundle (server-side ad conversions, ad spend import, ROAS, catalog feed, domain verification), in order and with proof, or port the same pattern into a bespoke (non-create-app) app. Run the marketing doctor, work docs/marketing-bundle.md phase by phase, stopping at owner-only steps (Business Manager, ad accounts, tokens, billing) with the exact clicks. Use when asked to "add marketing pro", "add marketing-pro", "set up ads", "add Meta/TikTok/Pinterest ads", "add server-side conversions", "ROAS report", "ad spend import", "set up the catalog feed", or to check where a site's paid-ad setup stands.
+description: Walk a create-app project through adding the marketing-pro bundle (server-side ad conversions, ad spend import, ROAS, catalog feed, domain verification), in order and with proof, or port the same pattern into a bespoke (non-create-app) app. Run the marketing doctor, work docs/marketing-bundle.md phase by phase, stopping at owner-only steps (Business Manager, ad accounts, tokens, billing) with the exact clicks. Use when asked to "add marketing pro", "add marketing-pro", "set up ads", "add Meta/TikTok/Pinterest/LinkedIn ads", "add server-side conversions", "ROAS report", "ad spend import", "set up the catalog feed", or to check where a site's paid-ad setup stands.
 ---
 
 # Add marketing pro
@@ -38,7 +38,7 @@ create-app add marketing-pro
 
 ### A3. Hand the owner the account work, one platform at a time
 
-For each platform in `docs/marketing-bundle.md`'s "Platform runbooks" section — Meta, then Google, then TikTok, then Pinterest, in that order (Meta first: it's the one with the most steps and the one most likely to surface a blocker like the business-contact-email requirement or the non-discrimination policy acceptance) — **stop and tell the owner**, in a short numbered list:
+For each platform in `docs/marketing-bundle.md`'s "Platform runbooks" section — Meta, then Google, then TikTok, then Pinterest, then LinkedIn, in that order (Meta first: it's the one with the most steps and the one most likely to surface a blocker like the business-contact-email requirement or the non-discrimination policy acceptance; LinkedIn last: its ad-spend import needs an extra approval step with no fixed timeline, so it's the one most likely to still be pending when everything else is done) — **stop and tell the owner**, in a short numbered list:
 
 - exactly what to click, copied from that platform's runbook section (the menu path, the setting, the value to choose — "Business Settings → Brand Safety → Domains", not "verify your domain");
 - the **exact** env var name the result goes into (`META_CAPI_ACCESS_TOKEN`, not "the Meta token"), and that it goes in the hosting provider's dashboard, never in a file or the shell here;
@@ -86,4 +86,4 @@ Some apps (a project that predates this kit, or one built outside it on purpose)
 
 1. Run the doctor again and save the output next to the earlier baseline.
 2. Report, bad news first: which doctor FAILs existed before and after, the evidence for each developer step done, the owner-only steps still open with who owns each (always the business/account owner — never "the team" generically), and anything you could not verify, written as "not verified" rather than implied as done.
-3. Name explicitly what's still manual by design (TikTok/Google/Pinterest ad-spend import, GA4's one-independent-proof status, TikTok's unverified `CompletePayment` event name) so the owner doesn't mistake "installed" for "every platform is equally proven."
+3. Name explicitly what's still manual by design (TikTok/Google/Pinterest ad-spend import — no API for any of the three; LinkedIn's own ad-spend import exists but needs LinkedIn's approval of this app's reporting access first, with no fixed timeline in its own docs, so it stays manual-entry until that lands; GA4's one-independent-proof status; TikTok's unverified `CompletePayment` event name; LinkedIn's Conversions API payload shape and Insight Tag snippet, both built from LinkedIn's own published docs rather than confirmed against a live account) so the owner doesn't mistake "installed" for "every platform is equally proven."

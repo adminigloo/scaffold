@@ -136,9 +136,11 @@ export interface SiteAdTagsProps {
   readonly google?: string | undefined;
   readonly tiktok?: string | undefined;
   readonly pinterest?: string | undefined;
+  /** LinkedIn's Partner ID (create-app 0.54, analytics 0.10) — alone, loads only the Insight Tag; per-kind conversion firing needs marketing pro's \`linkedinConversions\`, not wired by this slot. */
+  readonly linkedin?: string | undefined;
 }
 
-export function SiteAdTags({ meta, google, tiktok, pinterest }: SiteAdTagsProps) {
+export function SiteAdTags({ meta, google, tiktok, pinterest, linkedin }: SiteAdTagsProps) {
   const path = usePathname() ?? "/";
   return (
     <AdTags
@@ -146,6 +148,7 @@ export function SiteAdTags({ meta, google, tiktok, pinterest }: SiteAdTagsProps)
       google={google ?? null}
       tiktok={tiktok ?? null}
       pinterest={pinterest ?? null}
+      linkedin={linkedin ?? null}
       privacyHref="/privacy"${counted ? "\n      countsVisits" : ""}
       disabled={adTagsOff(path)}
     />
@@ -177,8 +180,9 @@ import { env } from "@/env";
  * The ad tags (create-app 0.49), on every page of the (site) layout: inert
  * until an ID is set in the environment (NEXT_PUBLIC_META_PIXEL_ID,
  * NEXT_PUBLIC_GOOGLE_TAG_ID, NEXT_PUBLIC_TIKTOK_PIXEL_ID,
- * NEXT_PUBLIC_PINTEREST_TAG_ID), and never on the pages src/ad-tags.ts names.
- * GENERATED in two variants; --no-ads writes the other.
+ * NEXT_PUBLIC_PINTEREST_TAG_ID, and NEXT_PUBLIC_LINKEDIN_PARTNER_ID since
+ * 0.54), and never on the pages src/ad-tags.ts names. GENERATED in two
+ * variants; --no-ads writes the other.
  */
 export function SiteAdTagsSlot(): ReactNode {
   return (
@@ -187,6 +191,7 @@ export function SiteAdTagsSlot(): ReactNode {
       google={env.NEXT_PUBLIC_GOOGLE_TAG_ID}
       tiktok={env.NEXT_PUBLIC_TIKTOK_PIXEL_ID}
       pinterest={env.NEXT_PUBLIC_PINTEREST_TAG_ID}
+      linkedin={env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID}
     />
   );
 }
@@ -257,6 +262,7 @@ const PLATFORMS: readonly { readonly name: string; readonly id: string | undefin
   { name: "Google", id: env.NEXT_PUBLIC_GOOGLE_TAG_ID },
   { name: "TikTok", id: env.NEXT_PUBLIC_TIKTOK_PIXEL_ID },
   { name: "Pinterest", id: env.NEXT_PUBLIC_PINTEREST_TAG_ID },
+  { name: "LinkedIn", id: env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID },
 ];
 
 export default function PrivacyChoicesPage() {
@@ -1656,9 +1662,11 @@ import {
   sendServerConversion,
   type AdConversionKind,
   type AdRequestFacts,
+  AD_TAG_FIELDS,
+  toLinkedInCapiConversions,
+  type AdTagField,
 } from "${answers.scope}/analytics/server-conversions";
-import { AD_TAG_FIELDS, type AdTagField } from "${answers.scope}/analytics/ads";
-import { resolveMetaAdSpendConfig } from "${answers.scope}/analytics/ad-spend";
+import { resolveLinkedInAdSpendConfig, resolveMetaAdSpendConfig } from "${answers.scope}/analytics/ad-spend";
 import { db } from "@/db";
 import { env } from "@/env";
 
@@ -1689,6 +1697,10 @@ export async function sendSiteConversion(input: {
   readonly email?: string | null | false;
   readonly facts: AdRequestFacts;
   readonly internalOrTest?: boolean;
+  /** Meta requires one for a "website" event (analytics 0.9.3); default this site's own home page address (env.NEXT_PUBLIC_APP_URL) when the caller has no more specific page to give. */
+  readonly sourceUrl?: string | null;
+  /** When the conversion actually happened, if not now — e.g. an order's own \`placedAt\`, so a replayed old id is still caught by \`sendServerConversion\`'s own 7-day age gate rather than looking fresh because it was only just reported. */
+  readonly occurredAt?: Date;
 }) {
   const ids = await getAdTagIds(db, MARKETING_PRO_TENANT);
   return sendServerConversion(db, {
@@ -1702,8 +1714,17 @@ export async function sendSiteConversion(input: {
     // Opt-in, off until this site's own admin form (/admin/marketing) turns it on: ids.sendHashedEmail is analytics_ad_tags.send_hashed_email, re-read fresh every call, never cached.
     sendHashedEmail: ids.sendHashedEmail,
     facts: input.facts,
-    ids: { meta: ids.metaPixelId, tiktok: ids.tiktokPixelId, ga4: ids.ga4MeasurementId },
+    // LinkedIn (0.54, analytics 0.10): one conversion rule id
+    // per kind, not one shared id like the other three platforms — and a
+    // DIFFERENT set of rule ids than the browser Insight Tag uses for the
+    // same kind (LinkedIn requires a separate rule per data source, paired
+    // only by eventId, never by sharing the rule id — see
+    // toLinkedInCapiConversions's own doc comment). Returns {} (every kind
+    // skipped with "no-public-id") when none of the three CAPI ids are set.
+    ids: { meta: ids.metaPixelId, tiktok: ids.tiktokPixelId, ga4: ids.ga4MeasurementId, linkedin: toLinkedInCapiConversions(ids) },
     internalOrTest: input.internalOrTest,
+    sourceUrl: input.sourceUrl ?? (env.NEXT_PUBLIC_APP_URL ? new URL("/", env.NEXT_PUBLIC_APP_URL).toString() : null),
+    occurredAt: input.occurredAt,
   });
 }
 
@@ -1714,25 +1735,60 @@ export async function getRawAdTagValues(): Promise<Record<AdTagField, string> & 
   return { ...values, sendHashedEmail: row?.sendHashedEmail === true };
 }
 
-/** Meta's import: configured or not, and how current it is — read from the spend table itself, since the package tracks no "last run" of its own (the cron is the only runner; this just reports what it left behind). */
-export async function getAdSpendImportStatus(): Promise<{ configured: boolean; lastRanAt: string | null; through: string | null }> {
-  const config = resolveMetaAdSpendConfig({ adAccountId: env.META_AD_ACCOUNT_ID, accessToken: env.META_MARKETING_ACCESS_TOKEN });
+/** One platform's import: configured or not, and how current it is — read from the spend table itself, since the package tracks no "last run" of its own (the cron is the only runner; this just reports what it left behind). */
+async function adSpendImportStatusFor(platform: "meta" | "linkedin", configured: boolean): Promise<{ configured: boolean; lastRanAt: string | null; through: string | null }> {
   const t = analyticsTables.adSpendDaily;
   const [row] = await db
     .select({ date: t.date, updatedAt: t.updatedAt })
     .from(t)
-    .where(eq(t.platform, "meta"))
+    .where(eq(t.platform, platform))
     .orderBy(desc(t.date))
     .limit(1);
-  return { configured: config.configured, lastRanAt: row ? row.updatedAt.toISOString() : null, through: row?.date ?? null };
+  return { configured, lastRanAt: row ? row.updatedAt.toISOString() : null, through: row?.date ?? null };
+}
+
+/** Meta's import, and (once LinkedIn approves this app's reporting access, 0.10) LinkedIn's own. */
+export async function getAdSpendImportStatus(): Promise<{
+  meta: { configured: boolean; lastRanAt: string | null; through: string | null };
+  linkedin: { configured: boolean; lastRanAt: string | null; through: string | null };
+}> {
+  const metaConfig = resolveMetaAdSpendConfig({ adAccountId: env.META_AD_ACCOUNT_ID, accessToken: env.META_MARKETING_ACCESS_TOKEN });
+  const linkedinConfig = resolveLinkedInAdSpendConfig({ adAccountId: env.LINKEDIN_AD_ACCOUNT_ID, accessToken: env.LINKEDIN_MARKETING_ACCESS_TOKEN });
+  const [meta, linkedin] = await Promise.all([adSpendImportStatusFor("meta", metaConfig.configured), adSpendImportStatusFor("linkedin", linkedinConfig.configured)]);
+  return { meta, linkedin };
 }
 `;
 }
 
-/** app/api/tracking/conversion/route.ts: a server-side copy of a browser ad conversion, posted from wherever the app already fires one on the client. */
+/**
+ * app/api/tracking/conversion/route.ts: a server-side copy of a browser ad
+ * conversion, posted from wherever the app already fires one on the client.
+ *
+ * SERVER-VERIFIED (review, 0.9.3/0.53.2): this used to trust \`value\`,
+ * \`email\` and \`conversionKey\` straight from the POST body — any caller
+ * could report any amount for any address, with no auth and no rate limit.
+ * Now the browser may only NAME a conversion (\`kind\` and the SAME
+ * \`eventId\` its own tag used); this route looks up the real record that id
+ * names and takes \`email\`/\`value\` from THAT, never the body. A kind this
+ * project has no record to check — \`"sign_up"\`/\`"lead"\` always (a lead's
+ * own server action sends its server-side copy directly, see
+ * src/server/signup-action.ts, never through this open route) or
+ * \`"purchase"\` with no catalog to sell from — is refused outright rather
+ * than trusted. \`occurredAt\` is the order's own \`placedAt\`, so
+ * \`sendServerConversion\`'s existing 7-day age gate also catches a replayed
+ * old id, and its own claim-before-send row stops a repeat POST sending
+ * twice. A same-origin check refuses anything not sent by this site's own
+ * page.
+ */
 export function renderTrackingConversionRoute(answers: Answers): string {
+  const catalog = hasCatalog(answers);
   return `import { NextResponse } from "next/server";
-import { adRequestFacts } from "${answers.scope}/analytics/server-conversions";
+import { adRequestFacts } from "${answers.scope}/analytics/server-conversions";${catalog ? `
+import { and, eq, inArray } from "drizzle-orm";
+import { orders } from "${answers.scope}/commerce/schema";
+import { FIRM_WIDE } from "${answers.scope}/permissions";
+import { db } from "@/db";` : ""}
+import { env } from "@/env";
 import { log } from "@/server/logger";
 import { sendSiteConversion } from "@/server/marketing-pro";
 
@@ -1746,41 +1802,105 @@ export const runtime = "nodejs";
  *
  *   await fetch("/api/tracking/conversion", {
  *     method: "POST",
- *     body: JSON.stringify({ conversionKey, kind: "purchase", eventId, value, currency, email }),
+ *     body: JSON.stringify({ kind: "purchase", eventId }),
  *   });
  *
- * \`kind\` is "purchase" | "sign_up" | "lead". Never throws past this route —
- * a bad body answers 400; a platform send failure is logged and still
- * answers 200, because the browser's own copy may still have gotten through.
+ * \`kind\` is "purchase" | "sign_up" | "lead" — and \`eventId\` is the ONLY
+ * other thing the browser gets to say. \`email\` and \`value\` are read from
+ * this project's own record for that id${catalog ? ", never the body" : "; this project has no such record for any kind, so every call is refused"}.
+ * Never throws past this route — a bad body, a cross-origin call or a
+ * conversion this route can't verify all answer 4xx; a platform send
+ * failure is logged and still answers 200, because the browser's own copy
+ * may still have gotten through.
  */
+function fromThisSite(request: Request): boolean {
+  if (request.headers.get("sec-fetch-site")?.trim().toLowerCase() === "same-origin") return true;
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const app = new URL(env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000");
+    const from = new URL(origin);
+    return from.host === app.host || from.host === new URL(request.url).host;
+  } catch {
+    return false;
+  }
+}
+${
+  catalog
+    ? `
+/**
+ * The real order that eventId names — SINGLE BUSINESS ONLY (this site's own
+ * FIRM_WIDE tenant, the same scope app/feeds/catalog.csv/route.ts uses; a
+ * companies project's own orders live under each company's own tenant, not
+ * this one, so this simply finds no row for them and the caller gets
+ * "unverified" rather than a cross-tenant guess). Only a PAID order counts,
+ * so a cart that was never paid for can't be reported as a sale.
+ */
+async function verifiedPurchase(eventId: string): Promise<{ email: string; value: number | null; currency: string; occurredAt: Date } | null> {
+  const prefix = "purchase-";
+  if (!eventId.startsWith(prefix)) return null;
+  const orderNumber = eventId.slice(prefix.length);
+  if (!orderNumber) return null;
+  const [order] = await db
+    .select({ email: orders.email, totalMinor: orders.totalMinor, currency: orders.currency, placedAt: orders.placedAt, createdAt: orders.createdAt })
+    .from(orders)
+    .where(and(eq(orders.tenantId, FIRM_WIDE), eq(orders.orderNumber, orderNumber), inArray(orders.status, ["paid", "fulfilled", "refunded"])))
+    .limit(1);
+  if (!order) return null;
+  return { email: order.email, value: order.totalMinor == null ? null : order.totalMinor / 100, currency: order.currency, occurredAt: order.placedAt ?? order.createdAt };
+}
+`
+    : ""
+}
 async function handle(request: Request): Promise<Response> {
+  if (!fromThisSite(request)) {
+    return NextResponse.json({ error: "cross-origin" }, { status: 403 });
+  }
   let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
   }
-  const input = body as Partial<{ conversionKey: string; kind: string; eventId: string; value: number; currency: string; email: string }>;
-  if (typeof input.conversionKey !== "string" || !input.conversionKey) {
-    return NextResponse.json({ error: "conversionKey is required" }, { status: 400 });
-  }
+  const input = body as Partial<{ kind: string; eventId: string }>;
   if (input.kind !== "purchase" && input.kind !== "sign_up" && input.kind !== "lead") {
     return NextResponse.json({ error: 'kind must be "purchase", "sign_up" or "lead"' }, { status: 400 });
   }
+  const eventId = input.eventId;
+  if (typeof eventId !== "string" || eventId.length === 0 || eventId.length > 140) {
+    return NextResponse.json({ error: "eventId is required" }, { status: 400 });
+  }
+  ${
+    catalog
+      ? `if (input.kind !== "purchase") {
+    return NextResponse.json({ error: \`\${input.kind} isn't verified by this route — it is sent directly, server-side, where it happens\` }, { status: 400 });
+  }
+  const verified = await verifiedPurchase(eventId);
+  if (!verified) {
+    return NextResponse.json({ error: "no matching paid order to verify this conversion against" }, { status: 404 });
+  }
   try {
     const outcomes = await sendSiteConversion({
-      conversionKey: input.conversionKey,
-      kind: input.kind,
-      eventId: input.eventId,
-      value: input.value ?? null,
-      currency: input.currency ?? null,
-      email: input.email ?? null,
+      conversionKey: eventId.slice("purchase-".length),
+      kind: "purchase",
+      eventId,
+      value: verified.value,
+      currency: verified.currency,
+      email: verified.email,
+      occurredAt: verified.occurredAt,
       facts: adRequestFacts(request.headers),
     });
     return NextResponse.json({ ok: true, outcomes });
   } catch (error) {
     log.error({ err: error }, "marketing-pro: /api/tracking/conversion failed");
     return NextResponse.json({ ok: false }, { status: 200 });
+  }`
+      : `// No catalog/commerce here (no --store, and no --model one-time/both): this
+  // project keeps no order this route could verify a "purchase" against, and
+  // "sign_up"/"lead" conversions are always sent directly, server-side, from
+  // wherever they happen (never through this open route) — so there is
+  // nothing this route can ever confirm. Refuse rather than trust the body.
+  return NextResponse.json({ error: "this project has no record to verify a conversion against" }, { status: 404 });`
   }
 }
 
@@ -1788,10 +1908,10 @@ export const POST = handle;
 `;
 }
 
-/** app/api/cron/ad-spend/route.ts: the daily Meta ad-spend re-import (vercel.json's "ad-spend" schedule). Off, cleanly, until META_AD_ACCOUNT_ID and META_MARKETING_ACCESS_TOKEN are both set. */
+/** app/api/cron/ad-spend/route.ts: the daily Meta AND LinkedIn (0.54, analytics 0.10) ad-spend re-import (vercel.json's "ad-spend" schedule). Each platform is off, cleanly, until its own pair of env vars is set — LinkedIn's additionally needs LinkedIn's own approval of this app's reporting access first. */
 export function renderAdSpendCron(answers: Answers): string {
   return `import { NextResponse } from "next/server";
-import { runMetaAdSpendImport } from "${answers.scope}/analytics/ad-spend";
+import { runLinkedInAdSpendImport, runMetaAdSpendImport } from "${answers.scope}/analytics/ad-spend";
 import { env } from "@/env";
 import { log } from "@/server/logger";
 import { db } from "@/db";
@@ -1802,11 +1922,15 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Re-reads the last 7 days of Meta ad spend (its own late corrections land
- * that way) into analytics_ad_spend_daily, for the Paid Campaigns/ROAS
- * report. SCHEDULED IN vercel.json; refuses every call while CRON_SECRET is
- * unset. With no META_AD_ACCOUNT_ID/META_MARKETING_ACCESS_TOKEN it does
- * nothing and says so — a clean, informative no-op, not a nightly failure.
+ * Re-reads the last 7 days of Meta's and LinkedIn's ad spend (their own late
+ * corrections land that way) into analytics_ad_spend_daily, for the Paid
+ * Campaigns/ROAS report. SCHEDULED IN vercel.json; refuses every call while
+ * CRON_SECRET is unset. With either platform's pair of env vars unset, that
+ * platform's import does nothing and says so — a clean, informative no-op,
+ * not a nightly failure. LinkedIn's import additionally needs LinkedIn to
+ * approve this app for Advertising API reporting access first (no fixed
+ * timeline in its own docs); use the Ad Spend panel's manual entry for
+ * LinkedIn until then.
  */
 async function handle(request: Request): Promise<Response> {
   const secret = env.CRON_SECRET;
@@ -1814,10 +1938,17 @@ async function handle(request: Request): Promise<Response> {
   if (!secret || provided !== secret) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const summary = await runMetaAdSpendImport(db, MARKETING_PRO_TENANT, {
-    adAccountId: env.META_AD_ACCOUNT_ID,
-    accessToken: env.META_MARKETING_ACCESS_TOKEN,
-  });
+  const [meta, linkedin] = await Promise.all([
+    runMetaAdSpendImport(db, MARKETING_PRO_TENANT, {
+      adAccountId: env.META_AD_ACCOUNT_ID,
+      accessToken: env.META_MARKETING_ACCESS_TOKEN,
+    }),
+    runLinkedInAdSpendImport(db, MARKETING_PRO_TENANT, {
+      adAccountId: env.LINKEDIN_AD_ACCOUNT_ID,
+      accessToken: env.LINKEDIN_MARKETING_ACCESS_TOKEN,
+    }),
+  ]);
+  const summary = { meta, linkedin };
   log.info({ adSpend: summary }, "ad-spend cron: ran");
   return NextResponse.json({ ok: true, summary });
 }
@@ -1922,11 +2053,15 @@ import { loadStaffPermissions } from "@/server/permissions";
 import { MARKETING_PRO_TENANT } from "@/server/marketing-pro";
 
 // Mirrors the package's own platform enum (analytics_ad_spend_daily.platform,
-// packages/analytics/src/schema.ts): meta imports on its own, the other
-// three are hand-entered here. Not importable from the package itself — its
-// \`AdPlatform\` type has no public subpath — so the four names are repeated,
-// not re-derived; a fifth platform needs this list updated too.
-const MANUAL_AD_PLATFORMS = ["meta", "tiktok", "google", "pinterest"] as const;
+// packages/analytics/src/schema.ts): meta and linkedin can ALSO import on
+// their own (runMetaAdSpendImport/runLinkedInAdSpendImport), but both stay
+// in this manual list too — LinkedIn's API import needs LinkedIn's own
+// approval of this app's reporting access first, so manual entry covers the
+// gap until then, same as it already does for TikTok/Google/Pinterest
+// (which have no API import at all). Not importable from the package
+// itself — its \`AdPlatform\` type has no public subpath — so the five names
+// are repeated, not re-derived; a sixth platform needs this list updated too.
+const MANUAL_AD_PLATFORMS = ["meta", "tiktok", "google", "pinterest", "linkedin"] as const;
 type ManualAdPlatform = (typeof MANUAL_AD_PLATFORMS)[number];
 
 async function requireManage(): Promise<string | null> {
@@ -1970,10 +2105,13 @@ export function MarketingProAdminForms({
   initialValues,
   initialSendHashedEmail,
   metaStatus,
+  linkedinStatus,
 }: {
   initialValues: Readonly<Record<AdTagField, string>>;
   initialSendHashedEmail: boolean;
   metaStatus: AdSpendImportStatus;
+  /** Left out: the LinkedIn import status row doesn't show (its reporting access isn't approved by LinkedIn yet). */
+  linkedinStatus?: AdSpendImportStatus;
 }) {
   const [values, setValues] = useState(initialValues);
   const [sendHashedEmail, setSendHashedEmail] = useState(initialSendHashedEmail);
@@ -2004,6 +2142,7 @@ export function MarketingProAdminForms({
       />
       <AdSpendPanel
         metaStatus={metaStatus}
+        linkedinStatus={linkedinStatus}
         manual={manual}
         saving={manualSaving}
         onManualChange={(field, value) => setManual((current) => ({ ...current, [field]: value }))}
@@ -2065,7 +2204,7 @@ export default async function MarketingProPage() {
       </>
     );
   }
-  const [adTagValues, metaStatus, conversionStatus${withAnalytics ? ", paidCampaigns, readiness" : ""}] = await Promise.all([
+  const [adTagValues, adSpendStatus, conversionStatus${withAnalytics ? ", paidCampaigns, readiness" : ""}] = await Promise.all([
     getRawAdTagValues(),
     getAdSpendImportStatus(),
     getServerConversionStatus(db, MARKETING_PRO_TENANT),${
@@ -2082,7 +2221,7 @@ export default async function MarketingProPage() {
       <PageHeader title="Marketing" description="Ad tag IDs, server-side conversions, ad spend and the Paid Campaigns report — the marketing-pro bundle." />
       ${withAnalytics ? "<MarketReadiness report={readiness} />" : `<Notice tone="info">Market Readiness and the Paid Campaigns/ROAS report need --analytics (website visits). Ad tags, server-side conversions and ad spend work without it.</Notice>`}
       {canManage ? (
-        <MarketingProAdminForms initialValues={adTagValues} initialSendHashedEmail={adTagValues.sendHashedEmail} metaStatus={metaStatus} />
+        <MarketingProAdminForms initialValues={adTagValues} initialSendHashedEmail={adTagValues.sendHashedEmail} metaStatus={adSpendStatus.meta} linkedinStatus={adSpendStatus.linkedin} />
       ) : (
         <Notice tone="info">You can see this page but not change these settings.</Notice>
       )}

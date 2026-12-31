@@ -191,4 +191,14 @@ describe("manualAdSpendErrors", () => {
     expect(manualAdSpendErrors({ tenantId: "co_1", platform: "tiktok", date: "Dec 1", spendCents: 500 })).toEqual(["Give a date (YYYY-MM-DD)."]);
     expect(manualAdSpendErrors({ tenantId: "co_1", platform: "tiktok", date: "2026-12-01", spendCents: -1 })).toEqual(["Spend can't be negative."]);
   });
+
+  it("REGRESSION: refuses an impossible calendar date that still matches YYYY-MM-DD's shape (Date.UTC itself would silently roll it into the next month)", () => {
+    expect(manualAdSpendErrors({ tenantId: "co_1", platform: "tiktok", date: "2027-02-30", spendCents: 500 })).toEqual(["That date doesn't exist on the calendar."]);
+    expect(manualAdSpendErrors({ tenantId: "co_1", platform: "tiktok", date: "2027-04-31", spendCents: 500 })).toEqual(["That date doesn't exist on the calendar."]);
+    expect(manualAdSpendErrors({ tenantId: "co_1", platform: "tiktok", date: "2027-13-01", spendCents: 500 })).toEqual(["That date doesn't exist on the calendar."]);
+    expect(manualAdSpendErrors({ tenantId: "co_1", platform: "tiktok", date: "2027-00-10", spendCents: 500 })).toEqual(["That date doesn't exist on the calendar."]);
+    // A real leap day is fine; the same month/day one year later (not a leap year) is not.
+    expect(manualAdSpendErrors({ tenantId: "co_1", platform: "tiktok", date: "2028-02-29", spendCents: 500 })).toEqual([]);
+    expect(manualAdSpendErrors({ tenantId: "co_1", platform: "tiktok", date: "2027-02-29", spendCents: 500 })).toEqual(["That date doesn't exist on the calendar."]);
+  });
 });

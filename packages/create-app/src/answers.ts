@@ -908,26 +908,43 @@ export function optionalEnvFor(answers: Answers): readonly string[] {
     vars.push("GOOGLE_SITE_VERIFICATION", "BING_SITE_VERIFICATION", "INDEXNOW_KEY");
   }
   if (adsOn(answers)) {
-    // Ad tags (create-app 0.49): each platform's ID. Nothing loads until one
-    // is set; public by design (every visitor's browser reads them).
-    vars.push("NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID");
+    // Ad tags (create-app 0.49; LinkedIn's Partner ID added 0.54, analytics
+    // 0.10): each platform's ID. Nothing loads until one is set; public by
+    // design (every visitor's browser reads them).
+    vars.push("NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID", "NEXT_PUBLIC_LINKEDIN_PARTNER_ID");
   }
   if (answers.includeMarketingPro) {
-    // Marketing pro (create-app 0.5x): every secret is optional, and each
-    // platform's send or import is skipped, named, and never thrown until
-    // its own secret is set — never on this machine, the hosting provider
-    // only (see the user's own API-key rule).
+    // Marketing pro (create-app 0.5x; LinkedIn added 0.54): every secret is
+    // optional, and each platform's send or import is skipped, named, and
+    // never thrown until its own secret is set — never on this machine, the
+    // hosting provider only (see the user's own API-key rule). LinkedIn has
+    // no test-event-code equivalent (confirmed against its own docs), so
+    // there is deliberately no LINKEDIN_CAPI_TEST_EVENT_CODE here.
     vars.push(
       "META_CAPI_ACCESS_TOKEN",
       "META_CAPI_TEST_EVENT_CODE",
       "TIKTOK_EVENTS_ACCESS_TOKEN",
       "TIKTOK_EVENTS_TEST_EVENT_CODE",
       "GA4_API_SECRET",
+      "LINKEDIN_CAPI_ACCESS_TOKEN",
+      "NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID",
+      "NEXT_PUBLIC_LINKEDIN_SIGN_UP_CONVERSION_ID",
+      "NEXT_PUBLIC_LINKEDIN_LEAD_CONVERSION_ID",
+      // The Conversions API's own, SEPARATE conversion rule ids (never the
+      // same id as the three NEXT_PUBLIC_ ones above — see
+      // toLinkedInCapiConversions's doc comment in @adminigloo/analytics).
+      // Not NEXT_PUBLIC_: read only server-side, same as the access token.
+      "LINKEDIN_PURCHASE_CAPI_CONVERSION_ID",
+      "LINKEDIN_SIGN_UP_CAPI_CONVERSION_ID",
+      "LINKEDIN_LEAD_CAPI_CONVERSION_ID",
       "META_AD_ACCOUNT_ID",
       "META_MARKETING_ACCESS_TOKEN",
+      "LINKEDIN_AD_ACCOUNT_ID",
+      "LINKEDIN_MARKETING_ACCESS_TOKEN",
     );
     // Meta's and Pinterest's domain-verification tags, beside Google's and
     // Bing's — only meaningful with --seo, which writes them into src/seo.ts.
+    // LinkedIn has no domain-verification step in this bundle (confirmed).
     if (answers.includeSeo) vars.push("NEXT_PUBLIC_FACEBOOK_DOMAIN_VERIFICATION", "NEXT_PUBLIC_PINTEREST_DOMAIN_VERIFICATION");
   }
   if (answers.includeEmail) {

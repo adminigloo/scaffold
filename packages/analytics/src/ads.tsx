@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
-import { AD_CHOICE_COOKIE, adEventId, adRuleFor as adRuleForFacts, US_TIME_ZONES, type AdConversionKind, type AdRule } from "./ad-shared.js";
+import { AD_AUTO_ALLOW_COOKIE, AD_CHOICE_COOKIE, adEventId, adRuleFor as adRuleForFacts, US_TIME_ZONES, type AdConversionKind, type AdRule } from "./ad-shared.js";
 
 /**
- * Ad tags — the `./ads` entry (0.7). The Meta, Google, TikTok and Pinterest
- * tags an app needs before its first ad, so a platform can tell which ads led
- * to a visit or a sale, with the visitor's choice built in.
+ * Ad tags — the `./ads` entry (0.7; LinkedIn added 0.10). The Meta, Google,
+ * TikTok, Pinterest and LinkedIn tags an app needs before its first ad, so a
+ * platform can tell which ads led to a visit or a sale, with the visitor's
+ * choice built in.
  *
- *   <AdTags meta={process.env.NEXT_PUBLIC_META_PIXEL_ID} google={process.env.NEXT_PUBLIC_GOOGLE_TAG_ID} />  // public layout
+ *   <AdTags meta={process.env.NEXT_PUBLIC_META_PIXEL_ID} google={process.env.NEXT_PUBLIC_GOOGLE_TAG_ID} linkedin={process.env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID} />  // public layout
  *   <PrivacyChoicesLink countsVisits />                                                                      // footer (countsVisits: only with ./client's visit count)
  *   <AdConversion kind="purchase" value={order.total} currency="USD" eventId={order.number} />              // confirmation page
  *
@@ -31,7 +32,7 @@ import { AD_CHOICE_COOKIE, adEventId, adRuleFor as adRuleForFacts, US_TIME_ZONES
  * remembers what it sent, so refreshing a confirmation page sends nothing.
  */
 
-export type AdPlatform = "meta" | "google" | "tiktok" | "pinterest";
+export type AdPlatform = "meta" | "google" | "tiktok" | "pinterest" | "linkedin";
 export type AdChoice = "granted" | "denied";
 // `AdRule`, `AdConversionKind`, `AD_CHOICE_COOKIE`, `US_TIME_ZONES` and
 // `adEventId` (0.9) now live in ./ad-shared.js — the one dependency-free
@@ -40,7 +41,7 @@ export type AdChoice = "granted" | "denied";
 // without either pulling the other's dependencies (React here; node:crypto
 // and drizzle-orm there) into its bundle. Re-exported under their original
 // names so nothing importing `./ads` sees a difference.
-export { AD_CHOICE_COOKIE, adEventId, US_TIME_ZONES } from "./ad-shared.js";
+export { AD_AUTO_ALLOW_COOKIE, AD_CHOICE_COOKIE, adEventId, US_TIME_ZONES } from "./ad-shared.js";
 export type { AdConversionKind, AdRule } from "./ad-shared.js";
 
 // 0.9 (w5): the ad-tag ID format rules and the admin-DB → public-ID
@@ -54,10 +55,15 @@ export {
   adTagFieldErrors,
   GOOGLE_ADS_LABEL_FIELD_FOR_KIND,
   LABEL_NEEDS_ADS_ID_MESSAGE,
+  LINKEDIN_CAPI_CONVERSION_ID_FIELD_FOR_KIND,
+  LINKEDIN_CONVERSION_ID_FIELD_FOR_KIND,
+  LINKEDIN_CONVERSION_NEEDS_PARTNER_ID_MESSAGE,
   NO_AD_PRIVACY_SETTINGS,
   NO_AD_TAG_IDS,
   toAdPrivacySettings,
   toGoogleAdsConversions,
+  toLinkedInCapiConversions,
+  toLinkedInConversions,
   toPublicAdIds,
 } from "./ad-tags.js";
 export type { AdPrivacySettings } from "./ad-tags.js";
@@ -69,15 +75,17 @@ export const AD_TAG_ENV: Readonly<Record<AdPlatform, string>> = {
   google: "NEXT_PUBLIC_GOOGLE_TAG_ID",
   tiktok: "NEXT_PUBLIC_TIKTOK_PIXEL_ID",
   pinterest: "NEXT_PUBLIC_PINTEREST_TAG_ID",
+  linkedin: "NEXT_PUBLIC_LINKEDIN_PARTNER_ID",
 };
 export const AD_PLATFORM_LABELS: Readonly<Record<AdPlatform, string>> = {
   meta: "Meta (Facebook and Instagram)",
   google: "Google",
   tiktok: "TikTok",
   pinterest: "Pinterest",
+  linkedin: "LinkedIn",
 };
 
-const PLATFORMS: readonly AdPlatform[] = ["meta", "google", "tiktok", "pinterest"];
+const PLATFORMS: readonly AdPlatform[] = ["meta", "google", "tiktok", "pinterest", "linkedin"];
 const CONVERSION_KINDS: readonly AdConversionKind[] = ["purchase", "sign_up", "lead"];
 /** 400 days: the longest a browser keeps a cookie (Chrome caps every cookie there), so "no thanks" doesn't quietly expire early. */
 export const CHOICE_MAX_AGE_S = 400 * 24 * 60 * 60;
@@ -96,6 +104,10 @@ const ID_SHAPES: Record<AdPlatform, RegExp> = {
   google: /^(?:G|AW|GT|DC)-[A-Z0-9]{4,20}$/i,
   tiktok: /^[A-Z0-9]{8,32}$/i,
   pinterest: /^\d{6,20}$/,
+  // LinkedIn's Partner ID is plain digits (Campaign Manager shows it under the
+  // Insight Tag) — same looseness as meta/pinterest above; length not
+  // documented, not verified against a live account.
+  linkedin: /^\d{4,15}$/,
 };
 
 // ---------------------------------------------------------------------------
@@ -157,6 +169,18 @@ export function adsAllowed(where: { country?: string | null } = {}): boolean {
 }
 
 /**
+ * Written ONLY by the effect below, the moment the tags actually load with no
+ * EXPLICIT "granted"/"denied" cookie yet (the opt-out default for a US
+ * visitor, by THIS BROWSER's own time zone). See `AD_AUTO_ALLOW_COOKIE`'s own
+ * doc comment (./ad-shared.js) for why the server's `adRequestFacts` reads it.
+ */
+function markAutoAllow(): void {
+  if (typeof document === "undefined") return;
+  const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${AD_AUTO_ALLOW_COOKIE}=1; Max-Age=${CHOICE_MAX_AGE_S}; Path=/; SameSite=Lax${secure}`;
+}
+
+/**
  * Save the visitor's answer. "denied" after tags have loaded tells each
  * platform, clears their first-party cookies and reloads the page, so nothing
  * from them keeps running.
@@ -170,6 +194,9 @@ export function setAdChoice(choice: AdChoice): void {
     pending = [];
     revokePlatforms();
     clearAdCookies();
+    // An explicit "No thanks" always wins; drop any earlier automatic allow
+    // rather than leave a stale record of it behind.
+    document.cookie = `${AD_AUTO_ALLOW_COOKIE}=; Max-Age=0; Path=/`;
     notify();
     if (wasRunning) {
       try {
@@ -190,6 +217,8 @@ export function setAdChoice(choice: AdChoice): void {
 interface AdConfig {
   ids: Record<AdPlatform, string[]>;
   googleConversions: Partial<Record<AdConversionKind, string>>;
+  /** Per-kind LinkedIn conversion rule ids (from `toLinkedInConversions`) — see `send()`'s LinkedIn branch for why this is per-kind rather than one shared id like `googleConversions`' Google Ads half. */
+  linkedinConversions: Partial<Record<AdConversionKind, string>>;
   country: string | null;
   disabled: boolean;
 }
@@ -256,6 +285,8 @@ interface AdWindow {
   ttq?: unknown[] & Record<string, unknown>;
   TiktokAnalyticsObject?: string;
   pintrk?: Callable;
+  lintrk?: Callable;
+  _linkedin_data_partner_ids?: string[];
 }
 
 function adWindow(): AdWindow {
@@ -285,7 +316,14 @@ function loadMeta(ids: readonly string[]): void {
     if (!win._fbq) win._fbq = fbq;
     inject("https://connect.facebook.net/en_US/fbevents.js");
   }
-  for (const id of ids) win.fbq("init", id);
+  // Meta's documented switch, before init: the pixel stops sending button
+  // clicks and page metadata on its own, so it sends only what this app
+  // sends. Automatic advanced matching is a separate switch in Events
+  // Manager (Settings), which only the ad account's owner can turn off.
+  for (const id of ids) {
+    win.fbq("set", "autoConfig", false, id);
+    win.fbq("init", id);
+  }
   win.fbq("track", "PageView");
 }
 
@@ -360,7 +398,30 @@ function loadPinterest(ids: readonly string[]): void {
   win.pintrk("page");
 }
 
-const LOADERS: Record<AdPlatform, (ids: readonly string[]) => void> = { meta: loadMeta, google: loadGoogle, tiktok: loadTikTok, pinterest: loadPinterest };
+/**
+ * The LinkedIn Insight Tag (0.10, w+linkedin). Base code confirmed verbatim
+ * against LinkedIn's own docs (the "Manual Installation Method" sample, which
+ * also doubles as its Insight-Tag deduplication guide):
+ * https://learn.microsoft.com/en-us/linkedin/marketing/conversions/deduplication
+ * `window._linkedin_data_partner_ids` takes every partner id that's been
+ * pushed onto it (plural accounts on one page are supported); the `lintrk`
+ * stub and the `insight.min.js` load only need to happen once.
+ */
+function loadLinkedIn(ids: readonly string[]): void {
+  const win = adWindow();
+  win._linkedin_data_partner_ids = win._linkedin_data_partner_ids ?? [];
+  for (const id of ids) if (!win._linkedin_data_partner_ids.includes(id)) win._linkedin_data_partner_ids.push(id);
+  if (!win.lintrk) {
+    const lintrk = function (...args: unknown[]) {
+      (lintrk.q as unknown[]).push(args);
+    } as Callable;
+    lintrk.q = [];
+    win.lintrk = lintrk;
+    inject("https://snap.licdn.com/li.lms-analytics/insight.min.js");
+  }
+}
+
+const LOADERS: Record<AdPlatform, (ids: readonly string[]) => void> = { meta: loadMeta, google: loadGoogle, tiktok: loadTikTok, pinterest: loadPinterest, linkedin: loadLinkedIn };
 
 function revokePlatforms(): void {
   const win = adWindow();
@@ -376,10 +437,16 @@ function revokePlatforms(): void {
   const revoke = win.ttq?.revokeConsent;
   if (typeof revoke === "function") quietly(() => (revoke as () => void)());
   if (win.pintrk) quietly(() => win.pintrk!("setconsent", false));
+  // LinkedIn's Insight Tag has no documented revoke/opt-out call (not verified
+  // — nothing like fbq's "consent, revoke" or ttq's revokeConsent turned up in
+  // its docs): clearAdCookies() below plus the page reload that follows a
+  // "denied" choice is what actually stops it, same as every platform here
+  // once reloaded with no id configured for it.
 }
 
 /** The platforms' first-party cookies, on this host and each parent domain. */
-const AD_COOKIES = /^(?:_fbp|_fbc|_gcl_[a-z]+|_ga|_ga_[A-Z0-9]+|_gid|_ttp|_tt_enable_cookie|_pin_unauth|_pinterest_ct_ua|_epik|_derived_epik)$/;
+const AD_COOKIES =
+  /^(?:_fbp|_fbc|_gcl_[a-z]+|_ga|_ga_[A-Z0-9]+|_gid|_ttp|_tt_enable_cookie|_pin_unauth|_pinterest_ct_ua|_epik|_derived_epik|li_fat_id|li_gc|li_sugr|lidc|bcookie|bscookie|UserMatchHistory|AnalyticsSyncHistory)$/;
 
 function clearAdCookies(): void {
   const names = document.cookie
@@ -449,6 +516,13 @@ function send(kind: AdConversionKind, input: AdConversionInput & { eventId: stri
   const track = win.ttq?.track;
   if (loaded.has("tiktok") && typeof track === "function") (track as (...args: unknown[]) => void)(TIKTOK_EVENTS[kind], money, { event_id: input.eventId });
   if (loaded.has("pinterest") && win.pintrk) win.pintrk("track", PINTEREST_EVENTS[kind], { ...money, order_id: input.eventId, event_id: input.eventId });
+  // LinkedIn: only fires when THIS kind has its own conversion rule id
+  // (current.linkedinConversions[kind]) — there's no generic "fire anyway"
+  // event the way GA4's standard event fires beside Google Ads' conversion
+  // label above. conversion_id/event_id shape confirmed against LinkedIn's
+  // own deduplication doc: window.lintrk("track", { conversion_id, event_id }).
+  const linkedinConversionId = current.linkedinConversions[kind];
+  if (loaded.has("linkedin") && win.lintrk && linkedinConversionId) win.lintrk("track", { conversion_id: Number(linkedinConversionId), event_id: input.eventId });
   markSent(key);
   return true;
 }
@@ -565,8 +639,12 @@ export interface AdTagsProps {
   tiktok?: string | null;
   /** Pinterest tag ID (digits). */
   pinterest?: string | null;
+  /** LinkedIn Partner ID (digits), from Campaign Manager's Insight Tag page. */
+  linkedin?: string | null;
   /** Google Ads conversion actions by kind, "AW-123456789/AbCdEf". GA4 gets its standard events either way. */
   googleConversions?: Partial<Record<AdConversionKind, string>>;
+  /** LinkedIn conversion rule ids by kind (`toLinkedInConversions`'s result — the Insight Tag's own rules, NOT `toLinkedInCapiConversions`'s server-side ones) — a kind with none configured simply never fires on LinkedIn; there's no GA4-style standard event to fall back to. */
+  linkedinConversions?: Partial<Record<AdConversionKind, string>>;
   /** The visitor's country (ISO 3166-1 alpha-2) when the server knows it. Otherwise the browser's time zone decides. */
   country?: string | null;
   /** Load nothing: signed-in staff, a preview deployment. */
@@ -598,8 +676,10 @@ export function AdTags(props: AdTagsProps): ReactElement | null {
       google: idsOf(props.google, "google"),
       tiktok: idsOf(props.tiktok, "tiktok"),
       pinterest: idsOf(props.pinterest, "pinterest"),
+      linkedin: idsOf(props.linkedin, "linkedin"),
     },
     googleConversions: { ...(props.googleConversions ?? {}) },
+    linkedinConversions: { ...(props.linkedinConversions ?? {}) },
     country: props.country?.trim() || null,
     disabled: props.disabled === true,
   };
@@ -620,6 +700,12 @@ export function AdTags(props: AdTagsProps): ReactElement | null {
       // Global Privacy Control, while this was waiting for the page to go
       // quiet — so nothing loads for an opt-out that arrived in between.
       if (config !== current || !adsAllowed({ country: current.country })) return;
+      // RECORD AN AUTOMATIC ALLOW (0.9.3): only when the visitor hasn't given
+      // an explicit answer — this IS that default running. The server's own
+      // "no explicit choice" case then matches what this browser actually
+      // decided, rather than the server's own (possibly different)
+      // country-based guess. See AD_AUTO_ALLOW_COOKIE's doc comment.
+      if (readAdChoice() === null) markAutoAllow();
       for (const platform of PLATFORMS) {
         const ids = current.ids[platform];
         if (ids.length === 0 || loaded.has(platform)) continue;

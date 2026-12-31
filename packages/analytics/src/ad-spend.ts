@@ -20,27 +20,38 @@ import type { AdPlatform } from "./ad-platforms.js";
  * needs that TrailDek's single-tenant table did not).
  *
  * ONE ROW PER (tenant, platform, day, level, entity) in
- * `analytics_ad_spend_daily`, filled two ways:
+ * `analytics_ad_spend_daily`, filled three ways:
  *   - "ad" level, source "api": `runMetaAdSpendImport`, from Meta's Insights
  *     API (read-only, `ads_read`). Each run RE-READS the last `days`
  *     calendar days (default 7, the ad account's own time zone), so Meta's
  *     late corrections land; an ad that no longer has spend on a re-read day
  *     is removed, so a corrected-away day doesn't linger.
+ *   - "ad" level, source "api": `runLinkedInAdSpendImport` (0.10), from
+ *     LinkedIn's Marketing/Advertising API ad analytics (read-only,
+ *     `r_ads_reporting`) — campaign-and-creative pivoted, daily, the same
+ *     re-read-and-remove-stale-rows shape as Meta's above. LinkedIn must
+ *     approve the app for this reporting scope first, which the function's
+ *     own doc comment says more about (can take longer than Meta's review).
  *   - "manual" level, source "manual": `recordManualAdSpend`, a hand-entered
- *     total for a platform with no import yet (TikTok, Google, Pinterest) —
- *     one row per (tenant, platform, day), no campaign/ad detail.
+ *     total for a platform with no import yet (TikTok, Google, Pinterest, and
+ *     LinkedIn until its API access is approved) — one row per (tenant,
+ *     platform, day), no campaign/ad detail.
  *
- * NEEDS TWO ENV VARS, both optional (`META_AD_SPEND_ENV_VARS`):
- * META_AD_ACCOUNT_ID (with or without "act_") and
- * META_MARKETING_ACCESS_TOKEN (an `ads_read` system-user token). With either
- * unset the import does nothing and says so ({ status: "skipped", reason:
- * "not_configured" }) — an unconfigured project shows a clean cron, not a
- * nightly failure. Neither secret belongs on this machine: set them in the
- * hosting provider only, never in a local `.env` or the shell.
+ * NEEDS TWO ENV VARS, both optional (`META_AD_SPEND_ENV_VARS` /
+ * `LINKEDIN_AD_SPEND_ENV_VARS`): META_AD_ACCOUNT_ID (with or without "act_")
+ * and META_MARKETING_ACCESS_TOKEN (an `ads_read` system-user token) for Meta;
+ * LINKEDIN_AD_ACCOUNT_ID and LINKEDIN_MARKETING_ACCESS_TOKEN (an
+ * `r_ads_reporting` token) for LinkedIn. With either of a platform's two
+ * unset, that platform's import does nothing and says so ({ status:
+ * "skipped", reason: "not_configured" }) — an unconfigured project shows a
+ * clean cron, not a nightly failure. Neither secret belongs on this machine:
+ * set them in the hosting provider only, never in a local `.env` or the
+ * shell.
  *
- * TOKEN REDACTION: the access token travels in the request URL (Meta's
- * paging links carry it too), so `redactToken` strips it from every error
- * message this module raises; no URL is ever logged whole.
+ * TOKEN REDACTION: the access token travels in the request URL for Meta
+ * (its paging links carry it too) and in an Authorization header for
+ * LinkedIn — `redactToken` strips the raw token value from every error
+ * message either import raises; no URL or header is ever logged whole.
  */
 
 // ---------------------------------------------------------------------------
@@ -53,6 +64,17 @@ export const META_INSIGHTS_FIELDS = ["campaign_id", "campaign_name", "adset_id",
 
 /** The env var names, in one place so messages can't drift. */
 export const META_AD_SPEND_ENV_VARS = ["META_AD_ACCOUNT_ID", "META_MARKETING_ACCESS_TOKEN"] as const;
+
+/**
+ * LinkedIn-Version header (0.10, w+linkedin) — kept as its own constant here
+ * rather than importing `./server-conversions`' `LINKEDIN_API_VERSION`: this
+ * file is already independent of that one (same relationship
+ * META_GRAPH_VERSION above has with `./server-conversions`' own
+ * META_API_VERSION — two different LinkedIn/Meta surfaces, each versioned on
+ * its own). https://learn.microsoft.com/en-us/linkedin/marketing/versioning
+ */
+export const LINKEDIN_MARKETING_API_VERSION = "202610";
+export const LINKEDIN_AD_SPEND_ENV_VARS = ["LINKEDIN_AD_ACCOUNT_ID", "LINKEDIN_MARKETING_ACCESS_TOKEN"] as const;
 
 /** Days re-read on each run: a week, so Meta's late corrections land. */
 export const DEFAULT_IMPORT_DAYS = 7;
@@ -379,6 +401,249 @@ export async function runMetaAdSpendImport(
 }
 
 // ---------------------------------------------------------------------------
+// LinkedIn ad spend import (0.10, w+linkedin)
+// ---------------------------------------------------------------------------
+
+/**
+ * NEEDS TWO ENV VARS, both optional: LINKEDIN_AD_ACCOUNT_ID (the plain
+ * numeric id Campaign Manager shows, no "urn:li:sponsoredAccount:" wrapper)
+ * and LINKEDIN_MARKETING_ACCESS_TOKEN (a token scoped `r_ads_reporting`).
+ * With either unset the import does nothing and says so, same contract as
+ * Meta's own import above.
+ *
+ * LinkedIn must approve the app for Advertising API access (the
+ * `r_ads_reporting` reporting scope) before this works — a review LinkedIn's
+ * own developer docs don't give a fixed timeline for, and which several
+ * third-party integration guides describe as commonly taking longer than
+ * Meta's or TikTok's own app review. Manual monthly entry
+ * (`recordManualAdSpend`, below) covers the gap until it's approved.
+ */
+export type LinkedInAdSpendConfig = { configured: true; accountId: string; accessToken: string } | { configured: false; missing: string[] };
+
+export function resolveLinkedInAdSpendConfig(input: { adAccountId?: string | null; accessToken?: string | null }): LinkedInAdSpendConfig {
+  const accountId = input.adAccountId?.trim() ?? "";
+  const accessToken = input.accessToken?.trim() ?? "";
+  const missing: string[] = [];
+  if (!accountId) missing.push("LINKEDIN_AD_ACCOUNT_ID");
+  if (!accessToken) missing.push("LINKEDIN_MARKETING_ACCESS_TOKEN");
+  if (missing.length > 0) return { configured: false, missing };
+  return { configured: true, accountId, accessToken };
+}
+
+/** "2026-12-01" -> {year:2026, month:12, day:1}, the shape LinkedIn's `dateRange` query param wants (unpadded month/day). */
+function dateRangePart(day: string): string {
+  const [y, m, d] = day.split("-").map((part) => Number(part));
+  return `(year:${y},month:${m},day:${d})`;
+}
+
+/**
+ * The Ad Analytics "Statistics Finder" request: campaign AND creative pivot
+ * together, daily, for one ad account — confirmed against LinkedIn's own
+ * reporting docs (up to 3 pivots; `pivotValues` then carries one URN per
+ * pivot, in the order given):
+ * https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting
+ * This endpoint doesn't support pagination (same doc) and caps a response at
+ * 15,000 elements — a 7-day daily campaign+creative pull stays well under
+ * that for any ordinary account; not verified against an account large
+ * enough to hit it.
+ */
+export function buildLinkedInAnalyticsUrl(input: { accountId: string; since: string; until: string }): string {
+  const url = new URL("https://api.linkedin.com/rest/adAnalytics");
+  url.searchParams.set("q", "statistics");
+  url.searchParams.set("pivots", "List(CAMPAIGN,CREATIVE)");
+  url.searchParams.set("timeGranularity", "DAILY");
+  url.searchParams.set("dateRange", `(start:${dateRangePart(input.since)},end:${dateRangePart(input.until)})`);
+  url.searchParams.set("accounts", `List(urn:li:sponsoredAccount:${input.accountId})`);
+  url.searchParams.set("fields", "impressions,clicks,costInLocalCurrency,dateRange,pivotValues");
+  return url.toString();
+}
+
+/** One row of the Statistics Finder's response, pivoted by CAMPAIGN then CREATIVE. `costInLocalCurrency` arrives as a string, same as Meta's `spend`. */
+export interface LinkedInAnalyticsRow {
+  pivotValues?: readonly string[];
+  impressions?: number;
+  clicks?: number;
+  costInLocalCurrency?: string;
+  dateRange?: { start?: { year: number; month: number; day: number } };
+}
+
+/** The numeric id at the end of a LinkedIn URN ("urn:li:sponsoredCreative:12345" -> "12345"), or null. */
+function linkedinUrnId(urn: string | undefined): string | null {
+  const match = urn ? /:(\d+)$/.exec(urn) : null;
+  return match ? (match[1] ?? null) : null;
+}
+
+function linkedinDate(parts: LinkedInAnalyticsRow["dateRange"]): string | null {
+  const start = parts?.start;
+  if (!start) return null;
+  return `${start.year}-${String(start.month).padStart(2, "0")}-${String(start.day).padStart(2, "0")}`;
+}
+
+/**
+ * Map Statistics Finder rows to `analytics_ad_spend_daily` rows (platform
+ * linkedin, level "ad" — a creative is LinkedIn's equivalent of Meta's ad —
+ * source api). `campaignName`/`adName` are left null: this endpoint returns
+ * only URNs/ids for the CAMPAIGN and CREATIVE pivots, never their display
+ * names (resolving those would need a separate `adCampaigns`/`creatives`
+ * lookup per id, not done here — not verified beyond what this endpoint's
+ * own docs show). A row missing a creative id or a usable day, or whose cost
+ * isn't a number, is dropped rather than poisoning the run, same as Meta's
+ * own mapping above.
+ */
+export function mapLinkedInAnalyticsRows(rows: readonly LinkedInAnalyticsRow[], opts: { tenantId: string; accountId: string; syncedAt: Date }): AdSpendDailyInsert[] {
+  const byKey = new Map<string, AdSpendDailyInsert>();
+  for (const row of rows) {
+    const [campaignUrn, creativeUrn] = row.pivotValues ?? [];
+    const creativeId = linkedinUrnId(creativeUrn);
+    const date = linkedinDate(row.dateRange);
+    if (!creativeId || !date || !DAY_PATTERN.test(date)) continue;
+    const spendCents = spendToCents(row.costInLocalCurrency);
+    if (spendCents == null) continue;
+    byKey.set(`${date}|${creativeId}`, {
+      tenantId: opts.tenantId,
+      platform: "linkedin",
+      date,
+      level: "ad",
+      entityId: creativeId,
+      accountId: opts.accountId,
+      campaignId: linkedinUrnId(campaignUrn),
+      campaignName: null,
+      adsetId: null,
+      adsetName: null,
+      adId: creativeId,
+      adName: null,
+      spendCents,
+      impressions: toCount(row.impressions),
+      clicks: toCount(row.clicks),
+      // LinkedIn reports in the ad account's own currency (costInLocalCurrency);
+      // this isn't read from the account, same simplification Meta's own
+      // mapInsightsRows above makes — flagged here rather than fixed.
+      currency: "USD",
+      source: "api",
+      updatedAt: opts.syncedAt,
+    });
+  }
+  return [...byKey.values()];
+}
+
+/** LinkedIn's REST.li error body is `{ message, serviceErrorCode, status }`; fall back to raw text. */
+function linkedinErrorMessage(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { message?: string; serviceErrorCode?: number };
+    if (parsed.message) return parsed.serviceErrorCode != null ? `${parsed.message} (code ${parsed.serviceErrorCode})` : parsed.message;
+  } catch {
+    // not JSON
+  }
+  return body.slice(0, 500);
+}
+
+export type LinkedInAdSpendImportSummary =
+  | { status: "skipped"; reason: "not_configured"; missing: string[]; message: string }
+  | {
+      status: "ok";
+      since: string;
+      until: string;
+      rowsFetched: number;
+      rowsUpserted: number;
+      staleRowsRemoved: number;
+      spendCents: number;
+      durationMs: number;
+    };
+
+/**
+ * Import one tenant's LinkedIn spend for the last `days` days (default 7),
+ * campaign and creative level. Idempotent: re-running replaces the same
+ * rows. Pass `now`/`fetchFn` only from tests — never to point this at
+ * anything but LinkedIn's real Marketing API in a real run.
+ */
+export async function runLinkedInAdSpendImport(
+  db: AnalyticsDb,
+  tenantId: string,
+  options: {
+    adAccountId?: string | null;
+    accessToken?: string | null;
+    days?: number | null;
+    zone?: string;
+    tables?: SpendTables;
+    now?: Date;
+    fetchFn?: typeof fetch;
+  } = {},
+): Promise<LinkedInAdSpendImportSummary> {
+  const config = resolveLinkedInAdSpendConfig({ adAccountId: options.adAccountId, accessToken: options.accessToken });
+  if (!config.configured) {
+    return {
+      status: "skipped",
+      reason: "not_configured",
+      missing: config.missing,
+      message: `LinkedIn ad spend import is off: set ${config.missing.join(" and ")} in the hosting env to turn it on.`,
+    };
+  }
+  const tables = options.tables ?? analyticsTables;
+  const t = tables.adSpendDaily;
+  const startedMs = Date.now();
+  const now = options.now ?? new Date();
+  const zone = options.zone ?? "UTC";
+  const { since, until } = importWindow(now, options.days ?? DEFAULT_IMPORT_DAYS, zone);
+  const fetchFn = options.fetchFn ?? fetch;
+
+  const url = buildLinkedInAnalyticsUrl({ accountId: config.accountId, since, until });
+  let res: Response;
+  try {
+    res = await fetchFn(url, {
+      headers: { Authorization: `Bearer ${config.accessToken}`, "Linkedin-Version": LINKEDIN_MARKETING_API_VERSION, "X-Restli-Protocol-Version": "2.0.0", Accept: "application/json" },
+      cache: "no-store",
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(redactToken(`LinkedIn ad analytics request didn't complete: ${message}`, config.accessToken));
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(redactToken(`LinkedIn ad analytics request failed (${res.status}): ${linkedinErrorMessage(body)}`, config.accessToken));
+  }
+  const json = (await res.json()) as { elements?: LinkedInAnalyticsRow[] };
+
+  const syncedAt = new Date(now.getTime());
+  const rows = mapLinkedInAnalyticsRows(json.elements ?? [], { tenantId, accountId: config.accountId, syncedAt });
+
+  for (let i = 0; i < rows.length; i += UPSERT_CHUNK_SIZE) {
+    await db
+      .insert(t)
+      .values(rows.slice(i, i + UPSERT_CHUNK_SIZE))
+      .onConflictDoUpdate({
+        target: [t.tenantId, t.platform, t.date, t.level, t.entityId],
+        set: {
+          accountId: sql`excluded.account_id`,
+          campaignId: sql`excluded.campaign_id`,
+          campaignName: sql`excluded.campaign_name`,
+          adId: sql`excluded.ad_id`,
+          spendCents: sql`excluded.spend_cents`,
+          impressions: sql`excluded.impressions`,
+          clicks: sql`excluded.clicks`,
+          source: sql`excluded.source`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      });
+  }
+
+  const removed = await db
+    .delete(t)
+    .where(and(eq(t.tenantId, tenantId), eq(t.platform, "linkedin"), eq(t.level, "ad"), eq(t.source, "api"), gte(t.date, since), lte(t.date, until), lt(t.updatedAt, syncedAt)))
+    .returning({ id: t.id });
+
+  return {
+    status: "ok",
+    since,
+    until,
+    rowsFetched: (json.elements ?? []).length,
+    rowsUpserted: rows.length,
+    staleRowsRemoved: removed.length,
+    spendCents: rows.reduce((sum, r) => sum + r.spendCents, 0),
+    durationMs: Date.now() - startedMs,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Manual entry — a platform with no import yet (TikTok, Google, Pinterest)
 // ---------------------------------------------------------------------------
 
@@ -391,10 +656,27 @@ export interface ManualAdSpendInput {
   currency?: string;
 }
 
+/**
+ * True only for a day that exists on the calendar: round-tripped through
+ * `Date.UTC` and read back, so "2027-02-30" or "2027-04-31" — both matching
+ * `DAY_PATTERN`'s shape — are refused rather than silently rolled forward
+ * into March or May the way `Date.UTC` itself would turn them.
+ */
+function isRealCalendarDate(date: string): boolean {
+  if (!DAY_PATTERN.test(date)) return false;
+  const parts = date.split("-");
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  const asDate = new Date(Date.UTC(year, month - 1, day));
+  return asDate.getUTCFullYear() === year && asDate.getUTCMonth() === month - 1 && asDate.getUTCDate() === day;
+}
+
 /** A hand-entered total's day is a real calendar day, and its amount isn't negative. */
 export function manualAdSpendErrors(input: ManualAdSpendInput): string[] {
   const errors: string[] = [];
   if (!DAY_PATTERN.test(input.date)) errors.push("Give a date (YYYY-MM-DD).");
+  else if (!isRealCalendarDate(input.date)) errors.push("That date doesn't exist on the calendar.");
   if (!Number.isFinite(input.spendCents) || input.spendCents < 0) errors.push("Spend can't be negative.");
   return errors;
 }

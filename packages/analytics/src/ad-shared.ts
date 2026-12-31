@@ -26,6 +26,35 @@ export type AdRule = "opt-out" | "opt-in";
 export const AD_CHOICE_COOKIE = "kit_ads";
 
 /**
+ * A companion cookie (0.9.3), written ONLY by `./ads`' `<AdTags>`, and ONLY
+ * the moment it loads the tags with no EXPLICIT "granted"/"denied" answer
+ * yet — the opt-out default for a visitor this browser's own time zone says
+ * is in the US. `./server-conversions`' `adRequestFacts` reads it for its
+ * own "no explicit choice" case: a server send is allowed there, with no
+ * saved cookie, ONLY when this companion cookie says the browser already
+ * ran the tags. Before 0.9.3 that case fell back to the SERVER's own
+ * country-based guess (`x-vercel-ip-country`) — which can disagree with the
+ * time zone for a traveler or a VPN — and could send a conversion for a
+ * visitor whose own browser never loaded a single tag. An explicit
+ * "granted"/"denied" always wins over this one, on both sides, exactly as
+ * before.
+ */
+export const AD_AUTO_ALLOW_COOKIE = `${AD_CHOICE_COOKIE}_auto`;
+
+/**
+ * This site's OWN numbers, in a deployment that also serves companies' (0.3):
+ * the tenant the platform's beacon, reports and audience use. "*" can never be
+ * a company id (ids are UUIDs), and it is the same word @adminigloo/feedback
+ * uses for the site's own board.
+ *
+ * Defined HERE, not in `./index` (0.9.3), so `./server-conversions` can read
+ * it too without pulling `./index`'s whole surface (admin handlers, reports,
+ * …) into a cron job's or a webhook handler's bundle — see this file's own
+ * doc comment. `./index` re-exports the same constant under the same name.
+ */
+export const ANALYTICS_PLATFORM_SITE = "*";
+
+/**
  * The IANA time zones of the 50 states, canonical names and their old
  * aliases. A visitor whose browser reports one of these gets the US rule when
  * the server passed no country; every other zone (Europe, Canada, anywhere)

@@ -5,6 +5,7 @@ import { ASSISTANT_BOT_ENGINES, CRAWLER_KINDS, isAiCrawlerKind, type CrawlerKind
 import { dayInZone, deltaPct, lastDays, priorPeriod, SMALL_SAMPLE, type DateRange } from "./periods.js";
 import { summarizeWebVitals, type WebVitalSummary } from "./vitals.js";
 import { isAdPlatform, platformFromUtmSource, type ReportPlatform } from "./ad-platforms.js";
+import { cleanUtmValue } from "./utm.js";
 
 /**
  * Every report the dashboard and the public window draw, over one instance's
@@ -471,10 +472,11 @@ const MANUAL_KEY = "__manual__";
  * spelled exactly the same in its ad platform and its tagged links, or its
  * spend silently fails to join to its visits** — nothing here can catch a
  * mismatch; it just shows as two separate rows (one spend-only, one
- * visits-only) instead of one.
+ * visits-only) instead of one. A double-encoded tag stored before ingest
+ * cleaned them ("Utah+Deck+-+...") is read as its name, so it still joins.
  */
 export function nameKey(name: string | null | undefined): string {
-  return (name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  return (cleanUtmValue(name) ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 interface PaidRaw {
@@ -580,14 +582,15 @@ export async function getPaidCampaigns(ctx: AnalyticsContext, query: PaidCampaig
 
   function add(platform: ReportPlatform, campaignName: string | null | undefined, adName: string | null | undefined, delta: Partial<PaidRaw>): void {
     const cKey = nameKey(campaignName);
-    const campaign = campaignAcc(platform, cKey, (campaignName ?? "").trim(), cKey ? "campaign" : "untagged");
+    const campaign = campaignAcc(platform, cKey, (cleanUtmValue(campaignName) ?? "").trim(), cKey ? "campaign" : "untagged");
     const aKey = nameKey(adName);
+    const adLabel = (cleanUtmValue(adName) ?? "").trim();
     let ad = campaign.ads.get(aKey);
     if (!ad) {
-      ad = { name: (adName ?? "").trim(), raw: emptyPaidRaw() };
+      ad = { name: adLabel, raw: emptyPaidRaw() };
       campaign.ads.set(aKey, ad);
-    } else if (!ad.name && adName?.trim()) {
-      ad.name = adName.trim();
+    } else if (!ad.name && adLabel) {
+      ad.name = adLabel;
     }
     addPaidRaw(ad.raw, delta);
   }

@@ -132,6 +132,15 @@ const MIGRATION_0025_PLUS_0_2 = [
       "google_ads_lead_label text",
       "tiktok_pixel_id text",
       "pinterest_tag_id text",
+      // ---- 0.10 (w+linkedin): LinkedIn's Partner ID plus a separate conversion rule id per kind.
+      "linkedin_partner_id text",
+      "linkedin_purchase_conversion_id text",
+      "linkedin_sign_up_conversion_id text",
+      "linkedin_lead_conversion_id text",
+      // ---- 0.10: a SEPARATE conversion rule id per kind for the Conversions API.
+      "linkedin_purchase_capi_conversion_id text",
+      "linkedin_sign_up_capi_conversion_id text",
+      "linkedin_lead_capi_conversion_id text",
       "send_hashed_email boolean NOT NULL DEFAULT false",
       `updated_at ${TS} NOT NULL DEFAULT now()`,
       "updated_by text",

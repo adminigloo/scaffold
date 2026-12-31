@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { classifySource, clickIdKindOf, referrerHostOf, SOURCE_LABELS, type SourceBucket } from "./sources.js";
 import { parseUserAgent, type DeviceKind } from "./visitor.js";
+import { cleanUtmValue } from "./utm.js";
 
 export { classifySource, referrerHostOf, SOURCE_LABELS, type SourceBucket } from "./sources.js";
 export { parseUserAgent, type DeviceKind } from "./visitor.js";
@@ -362,8 +363,8 @@ export function describeThisVisit(): { source: SourceBucket; sourceLabel: string
   const referrerHost = referrerHostOf(document.referrer, [location.host]);
   const source = classifySource({
     referrerHost,
-    utmSource: params.get("utm_source"),
-    utmMedium: params.get("utm_medium"),
+    utmSource: cleanUtmValue(params.get("utm_source")),
+    utmMedium: cleanUtmValue(params.get("utm_medium")),
     clickIdKind: clickIdKindOf(params),
   });
   return { source, sourceLabel: SOURCE_LABELS[source], referrerHost, ...parseUserAgent(navigator.userAgent) };

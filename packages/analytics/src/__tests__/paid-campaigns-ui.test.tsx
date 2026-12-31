@@ -120,12 +120,42 @@ describe("<AdSpendPanel>", () => {
     expect(off).toContain("META_AD_ACCOUNT_ID");
   });
 
-  it("lists only Meta and TikTok's ad link tags, never a guessed Google/Pinterest one", () => {
+  it("lists only Meta and TikTok's ad link tags, never a guessed Google/Pinterest/LinkedIn one", () => {
     const html = renderToStaticMarkup(
       <AdSpendPanel metaStatus={{ configured: false }} manual={{ platform: "google", date: "2026-12-12", dollars: "12.50" }} onManualChange={() => {}} onManualSave={async () => {}} />,
     );
     expect(html).toContain("utm_source=facebook");
     expect(html).toContain("utm_source=tiktok");
-    expect(html).toContain("Google Ads and Pinterest aren");
+    expect(html).toContain("Google Ads, Pinterest and LinkedIn aren");
+  });
+
+  it("shows LinkedIn's status row only when linkedinStatus is given, on and off", () => {
+    const withoutLinkedIn = renderToStaticMarkup(
+      <AdSpendPanel metaStatus={{ configured: false }} manual={{ platform: "tiktok", date: "2026-12-12", dollars: "" }} onManualChange={() => {}} onManualSave={async () => {}} />,
+    );
+    expect(withoutLinkedIn).not.toContain("LinkedIn:");
+
+    const linkedinOn = renderToStaticMarkup(
+      <AdSpendPanel
+        metaStatus={{ configured: false }}
+        linkedinStatus={{ configured: true, lastRanAt: new Date().toISOString(), through: "2026-12-12" }}
+        manual={{ platform: "tiktok", date: "2026-12-12", dollars: "" }}
+        onManualChange={() => {}}
+        onManualSave={async () => {}}
+      />,
+    );
+    expect(linkedinOn).toContain("LinkedIn:");
+    expect(linkedinOn).toContain("On");
+
+    const linkedinOff = renderToStaticMarkup(
+      <AdSpendPanel
+        metaStatus={{ configured: false }}
+        linkedinStatus={{ configured: false }}
+        manual={{ platform: "tiktok", date: "2026-12-12", dollars: "" }}
+        onManualChange={() => {}}
+        onManualSave={async () => {}}
+      />,
+    );
+    expect(linkedinOff).toContain("LINKEDIN_AD_ACCOUNT_ID");
   });
 });

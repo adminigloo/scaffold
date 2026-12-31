@@ -2084,6 +2084,7 @@ export function renderEnvLocal(
       "# NEXT_PUBLIC_GOOGLE_TAG_ID=",
       "# NEXT_PUBLIC_TIKTOK_PIXEL_ID=",
       "# NEXT_PUBLIC_PINTEREST_TAG_ID=",
+      "# NEXT_PUBLIC_LINKEDIN_PARTNER_ID=",
     );
   }
   if (answers.includeSignups) {
@@ -2233,6 +2234,27 @@ const OPTIONAL_ENV_NOTES: Readonly<Record<string, readonly string[]>> = {
   NEXT_PUBLIC_GOOGLE_TAG_ID: ["Google's tag ID: G-… (GA4) and/or AW-… (Google Ads), comma-separated."],
   NEXT_PUBLIC_TIKTOK_PIXEL_ID: ["TikTok's pixel ID, from Events Manager."],
   NEXT_PUBLIC_PINTEREST_TAG_ID: ["Pinterest's tag ID (digits), from Ads Manager -> Conversions."],
+  NEXT_PUBLIC_LINKEDIN_PARTNER_ID: [
+    "Ad tags (0.54): nothing loads until an ID is set. LinkedIn's Partner ID",
+    "(digits), from Campaign Manager -> Account Assets -> Insight Tag.",
+  ],
+  NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID: [
+    "Marketing pro: the Purchase conversion rule's id (digits), from Campaign",
+    "Manager -> Measurement -> Conversion tracking. Needs the Partner ID too.",
+  ],
+  NEXT_PUBLIC_LINKEDIN_SIGN_UP_CONVERSION_ID: ["The Sign-up conversion rule's id. Same place, needs the Partner ID too."],
+  NEXT_PUBLIC_LINKEDIN_LEAD_CONVERSION_ID: ["The Lead conversion rule's id. Same place, needs the Partner ID too."],
+  LINKEDIN_CAPI_ACCESS_TOKEN: [
+    "Marketing pro: LinkedIn's Conversions API token (rw_conversions + r_ads),",
+    "the server-side copy of a sale/lead/sign-up. No test-event-code exists",
+    "for LinkedIn — every event it accepts is live. Deployment only.",
+  ],
+  LINKEDIN_AD_ACCOUNT_ID: ["Marketing pro: LinkedIn's ad account id (plain digits, no \"urn:li:sponsoredAccount:\" wrapper), for the daily ad-spend import."],
+  LINKEDIN_MARKETING_ACCESS_TOKEN: [
+    "A LinkedIn r_ads_reporting token for that same import. LinkedIn must",
+    "approve the app for this reporting access first (no fixed timeline in",
+    "its own docs); enter spend by hand in the meantime.",
+  ],
   META_CAPI_ACCESS_TOKEN: [
     "Marketing pro (create-app 0.5x): Meta's Conversions API token, so this",
     "site can send a server-side copy of a sale/lead/sign-up that an ad",
@@ -2905,25 +2927,34 @@ export function renderEnvModule(answers: Answers): string {
   // (src/components/SiteAdTagsSlot.tsx) and /privacy-choices. Public by design
   // (every visitor's browser reads them), each checked for its platform's
   // shape so a mistyped ID fails at boot rather than loading nothing.
+  // LinkedIn's Partner ID joins the same list at 0.54 (analytics 0.10) — it
+  // alone (no marketing pro) is enough to load LinkedIn's Insight Tag, same
+  // as Meta's/TikTok's/Pinterest's own pixel id.
   if (adsOn(answers)) {
     clientSpreads.push(
       'NEXT_PUBLIC_META_PIXEL_ID: z.string().regex(/^\\d{6,20}$/, "the Meta pixel ID: digits only").optional()',
       'NEXT_PUBLIC_GOOGLE_TAG_ID: z.string().regex(/^(?:G|AW|GT|DC)-[A-Za-z0-9]{4,20}(?:\\s*,\\s*(?:G|AW|GT|DC)-[A-Za-z0-9]{4,20})*$/, "a Google tag ID (G-…, AW-…), or several separated by commas").optional()',
       'NEXT_PUBLIC_TIKTOK_PIXEL_ID: z.string().regex(/^[A-Za-z0-9]{8,32}$/, "the TikTok pixel ID: letters and digits").optional()',
       'NEXT_PUBLIC_PINTEREST_TAG_ID: z.string().regex(/^\\d{6,20}$/, "the Pinterest tag ID: digits only").optional()',
+      'NEXT_PUBLIC_LINKEDIN_PARTNER_ID: z.string().regex(/^\\d{4,15}$/, "the LinkedIn Partner ID: digits only").optional()',
     );
     runtime.push(
       "NEXT_PUBLIC_META_PIXEL_ID: process.env.NEXT_PUBLIC_META_PIXEL_ID",
       "NEXT_PUBLIC_GOOGLE_TAG_ID: process.env.NEXT_PUBLIC_GOOGLE_TAG_ID",
       "NEXT_PUBLIC_TIKTOK_PIXEL_ID: process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID",
       "NEXT_PUBLIC_PINTEREST_TAG_ID: process.env.NEXT_PUBLIC_PINTEREST_TAG_ID",
+      "NEXT_PUBLIC_LINKEDIN_PARTNER_ID: process.env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID",
     );
     features.push(
-      `{ name: "Ad tags", vars: ["NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID"], disables: "Nothing until you run ads: with no ID set no ad tag loads anywhere. Set one, and that platform's tag runs on the public pages (never sign-in, account, checkout or private-link pages), with each visitor's choice under Your privacy choices in the footer and at /privacy-choices." }`,
+      `{ name: "Ad tags", vars: ["NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_GOOGLE_TAG_ID", "NEXT_PUBLIC_TIKTOK_PIXEL_ID", "NEXT_PUBLIC_PINTEREST_TAG_ID", "NEXT_PUBLIC_LINKEDIN_PARTNER_ID"], disables: "Nothing until you run ads: with no ID set no ad tag loads anywhere. Set one, and that platform's tag runs on the public pages (never sign-in, account, checkout or private-link pages), with each visitor's choice under Your privacy choices in the footer and at /privacy-choices." }`,
     );
   }
   // create-app 0.5x: marketing pro — every secret optional, every send or
-  // import skipped (never thrown) until its own secret is set.
+  // import skipped (never thrown) until its own secret is set. LinkedIn
+  // joins at 0.54 (analytics 0.10): a Conversions API token, three
+  // per-kind conversion-rule ids (LinkedIn needs a separate conversion rule
+  // per event type, unlike Meta/TikTok/GA4's one shared id), and an ad-spend
+  // import pair — all optional, same contract as every other platform here.
   if (answers.includeMarketingPro) {
     serverSpreads.push(
       "META_CAPI_ACCESS_TOKEN: z.string().min(1).optional()",
@@ -2931,8 +2962,16 @@ export function renderEnvModule(answers: Answers): string {
       "TIKTOK_EVENTS_ACCESS_TOKEN: z.string().min(1).optional()",
       "TIKTOK_EVENTS_TEST_EVENT_CODE: z.string().min(1).optional()",
       "GA4_API_SECRET: z.string().min(1).optional()",
+      "LINKEDIN_CAPI_ACCESS_TOKEN: z.string().min(1).optional()",
       "META_AD_ACCOUNT_ID: z.string().min(1).optional()",
       "META_MARKETING_ACCESS_TOKEN: z.string().min(1).optional()",
+      "LINKEDIN_AD_ACCOUNT_ID: z.string().min(1).optional()",
+      "LINKEDIN_MARKETING_ACCESS_TOKEN: z.string().min(1).optional()",
+    );
+    clientSpreads.push(
+      'NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID: z.string().regex(/^\\d{1,15}$/, "the LinkedIn conversion ID: digits only").optional()',
+      'NEXT_PUBLIC_LINKEDIN_SIGN_UP_CONVERSION_ID: z.string().regex(/^\\d{1,15}$/, "the LinkedIn conversion ID: digits only").optional()',
+      'NEXT_PUBLIC_LINKEDIN_LEAD_CONVERSION_ID: z.string().regex(/^\\d{1,15}$/, "the LinkedIn conversion ID: digits only").optional()',
     );
     runtime.push(
       "META_CAPI_ACCESS_TOKEN: process.env.META_CAPI_ACCESS_TOKEN",
@@ -2940,12 +2979,18 @@ export function renderEnvModule(answers: Answers): string {
       "TIKTOK_EVENTS_ACCESS_TOKEN: process.env.TIKTOK_EVENTS_ACCESS_TOKEN",
       "TIKTOK_EVENTS_TEST_EVENT_CODE: process.env.TIKTOK_EVENTS_TEST_EVENT_CODE",
       "GA4_API_SECRET: process.env.GA4_API_SECRET",
+      "LINKEDIN_CAPI_ACCESS_TOKEN: process.env.LINKEDIN_CAPI_ACCESS_TOKEN",
+      "NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID: process.env.NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID",
+      "NEXT_PUBLIC_LINKEDIN_SIGN_UP_CONVERSION_ID: process.env.NEXT_PUBLIC_LINKEDIN_SIGN_UP_CONVERSION_ID",
+      "NEXT_PUBLIC_LINKEDIN_LEAD_CONVERSION_ID: process.env.NEXT_PUBLIC_LINKEDIN_LEAD_CONVERSION_ID",
       "META_AD_ACCOUNT_ID: process.env.META_AD_ACCOUNT_ID",
       "META_MARKETING_ACCESS_TOKEN: process.env.META_MARKETING_ACCESS_TOKEN",
+      "LINKEDIN_AD_ACCOUNT_ID: process.env.LINKEDIN_AD_ACCOUNT_ID",
+      "LINKEDIN_MARKETING_ACCESS_TOKEN: process.env.LINKEDIN_MARKETING_ACCESS_TOKEN",
     );
     features.push(
-      `{ name: "Marketing pro: server-side conversions", vars: ["META_CAPI_ACCESS_TOKEN", "TIKTOK_EVENTS_ACCESS_TOKEN", "GA4_API_SECRET"], disables: "Nothing: each platform sends only once its own token is set and its pixel ID is configured; unset, that platform is skipped and said so on the Marketing admin page. Leaving a TEST_EVENT_CODE set while real ads run diverts every real sale to that platform's Test Events tool instead of counting it." }`,
-      `{ name: "Marketing pro: ad spend import", vars: ["META_AD_ACCOUNT_ID", "META_MARKETING_ACCESS_TOKEN"], disables: "The daily cron: with either unset it runs and does nothing, cleanly. Read-only (ads_read) — nothing here can spend money." }`,
+      `{ name: "Marketing pro: server-side conversions", vars: ["META_CAPI_ACCESS_TOKEN", "TIKTOK_EVENTS_ACCESS_TOKEN", "GA4_API_SECRET", "LINKEDIN_CAPI_ACCESS_TOKEN"], disables: "Nothing: each platform sends only once its own token is set and its pixel ID is configured; unset, that platform is skipped and said so on the Marketing admin page. Leaving a TEST_EVENT_CODE set while real ads run diverts every real sale to that platform's Test Events tool instead of counting it (LinkedIn has no test-event-code equivalent, so there's nothing to forget to unset for it)." }`,
+      `{ name: "Marketing pro: ad spend import", vars: ["META_AD_ACCOUNT_ID", "META_MARKETING_ACCESS_TOKEN", "LINKEDIN_AD_ACCOUNT_ID", "LINKEDIN_MARKETING_ACCESS_TOKEN"], disables: "The daily cron: with either pair unset it runs and does nothing, cleanly, for that platform. Read-only (ads_read / r_ads_reporting) — nothing here can spend money. LinkedIn's needs LinkedIn's own approval of this app's reporting access first (no fixed timeline in its own docs); use the Ad Spend panel's manual entry for LinkedIn until then." }`,
     );
     if (answers.includeSeo) {
       clientSpreads.push(
@@ -9705,18 +9750,37 @@ export function renderLegalRecord(answers: Answers): string {
         dataShared: "The same, with Pinterest's own cookie, if your choice allows ad tags.",
         activatedBy: "NEXT_PUBLIC_PINTEREST_TAG_ID",
       },
+      {
+        // LinkedIn joins at create-app 0.54 (analytics 0.10): its own
+        // first-party click id (li_fat_id) rides along with the Insight Tag
+        // itself, not only with marketing pro's server-side copy, so it is
+        // named in the base sentence rather than only in serverCopy.
+        name: "LinkedIn",
+        purpose: "Ad tags",
+        dataShared: `The same, with LinkedIn's own cookie and first-party click id, if your choice allows ad tags.${serverCopy}`,
+        activatedBy: "NEXT_PUBLIC_LINKEDIN_PARTNER_ID",
+      },
     );
   }
-  // Marketing pro's ad-spend import (create-app 0.5x): Meta's own numbers
-  // about its ad account, not about a visitor — named anyway, since it is a
-  // third party this deployment hands a read-only token to.
+  // Marketing pro's ad-spend import (create-app 0.5x; LinkedIn added 0.54):
+  // each platform's own numbers about its ad account, not about a visitor —
+  // named anyway, since it is a third party this deployment hands a
+  // read-only token to.
   if (answers.includeMarketingPro) {
-    subprocessors.push({
-      name: "Meta (ad spend import)",
-      purpose: "The Paid Campaigns/ROAS report",
-      dataShared: "Nothing about a visitor: a daily read of this ad account's own campaign and spend totals (ads_read, read-only — nothing here can spend money).",
-      activatedBy: "META_AD_ACCOUNT_ID",
-    });
+    subprocessors.push(
+      {
+        name: "Meta (ad spend import)",
+        purpose: "The Paid Campaigns/ROAS report",
+        dataShared: "Nothing about a visitor: a daily read of this ad account's own campaign and spend totals (ads_read, read-only — nothing here can spend money).",
+        activatedBy: "META_AD_ACCOUNT_ID",
+      },
+      {
+        name: "LinkedIn (ad spend import)",
+        purpose: "The Paid Campaigns/ROAS report",
+        dataShared: "Nothing about a visitor: a daily read of this ad account's own campaign and creative spend totals (r_ads_reporting, read-only — nothing here can spend money). Runs once LinkedIn approves this app for that reporting access; entered by hand in the admin until then.",
+        activatedBy: "LINKEDIN_AD_ACCOUNT_ID",
+      },
+    );
   }
 
   // Both from @__SCOPE_NAME__/observability, which every project installs, and
@@ -9869,7 +9933,9 @@ export function renderLegalRecord(answers: Answers): string {
       body:
         "When this site runs ad tags (the platforms are listed above and at /privacy-choices), " +
         "they learn which ads led to a visit or a purchase. Your choice about them is kept in " +
-        "a cookie in your browser for 400 days; turn them off any time under Your privacy " +
+        "a cookie in your browser (kit_ads) for 400 days. Where the tags start on their own " +
+        "before you've chosen, a second cookie (kit_ads_auto) records that, so this site's " +
+        "server follows the same decision. Turn them off any time under Your privacy " +
         "choices, at the foot of every page. They never run when your browser sends Global " +
         "Privacy Control or Do Not Track.",
     });

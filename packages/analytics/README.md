@@ -434,7 +434,7 @@ Only counted reports are read, so the internal audience stays out of every line.
 
 **In create-app projects (0.9, w7):** the `analytics-admin` overlay's `/admin/analytics` page now calls this and draws `<MarketReadiness>` at the top on its own, 30 days, `expected`/`adTags`/`searchConsole` left out (the kit has none of its own to offer generically — those lines read "to do" until a project wires them in, exactly as the table above says). Wire your own by passing them to the same `getMarketReadiness` call in `app/admin/analytics/page.tsx` once you have commerce/sign-ups, ad tags, or `@adminigloo/search-console` installed.
 
-### 8. Ad tags (0.7)
+### 8. Ad tags (0.7; LinkedIn added 0.10)
 
 The tags an app needs before its first ad, so a platform can tell which ads led to a visit or a sale. Ship them early: nothing loads until an ID is set.
 
@@ -446,7 +446,9 @@ import { AdTags } from "@adminigloo/analytics/ads";
   google={process.env.NEXT_PUBLIC_GOOGLE_TAG_ID}            // "G-..." and/or "AW-...", comma-separated
   tiktok={process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID}
   pinterest={process.env.NEXT_PUBLIC_PINTEREST_TAG_ID}
+  linkedin={process.env.NEXT_PUBLIC_LINKEDIN_PARTNER_ID}
   googleConversions={{ purchase: "AW-123456789/AbCdEf", sign_up: "AW-123456789/GhIjKl", lead: "AW-123456789/MnOpQr" }}  // Google Ads conversion actions per AdConversionKind, when used — or build this from `./ads`' own `toGoogleAdsConversions(ids)` instead of typing it by hand
+  linkedinConversions={{ purchase: "104012", sign_up: "104013", lead: "104014" }}  // LinkedIn's own per-kind CONVERSION RULE ids (not one shared pixel id — see below) — or `toLinkedInConversions(ids)` instead of typing them by hand
   privacyHref="/privacy"
   countsVisits                                              // ONLY when this site also runs ./client's visit count
 />
@@ -467,13 +469,15 @@ Who gets them:
 - **Everyone else:** off until they press Allow on a small bar, which shows only there, only once an ID is set, and only until they answer. `banner={false}` leaves it out.
 - **Never** with Global Privacy Control or Do Not Track, under automation (a test run is not a visitor), or with `disabled` (signed-in staff, a preview deployment).
 
+**Meta's pixel sends only what the app sends (0.9.2).** It starts with `fbq("set", "autoConfig", false, id)` before `init`, so it adds no button clicks or page metadata of its own. Automatic advanced matching, where the pixel hashes what people type into forms, is a separate switch in Meta Events Manager (the pixel's Settings); turn it off there, since the privacy text never mentions form fields.
+
 **`countsVisits`, on both `<AdTags>` and `<PrivacyChoicesLink>`:** pass it only when this site also runs the cookieless visit count (`./client` and its beacon). With it, the bar adds "Visits are counted without cookies either way." and the dialog opens with "This site counts visits without cookies, and that count never identifies you." Without it (the default), neither says anything about counting visits, so a site that installs `./ads` alone never claims a count it doesn't run.
 
 The choice is one first-party cookie, `kit_ads`, for 400 days — Chrome's cap on any cookie, so "no thanks" doesn't quietly expire about five weeks early the way a plain year would. Turning the tags off tells each platform, clears their cookies and reloads the page. The cookieless visit count is separate: it never waits for this choice.
 
-The tags load after the page has loaded and gone quiet, so they never hold back its own content (playbook 10.1). A conversion reported before then waits for them. Each conversion carries its event ID (`eventID` for Meta, `transaction_id` for Google, `event_id` for TikTok and Pinterest), and the browser remembers the last 200 it sent, so a refreshed confirmation page sends nothing.
+The tags load after the page has loaded and gone quiet, so they never hold back its own content (playbook 10.1). A conversion reported before then waits for them. Each conversion carries its event ID (`eventID` for Meta, `transaction_id` for Google, `event_id` for TikTok, Pinterest and LinkedIn), and the browser remembers the last 200 it sent, so a refreshed confirmation page sends nothing.
 
-The events: purchase is Meta `Purchase`, Google `purchase`, TikTok `CompletePayment`, Pinterest `checkout`; sign_up is `CompleteRegistration`, `sign_up`, `CompleteRegistration`, `signup`; lead is `Lead`, `generate_lead`, `SubmitForm`, `lead`.
+The events: purchase is Meta `Purchase`, Google `purchase`, TikTok `CompletePayment`, Pinterest `checkout`; sign_up is `CompleteRegistration`, `sign_up`, `CompleteRegistration`, `signup`; lead is `Lead`, `generate_lead`, `SubmitForm`, `lead`. **LinkedIn has no standard-event name of its own here** — each kind already has its own conversion rule (and therefore its own id), so `linkedinConversions[kind]` alone decides whether that kind fires on LinkedIn at all; leave a kind out and LinkedIn simply never tracks it, with no fallback the way GA4's standard event still fires beside a missing Google Ads label.
 
 A suggested privacy-page paragraph (playbook 10.6), naming only the platforms you use: *"With your OK (in the US, unless you turn them off under Your privacy choices), ad tags from Meta and Google learn which of our ads led to a visit or a purchase: the pages you visit here and a purchase's value. They may use that to show you ads elsewhere. Turn them off at any time under Your privacy choices at the bottom of every page; if your browser sends Global Privacy Control, they never load."* Not legal advice: whoever owns the privacy policy reads it.
 
@@ -717,9 +721,9 @@ A visit still counts as paid with `fbclid` present if it ALSO carries a paid med
 
   It is the weakest evidence the classifier has: a real referrer, any UTM tag or a click id all win over it. New codes should carry their own tag (`createQrShortLink`) instead of relying on this list.
 
-## Server-side ad conversions and admin-editable ad tag IDs (0.9)
+## Server-side ad conversions and admin-editable ad tag IDs (0.9; LinkedIn added 0.10)
 
-**Not the same as "### 4. Server-side conversions" above** — that `recordConversion` is the analytics' OWN event (for the trend chart and `getOverview`). This section is a NEW subpath, `@adminigloo/analytics/server-conversions`, for reporting a sale, sign-up or lead to Meta, TikTok and GA4's own server-to-server APIs, so ad blockers and Safari's tracking prevention — which drop a real share of the browser pixel's own call — never leave a sale uncounted. It is server-only: no React import anywhere in it, so a cron job or a webhook handler never pulls React into its bundle just to send a conversion.
+**Not the same as "### 4. Server-side conversions" above** — that `recordConversion` is the analytics' OWN event (for the trend chart and `getOverview`). This section is a NEW subpath, `@adminigloo/analytics/server-conversions`, for reporting a sale, sign-up or lead to Meta, TikTok, GA4's and LinkedIn's own server-to-server APIs, so ad blockers and Safari's tracking prevention — which drop a real share of the browser pixel's own call — never leave a sale uncounted. It is server-only: no React import anywhere in it, so a cron job or a webhook handler never pulls React into its bundle just to send a conversion.
 
 ```ts
 // app/checkout/success/route.ts (or wherever the confirmation is served)
@@ -733,18 +737,29 @@ await sendServerConversion(db, {
   kind: "purchase",
   eventId: adEventId("purchase", order.number), // must match the browser tag's eventId exactly, or the platform counts it twice
   value: order.total, currency: "USD", email: order.email,
+  sourceUrl: new URL("/checkout/success", request.url).toString(), // REQUIRED for Meta (0.9.3) — see below
   items: order.items.map((i) => ({ id: i.sku, quantity: i.quantity, price: i.unitPrice })),
   facts,
   ids: await getAdTagIds(db, tenantId),          // the public pixel/tag IDs — admin row first, env fallback, re-validated
 });
-// → [{ platform: "meta", status: "sent" }, { platform: "tiktok", status: "skipped", skipReason: "no-secret" }, { platform: "ga4", status: "sent" }]
+// → [{ platform: "meta", status: "sent" }, { platform: "tiktok", status: "skipped", skipReason: "no-secret" }, { platform: "ga4", status: "sent" }, { platform: "linkedin", status: "sent" }]
 ```
 
-Never throws. One outcome per platform: `"sent"`, `"failed"` (may be retried by a later call), or `"skipped"` — final, with one of `SkipReason`'s generalized reasons: `"no-consent"` (the visitor hasn't allowed ad tags — read from the SAME `kit_ads` cookie and Sec-GPC/DNT `./ads` honours, never from the database), `"no-public-id"` (no pixel/tag ID for this platform), `"no-secret"` (its access token or API secret isn't set in `process.env` — correctly, on the hosting provider only, never on this computer), `"internal-or-test"` (you marked it `internalOrTest: true` — staff, a sample, a test order), `"too-old"` (`CONVERSION_MAX_AGE_MS`, 7 days, Meta's own acceptance window).
+Never throws. One outcome per platform: `"sent"`, `"failed"` (may be retried by a later call), or `"skipped"` — final, with one of `SkipReason`'s generalized reasons: `"no-consent"` (the visitor hasn't allowed ad tags — read from the SAME `kit_ads` cookie and Sec-GPC/DNT `./ads` honours, never from the database), `"no-public-id"` (no pixel/tag ID for this platform), `"no-secret"` (its access token or API secret isn't set in `process.env` — correctly, on the hosting provider only, never on this computer), `"internal-or-test"` (you marked it `internalOrTest: true` — staff, a sample, a test order), `"too-old"` (`CONVERSION_MAX_AGE_MS`, 7 days, Meta's own acceptance window), `"no-source-url"` (0.9.3, Meta only — see below), `"ga4-double-count"` (0.9.3, GA4 only — see below).
+
+**Meta needs `sourceUrl` (0.9.3).** Meta's Conversions API rejects a "website" event with no `event_source_url`, so `sendServerConversion` never even tries without one — Meta is skipped with `"no-source-url"` rather than sent a request Meta itself would refuse. Pass the confirmation/landing page's own address (its path is enough; drop the query string if it carries a payment id) — never a `Referer` header, which a caller doesn't control.
+
+**`client_user_agent` always goes to Meta; `client_ip_address` stays privacy-gated (0.9.3).** Meta expects a user agent string on every website event and scores a request with none far lower for match quality — and a user agent names a BROWSER, not a person, the same reasoning that already let `fbp`/`fbc` (Meta's own first-party cookies) ride along ungated. An IP address is different: it routinely narrows to one HOUSEHOLD, which is exactly why this bundle's privacy clause names "hashed email, IP, user agent" as one disclosure. So as of 0.9.3 only `client_ip_address` (with hashed `em`) stays behind `sendHashedEmail`; `client_user_agent` is sent unconditionally, the same way TikTok's own `ttp`/`ttclid` were never gated either.
+
+**GA4 never double-counts a copy the browser also sends (0.9.3).** GA4 dedupes a Measurement Protocol event against the browser's own `gtag` event ONLY for a purchase, by `transaction_id` — it has no such key for `sign_up`/`generate_lead`, so sending both a browser copy and a server copy of the SAME lead or sign-up counts it TWICE in GA4's reports. `sendServerConversion` now skips GA4 (`"ga4-double-count"`) for `kind: "sign_up" | "lead"` unless you pass `webhookOnly: true` — meaning there genuinely is no browser copy of this one (a webhook, a cron job, an admin action). A `"purchase"` always reaches GA4 regardless, since `transaction_id` (always `eventId`) is its own dedupe key.
 
 **Idempotent, with a lease.** One `analytics_ad_conversions` row per `(tenant_id, conversion_key, platform, event_name)` — tenant-scoped on purpose: a bare conversion key is your own string, and two tenants on one deployment could otherwise collide on the same one. The row is claimed (`INSERT … ON CONFLICT DO NOTHING`) before anything is sent, so a refreshed confirmation page, a retry or two requests racing each other send at most once; a failed row may be retried once `SEND_LEASE_MS` (30 s) has passed, up to `MAX_SEND_ATTEMPTS` (3) in all.
 
-**Env vars (never a value this package returns or logs):** `META_CAPI_ACCESS_TOKEN`, `META_CAPI_TEST_EVENT_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN`, `TIKTOK_EVENTS_TEST_EVENT_CODE`, `GA4_API_SECRET`. **Leaving a `*_TEST_EVENT_CODE` set while real ads are live diverts every real sale to that platform's Test Events tool instead of counting it** — `getServerConversionStatus`'s `testCodeSet` exists so an admin page can show a loud warning the instant one is live. For the same reason, **decline Meta's own "Conversions API with Meta" quick-connect** in Events Manager: it would send a second, non-consent-gated copy of every event behind this one.
+**The access token travels in the POST body, never a URL (0.9.3).** Meta's Conversions API now gets `access_token` in the JSON body it already sends, not `?access_token=…` on the request URL — a URL is far likelier to land in a log line, a proxy's access log or an error message than a JSON body ever is. (GA4's own Measurement Protocol gives `api_secret` no home but its URL; every platform's own secret is still stripped from any error message this package stores or returns, GA4's included.) Graph API version: `META_API_VERSION` is `v25.0`.
+
+**Env vars (never a value this package returns or logs):** `META_CAPI_ACCESS_TOKEN`, `META_CAPI_TEST_EVENT_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN`, `TIKTOK_EVENTS_TEST_EVENT_CODE`, `GA4_API_SECRET`, `LINKEDIN_CAPI_ACCESS_TOKEN`. **Leaving a `*_TEST_EVENT_CODE` set while real ads are live diverts every real sale to that platform's Test Events tool instead of counting it** — `getServerConversionStatus`'s `testCodeSet` exists so an admin page can show a loud warning the instant one is live. For the same reason, **decline Meta's own "Conversions API with Meta" quick-connect** in Events Manager: it would send a second, non-consent-gated copy of every event behind this one. **LinkedIn has no test-event-code / sandbox concept at all** (confirmed against its own docs) — there is deliberately no `LINKEDIN_CAPI_TEST_EVENT_CODE`, and `testCodeSet` never fires true for it.
+
+**The server's "no answer yet" case now follows the BROWSER's own decision, never a second guess (0.9.3).** `adRequestFacts` reads consent from the SAME `kit_ads` cookie `./ads` writes on an explicit "Allow"/"No thanks" — but before 0.9.3, with no explicit cookie, it asked `adRuleFor` for the SERVER's own guess from the request's country header. That guess can disagree with the browser's own (which decides by time zone when it hasn't been told a country) — a traveler, a VPN — and when it did, a server-side send could go out for a visitor whose own browser decided "not yet" and never loaded a single tag. Now `<AdTags>` records its own automatic allow in a companion cookie (`AD_AUTO_ALLOW_COOKIE`, `kit_ads_auto`) the moment it actually loads the tags under the opt-out default, and `adRequestFacts` treats ONLY an explicit `"granted"` or that recorded automatic allow as allowed — an explicit `"denied"` cookie still wins over everything, exactly as before.
 
 ```tsx
 // An admin "Server conversions" page:
@@ -756,27 +771,35 @@ const status = await getServerConversionStatus(db, tenantId, { ids: await getAdT
 
 **Admin-editable ad tag IDs**, the alternative to env vars once a `businessModel: "companies"` app needs a pixel ID per company (env can't differ per company — recommended only there; a single-tenant app can ignore this entirely and keep using env alone):
 
+**Server code imports the ad-tag helpers from `./server-conversions` (0.9.2), never from `./ads`.** `./ads` is a "use client" entry: in the app router a server module that imports a value from it gets a client reference, and `AD_TAG_FIELDS.map` or `toPublicAdIds(...)` throws at request time. `./server-conversions` exports the same pure helpers (`AD_TAG_FIELDS`, `AD_TAG_FIELD_RULES`, `adTagFieldErrors`, `toPublicAdIds`, `toGoogleAdsConversions`, `toAdPrivacySettings` and the rest); a "use client" form component may keep importing them from `./ads`.
+
 ```ts
 import { getAdTagIds, saveAdTagIds } from "@adminigloo/analytics/server-conversions";
-import { AD_TAG_FIELD_RULES, adTagFieldErrors, toPublicAdIds } from "@adminigloo/analytics/ads"; // the same validators, for your own form
+import { AD_TAG_FIELD_RULES, adTagFieldErrors, toPublicAdIds } from "@adminigloo/analytics/server-conversions"; // the same validators, in server code
 
 const ids = await getAdTagIds(db, tenantId, { nonProduction: isLocalRun() }); // @adminigloo/env's isLocalRun(): never send test traffic from a preview
 const result = await saveAdTagIds(
   db,
   tenantId,
-  { metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "" },
+  {
+    metaPixelId: "123456789012", ga4MeasurementId: "", googleAdsId: "", googleAdsPurchaseLabel: "", googleAdsSignUpLabel: "", googleAdsLeadLabel: "", tiktokPixelId: "", pinterestTagId: "",
+    linkedinPartnerId: "123456", linkedinPurchaseConversionId: "104012", linkedinSignUpConversionId: "104013", linkedinLeadConversionId: "104014",
+  },
   { updatedBy: userId },
 );
 // result.ok === false when any field fails its format; result.errors has the plain-words reason per field, nothing is written
 ```
 
-A saved field beats the environment; a blank field falls back to it (`NEXT_PUBLIC_META_PIXEL_ID`, the GA4/Ads halves of `NEXT_PUBLIC_GOOGLE_TAG_ID`, `NEXT_PUBLIC_TIKTOK_PIXEL_ID`, `NEXT_PUBLIC_PINTEREST_TAG_ID`, and the kit-specific `NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL`/`NEXT_PUBLIC_GOOGLE_ADS_SIGN_UP_LABEL`/`NEXT_PUBLIC_GOOGLE_ADS_LEAD_LABEL` — one env var per `AdConversionKind` this bundle actually fires). Every value is RE-VALIDATED against `AD_TAG_FIELD_RULES` at read time regardless of where it came from — a row is never trusted just because it is in the database. None of these three env names are wired into `create-app`'s own `.env.example`/env schema today (only the four browser-pixel IDs are) — a project using them on env alone sets them by hand; a `marketing-pro` project's admin form (`AdTagSettingsForm`) is the normal path and needs no env var at all.
+A saved field beats the environment; a blank field falls back to it (`NEXT_PUBLIC_META_PIXEL_ID`, the GA4/Ads halves of `NEXT_PUBLIC_GOOGLE_TAG_ID`, `NEXT_PUBLIC_TIKTOK_PIXEL_ID`, `NEXT_PUBLIC_PINTEREST_TAG_ID`, the kit-specific `NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL`/`NEXT_PUBLIC_GOOGLE_ADS_SIGN_UP_LABEL`/`NEXT_PUBLIC_GOOGLE_ADS_LEAD_LABEL` — one env var per `AdConversionKind` this bundle actually fires — and, 0.10, `NEXT_PUBLIC_LINKEDIN_PARTNER_ID`/`NEXT_PUBLIC_LINKEDIN_PURCHASE_CONVERSION_ID`/`_SIGN_UP_CONVERSION_ID`/`_LEAD_CONVERSION_ID` plus the server-only `LINKEDIN_PURCHASE_CAPI_CONVERSION_ID`/`LINKEDIN_SIGN_UP_CAPI_CONVERSION_ID`/`LINKEDIN_LEAD_CAPI_CONVERSION_ID`) — **but ONLY for the platform's own site tenant (`ANALYTICS_PLATFORM_SITE`), automatically, or any tenant a caller explicitly opts into with `envFallback: true` (0.9.3).** Every OTHER tenant id — a customer company, under `businessModel: "companies"` — gets NO env fallback at all: before 0.9.3, a customer with no row yet silently inherited this DEPLOYMENT's own pixel IDs from env, which is never what a per-company pixel feature should do. Every value is RE-VALIDATED against `AD_TAG_FIELD_RULES` at read time regardless of where it came from — a row is never trusted just because it is in the database. None of these three label env names are wired into `create-app`'s own `.env.example`/env schema today (only the browser-pixel IDs and, 0.10, LinkedIn's are) — a project using them on env alone sets them by hand; a `marketing-pro` project's admin form (`AdTagSettingsForm`) is the normal path and needs no env var at all.
 
-`toGoogleAdsConversions(ids)` turns the resolved set into the one shape `./ads`' `<AdTags googleConversions>` takes — `{ purchase: "AW-.../label", sign_up: "AW-.../label", lead: "AW-.../label" }`, one entry per kind that actually has a label (a kind with none configured is left out, so that kind's Google Ads conversion simply doesn't fire — GA4's own event for it still does):
+**For the site tenant specifically, a saved id only counts once its OWN env var is also set (0.9.3).** `./ads`' `<AdTags>` (the browser pixels) and a privacy page that lists which platforms are running both read directly from env — so without this, typing a Meta Pixel ID into the admin form with no `NEXT_PUBLIC_META_PIXEL_ID` set would turn on a real server-side send to Meta for a platform the browser pixel never loaded and the privacy page never named. `getAdTagIds` now nulls out a saved value for one of the five platform-ID fields (never the three Google Ads conversion LABELS, which have no env var or browser tag of their own to diverge from) when that SAME platform's env var is unset — and, 0.10, for any of LinkedIn's seven fields when `NEXT_PUBLIC_LINKEDIN_PARTNER_ID` is unset (the Insight Tag and the privacy row both key off the Partner ID, so a Conversions API id alone never turns on a server send to LinkedIn) — so a server send can never reach a platform whose tag and privacy row are both off. This applies only where env fallback applies at all (the site tenant, or an explicit `envFallback: true`); a customer tenant's row is trusted (and re-validated) entirely on its own.
+
+`toGoogleAdsConversions(ids)` turns the resolved set into the one shape `./ads`' `<AdTags googleConversions>` takes — `{ purchase: "AW-.../label", sign_up: "AW-.../label", lead: "AW-.../label" }`, one entry per kind that actually has a label (a kind with none configured is left out, so that kind's Google Ads conversion simply doesn't fire — GA4's own event for it still does). **`toLinkedInConversions(ids)` (0.10) is the LinkedIn sibling**, simpler because there's no combining step — each kind's own conversion-rule id already is the whole value both `<AdTags linkedinConversions>` and `ServerConversionIds.linkedin` want:
 
 ```ts
-import { toGoogleAdsConversions } from "@adminigloo/analytics/ads";
+import { toGoogleAdsConversions, toLinkedInConversions, toLinkedInCapiConversions } from "@adminigloo/analytics/server-conversions"; // in a server layout; ./ads is a client entry
 const googleConversions = toGoogleAdsConversions(ids); // ids from getAdTagIds, or your own env read
+const linkedinConversions = toLinkedInConversions(ids); // { purchase: "104012", sign_up: "104013", lead: "104014" } — a kind with no id of its own is left out
 ```
 
 ```tsx
@@ -785,7 +808,7 @@ import { AdTagSettingsForm } from "@adminigloo/analytics/dashboard";
 <AdTagSettingsForm values={values} onChange={(field, value) => setValues((v) => ({ ...v, [field]: value }))} onSave={(v) => saveAdTagIdsAction(v)} savedAt={lastSavedAt} />
 ```
 
-## Ad spend and the Paid Campaigns / ROAS report (0.9, w2)
+## Ad spend and the Paid Campaigns / ROAS report (0.9, w2; LinkedIn's own import added 0.10)
 
 Ported from TrailDek's already-correct Meta Marketing API import and its name-matched ROAS report, onto the kit's own attribution (`analytics_sessions`' `source_bucket: "paid"` + `utm_campaign`/`utm_content`) rather than a new one.
 
@@ -805,7 +828,22 @@ const summary = await runMetaAdSpendImport(db, tenantId, {
 
 Re-reads the last 7 days (`days`) every run, the ad account's own time zone (`zone`, default UTC) — Meta's late corrections land; an ad that no longer has spend on a re-read day is removed, so a corrected-away day doesn't linger. The access token is redacted from every error message this raises; none is ever logged whole.
 
-**Every other platform (TikTok, Google, Pinterest) is manual-entry only — by design, no API import today:**
+**LinkedIn's own import (0.10) works the same way**, campaign-and-creative level instead of ad level (LinkedIn's own equivalent), under `LINKEDIN_AD_ACCOUNT_ID`/`LINKEDIN_MARKETING_ACCESS_TOKEN`:
+
+```ts
+import { runLinkedInAdSpendImport } from "@adminigloo/analytics/ad-spend";
+
+const summary = await runLinkedInAdSpendImport(db, tenantId, {
+  adAccountId: process.env.LINKEDIN_AD_ACCOUNT_ID,
+  accessToken: process.env.LINKEDIN_MARKETING_ACCESS_TOKEN, // an r_ads_reporting token
+});
+// → { status: "ok", since, until, rowsUpserted, staleRowsRemoved, spendCents, ... }
+// or, either env var unset: { status: "skipped", reason: "not_configured", missing: [...] }
+```
+
+**LinkedIn must approve the app for this reporting access before it works** — a review LinkedIn's own docs give no fixed timeline for, commonly described (by third-party integration guides, not LinkedIn itself) as slower than Meta's own app review. Use manual entry for LinkedIn until it's approved. Campaign/ad display NAMES aren't resolved — LinkedIn's analytics endpoint returns only their numeric ids; `campaignName`/`adName` are left `null` rather than guessed.
+
+**Every other platform, and LinkedIn until its reporting access is approved, is manual-entry only:**
 
 ```ts
 import { recordManualAdSpend } from "@adminigloo/analytics/ad-spend";
@@ -831,10 +869,12 @@ const report = await analytics.getPaidCampaigns({
 ```tsx
 import { PaidCampaigns, AdSpendPanel } from "@adminigloo/analytics/dashboard";
 <PaidCampaigns report={report} />
-<AdSpendPanel metaStatus={metaStatus} manual={manual} onManualChange={...} onManualSave={(v) => recordManualAdSpendAction(v)} />
+<AdSpendPanel metaStatus={metaStatus} linkedinStatus={linkedinStatus} manual={manual} onManualChange={...} onManualSave={(v) => recordManualAdSpendAction(v)} />
 ```
 
-**The one thing that makes this work at all: a campaign's or ad's name must be spelled exactly the same in its ad platform and its tagged links** (`nameKey` ignores case and extra spaces, nothing else). `@adminigloo/analytics/ad-platforms`' `AD_LINK_TAGS` gives the exact URL parameters to paste into an ad's tracking settings for Meta and TikTok (the two with a verified macro syntax — `{{campaign.name}}` and friends); tag Google Ads' and Pinterest's links by hand, the same names. A mismatch doesn't error — it shows as two separate rows (one spend-only, one visits-only) instead of one joined row, which `<AdSpendPanel>`'s help card and the integration tests both call out loudly rather than leaving it a silent trap.
+**The one thing that makes this work at all: a campaign's or ad's name must be spelled exactly the same in its ad platform and its tagged links** (`nameKey` ignores case and extra spaces, and reads a double-encoded tag as its name, nothing else). `@adminigloo/analytics/ad-platforms`' `AD_LINK_TAGS` gives the exact URL parameters to paste into an ad's tracking settings for Meta and TikTok (the two with a verified macro syntax — `{{campaign.name}}` and friends); tag Google Ads', Pinterest's and LinkedIn's links by hand, the same names (LinkedIn does have real dynamic macros, but only through a `PUT /adTrackingParameters` API call, not a pasteable Campaign Manager field — see `AD_LINK_TAGS`' own comment). A mismatch doesn't error — it shows as two separate rows (one spend-only, one visits-only) instead of one joined row, which `<AdSpendPanel>`'s help card and the integration tests both call out loudly rather than leaving it a silent trap.
+
+**Double-encoded tags are cleaned as they come in (0.9.1).** Some phones' in-app browsers encode an ad link's tags twice, so Meta's `{{campaign.name}}` arrives as `Utah+Deck+-+IG+post+60+hikes+-+Sales` and `Advantage+` as `Advantage%2B`. `scrubUtm` now runs `cleanUtmValue` first, so the visit is stored as "Utah Deck - IG post 60 hikes - Sales" and "Advantage+". It decodes a second time only when the value has no spaces and still carries a `%XX` escape or two or more `+`, so a real "Advantage+" or "UT - Hikers - Advantage+" is left alone, and a malformed escape is kept as sent. Visits stored before 0.9.1 still join their spend, because `nameKey` reads them the same way. One loss can't be undone: before 0.9.1 the `%` was stripped, so an old "Advantage%2B" was stored as "Advantage2B". `cleanUtmValue` is exported for an app that reads tags itself.
 
 **`create-app` wiring is included:** `--marketing-pro`/`create-app add marketing-pro` (0.5x, w8) generates `app/api/cron/ad-spend/route.ts`, schedules it in `vercel.json`, and wires the admin panels above into `/admin/marketing` — see `docs/marketing-bundle.md` for the full bundle and setup checklist. The package capability above is complete and fully tested on its own either way, for a project wiring it by hand instead.
 

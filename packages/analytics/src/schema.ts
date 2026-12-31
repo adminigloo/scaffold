@@ -373,7 +373,7 @@ export function defineAnalyticsTables(options: DefineAnalyticsTablesOptions = {}
       id: idColumn(),
       tenantId: text("tenant_id").notNull(),
       conversionKey: text("conversion_key").notNull(),
-      /** meta | tiktok | ga4. */
+      /** meta | tiktok | ga4 | linkedin. */
       platform: text("platform").notNull(),
       eventName: text("event_name").notNull(),
       /** The id the browser tag used for the same event, so each platform counts it once either way. */
@@ -418,6 +418,27 @@ export function defineAnalyticsTables(options: DefineAnalyticsTablesOptions = {}
     tiktokPixelId: text("tiktok_pixel_id"),
     pinterestTagId: text("pinterest_tag_id"),
     /**
+     * 0.10 (w+linkedin): LinkedIn's Partner ID, from Campaign Manager's
+     * Insight Tag page, plus a SEPARATE conversion rule id per
+     * `AdConversionKind` — LinkedIn requires its own conversion rule (made by
+     * hand in Campaign Manager, or via its `/conversions` API) for each event
+     * type, unlike every other platform here's one pixel/property id for all
+     * three kinds: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api
+     *
+     * 0.10: three MORE conversion-rule-id columns
+     * below, for the Conversions API — LinkedIn's own deduplication doc
+     * requires a separate rule per data source (Insight Tag vs. server),
+     * paired only by eventId, never by sharing one rule id between them:
+     * https://learn.microsoft.com/en-us/linkedin/marketing/conversions/deduplication
+     */
+    linkedinPartnerId: text("linkedin_partner_id"),
+    linkedinPurchaseConversionId: text("linkedin_purchase_conversion_id"),
+    linkedinSignUpConversionId: text("linkedin_sign_up_conversion_id"),
+    linkedinLeadConversionId: text("linkedin_lead_conversion_id"),
+    linkedinPurchaseCapiConversionId: text("linkedin_purchase_capi_conversion_id"),
+    linkedinSignUpCapiConversionId: text("linkedin_sign_up_capi_conversion_id"),
+    linkedinLeadCapiConversionId: text("linkedin_lead_capi_conversion_id"),
+    /**
      * OPT-IN, default false: whether `sendServerConversion` may include a
      * SHA-256 hash of the customer's email (and, tied to the same switch,
      * the visitor's IP/user agent) in its Meta/TikTok sends for match
@@ -452,7 +473,7 @@ export function defineAnalyticsTables(options: DefineAnalyticsTablesOptions = {}
     {
       id: idColumn(),
       tenantId: text("tenant_id").notNull(),
-      /** meta | tiktok | google | pinterest. */
+      /** meta | tiktok | google | pinterest | linkedin. */
       platform: text("platform").notNull(),
       /** YYYY-MM-DD, the ad account's own day. */
       date: text("date").notNull(),

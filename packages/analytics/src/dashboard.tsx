@@ -916,7 +916,7 @@ export function MarketReadiness({
 // Server-side ad conversions (0.9, w1) — `getServerConversionStatus`' report, drawn.
 // ---------------------------------------------------------------------------
 
-const PLATFORM_NAME: Readonly<Record<ServerConversionPlatformStatus["platform"], string>> = { meta: "Meta", tiktok: "TikTok", ga4: "GA4" };
+const PLATFORM_NAME: Readonly<Record<ServerConversionPlatformStatus["platform"], string>> = { meta: "Meta", tiktok: "TikTok", ga4: "GA4", linkedin: "LinkedIn" };
 
 /**
  * What an admin's "Server conversions" page shows for `getServerConversionStatus`'s
@@ -929,7 +929,7 @@ export function ServerConversionsPanel({ platforms, recent, title = "Server-side
   useStyles();
   const testCodeLive = platforms.filter((p) => p.testCodeSet);
   return (
-    <Panel title={title} subtitle="Meta Conversions API, TikTok Events API and GA4 Measurement Protocol — the same sale the browser tag reports, sent again from the server so ad blockers and Safari can't drop it.">
+    <Panel title={title} subtitle="Meta Conversions API, TikTok Events API, GA4 Measurement Protocol and LinkedIn Conversions API — the same sale the browser tag reports, sent again from the server so ad blockers and Safari can't drop it.">
       {testCodeLive.length > 0 ? (
         <div className="aim-tag aim-tag-bad" style={{ marginBottom: 10 }} role="alert">
           {testCodeLive.map((p) => PLATFORM_NAME[p.platform]).join(" and ")} {testCodeLive.length === 1 ? "has" : "have"} a test-event code set — every real sale is going to {testCodeLive.length === 1 ? "its" : "their"} Test Events tool, not counting. Remove {testCodeLive.length === 1 ? "it" : "them"} once testing is done.
@@ -988,6 +988,13 @@ const AD_TAG_FIELD_LABELS: Readonly<Record<AdTagField, string>> = {
   googleAdsLeadLabel: "Google Ads lead conversion label",
   tiktokPixelId: "TikTok Pixel ID",
   pinterestTagId: "Pinterest Tag ID",
+  linkedinPartnerId: "LinkedIn Partner ID",
+  linkedinPurchaseConversionId: "LinkedIn purchase conversion ID (Insight Tag)",
+  linkedinSignUpConversionId: "LinkedIn sign-up conversion ID (Insight Tag)",
+  linkedinLeadConversionId: "LinkedIn lead conversion ID (Insight Tag)",
+  linkedinPurchaseCapiConversionId: "LinkedIn purchase conversion ID (Conversions API)",
+  linkedinSignUpCapiConversionId: "LinkedIn sign-up conversion ID (Conversions API)",
+  linkedinLeadCapiConversionId: "LinkedIn lead conversion ID (Conversions API)",
 };
 const AD_TAG_FIELD_PLACEHOLDERS: Readonly<Record<AdTagField, string>> = {
   metaPixelId: "123456789012345",
@@ -998,6 +1005,13 @@ const AD_TAG_FIELD_PLACEHOLDERS: Readonly<Record<AdTagField, string>> = {
   googleAdsLeadLabel: "GhIjKlMnOpQrStUv",
   tiktokPixelId: "C4ABCDEF12GHIJ34KLMN",
   pinterestTagId: "123456789012345",
+  linkedinPartnerId: "123456",
+  linkedinPurchaseConversionId: "104012",
+  linkedinSignUpConversionId: "104013",
+  linkedinLeadConversionId: "104014",
+  linkedinPurchaseCapiConversionId: "104015",
+  linkedinSignUpCapiConversionId: "104016",
+  linkedinLeadCapiConversionId: "104017",
 };
 
 /**
@@ -1073,6 +1087,11 @@ export function AdTagSettingsForm({
           </label>
         ))}
       </div>
+      <p className="aim-note">
+        LinkedIn's six fields are deliberately split into two sets of three: the first three fire LinkedIn's browser Insight Tag, the "(Conversions API)" three feed the server-side send below. LinkedIn
+        requires a SEPARATE conversion rule per data source — create one of each kind in Campaign Manager (the second one with its data source set to "Conversions API" / the <code>/conversions</code> API's{" "}
+        <code>conversionMethod: CONVERSIONS_API</code>) and paste each rule's own id into its matching field here. They are never the same id.
+      </p>
       <label className="aim-field" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 }}>
         <input type="checkbox" checked={sendHashedEmail} onChange={(e) => onSendHashedEmailChange(e.target.checked)} />
         <span>Send hashed email for matching</span>
@@ -1202,14 +1221,17 @@ export interface ManualAdSpendValues {
 }
 
 /**
- * The ad-spend half of the Paid Campaigns screen: Meta's import status ("On"
- * /"Off" plus how current it is), and hand entry for a platform with none
- * (TikTok, Google, Pinterest — `recordManualAdSpend`) — plus the exact URL
- * tags to paste into each ad's tracking settings, so its clicks join this
- * report by name (see `getPaidCampaigns`' doc comment on name-matching).
+ * The ad-spend half of the Paid Campaigns screen: Meta's and (once LinkedIn
+ * approves the app's reporting access, 0.10) LinkedIn's own import status
+ * ("On"/"Off" plus how current each is), and hand entry for a platform with
+ * none (TikTok, Google, Pinterest, and LinkedIn until then —
+ * `recordManualAdSpend`) — plus the exact URL tags to paste into each ad's
+ * tracking settings, so its clicks join this report by name (see
+ * `getPaidCampaigns`' doc comment on name-matching).
  */
 export function AdSpendPanel({
   metaStatus,
+  linkedinStatus,
   manual,
   onManualChange,
   onManualSave,
@@ -1217,6 +1239,8 @@ export function AdSpendPanel({
   title = "Ad spend",
 }: {
   metaStatus: AdSpendImportStatus;
+  /** Left out: the LinkedIn import status row doesn't show at all (an app that hasn't wired it up yet, or whose LinkedIn reporting access LinkedIn hasn't approved). */
+  linkedinStatus?: AdSpendImportStatus;
   manual: ManualAdSpendValues;
   onManualChange: (field: keyof ManualAdSpendValues, value: string) => void;
   onManualSave: () => Promise<{ ok: boolean; errors?: readonly string[] } | void>;
@@ -1234,7 +1258,7 @@ export function AdSpendPanel({
     if (result?.ok !== false) setSaved(true);
   };
   return (
-    <Panel title={title} subtitle="Meta's spend imports on its own (ads_read, read-only); enter every other platform's by hand.">
+    <Panel title={title} subtitle="Meta's and LinkedIn's spend import on their own (once LinkedIn approves reporting access); enter every other platform's by hand.">
       <div className="aim-health" style={{ marginBottom: 12 }}>
         <span>
           <i className={`aim-dot${metaStatus.configured ? " aim-dot-good" : " aim-dot-bad"}`} />
@@ -1253,6 +1277,29 @@ export function AdSpendPanel({
           </>
         ) : null}
       </div>
+      {linkedinStatus ? (
+        <div className="aim-health" style={{ marginBottom: 12 }}>
+          <span>
+            <i className={`aim-dot${linkedinStatus.configured ? " aim-dot-good" : " aim-dot-bad"}`} />
+            LinkedIn:{" "}
+            <b style={{ color: "var(--aim-ink)", fontWeight: 600 }}>
+              {linkedinStatus.configured ? "On" : "Off — set LINKEDIN_AD_ACCOUNT_ID and LINKEDIN_MARKETING_ACCESS_TOKEN once LinkedIn approves reporting access"}
+            </b>
+          </span>
+          {linkedinStatus.configured ? (
+            <>
+              <span>
+                Last ran <b style={{ color: "var(--aim-ink)", fontWeight: 600 }}>{formatAgo(linkedinStatus.lastRanAt)}</b>
+              </span>
+              {linkedinStatus.through ? (
+                <span>
+                  Spend through <b style={{ color: "var(--aim-ink)", fontWeight: 600 }}>{linkedinStatus.through}</b>
+                </span>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <div className="aim-form-grid">
         <label className="aim-field">
           <span>Platform</span>
@@ -1292,8 +1339,10 @@ export function AdSpendPanel({
           </div>
         ))}
         <p className="aim-note">
-          Google Ads and Pinterest aren&rsquo;t listed: tag their links by hand with utm_source/utm_medium/utm_campaign/utm_content, spelled exactly as the
-          campaign and ad are named in that platform &mdash; a mismatch is the single most common reason spend doesn&rsquo;t join to visits.
+          Google Ads, Pinterest and LinkedIn aren&rsquo;t listed: tag their links by hand with utm_source/utm_medium/utm_campaign/utm_content, spelled exactly
+          as the campaign and ad are named in that platform &mdash; a mismatch is the single most common reason spend doesn&rsquo;t join to visits. (LinkedIn
+          does have real dynamic macros, but only through its adTrackingParameters API, not a pasteable Campaign Manager field &mdash; see
+          AD_LINK_TAGS&rsquo; own comment in @adminigloo/analytics/ad-platforms.)
         </p>
       </details>
     </Panel>

@@ -34,6 +34,59 @@ export function upgradeNotesFor(answers: Answers, fromVersion: string): string[]
   const companies = answers.tenantNoun !== "none";
   const noun = tenantLabel(answers).toLowerCase();
   const crossed = (version: string) => (compareVersions(fromVersion, version) ?? -1) < 0;
+  // 0.54.0 — LinkedIn joins the ad stack (analytics 0.10): the Insight Tag
+  // alongside the existing ad tags, and, with marketing pro, its Conversions
+  // API send and ad-spend import.
+  if (crossed("0.54.0")) {
+    if (adsOn(answers)) {
+      notes.push(
+        "LinkedIn joins the ad tags (analytics 0.10's ./ads): src/components/SiteAdTagsSlot.tsx and src/components/SiteAdTags.tsx now also read " +
+          "NEXT_PUBLIC_LINKEDIN_PARTNER_ID, and /privacy-choices names LinkedIn once it's set, same contract as Meta/Google/TikTok/Pinterest. " +
+          "If you edited SiteAdTagsSlot.tsx, SiteAdTags.tsx or the privacy-choices page, fold their .new. " +
+          "Set NEXT_PUBLIC_LINKEDIN_PARTNER_ID on production only, once you run LinkedIn ads. " +
+          "src/legal.ts's \"Ad tags and your choice\" paragraph now names both choice cookies, kit_ads and the new kit_ads_auto (written when the tags start on their own for a US visitor who hasn't chosen); fold its .new if you edited it, and list both in any cookie table of your own.",
+      );
+    }
+    if (answers.includeMarketingPro) {
+      notes.push(
+        "Marketing pro's server-side conversions and ad-spend import now also cover LinkedIn (analytics 0.10): " +
+          "**run node_modules/@adminigloo/analytics/sql/upgrade-0.9-to-0.10.sql** (safe twice) before the code reading it deploys — it adds seven " +
+          "nullable columns to analytics_ad_tags (a Partner ID, plus a purchase/sign-up/lead conversion RULE id for the Insight Tag, plus ANOTHER " +
+          "purchase/sign-up/lead conversion rule id for the Conversions API — LinkedIn needs a separate conversion rule PER DATA SOURCE per event " +
+          "type, paired only by event ID, never one rule id shared between the browser and the server). app/api/cron/ad-spend now also runs " +
+          "runLinkedInAdSpendImport beside Meta's; it does nothing, cleanly, until LinkedIn approves this app for Advertising API reporting access " +
+          "AND LINKEDIN_AD_ACCOUNT_ID/LINKEDIN_MARKETING_ACCESS_TOKEN are both set — **that approval has no fixed timeline in LinkedIn's own docs, " +
+          "and several integration guides describe it as commonly slower than Meta's own app review**; use the Ad Spend panel's manual-entry form " +
+          "for LinkedIn until it lands. /admin/marketing's ad tag form gains LinkedIn's Partner ID and its six conversion-rule-id fields (three " +
+          "Insight Tag, three Conversions API — never the same rule, see docs/marketing-bundle.md's LinkedIn runbook), and its Ad Spend panel " +
+          "shows LinkedIn's import status beside Meta's. src/legal.ts's ad-tag rows now also name LinkedIn, and gain a LinkedIn ad-spend-import " +
+          "row. LINKEDIN_CAPI_ACCESS_TOKEN (Conversions API — LinkedIn has no test-event-code equivalent, so there's nothing to forget to unset " +
+          "for it), LINKEDIN_PURCHASE_CAPI_CONVERSION_ID/_SIGN_UP_CAPI_CONVERSION_ID/_LEAD_CAPI_CONVERSION_ID, and " +
+          "LINKEDIN_AD_ACCOUNT_ID/LINKEDIN_MARKETING_ACCESS_TOKEN are optional, like every other marketing-pro secret: unset, each is skipped, " +
+          "named, and never thrown. Set them in the hosting provider only, never on this machine.",
+      );
+    }
+  }
+  // 0.54.0 — analytics 0.10 (the private kit's 0.9.3 fix): app/api/tracking/conversion now verifies
+  // server-side (review) instead of trusting value/email/conversionKey from
+  // the body.
+  if (crossed("0.54.0") && answers.includeMarketingPro) {
+    notes.push(
+      "app/api/tracking/conversion (marketing-pro) now VERIFIES a conversion server-side instead of trusting the body: the browser may only send `kind` and the SAME `eventId` its own ad tag used, " +
+        "and the route looks up the real record that id names (this site's own paid order, for a \"purchase\" — \"sign_up\"/\"lead\" are refused here; they're sent directly, server-side, from src/server/signup-action.ts, never through this open route), " +
+        "taking `email`/`value` from THAT row. Before this, any caller could POST any amount for any address, with no auth and no rate limit, and have it reported to Meta/TikTok/GA4 as a real sale. " +
+        "Re-run `create-app` (or `create-app add marketing-pro` into a fresh folder) to regenerate the route, or hand-apply the same check if you've edited it: a same-origin check, a body of only `{ kind, eventId }`, and a lookup of the real order before any send.",
+    );
+  }
+  // 0.54.0 — analytics 0.10 (the private kit's 0.9.2 fix): the Meta pixel's automatic setup is off in code;
+  // automatic advanced matching is a separate switch only the ad account has.
+  if (crossed("0.54.0") && adsOn(answers)) {
+    notes.push(
+      "The Meta pixel now starts with automatic setup off (no button clicks or page metadata of its own). " +
+        "Automatic advanced matching, where the pixel hashes what people type into forms, is a separate switch in Meta Events Manager: " +
+        "open the pixel's Settings and turn it off. This project's privacy text tells visitors Meta gets the pages they visit and what they do (a purchase, a sign-up), not what they type into forms.",
+    );
+  }
   // 0.52.0 — marketing pro: server-side ad conversions, ad spend + Paid
   // Campaigns/ROAS, the catalog feed, and Meta/Pinterest verification tags.
   if (crossed("0.52.0") && answers.includeMarketingPro) {

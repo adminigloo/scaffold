@@ -551,7 +551,36 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // platform, event); admin-editable ad tag IDs (getAdTagIds/saveAdTagIds,
   // AD_TAG_FIELD_RULES/toPublicAdIds from ./ads) for a companies-tenancy app.
   // Not in 0.8.x.
-  analytics: "0.9.0",
+  // 0.10.0, from the private kit's 0.9.1–0.9.3: double-encoded ad link tags ("Utah+Deck+-+...", "Advantage%2B")
+  // stored as their names, AD_TAG_FIELDS from ./server-conversions (the
+  // marketing-pro server module needs it; ./ads is a client entry) and the
+  // Meta pixel's automatic setup off. Meta CAPI sends now require sourceUrl
+  // (event_source_url) and always carry client_user_agent
+  // (client_ip_address stays behind sendHashedEmail); the access token
+  // travels in the POST body, never the URL; META_API_VERSION is v25.0.
+  // GA4's server copy skips a "sign_up"/"lead" unless webhookOnly (no
+  // transaction_id to dedupe against the browser's own gtag copy there).
+  // adRequestFacts' "no explicit choice" case follows <AdTags>' own
+  // recorded automatic allow (AD_AUTO_ALLOW_COOKIE) instead of guessing
+  // again from the request's country header. getAdTagIds' env fallback (and
+  // a saved id's dependence on that SAME env var for the platform-ID
+  // fields) applies only to ANALYTICS_PLATFORM_SITE or an explicit
+  // envFallback: true. ./ad-platforms is a real export now.
+  // recordManualAdSpend refuses an impossible calendar date
+  // ("2027-02-30").
+  // 0.10.0 (w+linkedin): LinkedIn added throughout — the Insight Tag
+  // (<AdTags linkedin linkedinConversions>), a LinkedIn Conversions API send
+  // in ./server-conversions, runLinkedInAdSpendImport in ./ad-spend, and
+  // admin-editable Partner ID + per-kind conversion rule ids
+  // (toLinkedInConversions from ./server-conversions or ./ads). Not in 0.9.x.
+  //
+  // w+linkedin-capi-split (still 0.10.0, pre-release): the Insight Tag and
+  // the Conversions API each get their OWN three per-kind conversion rule
+  // ids (toLinkedInConversions vs. toLinkedInCapiConversions) — LinkedIn's
+  // own deduplication doc requires a separate rule per data source, paired
+  // only by eventId, never by sharing one rule id between browser and
+  // server. Three more nullable columns on analytics_ad_tags.
+  analytics: "0.10.0",
   // 0.2.0: one audience per company (createAudiences), its company handlers
   // and route table, and the drop-in "leave these people out" panel.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.

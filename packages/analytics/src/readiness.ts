@@ -35,7 +35,7 @@ export interface ReadinessCheck {
 }
 
 /** The ad IDs an app has, from its environment (`process.env.NEXT_PUBLIC_META_PIXEL_ID` …). */
-export type AdTagIds = Partial<Record<"meta" | "google" | "tiktok" | "pinterest", string | null | undefined>>;
+export type AdTagIds = Partial<Record<"meta" | "google" | "tiktok" | "pinterest" | "linkedin", string | null | undefined>>;
 
 export interface MarketReadinessQuery extends reports.ReportQuery {
   /** The pages ads, posts and emails send people to. Default: the three busiest entry pages. */
@@ -76,7 +76,7 @@ const SPEED_PAGES = 3;
 /** Search Console's last pull may be this old. */
 const SEARCH_CONSOLE_STALE_DAYS = 3;
 
-const PLATFORM_LABELS: Record<keyof AdTagIds, string> = { meta: "Meta", google: "Google", tiktok: "TikTok", pinterest: "Pinterest" };
+const PLATFORM_LABELS: Record<keyof AdTagIds, string> = { meta: "Meta", google: "Google", tiktok: "TikTok", pinterest: "Pinterest", linkedin: "LinkedIn" };
 
 const DAY_MS = 86_400_000;
 
@@ -228,7 +228,7 @@ function adTagCheck(ids: AdTagIds): ReadinessCheck {
     status: "manual",
     who: "owner",
     detail: "No ad ID is set, so the ad tags load nothing.",
-    next: "Open the ad accounts and set NEXT_PUBLIC_META_PIXEL_ID (and Google, TikTok, Pinterest as used) in the hosting provider about a month before the first ad, so the platforms have visitors to learn from (10.4).",
+    next: "Open the ad accounts and set NEXT_PUBLIC_META_PIXEL_ID (and Google, TikTok, Pinterest, LinkedIn as used) in the hosting provider about a month before the first ad, so the platforms have visitors to learn from (10.4).",
   };
 }
 
