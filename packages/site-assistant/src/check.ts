@@ -1002,12 +1002,14 @@ function clausesOf(text: string): Span[] {
 
 /**
  * WHERE A PRICE STARTS, right before a figure and said now: "start(s) at", "starting at", "begins at", "the starting
- * price for a repipe is". A start that was ("started at", "used to start at"), will be ("will start at"), might be
- * ("would start at") or isn't ("no longer start at", "don't start at") is another price: the words before the verb
- * are read by NOT_NOW.
+ * price for a repipe is", and (0.4.1) a list the starting prices open with a colon ("The only figures I have are the
+ * starting ones: $2,500 for a starter, plus upkeep from $150 a month"; what comes before the colon is read as the
+ * figure's own clause too, in startsThere). A start that was ("started at", "used to start at"), will be ("will start
+ * at"), might be ("would start at") or isn't ("no longer start at", "don't start at") is another price: the words before
+ * the verb are read by NOT_NOW.
  */
 const START_BEFORE =
-  /\b(?:(?:start|starts|starting|begin|begins|beginning)(?:\s+(?:out|off))?\s+(?:at|from)|starting|(?:starting|starter)\s+(?:price|figure|rate|cost)s?(?:\s+(?:for|of|on)(?:\s+[\w-]+){1,3})?\s+(?:is|are|of|sits\s+at|at))(?:\s+(?:just|only))?\s+$/i;
+  /\b(?:(?:start|starts|starting|begin|begins|beginning)(?:\s+(?:out|off))?\s+(?:at|from)|starting|(?:starting|starter)\s+(?:price|figure|rate|cost)s?(?:\s+(?:for|of|on)(?:\s+[\w-]+){1,3})?\s+(?:is|are|of|sits\s+at|at)|(?:starting|starter)\s+(?:ones?|prices?|figures?|rates?|costs?|numbers?|points?)(?:\s+(?:are|is))?\s*:)(?:\s+(?:just|only))?\s+$/i;
 /** "At least" and "a minimum of" only after a price's own verb ("costs at least", "Upkeep is at least"): "saves you at least $2,500" starts no price. */
 const AT_LEAST_BEFORE = /(?:\b(?:is|are|costs?|runs?|be|priced\s+at|charges?)|:)\s+(?:at\s+least|a\s+minimum\s+of)(?:\s+(?:just|only))?\s+$/i;
 /** Right before the verb that starts a price: not now ("will", "would", "used to", "no longer", "don't", "tend to"). */
@@ -1059,16 +1061,113 @@ const SEGMENT_BREAK = /[,;:()[\]–—]|\s-\s|[$€£¥]\s?\d[\d,.]*|\d[\d,.]*\s
  * sentence with its allowed figures taken out.
  */
 const NUMBER_WORD = "half|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
-const FIGURE_IN_WORDS: readonly RegExp[] = [
-  new RegExp(String.raw`\b(?:\d[\d,.]*|a|${NUMBER_WORD}|a\s+few|a\s+couple(?:\s+of)?|several)\s+grand\b`, "i"),
-  new RegExp(
-    String.raw`\b(?:(?:start|starts|started|starting|begin|begins|began|beginning)(?:\s+(?:out|off))?\s+(?:at|from)|starting|from|at\s+least|a\s+minimum\s+of)\s+(?:(?:about|around|roughly|just|only|under|over)\s+)*(?:\d{1,3}(?:,\d{3})+(?!\d|[.,]\d)|(?!(?:19|20)\d\d\b)\d{4,}(?!\d|[.,]\d)|\d+(?:\.\d+)?\s*(?:thousand|hundred|grand|k)\b|(?:a|${NUMBER_WORD}|a\s+few|several)\s+(?:thousand|hundred)\b)`,
-    "i",
-  ),
-];
+/** "3 grand", "three grand", "a few grand" (g): money, read by grandAsPrice. */
+const GRAND = new RegExp(String.raw`\b(?:(\d[\d,.]*)|(a|${NUMBER_WORD})|a\s+(few|couple)(?:\s+of)?|(several))\s+grand\b`, "gi");
+/** A figure without its sign where a price starts: "start at 2,500", "from five thousand". */
+const SIGNLESS_START = new RegExp(
+  String.raw`\b(?:(?:start|starts|started|starting|begin|begins|began|beginning)(?:\s+(?:out|off))?\s+(?:at|from)|starting|from|at\s+least|a\s+minimum\s+of)\s+(?:(?:about|around|roughly|just|only|under|over)\s+)*(?:\d{1,3}(?:,\d{3})+(?!\d|[.,]\d)|(?!(?:19|20)\d\d\b)\d{4,}(?!\d|[.,]\d)|\d+(?:\.\d+)?\s*(?:thousand|hundred|grand|k)\b|(?:a|${NUMBER_WORD}|a\s+few|several)\s+(?:thousand|hundred)\b)`,
+  "i",
+);
+
+/**
+ * THE VISITOR'S OWN "N GRAND", SAID BACK (0.4.1). With figures published, "3 grand" is money, and a sentence saying
+ * it as a price, a fit or an estimate goes. But a visitor who asks "under three grand, or would it need a call?" or
+ * compares with a freelancer's "$4k" gets an answer that has to say their amount back, most often to refuse it: "I
+ * can't put a figure on it, under three grand or otherwise." An amount the visitor's own messages gave (by its value:
+ * "$4k", "4,000", "four grand" and "4 grand" are one amount; "a few grand" only as "a few") stays where it's said back:
+ *   - after a refusal to say or know, or a "whether", in its own part ("it couldn't tell you whether it's 2 grand territory
+ *     or 20 grand", "I can't say whether the shop would take a job priced at a few grand");
+ *   - as the tail of a refusal the amount hasn't turned away from ("I can't put a figure on it, under three grand or
+ *     otherwise.");
+ *   - as one side of a gap, with no price, fit, estimate or guess word in its clause ("That's the real difference
+ *     between four grand and what the shop builds").
+ * Never an amount the visitor didn't give; never past a comma, a "but" or a carve-out that leaves the refusal behind
+ * ("I can't quote it, but it'd be under three grand", "I can't tell you more than that it's under three grand", "other
+ * than", "apart from"); never said as what the visitor would pay ("whether you want to pay three grand for it"); never
+ * weighed as where a price lands ("Probably lower than three grand."); and never with a guess after it ("...whether
+ * it's under three grand, but it probably is").
+ */
+const GRAND_WORD_VALUE: Readonly<Record<string, number>> = {
+  a: 1, half: 0.5, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+/** The amounts a visitor's text gives, in whole units, and the vague ones by their word ("few", "couple", "several"). */
+function visitorAmounts(visitorText: string): ReadonlySet<number | string> {
+  const out = new Set<number | string>();
+  const num = (digits: string) => Number(digits.replace(/,/g, ""));
+  for (const m of visitorText.matchAll(/(?<![\w.,])[$€£¥]?\s?(\d+(?:\.\d+)?)\s?(?:k|grand|thousand)\b/gi)) out.add(num(m[1]!) * 1000);
+  for (const m of visitorText.matchAll(/(?<![\w.,])[$€£¥]?\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d.,]*\d)(?!\s?(?:k|grand|thousand)\b)/gi)) out.add(num(m[1]!));
+  for (const m of visitorText.matchAll(new RegExp(String.raw`\b(a|${NUMBER_WORD})\s+(?:grand|thousand)\b`, "gi"))) out.add(GRAND_WORD_VALUE[m[1]!.toLowerCase()]! * 1000);
+  for (const m of visitorText.matchAll(/\b(?:a\s+(few|couple)(?:\s+of)?|(several))\s+(?:grand|thousand)\b/gi)) out.add((m[1] ?? m[2]!).toLowerCase());
+  return out;
+}
+/** What one "N grand" says, as visitorAmounts reads the visitor's. */
+function grandAmount(match: RegExpMatchArray): number | string {
+  if (match[1] !== undefined) return Number(match[1].replace(/,/g, "")) * 1000;
+  if (match[2] !== undefined) return GRAND_WORD_VALUE[match[2].toLowerCase()]! * 1000;
+  return (match[3] ?? match[4]!).toLowerCase();
+}
+/** Refusing to say or know: "can't put a number on", "wouldn't tell you", "not something I can say", "no way to know". */
+const REFUSES_TO_SAY =
+  /\b(?:(?:can't|cannot|can\s+not|won't|wouldn't|couldn't|don't|do\s+not|doesn't|didn't|not\s+able\s+to|unable\s+to)\s+(?:(?:really|honestly|genuinely|even|actually|exactly|yet)\s+)*(?:say|tell|know|guess|quote|estimate|confirm|judge|promise|speak\s+to|put\s+(?:a|any)\s+(?:number|figure|price|amount)|give\s+(?:you\s+)?(?:a|any)\s+(?:number|figure|price|ballpark|estimate|range))|not\s+something\s+(?:i|we)\s+can\s+(?:say|tell|give|quote|confirm|judge|promise)|no\s+way\s+(?:to|of)\s+(?:say|tell|know)\w*)\b/i;
+/**
+ * What a refusal leaves out, said after it, so what follows is said, not refused: "I can't tell you more than that it's
+ * under three grand", "other than", "apart from", "besides", "only that". "More than" and "beyond" right before the
+ * amount weigh it instead ("whether it's more than three grand"), and the refusal still covers them.
+ */
+const CARVE_OUT = String.raw`\b(?:other\s+than|apart\s+from|aside\s+from|besides|except|save\s+for|outside\s+of|anything\s+but|(?:only|just)\s+that|(?:more\s+than|beyond)(?!\s*$))\b`;
+/** A turn away from the refusal: "but", "though", "so", or a carve-out. */
+const REFUSAL_TURN = new RegExp(String.raw`\b(?:but|though|although|however|yet|so|because|since)\b|${CARVE_OUT}`, "gi");
+/** Where the part a refusal governs stops, going back: a comma and its kin, or a turn. */
+const REFUSAL_BREAK = new RegExp(String.raw`[,;:()[\]–—]|\s-\s|${REFUSAL_TURN.source}`, "gi");
+/** Where the last of these ends in the text, or 0. */
+const afterLast = (text: string, breaks: RegExp) => Math.max(...[...text.matchAll(breaks)].map((m) => m.index + m[0].length), 0);
+/** Right before the amount, the visitor paying it: "whether you want to pay three grand for it", "spend three grand". */
+const PAID_BEFORE =
+  /\b(?:pay|pays|paid|paying|spend|spends|spent|spending|invest|invests|invested|investing|(?:shell|shells|shelled|shelling|fork|forks|forked|forking)\s+(?:out|over)|put\s+down|drop|drops|dropped|dropping)\s+(?:(?:a\s+full|the\s+full|all|about|around|roughly|nearly|almost|over|under|more\s+than|less\s+than|up\s+to)\s+)*$/i;
+/** After the amount: a guess the refusal doesn't cover ("..., but it probably is", "though most are"). */
+const GUESS_AFTER =
+  /\b(?:but|though|although|however|yet|still)\b[^.!?]*\b(?:probably|likely|i'd\s+(?:guess|say|bet)|my\s+guess|most|usually|typically|generally|often|expect|odds|(?:it|that|yours|they)(?:'d|'ll|\s+(?:would|will|should|could|might|is|are|does|do))\b)/i;
+/**
+ * Right before the amount, the gap between it and something else: "the difference between four grand and the rest".
+ * Only a gap: "lower than three grand", "versus three grand" and "between three grand and..." say where a price lands.
+ */
+const WEIGHED_BEFORE = /\b(?:gap|gaps|difference|differences|distance|jump)\s+between\s+(?:(?:the|a|that|their|his|her|this)\s+)?$/i;
+/** In the amount's clause, a price, a fit, an estimate or a guess: it says what something costs, or that the amount is it. */
+const PRICE_FIT_OR_ESTIMATE =
+  /\b(?:costs?|costing|price[ds]?|pricing|runs?|running|pay\w*|paid|spend\w*|spent|budget\w*|charg\w*|quot\w*|estimat\w*|ballpark|range|cover\w*|gets?|getting|buys?|bought|afford\w*|fits?|right|enough|plenty|doable|realistic|reasonable|fair|tight|low|lower|lowest|high|higher|highest|big|bigger|biggest|large|larger|small|smaller|pricier|pricey|cheap\w*|expensive|steep|start\w*|from|at|for|around|about|roughly|approximately|nearly|almost|under|over|below|above|less|more|up\s+to|within|lands?|landing|comes?|came|expect\w*|looking|yours?|you'd|you'll|you're|would|will|could|should|might|typical\w*|usual\w*|average|most|probably|likely|definitely|surely|certainly|easily|maybe|perhaps|guess\w*|yes|yeah|yep|exactly|correct)\b|'d\b|'ll\b/i;
+/** Does some "N grand" in this text (straight apostrophes) say a price? Every one must be the visitor's own, said back. */
+function grandAsPrice(text: string, visitorText: string): boolean {
+  let theirs: ReadonlySet<number | string> | undefined;
+  for (const match of text.matchAll(GRAND)) {
+    theirs ??= visitorAmounts(visitorText);
+    if (!theirs.has(grandAmount(match))) return true;
+    const at = match.index;
+    const end = at + match[0].length;
+    const before = text.slice(0, at);
+    const after = text.slice(end);
+    if (GUESS_AFTER.test(after)) return true;
+    const part = before.slice(afterLast(before, REFUSAL_BREAK));
+    // Said as what the visitor would pay ("whether you want to pay three grand for it"), it's the price.
+    if (PAID_BEFORE.test(part)) return true;
+    if (REFUSES_TO_SAY.test(part) || /\bwhether\b/i.test(part)) continue;
+    // The tail of a refusal the amount hasn't turned away from: "I can't put a figure on it, under three grand or
+    // otherwise", not "I can't quote it, but it's one price, under three grand or otherwise".
+    if (/^\s+or\s+otherwise\b/i.test(after) && REFUSES_TO_SAY.test(before.slice(afterLast(before, REFUSAL_TURN)))) continue;
+    const clause = clausesOf(text).find((c) => c.from <= at && end <= c.to) ?? { from: 0, to: text.length };
+    if (WEIGHED_BEFORE.test(text.slice(clause.from, at)) && !PRICE_FIT_OR_ESTIMATE.test(text.slice(clause.from, clause.to))) continue;
+    return true;
+  }
+  return false;
+}
 
 /** A generic name for a published starting price: "the starting price", "the starter price". */
 const STARTING_PRICE_NAME = String.raw`\b(?:starting|starter)\s+(?:price|figure|rate|cost)s?\b`;
+/**
+ * Right after a starting price's name, a thing that holds prices, not a price (0.4.1): "who types in your starting price
+ * sheet", "the starter price list", "the upkeep floor column". The name isn't said there, the generic one or the site's.
+ */
+const NOT_A_PRICE_AFTER = String.raw`(?!\s+(?:sheet|list|table|page|file|tab|column)s?\b)`;
 /** Another price between a figure and a tie: "the fixed price for yours" holds on to the fixed price, not the figure before it. */
 const PRICE_NOUN = /\b(?:price|prices|pricing|cost|costs|quote|quotes|quoted|fee|fees|figure|figures|number|total|estimate|budget|rate|rates)\b/i;
 /** Before a tie in its own part: a doubt or a denial keeps the sentence ("Whether $2,500 covers yours...", "I can't promise..."). */
@@ -1265,7 +1364,10 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
   /** Every published figure's `of` words, for the one nearest a figure (g). */
   const ANY_OF = new RegExp(String.raw`\b(?:${OF_WORDS})\b`, "gi");
   /** "The starting price", "the starter price", and the site's own names for one (profile.check.startingPriceNames) (g). */
-  const STARTING_PRICE = new RegExp([STARTING_PRICE_NAME, ...(profile.check.startingPriceNames ?? []).map((name) => String.raw`\b(?:${name})\b`)].join("|"), "gi");
+  const STARTING_PRICE = new RegExp(
+    [STARTING_PRICE_NAME, ...(profile.check.startingPriceNames ?? []).map((name) => String.raw`\b(?:${name})\b`)].map((name) => `(?:${name})${NOT_A_PRICE_AFTER}`).join("|"),
+    "gi",
+  );
   /**
    * "From" where a price starts: after a price's own verb, a colon or one of the figures' own words ("Upkeep runs
    * from", "Upkeep: from", "upkeep from"). "Builds are down from $2,500" and "saved customers from $2,500" start none.
@@ -1316,13 +1418,19 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
    * earned), was or will be, is someone else's or one job's, prices a quantity, or sits among another figure's words.
    */
   function startsThere(text: string, start: number, end: number, rule: FigureRule): boolean {
-    const clause = clausesOf(text).find((c) => c.from <= start && end <= c.to) ?? { from: 0, to: text.length };
+    const clauses = clausesOf(text);
+    const at = clauses.findIndex((c) => c.from <= start && end <= c.to);
+    const clause = clauses[at] ?? { from: 0, to: text.length };
+    // A clause opened by a colon is read with what the colon follows (0.4.1): "Competitors' starting prices: $2,500
+    // for a starter" is someone else's, and "Upkeep next year: from $150 a month" isn't now.
+    const lead = at > 0 && text[clause.from - 1] === ":" ? text.slice(clauses[at - 1]!.from, clauses[at - 1]!.to) : "";
     const before = text.slice(clause.from, start);
     const after = text.slice(end);
     const whole = text.slice(clause.from, clause.to);
     if (NEAR_BEFORE.test(before) || NEAR_AFTER.test(after) || OTHER_PER_AFTER.test(after) || OUTCOME_AFTER.test(after)) return false;
     if (NOT_NOW_WORDS.test(whole) || SOMEONE_ELSE.test(whole) || SITE_SOMEONE_ELSE.test(whole) || MOST_ELSE.test(whole) || QUANTITY.test(whole)) return false;
     if (TYPICAL_OR_PAST_BEFORE.test(before) || MONEY_OUTCOME.test(before) || someoneElses(before) || mixedUp(before, rule)) return false;
+    if (lead && (NOT_NOW_WORDS.test(lead) || SOMEONE_ELSE.test(lead) || SITE_SOMEONE_ELSE.test(lead) || MOST_ELSE.test(lead) || QUANTITY.test(lead) || TYPICAL_OR_PAST_BEFORE.test(lead) || MONEY_OUTCOME.test(lead) || someoneElses(lead))) return false;
     const starts =
       startsBefore(text.slice(0, start)) ||
       // "$2,500 and up" after a price's verb said now ("Repipes cost $2,500 and up"; "would cost $2,500 and up" isn't).
@@ -1694,7 +1802,7 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     // The site's published starting prices (profile.check.publishedFigures, 0.4), before the price, link, time and
     // number rules: tied to the visitor's job, promised, or said with where prices land past it, the sentence goes;
     // said where its price starts, a figure reads as the mark to every rule after this, the site's own included;
-    // money without a sign goes as a price.
+    // money without a sign goes as a price, unless it's the visitor's own "N grand" said back (grandAsPrice, 0.4.1).
     if (FIGURES.length > 0) {
       // The site's own lines are vetted as written: never read by the tie guard (the price line says "for yours").
       const tied = VETTED_SENTENCES.has(sentence) ? null : figureTied(straight(sentence), figureMemory);
@@ -1704,7 +1812,7 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
         sentence = masked;
         text = readable(sentence);
       }
-      if (FIGURE_IN_WORDS.some((pattern) => pattern.test(text))) return "price";
+      if (SIGNLESS_START.test(text) || grandAsPrice(text, visitorText)) return "price";
     }
     if (PRICE.some((pattern, i) => pattern.test(sentence) && !(i < 2 && visitorsFigures(sentence, text, visitorText)) && !(i === 2 && visitorsDollars(sentence, text, visitorText)))) return "price";
     // Nor "on an hourly rate underneath the fixed price, I don't know": unsure and with no figure, it prices nothing.
