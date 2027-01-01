@@ -640,7 +640,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.7.0: <QuickBook>, BookingWidget's ?start= (initialStart) and
   // spreadOverDays; the emitted booking page is unchanged by them, and the site
   // assistant's launcher draws <QuickBook> (--site-assistant --booking, create-app 0.51).
-  "booking-widget": "0.7.0",
+  // 0.8.0: timeZones="north-america" names Manitoba, Alberta and British
+  // Columbia Time (one clock all year from November 2026). The emitted booking
+  // page is unchanged; pinned so a new project gets the right names.
+  "booking-widget": "0.8.0",
   // First release (the customer list): one customer list per company —
   // find-or-create, the links every feature's glue writes, the timeline,
   // merge, CSV import and export, the directory seam, the backfill, the

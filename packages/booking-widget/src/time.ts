@@ -149,17 +149,26 @@ export const US_TIME_ZONES: readonly TimeZoneChoice[] = [
 /**
  * The United States' and Canada's zones, east to west, by the names people
  * use. Saskatchewan keeps Central Standard Time all year, so it gets its own
- * entry, as Arizona does. Pass as `timeZones="north-america"`.
+ * entry, as Arizona does. From November 2026 Manitoba (UTC-5), Alberta
+ * (UTC-6) and British Columbia (UTC-7) keep one clock all year too (tzdata
+ * 2026e, 2026c, 2026b), so each has its own entry (0.8). Each sits after the
+ * US zone it shared a clock with until then, because a zone that isn't
+ * listed matches the FIRST choice on its clock: a US visitor on a runtime
+ * with older tz data still gets Central, Mountain or Pacific, never a
+ * Canadian name. Pass as `timeZones="north-america"`.
  */
 export const NORTH_AMERICA_TIME_ZONES: readonly TimeZoneChoice[] = [
   { zone: "America/St_Johns", label: "Newfoundland Time" },
   { zone: "America/Halifax", label: "Atlantic Time" },
   { zone: "America/New_York", label: "Eastern Time" },
   { zone: "America/Chicago", label: "Central Time" },
+  { zone: "America/Winnipeg", label: "Manitoba Time" },
   { zone: "America/Regina", label: "Saskatchewan Time" },
   { zone: "America/Denver", label: "Mountain Time" },
+  { zone: "America/Edmonton", label: "Alberta Time" },
   { zone: "America/Phoenix", label: "Arizona Time" },
   { zone: "America/Los_Angeles", label: "Pacific Time" },
+  { zone: "America/Vancouver", label: "British Columbia Time" },
   { zone: "America/Anchorage", label: "Alaska Time" },
   { zone: "Pacific/Honolulu", label: "Hawaii Time" },
 ];

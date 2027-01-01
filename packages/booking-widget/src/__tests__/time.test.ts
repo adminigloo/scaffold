@@ -462,26 +462,35 @@ describe("NORTH_AMERICA_TIME_ZONES", () => {
   // the matching, not about which Node runs it.
   const IN_2025 = new Date(Date.UTC(2025, 5, 1));
 
-  it("covers Canada's zones too, each by its own clock (as of 2025)", () => {
+  it("covers Canada's zones too: Manitoba, Alberta and British Columbia by their own names, the rest by their clock (as of 2025)", () => {
     expect(matchTimeZoneChoice("America/Toronto", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Eastern Time");
-    expect(matchTimeZoneChoice("America/Winnipeg", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Central Time");
-    expect(matchTimeZoneChoice("America/Edmonton", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Mountain Time");
-    expect(matchTimeZoneChoice("America/Vancouver", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Pacific Time");
+    expect(matchTimeZoneChoice("America/Winnipeg", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Manitoba Time");
+    expect(matchTimeZoneChoice("America/Edmonton", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Alberta Time");
+    expect(matchTimeZoneChoice("America/Vancouver", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("British Columbia Time");
     expect(matchTimeZoneChoice("America/Regina", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Saskatchewan Time");
     expect(matchTimeZoneChoice("America/Halifax", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Atlantic Time");
     expect(matchTimeZoneChoice("America/St_Johns", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Newfoundland Time");
   });
 
-  it("from 2027, on a Node whose tz data has the 2026 Canadian changes, Manitoba's one clock matches no choice", () => {
+  it("a US zone that isn't listed still gets the US name, never the Canadian one that shared its clock (as of 2025)", () => {
+    expect(matchTimeZoneChoice("America/Menominee", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Central Time");
+    expect(matchTimeZoneChoice("America/Boise", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Mountain Time");
+    expect(matchTimeZoneChoice("America/Tijuana", NORTH_AMERICA_TIME_ZONES, IN_2025)?.label).toBe("Pacific Time");
+  });
+
+  it("from 2027, on a Node whose tz data has the 2026 Canadian changes, the three provinces keep their own names and the US ones keep theirs", () => {
     const IN_2027 = new Date(Date.UTC(2027, 5, 1));
     // Older data still has Winnipeg on Central's two clocks; this only runs where the change is known.
     if (zoneOffsetMinutes(new Date(Date.UTC(2027, 0, 15, 12)), "America/Winnipeg") !== -300) return;
-    expect(matchTimeZoneChoice("America/Winnipeg", NORTH_AMERICA_TIME_ZONES, IN_2027)).toBeNull();
+    expect(matchTimeZoneChoice("America/Winnipeg", NORTH_AMERICA_TIME_ZONES, IN_2027)?.label).toBe("Manitoba Time");
+    expect(matchTimeZoneChoice("America/Edmonton", NORTH_AMERICA_TIME_ZONES, IN_2027)?.label).toBe("Alberta Time");
+    expect(matchTimeZoneChoice("America/Vancouver", NORTH_AMERICA_TIME_ZONES, IN_2027)?.label).toBe("British Columbia Time");
     expect(matchTimeZoneChoice("America/Toronto", NORTH_AMERICA_TIME_ZONES, IN_2027)?.label).toBe("Eastern Time");
+    expect(matchTimeZoneChoice("America/Boise", NORTH_AMERICA_TIME_ZONES, IN_2027)?.label).toBe("Mountain Time");
   });
 
-  it("offers ten zones, every one valid", () => {
-    expect(NORTH_AMERICA_TIME_ZONES).toHaveLength(10);
+  it("offers thirteen zones, every one valid", () => {
+    expect(NORTH_AMERICA_TIME_ZONES).toHaveLength(13);
     for (const choice of NORTH_AMERICA_TIME_ZONES) {
       expect(() => new Intl.DateTimeFormat("en-US", { timeZone: choice.zone })).not.toThrow();
     }
