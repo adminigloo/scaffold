@@ -93,6 +93,9 @@ const brandingSchema = z
   .object({
     logoUrl: z.string().optional(),
     logoKey: z.string().optional(),
+    // A bad size is dropped on its own, never the whole branding with it.
+    logoWidth: z.number().int().min(1).max(100_000).optional().catch(undefined),
+    logoHeight: z.number().int().min(1).max(100_000).optional().catch(undefined),
     brandColor: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
     onBrandColor: z.enum(["#ffffff", "#111111"]).optional(),
   })

@@ -6,6 +6,7 @@ import type { TenantBranding } from "../schema.js";
 import { requireActor, requireLive, roleKeyOf, type Ctx } from "./context.js";
 import { lockCompany, num, q, readCompany } from "./db.js";
 import { isUniqueViolation, nameError, slugError } from "./errors.js";
+import { imageSize } from "./image-size.js";
 import { firstFreeSlug, takenSlugs } from "./slugs.js";
 import { companyView } from "./views.js";
 import type { CompanyView, RequestFacts, TenancyDb } from "./types.js";
@@ -234,6 +235,11 @@ const LOGO_TYPES: Readonly<Record<string, { ext: string; magic: (b: Uint8Array) 
  *   4. If the transaction fails, best-effort delete of the new one.
  *
  * So a failed write never leaves the company without its old logo.
+ *
+ * The logo's own width and height are read from its header and kept with it
+ * (`logoWidth`, `logoHeight`; tenancy 0.9.3): an email writes the size it
+ * draws the logo at, which Outlook for Windows needs (comms' `emailLogoSize`).
+ * A header that can't be read keeps no size; the logo is saved all the same.
  */
 export async function setLogo(
   ctx: Ctx,
@@ -257,6 +263,7 @@ export async function setLogo(
     contentType: input.file.contentType,
     tenantId: input.tenantId,
   });
+  const size = imageSize(type.ext, input.file.bytes);
   let previousKey: string | undefined;
   let view: CompanyView;
   try {
@@ -265,7 +272,14 @@ export async function setLogo(
       const company = requireLive(ctx, await lockCompany(tx, input.tenantId));
       const facts = await requireActor(ctx, tx, { userId: input.actorUserId, tenantId: input.tenantId }, { permission: "tenant.edit" });
       previousKey = company.branding.logoKey;
-      const branding: TenantBranding = { ...company.branding, logoUrl: stored.url, logoKey: stored.key };
+      // The old logo's size goes with it; the new one's, when its header says.
+      const { logoWidth: _w, logoHeight: _h, ...kept } = company.branding;
+      const branding: TenantBranding = {
+        ...kept,
+        logoUrl: stored.url,
+        logoKey: stored.key,
+        ...(size ? { logoWidth: size.width, logoHeight: size.height } : {}),
+      };
       await writeBranding(tx, company.id, branding);
       await ctx.audit(tx, {
         action: "company.branding.updated",
@@ -290,7 +304,7 @@ export async function setLogo(
   return view;
 }
 
-/** Remove the logo (tenant.edit): clear both fields, then best-effort delete the stored file. */
+/** Remove the logo (tenant.edit): clear its fields (and its size), then best-effort delete the stored file. */
 export async function removeLogo(ctx: Ctx, input: Actor): Promise<CompanyView> {
   let previousKey: string | undefined;
   const view = await ctx.db.transaction(async (raw) => {
@@ -298,7 +312,7 @@ export async function removeLogo(ctx: Ctx, input: Actor): Promise<CompanyView> {
     const company = requireLive(ctx, await lockCompany(tx, input.tenantId));
     const facts = await requireActor(ctx, tx, { userId: input.actorUserId, tenantId: input.tenantId }, { permission: "tenant.edit" });
     previousKey = company.branding.logoKey;
-    const { logoUrl: _u, logoKey: _k, ...branding } = company.branding;
+    const { logoUrl: _u, logoKey: _k, logoWidth: _w, logoHeight: _h, ...branding } = company.branding;
     await writeBranding(tx, company.id, branding);
     await ctx.audit(tx, {
       action: "company.branding.updated",

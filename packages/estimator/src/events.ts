@@ -167,7 +167,11 @@ export function toEstimateSnapshot(
   const composed = isComposedEstimate(row);
   const shown = composed ? customerLinesOf(items, { keepZeroAdjustments: true }) : [...items].sort((a, b) => a.sortOrder - b.sortOrder);
   const recurring = composed ? (storedRecurringOf(row.recurring) ?? []) : [];
-  const starter = composed ? estimateStarter(row, items, { currency: row.currency, locale: context.locale ?? "en-US" }) : null;
+  const money = { currency: row.currency, locale: context.locale ?? "en-US" };
+  const starter = composed ? estimateStarter(row, items, money) : null;
+  // 0.11.0: and the public wording beside it, for what a customer reads
+  // before a quote is sent (the lead's copy): the quote's names the change rate.
+  const publicStarter = starter ? estimateStarter(row, items, money, "public") : null;
   const warrantyDays = composed ? (storedTermsOf(row.terms)?.warrantyDays ?? null) : null;
   const itemLines = items.filter((item) => lineKindOf(item) === "item");
   const onCall = composed ? onCallOf(itemLines.map((item) => ({ stage: stageOfLine(item), onCall: isOnCallLine(item) }))) : "none";
@@ -229,6 +233,7 @@ export function toEstimateSnapshot(
       ? { recurring: recurringWire(recurring, context.atSentPrice === true ? { atPrice: row.subtotal - row.discount, onCall } : {}) }
       : {}),
     ...(starter ? { starter } : {}),
+    ...(publicStarter ? { publicStarter } : {}),
     ...(row.useType ? { useType: row.useType as UseType } : {}),
     ...(row.customerCompanyBand ? { customerCompanyBand: row.customerCompanyBand as CustomerCompanyBand } : {}),
     ...(warrantyDays !== null ? { warrantyDays } : {}),

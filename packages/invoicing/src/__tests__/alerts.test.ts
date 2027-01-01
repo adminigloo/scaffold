@@ -284,7 +284,9 @@ describe("listOverdueInvoices (11.2)", () => {
     expect(found.map((i) => i.id)).toEqual([sent, viewed, partial]);
     expect(found[2]).toMatchObject({ customerName: "Pat Rivera", balanceDue: 6_000 });
     expect(found[0]!.dueDate).toBeInstanceOf(Date);
-    expect(found[0]!.number).toMatch(/^INV-2026-/);
+    // The number takes the year the invoice was CREATED in (the real clock, not NOW), so this
+    // can't name a year: hard-coding 2026 failed the moment the UTC clock reached 2027.
+    expect(found[0]!.number).toMatch(/^INV-\d{4}-\d{4}$/);
   });
 
   it("oldest due first; the limit cuts from the newest", async () => {

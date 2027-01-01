@@ -325,6 +325,8 @@ export function storedWordingValues(row: Pick<EstimateRow, "minimumCents" | "rec
  * monthly lines), never the rules as they are now. Null with no terms
  * snapshot, or when the wording can't be filled from what the estimate keeps
  * (staff took its upkeep off, say): no sentence that names a term it lacks.
+ * The public wording never names the change rate: the rules refuse `{rate}`
+ * in it, and a stored one that does (written around them) is null here.
  */
 export function estimateStarter(
   row: Pick<EstimateRow, "modifiers" | "minimumCents" | "recurring" | "useType" | "terms">,
@@ -335,6 +337,7 @@ export function estimateStarter(
   const terms = storedTermsOf(row.terms);
   const starter = terms?.starter ?? null;
   if (!terms || !starter || !isComposedEstimate(row) || licensedOnTheCall(row.useType as never)) return null;
+  if (which === "public" && /\{rate\}/.test(starter.publicWording)) return null;
   const lines = items.filter((item) => lineKindOf(item) === "item").map(starterFactsOfRow);
   if (!isStarter(lines, appliedModifiersOf(row.modifiers) ?? [], starter)) return null;
   try {

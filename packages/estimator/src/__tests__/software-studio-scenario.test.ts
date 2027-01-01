@@ -369,8 +369,16 @@ describe.each(SAMPLES)("$name", (sample) => {
     const said = vars["estimateLine"]!.replace(/ – /g, "–");
     expect(said).toContain(sample.printed.upkeepSentence);
     expect(said.startsWith(`Estimate: ${sample.printed.oneTime}.`)).toBe(true);
-    if (sample.starter) expect(said).toContain(STARTER_QUOTE_FILLED);
+    // The customer's copy: the starter in the public words the price card
+    // showed, never the quote's wording or the change rate it names (0.11.0).
+    if (sample.starter) expect(said).toContain(STARTER_PUBLIC_FILLED);
     else expect(said).not.toContain("Launch pack");
+    expect(said).not.toContain(STARTER_QUOTE_FILLED);
+    expect(said).not.toMatch(/\$120(?![\d,])|an hour/);
+    // The office's notice keeps the quote's wording: what the quote will say.
+    const office = estimatorEmailVars(lead!, settings, { quoteUrl: null, audience: "staff" })["estimateLine"]!;
+    if (sample.starter) expect(office).toContain(STARTER_QUOTE_FILLED);
+    else expect(office).not.toContain("Launch pack");
     expect(vars["lineSummary"]).not.toContain(MINIMUM_LABEL);
     if (sample.detailOrder.includes(CONNECTIONS) && !sample.lines.some(([name]) => name === CONNECTIONS)) {
       expect(vars["lineSummary"]).toContain(`• ${CONNECTIONS}: 2 connections (included), no charge`);

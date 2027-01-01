@@ -645,6 +645,14 @@ export interface EstimateSnapshot {
   /** 0.10, each only when set: the monthly lines, the starter's quote wording (only when the estimate is one), and the two answers. */
   recurring?: EstimateRecurringWire[];
   starter?: string;
+  /**
+   * 0.11.0: the starter's PUBLIC wording, filled in from the estimate's own
+   * terms: what the visitor saw on the price card, never the change rate.
+   * Only beside `starter`. `starter` is the quote's wording, for the office
+   * and for a quote a customer was sent; what a customer reads before that
+   * (the lead's copy) takes this one.
+   */
+  publicStarter?: string;
   useType?: UseType;
   customerCompanyBand?: CustomerCompanyBand;
   /** 0.10: the warranty days the estimate's terms name (as when it was made), when set. */
@@ -652,7 +660,7 @@ export interface EstimateSnapshot {
   /** 0.10: lines priced on the call, "part" or "all" (`PublicEstimatePrice.onCall`). Absent for none. */
   onCall?: "part" | "all";
 }
-export interface EstimateDetail extends Omit<EstimateSnapshot, "lines"> {
+export interface EstimateDetail extends Omit<EstimateSnapshot, "lines" | "publicStarter"> {
   internalNotes: string | null;
   cost: Cents | null; marginBp: BasisPoints | null;   // null without costs.view
   lines: EstimateLineWire[];

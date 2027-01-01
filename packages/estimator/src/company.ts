@@ -1,3 +1,4 @@
+import { oneLine } from "./text.js";
 import { getEstimatorSettings, isValidTimeZone, type EstimatorSettings } from "./settings.js";
 import type { EstimatorDb } from "./types.js";
 
@@ -19,6 +20,57 @@ export interface EstimatorCompany {
   readonly logoUrl: string | null;
   /** "#rrggbb", or null. */
   readonly brandColor: string | null;
+  /**
+   * 0.11: the business's address, for the footer of its emails: one line, or
+   * the parts as Tenancy's company profile keeps them (so
+   * `company: (id) => tenancy.companyProfile(id)` passes it as it is).
+   * Absent or empty: the footer has no address.
+   */
+  readonly address?: string | EstimatorCompanyAddress | null;
+  /**
+   * 0.11: the logo file's own width and height in pixels, when known
+   * (Tenancy's company profile records them on upload, so
+   * `company: (id) => tenancy.companyProfile(id)` passes them as they are).
+   * With both, the designed emails write the size they draw the logo at, so
+   * Outlook for Windows shows it too, in its own shape. Without: other
+   * clients still show it, and Outlook for Windows shows the name alone.
+   */
+  readonly logoWidth?: number | null;
+  readonly logoHeight?: number | null;
+}
+
+/** A logo side as the seam gave it: a whole number of pixels, else unknown. */
+const logoSide = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 100_000 ? value : null;
+
+/** An address in parts, as Tenancy's company profile keeps it. Every part optional. */
+export interface EstimatorCompanyAddress {
+  readonly line1?: string | null;
+  readonly line2?: string | null;
+  readonly city?: string | null;
+  readonly region?: string | null;
+  readonly postalCode?: string | null;
+  readonly country?: string | null;
+}
+
+/** Countries a US business doesn't write on its own letterhead. */
+const HOME_COUNTRY = /^(?:us|usa|u\.s\.a?\.?|united states(?: of america)?)$/i;
+
+/**
+ * The address on one line ("100 Main St, Suite 2, Springfield, UT 84000"),
+ * or null when nothing is set. Control characters become spaces; a US
+ * country is left off. Pure.
+ */
+export function companyAddressLine(address: string | EstimatorCompanyAddress | null | undefined): string | null {
+  const clean = (value: unknown) =>
+    typeof value === "string" ? oneLine(value) : "";
+  if (typeof address === "string") return clean(address) || null;
+  if (!address || typeof address !== "object") return null;
+  const regionLine = [clean(address.region), clean(address.postalCode)].filter(Boolean).join(" ");
+  const cityLine = [clean(address.city), regionLine].filter(Boolean).join(", ");
+  const country = clean(address.country);
+  const parts = [clean(address.line1), clean(address.line2), cityLine, HOME_COUNTRY.test(country) ? "" : country].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ").slice(0, 300) : null;
 }
 
 /** Is this business taking requests from the public right now? (3.3) */
@@ -84,6 +136,9 @@ export async function resolveEstimatorSettings(
     return settings;
   }
   if (!company) return settings;
+  const address = companyAddressLine(company.address);
+  const logoWidth = logoSide(company.logoWidth);
+  const logoHeight = logoSide(company.logoHeight);
   return {
     ...settings,
     businessName: company.name,
@@ -93,6 +148,8 @@ export async function resolveEstimatorSettings(
     logoUrl: company.logoUrl,
     timeZone: typeof company.timeZone === "string" && isValidTimeZone(company.timeZone) ? company.timeZone : settings.timeZone,
     managedByCompany: true,
+    ...(address ? { businessAddress: address } : {}),
+    ...(company.logoUrl && logoWidth !== null && logoHeight !== null ? { logoWidth, logoHeight } : {}),
   };
 }
 

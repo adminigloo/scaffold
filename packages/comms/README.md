@@ -55,8 +55,9 @@ A channel with no sender logs each message as `skipped` instead of throwing,
 so features keep working before mail is set up.
 
 The email sender gets an `OutboundEmail`: `to`, `subject`, `body` (plain
-text), `html` (the same text as escaped HTML, links clickable and wrapped),
-and `idempotencyKey` when there is one. It returns the provider's id. A throw,
+text), `html` (the send's designed HTML part when it built one, see
+[Designed emails](#designed-emails-07); otherwise the same text as escaped
+HTML, links clickable and wrapped), and `idempotencyKey` when there is one. It returns the provider's id. A throw,
 or a result with `error`, `ok: false` or `status: "failed"`, is logged as a
 failure.
 
@@ -117,6 +118,82 @@ await enqueueMessage(db, {
 ```
 
 Every send, sent, skipped or failed, is a row in `comms_messages`.
+
+## Designed emails (0.7)
+
+A template is plain text an owner edits. Its HTML part, by default, is that
+text as escaped paragraphs. A feature that has more to show than a template
+can carry (a quote's line items, a button where the text has a raw link, the
+business's logo and color) builds the HTML part itself with `html`, and
+`renderEmailDocument` is the frame to build it in:
+
+```ts
+import { renderEmailDocument, sendNow } from "@adminigloo/comms";
+
+await sendNow(db, {
+  tenantId, to: "jordan@example.com", templateKey: "invoice_sent", vars,
+  // Called once the template is rendered: the template as stored, the subject, the text and the vars as sent.
+  html: ({ subject }) =>
+    renderEmailDocument({
+      title: subject,
+      preheader: "Invoice INV-1001 for $1,080.00, due April 1.",
+      // logoWidth/logoHeight: the file's own pixels (Tenancy's companyProfile has them).
+      brand: { name: "Acme Glass", logoUrl: "https://acme.example/logo.png", logoWidth: 600, logoHeight: 200, color: "#0d6b64" },
+      blocks: [
+        { type: "text", text: "Hi Jordan,", tone: "strong" },
+        { type: "text", text: "Here's your invoice for the shower door." },
+        { type: "items", title: "Invoice INV-1001", meta: [{ label: "Due", value: "April 1, 2027" }],
+          rows: [{ name: "Shower door", details: ["60 in wide"], quantity: 1, amount: "$1,000.00" }],
+          totals: [{ label: "Sales tax (8%)", value: "$80.00" }, { label: "Total", value: "$1,080.00", strong: true }] },
+        { type: "button", label: "Pay the invoice", url: payUrl },
+      ],
+      footer: { name: "Acme Glass", address: "100 Main St, Springfield", phone: "(555) 010-0100", email: "hello@acme.example" },
+    }),
+}, senders);
+```
+
+- **The blocks**: `text` (paragraphs, never linked), `summary` (an eyebrow, a
+  title, a large figure and a caption), `details` (label and value rows; a row
+  may link with `mailto:` or `tel:`), `items` (a title and a badge, small facts,
+  the line items, the totals with a bold total, small print), `note` (someone's
+  own words, set off with a bar), `button` (one filled button, an optional small
+  secondary link and a caption) and `divider`. An empty block is left out.
+- **Email-client safe**: tables and inline styles, 600 px at most and one
+  column (the same at 390 px), explicit backgrounds and a dark theme for
+  clients that honor it, a VML button for Outlook on Windows, the system's own
+  fonts, no tracking pixel, and no image but an https logo with alt text.
+- **Escaped by construction**: every string is HTML-escaped; an href is only
+  ever an http(s), `mailto:` or `tel:` URL that passed `emailHref`, and a block
+  whose link fails it is left out. A button shows its label, never its URL; the
+  plain-text part (the template) still carries the URL in full.
+- **Never in the way**: `html` returning null or "" or throwing sends the
+  default escaped paragraphs; the plain text, the subject and the delivery log
+  stay the template's (the HTML is never stored). A queued message can't carry
+  a function: return `html` from `beforeSend` (`{ to?, vars?, html? }`).
+- **The vars as they went**: the renderer is told the variables the subject
+  and text were rendered with (`vars`): for a queued message, the queued ones
+  with `beforeSend`'s merged over them, after any wrapper a host put around
+  `beforeSend`. Build the HTML from these, not from a copy taken earlier, and
+  it can't say something the text doesn't (a host that maps a stored number
+  on the way out gets the mapped one in both parts).
+- **The logo**: with `logoWidth` and `logoHeight` (the file's own pixels), it
+  is written at the size it is drawn, 40 px high, or 240 px wide and as high
+  as its shape allows for a wide wordmark (`emailLogoSize`): never stretched,
+  and Outlook for Windows draws it too. Without them, CSS keeps it within 40
+  by 240 px in its own shape, and Outlook for Windows (which ignores that CSS)
+  shows the name alone. A WebP logo is never shown to Outlook for Windows.
+- **Line items**: `unitAmount` (the price of one) turns "Qty 2" into
+  "2 × $200.00". A hyphenated number in a card's title ("Q-2027-0001") never
+  breaks at its hyphen on a narrow phone.
+
+Helpers beside it: `emailHref`, `telHref`, `mailtoHref`, `emailBrandColors`
+(the button's text color, and a link color that reads on white),
+`contrastRatio`, `normalizeHexColor` and `emailLogoSize`.
+
+**Just the frame**: `@adminigloo/comms/layout` exports `renderEmailDocument`,
+its helpers and `escapeHtml` with no database code and no peers, for a
+package that sends its own emails and doesn't need comms' tables (booking,
+invoicing, the email package).
 
 ## The cron
 

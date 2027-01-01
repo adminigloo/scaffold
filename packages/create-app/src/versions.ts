@@ -72,7 +72,11 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // all of them; none exist in 0.5.x.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company (deleteCompany, staff.tenants.delete).
   // 0.9.0: People invites someone to a staff role by email, and edits a name (staff_invitations).
-  tenancy: "0.9.3",
+  // 0.9.4: setLogo records the logo's own width and height and companyProfile
+  // returns them, so estimator 0.11's quote emails write the size they draw the
+  // logo at (Outlook for Windows needs it). 0.9.3 has no size: Outlook would
+  // show the name alone.
+  tenancy: "0.9.4",
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
   // 0.4.0 (create-app 0.39): the seed applies a seal over an allow row a
   // shipped role already held (`sealsApplied`, `withdrawn`) — what takes a
@@ -280,8 +284,12 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // stand-ins, graded by its majority), its minor released beside this pin.
   // site-assistant 0.3.0 also carries the call-times card's optional `booking`
   // field, released beside create-app 0.51, whose card builder sets it with --booking (one business).
+  // 0.4.0: published starting prices (check.publishedFigures) and the site's
+  // own turn notes (prompt.turnNotes), both optional and unset in the emitted
+  // profile, which checks and asks exactly as 0.3.0 did without them; pinned
+  // so a new project can set them without a bump.
   provider: "0.1.1",
-  "site-assistant": "0.3.0",
+  "site-assistant": "0.4.0",
   // 0.6.0 for the onEvent producer hook (optional, so the emitted route
   // needs no change); 0.5.0 was the column editor and unread marks. The emitted router imports
   // `createStatus`, `deleteStatus`, `markTicketRead` and friends; none exist
@@ -397,7 +405,16 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // priced together (`calculate-estimate`, `customerLinesOf`, the 0.10 columns
   // its README's upgrade SQL adds). The widget 0.12 a project installs speaks
   // that wire, so the two move together.
-  estimator: "0.10.0",
+  // 0.11.0: every estimate and quote email has a designed HTML part (the
+  // company's logo, color and address, the quote's lines and totals, a button
+  // instead of a raw link), built on comms 0.7's `renderEmailDocument`, which
+  // 0.10.x doesn't import: comms moves to 0.7.0 with it.
+  // Also 0.11.0 (the private kit shipped it as 0.11.1): the customer's copy of a lead says a starter in its public
+  // wording (the snapshot's new `publicStarter`), never the quote's wording
+  // and the change rate it names; the office's notice and a sent quote keep
+  // the quote's wording. The quote emails' preview line writes the total as
+  // the card does ("$5,000.00").
+  estimator: "0.11.0",
   // 0.2.0: the estimate page, the quote page and the four staff pages render
   // its components (EstimateTool, QuoteView, EstimatesQueue, EstimateEditor,
   // PriceBook, EstimatorSettings, EmbedKeys). It speaks 0.3's wire, so it
@@ -519,7 +536,9 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.5.0 (the customer list): `onSent` — each message that went lands on
   // its customer's timeline (src/server/comms-senders.ts).
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
-  comms: "0.6.2",
+  // 0.7.0: `renderEmailDocument` and `SendInput.html` — the designed email
+  // frame estimator 0.11 imports for its quote emails. Not in 0.6.x.
+  comms: "0.7.0",
   // First release (Tenancy 2a): the Messages console, over comms 0.3's wire.
   // 0.1.1 (Tenancy 2b-1): its comms peer is ^0.4.0, and it names the team
   // alert email — pinned for the same lockfile reason.

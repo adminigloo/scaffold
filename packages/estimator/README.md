@@ -70,7 +70,7 @@ sent (`settings_incomplete`). A product that would price at $0 is answered as
 | You install / import | You get | You wire yourself |
 | --- | --- | --- |
 | `@adminigloo/estimator` + `./schema` | The price book (products, the supplies library, options), measurement recipes, the price build, settings, leads, staff estimates, quotes with hashed, versioned links, photos (through your file store), the reading pipeline with its cache, budget and limits, events, two HTTP handlers, permission keys. | The fourteen tables in your migration. A photo store adapter (a few lines over your file storage). |
-| `+ ./comms` (with `@adminigloo/comms`) | Seven plain-text emails, a follow-up queued for the cron and withdrawn on any answer, and no quote link ever left in the delivery log. | Comms' three tables, your mail sender, and the cron route (see [Emails](#emails-comms)). |
+| `+ ./comms` (with `@adminigloo/comms` 0.7) | Seven emails, each a plain-text template the owner edits plus a designed HTML part (the company's logo, color and address, the quote's lines and totals, one button instead of a raw link), a follow-up queued for the cron and withdrawn on any answer, and no quote link ever left in the delivery log. | Comms' three tables, your mail sender, and the cron route (see [Emails](#emails-comms)). |
 | `+ ./anthropic` (with `@anthropic-ai/sdk`) | The photo reading: one small call per photo on Claude Haiku 4.5. | Your `new Anthropic()` client (the package never reads a key). |
 | `+ @adminigloo/estimator-widget` | `<EstimateTool>`, `<QuoteView>`, and the admin: price book, queue, editor, settings, embed keys. | The two routes below. |
 | `+ @adminigloo/notifications` (Tenancy 2b-1) | The bell's alerts about leads and quote answers (`estimatorAlertKinds`, `estimatorAlertsFor`), and the office emails sent to the people chosen in Alert settings (`officeRecipients`, `officeSent`). See [Alerts and files](#alerts-and-files-tenancy-2b-1). | Pass the fragment to `defineAlertRegistry` and the drafts to `alerts.notify` before the comms listener runs. |
@@ -103,8 +103,8 @@ sent (`settings_incomplete`). A product that would price at $0 is answered as
   [Companies](#companies-tenancy-2a).)
 - Payments to companies, plans and billing per company, custom domains,
   impersonation, per-company SEO and search indexing of company pages.
-- Logo and colour inside emails. Emails carry the company's name and reply-to;
-  their bodies are plain text.
+- A PDF attached to the quote email. The email carries the quote itself (its
+  lines and totals) and a button to the quote page, which prints cleanly.
 - Win-rate or pipeline reports.
 - A two-way price-list sync. Supplies can be fed FROM your own price list
   (below); changes made in the price book are announced (`onPriceBookChange`)
@@ -914,7 +914,52 @@ const estimatorComms = createEstimatorCommsListener({
 Seven templates (`estimate_lead_customer`, `estimate_lead_staff`, `quote_sent`,
 `quote_follow_up`, `quote_accepted_customer`, `quote_expired_customer`,
 `quote_staff_notice`), inserted once per business and never overwritten, so an
-owner's edits in the comms admin stay. Office emails go to the lead alert
+owner's edits in the comms admin stay.
+
+### What the emails look like (0.11)
+
+Each email is two parts. The **plain text** is the template, with the quote
+link in full. The **HTML part** is designed (comms 0.7's
+`renderEmailDocument`): the company's logo and name under a bar of its brand
+color, a greeting and one plain line, then the quote itself, as the customer's
+quote page shows it (`peekQuote`): its number, date and good-until date, every
+line with what it rests on, its quantity and amount, the discount, subtotal,
+sales tax and a bold total, the monthly lines in a card of their own, and the
+business's terms (`quoteFooter`). One button where the text has a raw link:
+"Review and accept" on the quote and its follow-up, "Pick a time for the work"
+(with a small "View or print your quote" link) on the thank-you, "Ask for an
+updated quote" (a `mailto:`, else a `tel:`) on the expiry note. The footer
+has the company's address, phone (`tel:`) and email (`mailto:`). The
+customer's copy of a lead shows the estimate's lines as ranges and the range
+as its total. The office's emails open with a summary card (a new lead and its
+range; a quote accepted, declined or lapsed and its total), then the customer
+(name, `mailto:` email, `tel:` phone, address, notes), the lines, and a
+button into the app.
+
+- The logo shows only from an https URL (the company's logo, through
+  `company`); without one, the name stands alone. With its own size
+  (`company(tenantId).logoWidth` / `logoHeight`, which Tenancy 0.9.3's
+  `companyProfile` records on upload) it is written at the size it is drawn,
+  and Outlook for Windows shows it too; without, Outlook for Windows shows the
+  name alone. The address comes from `company(tenantId).address` (one line, or
+  Tenancy's parts). The office's own emails have the name alone in the footer.
+- The number on the quote card, in the office's summary and in the preview
+  line is the one the subject shows (`vars.estimateNumber`, as the text was
+  rendered), not the stored row's: a host that shows numbers differently from
+  how they're stored (a "Q-" prefix over the stored "EST-") maps them in the
+  event and in its `beforeSend` wrapper, and the HTML follows, the queued
+  follow-up included.
+- A line of several shows the price of one ("2 × $200.00") when it divides
+  into whole cents, else "Qty 2".
+- An owner who edited a template sees their words in the HTML too, with the
+  link lines taken out (the button carries the link): what they wrote before
+  the link opens the email in place of the designed opening, and what they
+  wrote after it (a sign-off) closes it, under the quote and the button:
+  `estimatorOwnerWords` (`{ opening, closing }`).
+- Everything a customer or the business typed is HTML-escaped, and a customer's
+  link-shaped text is broken, as in the text.
+- A host that sends through its own mailer builds the same HTML with
+  `estimatorEmailParts` and `estimatorEmailHtml`. Office emails go to the lead alert
 addresses (or `staffEmails`), never for a change staff made themselves.
 Anything a visitor typed (name, address, notes, an accept note) is one line
 with any link broken, in the office's emails as much as the customer's.
@@ -999,7 +1044,7 @@ without it, 0.4 behaves exactly as 0.3 for one business.
 
 | Option | On | What it does |
 | --- | --- | --- |
-| `company(tenantId)` | both handlers, the comms listener, `resolveEstimatorSettings` | The business's name, time zone, contact details, logo and colour from the host's company profile. They override the estimator's own; the settings screen shows them read-only under "These come from your company settings." (`companySettingsHref`). A throw is reported and treated as no company for that request. |
+| `company(tenantId)` | both handlers, the comms listener, `resolveEstimatorSettings` | The business's name, time zone, contact details, logo and color from the host's company profile, and (0.11, optional) its `address` for the emails' footer and its logo's own `logoWidth` / `logoHeight` (pixels; Tenancy 0.9.3 records them) so the emails can size the logo for Outlook for Windows. They override the estimator's own; the settings screen shows them read-only under "These come from your company settings." (`companySettingsHref`). A throw is reported and treated as no company for that request. |
 | `admit(tenantId, req)` | public handlers | Asked once per request on BOTH paths, the web address and the website embed key, before any other work. `{ open: false, message }` answers 409 `estimates_closed` with that sentence. |
 | `aiBudgetCeilingCents` | both handlers | The site's ceiling on photo-reading spend per company per day: the budget a reading checks is the lower of the company's own setting and this, applied before any photo is read. The settings screen says "Up to $x.xx a day on this site." Default: no ceiling. |
 | `quoteUrl`, `links.bookVisitUrl` | staff handlers, comms listener | May be async: links are built from the company's web address. |
@@ -1533,6 +1578,15 @@ snapshot and emails, its rows and its quote to 0.9.1's, byte for byte).
   lines (each rule as it was). The quote, the staff detail, the event
   snapshot and its emails are worded from these, never from the rules as
   they are now: editing or clearing the rules never changes an open quote.
+- **The quote's wording goes out with a quote** (0.11.0). A starter's quote
+  wording may name the change rate (`{rate}`); the public wording never can.
+  The event snapshot carries both: `starter` (the quote's) and
+  `publicStarter` (the public's, what the price card showed). The customer's
+  copy of a lead, in its text and its designed card, says `publicStarter`, or
+  no starter sentence when the snapshot has none; the office's new-lead
+  notice, the quote page and every email about a quote that was sent say
+  `starter`. A host that writes its own customer emails from the snapshot
+  should do the same: `estimatorEmailVars` for a customer does it already.
 - **A business with rules is priced as a whole.** The widget's tool (0.12)
   prices every estimate of a business whose config has `estimate` through
   `calculate-estimate`, whatever its `multiItem` says, so the page shows what

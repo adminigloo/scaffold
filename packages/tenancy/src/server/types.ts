@@ -532,6 +532,16 @@ export interface CompanyProfile {
     readonly country: string | null;
   };
   readonly logoUrl: string | null;
+  /**
+   * The logo file's own width and height in pixels (0.9.3), recorded when it
+   * was uploaded: an email writes the size it draws the logo at (comms'
+   * `emailLogoSize`; `company: (id) => tenancy.companyProfile(id)` hands them
+   * to the estimator as they are). Null when there is no logo, or it was
+   * uploaded before 0.9.3 (upload it again to record them). Optional on the
+   * type so a host's own profile object still fits.
+   */
+  readonly logoWidth?: number | null;
+  readonly logoHeight?: number | null;
   readonly brandColor: string | null;
   readonly onBrandColor: "#ffffff" | "#111111" | null;
   /** Where a customer's reply goes: the contact email, else the owner's sign-in address; null only when neither exists. */
