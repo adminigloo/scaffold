@@ -129,10 +129,11 @@ describe("packages, versions and the upgrade notes", () => {
   it("installs both halves at 0.2, and tells a 0.31 project what to do", () => {
     expect(packagesFor(answers())).toEqual(expect.arrayContaining(["@adminigloo/booking", "@adminigloo/booking-widget"]));
     const versions = packageVersions();
-    // The release lines: booking 0.6 (proposeCallTimes, on 0.5's designed emails), booking-widget 0.7 (QuickBook and ?start=, on
+    // The release lines: booking 0.6 (proposeCallTimes, on 0.5's designed emails), booking-widget 0.8 (Manitoba, Alberta and British
+    // Columbia Time, on 0.7's QuickBook and ?start=, on
     // 0.6's send the confirmation again). The lines, not the patches.
     expect(versions["booking"]).toMatch(/^0\.6\.\d+$/);
-    expect(versions["booking-widget"]).toMatch(/^0\.7\.\d+$/);
+    expect(versions["booking-widget"]).toMatch(/^0\.8\.\d+$/);
     expect(upgradeNotesFor(answers(COMPANIES), "0.31.0").join("\n")).toContain("upgrade-0.1-to-0.2.sql");
     // Nothing more about booking for a 0.32 project (a later release's notes, e.g. 0.34's store, aren't this test's).
     expect(upgradeNotesFor(answers(COMPANIES), "0.32.0").filter((note) => /booking|calls/i.test(note))).toEqual([]);

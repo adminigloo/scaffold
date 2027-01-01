@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { recordManualAdSpend, runMetaAdSpendImport } from "../ad-spend.js";
+import { recordManualAdSpend, runLinkedInAdSpendImport, runMetaAdSpendImport } from "../ad-spend.js";
 import { createTestDb, tenant } from "./pglite.js";
 
 /**
@@ -194,6 +194,88 @@ describe("recordManualAdSpend", () => {
         ["google", 2000],
         ["tiktok", 1000],
       ]);
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe("runLinkedInAdSpendImport (0.10.1: names, so spend can join its visits)", () => {
+  const LI_TOKEN = "AQX-linkedin-secret";
+  function analyticsRow(campaignId: string, creativeId: string, cost: string, day = 28) {
+    return {
+      pivotValues: [`urn:li:sponsoredCampaign:${campaignId}`, `urn:li:sponsoredCreative:${creativeId}`],
+      impressions: 900,
+      clicks: 12,
+      costInLocalCurrency: cost,
+      dateRange: { start: { year: 2026, month: 12, day } },
+    };
+  }
+
+  it("reads campaign and creative names by batch get and stores them beside the spend", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const t = tenant();
+      const seen: Array<{ url: string; method: string | undefined }> = [];
+      const fetchFn = (async (url: RequestInfo | URL, init?: RequestInit) => {
+        const href = String(url);
+        seen.push({ url: href, method: (init?.headers as Record<string, string> | undefined)?.["X-RestLi-Method"] });
+        if (href.includes("/rest/adAnalytics")) return jsonResponse({ elements: [analyticsRow("111", "901", "20.00"), analyticsRow("111", "902", "5.50")] });
+        if (href.includes("/adCampaigns?ids=")) return jsonResponse({ results: { "111": { id: 111, name: "Utah Deck - LinkedIn - Sales" } }, errors: {} });
+        if (href.includes("/creatives?ids=")) {
+          return jsonResponse({
+            results: { "urn:li:sponsoredCreative:901": { id: "urn:li:sponsoredCreative:901", name: "Carousel A" }, "urn:li:sponsoredCreative:902": { id: "urn:li:sponsoredCreative:902" } },
+            statuses: {},
+            errors: {},
+          });
+        }
+        return jsonResponse({}, 404);
+      }) as typeof fetch;
+
+      const summary = await runLinkedInAdSpendImport(db, t, { adAccountId: "506289162", accessToken: LI_TOKEN, now: NOW, fetchFn });
+      expect(summary).toMatchObject({ status: "ok", rowsUpserted: 2, spendCents: 2550, nameLookupError: null });
+
+      const creativesCall = seen.find((c) => c.url.includes("/creatives?ids="))!;
+      expect(creativesCall.url).toBe("https://api.linkedin.com/rest/adAccounts/506289162/creatives?ids=List(urn%3Ali%3AsponsoredCreative%3A901,urn%3Ali%3AsponsoredCreative%3A902)");
+      expect(creativesCall.method).toBe("BATCH_GET");
+      expect(seen.find((c) => c.url.includes("/adCampaigns?ids="))!.url).toBe("https://api.linkedin.com/rest/adAccounts/506289162/adCampaigns?ids=List(111)");
+
+      const { analyticsAdSpendDaily } = await import("../schema.js");
+      const rows = (await db.select().from(analyticsAdSpendDaily).where(eq(analyticsAdSpendDaily.tenantId, t))).sort((a, b) => a.entityId.localeCompare(b.entityId));
+      expect(rows.map((r) => [r.entityId, r.campaignName, r.adName])).toEqual([
+        ["901", "Utah Deck - LinkedIn - Sales", "Carousel A"],
+        ["902", "Utah Deck - LinkedIn - Sales", null], // a creative with no name of its own
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("a failed name lookup keeps the spend, keeps names an earlier run stored, says why, and never shows the token", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const t = tenant();
+      const withNames = (async (url: RequestInfo | URL) => {
+        const href = String(url);
+        if (href.includes("/rest/adAnalytics")) return jsonResponse({ elements: [analyticsRow("111", "901", "20.00")] });
+        if (href.includes("/adCampaigns?ids=")) return jsonResponse({ results: { "111": { name: "Utah Deck - LinkedIn - Sales" } } });
+        return jsonResponse({ results: { "urn:li:sponsoredCreative:901": { name: "Carousel A" } } });
+      }) as typeof fetch;
+      await runLinkedInAdSpendImport(db, t, { adAccountId: "506289162", accessToken: LI_TOKEN, now: new Date(NOW.getTime() - 1000), fetchFn: withNames });
+
+      const forbidden = (async (url: RequestInfo | URL) => {
+        const href = String(url);
+        if (href.includes("/rest/adAnalytics")) return jsonResponse({ elements: [analyticsRow("111", "901", "25.00")] });
+        return jsonResponse({ message: `Not enough permissions to access: adCampaigns for ${LI_TOKEN}`, serviceErrorCode: 100, status: 403 }, 403);
+      }) as typeof fetch;
+      const summary = await runLinkedInAdSpendImport(db, t, { adAccountId: "506289162", accessToken: LI_TOKEN, now: NOW, fetchFn: forbidden });
+      expect(summary).toMatchObject({ status: "ok", rowsUpserted: 1, spendCents: 2500 });
+      expect(summary.status === "ok" && summary.nameLookupError).toMatch(/adCampaigns \(403\)/);
+      expect(summary.status === "ok" && summary.nameLookupError).not.toContain(LI_TOKEN);
+
+      const { analyticsAdSpendDaily } = await import("../schema.js");
+      const [row] = await db.select().from(analyticsAdSpendDaily).where(eq(analyticsAdSpendDaily.tenantId, t));
+      expect(row).toMatchObject({ spendCents: 2500, campaignName: "Utah Deck - LinkedIn - Sales", adName: "Carousel A" });
     } finally {
       await close();
     }

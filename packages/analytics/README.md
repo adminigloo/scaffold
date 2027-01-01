@@ -745,7 +745,7 @@ await sendServerConversion(db, {
 // → [{ platform: "meta", status: "sent" }, { platform: "tiktok", status: "skipped", skipReason: "no-secret" }, { platform: "ga4", status: "sent" }, { platform: "linkedin", status: "sent" }]
 ```
 
-Never throws. One outcome per platform: `"sent"`, `"failed"` (may be retried by a later call), or `"skipped"` — final, with one of `SkipReason`'s generalized reasons: `"no-consent"` (the visitor hasn't allowed ad tags — read from the SAME `kit_ads` cookie and Sec-GPC/DNT `./ads` honours, never from the database), `"no-public-id"` (no pixel/tag ID for this platform), `"no-secret"` (its access token or API secret isn't set in `process.env` — correctly, on the hosting provider only, never on this computer), `"internal-or-test"` (you marked it `internalOrTest: true` — staff, a sample, a test order), `"too-old"` (`CONVERSION_MAX_AGE_MS`, 7 days, Meta's own acceptance window), `"no-source-url"` (0.9.3, Meta only — see below), `"ga4-double-count"` (0.9.3, GA4 only — see below).
+Never throws. One outcome per platform: `"sent"`, `"failed"` (may be retried by a later call), or `"skipped"` — final, with one of `SkipReason`'s generalized reasons: `"no-consent"` (the visitor hasn't allowed ad tags — read from the SAME `kit_ads` cookie and Sec-GPC/DNT `./ads` honours, never from the database), `"no-public-id"` (no pixel/tag ID for this platform), `"no-secret"` (its access token or API secret isn't set in `process.env` — correctly, on the hosting provider only, never on this computer), `"internal-or-test"` (you marked it `internalOrTest: true` — staff, a sample, a test order), `"too-old"` (`conversionMaxAgeMs(platform)`: 7 days, Meta's own acceptance window, for Meta/TikTok/GA4; 90 days for LinkedIn, 0.10.1), `"no-identifier"` (0.10.1, LinkedIn only: nothing to match the visitor on — no `li_fat_id`, and email/IP matching off; before 0.10.1 this was a failed send that retried), `"no-source-url"` (0.9.3, Meta only — see below), `"ga4-double-count"` (0.9.3, GA4 only — see below). A platform the app doesn't use at all (no public id AND no secret) is returned as `"skipped"`/`"no-public-id"` but leaves no row (0.10.1), so the admin log isn't one skipped line per platform per conversion.
 
 **Meta needs `sourceUrl` (0.9.3).** Meta's Conversions API rejects a "website" event with no `event_source_url`, so `sendServerConversion` never even tries without one — Meta is skipped with `"no-source-url"` rather than sent a request Meta itself would refuse. Pass the confirmation/landing page's own address (its path is enough; drop the query string if it carries a payment id) — never a `Referer` header, which a caller doesn't control.
 
@@ -835,7 +835,7 @@ import { runLinkedInAdSpendImport } from "@adminigloo/analytics/ad-spend";
 
 const summary = await runLinkedInAdSpendImport(db, tenantId, {
   adAccountId: process.env.LINKEDIN_AD_ACCOUNT_ID,
-  accessToken: process.env.LINKEDIN_MARKETING_ACCESS_TOKEN, // an r_ads_reporting token
+  accessToken: process.env.LINKEDIN_MARKETING_ACCESS_TOKEN, // an r_ads_reporting + r_ads token (r_ads reads campaign/creative names, 0.10.1)
 });
 // → { status: "ok", since, until, rowsUpserted, staleRowsRemoved, spendCents, ... }
 // or, either env var unset: { status: "skipped", reason: "not_configured", missing: [...] }

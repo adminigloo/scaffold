@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   ANALYTICS_PLATFORM_SITE,
   CONVERSION_MAX_AGE_MS,
+  LINKEDIN_CONVERSION_MAX_AGE_MS,
   getAdTagIds,
   getServerConversionStatus,
   saveAdTagIds,
@@ -186,10 +187,34 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
     const internal = await sendServerConversion(db, baseInput(t1, { internalOrTest: true, ids: {}, facts: REFUSED }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
     expect(internal.every((o) => o.status === "skipped" && o.skipReason === "internal-or-test")).toBe(true);
 
+    // Past Meta's 7 days: Meta, TikTok and GA4 are too old; LinkedIn (90 days, 0.10.1) still sends.
     const t2 = tenant();
     const old = new Date(NOW.getTime() - CONVERSION_MAX_AGE_MS - 1000);
     const tooOld = await sendServerConversion(db, baseInput(t2, { occurredAt: old }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
-    expect(tooOld.every((o) => o.status === "skipped" && o.skipReason === "too-old")).toBe(true);
+    expect(tooOld.filter((o) => o.platform !== "linkedin").every((o) => o.status === "skipped" && o.skipReason === "too-old")).toBe(true);
+    expect(tooOld.find((o) => o.platform === "linkedin")).toEqual({ platform: "linkedin", status: "sent" });
+
+    // Past LinkedIn's 90 days: every platform is too old.
+    const t3 = tenant();
+    const ancient = new Date(NOW.getTime() - LINKEDIN_CONVERSION_MAX_AGE_MS - 1000);
+    const allTooOld = await sendServerConversion(db, baseInput(t3, { occurredAt: ancient }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    expect(allTooOld.every((o) => o.status === "skipped" && o.skipReason === "too-old")).toBe(true);
+    await close();
+  });
+
+  it("0.10.1: a platform the app doesn't use at all (no public id AND no secret) leaves no row, though its outcome still says why", async () => {
+    const { db, close } = await createTestDb();
+    const t = tenant();
+    const { linkedin: _unused, ...idsWithoutLinkedIn } = IDS;
+    const outcomes = await sendServerConversion(db, baseInput(t, { ids: idsWithoutLinkedIn }), { now: NOW, config: { ...FULL_CONFIG, linkedinAccessToken: null }, fetchFn: fetchStub() });
+    expect(outcomes.find((o) => o.platform === "linkedin")).toEqual({ platform: "linkedin", status: "skipped", skipReason: "no-public-id" });
+    const rows = await db.select().from((await import("../schema.js")).analyticsAdConversions);
+    expect(rows.map((r) => r.platform).sort()).toEqual(["ga4", "meta", "tiktok"]);
+    // With its token set but no id, it IS recorded: that's a half-configured platform worth seeing.
+    const t2 = tenant();
+    await sendServerConversion(db, baseInput(t2, { ids: idsWithoutLinkedIn }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
+    const rows2 = (await db.select().from((await import("../schema.js")).analyticsAdConversions)).filter((r) => r.tenantId === t2);
+    expect(rows2.find((r) => r.platform === "linkedin")).toMatchObject({ status: "skipped", skipReason: "no-public-id" });
     await close();
   });
 
@@ -218,13 +243,22 @@ describe("sendServerConversion: idempotency, lease and retry", () => {
     await close();
   });
 
-  it("LinkedIn with no user identifier at all (no li_fat_id, hashed email off) is recorded failed, not sent with an empty userIds", async () => {
+  it("0.10.1: LinkedIn with no user identifier at all (no li_fat_id, matching off) is a final skip, never a failed send that retries", async () => {
     const { db, close } = await createTestDb();
     const t = tenant();
     const noIdentifier: AdRequestFacts = { ...ALLOWED, liFatId: null };
-    const outcomes = await sendServerConversion(db, baseInput(t, { facts: noIdentifier, email: null }), { now: NOW, config: FULL_CONFIG, fetchFn: fetchStub() });
-    const linkedin = outcomes.find((o) => o.platform === "linkedin")!;
-    expect(linkedin.status).toBe("failed");
+    let linkedinCalls = 0;
+    const counting: typeof fetch = async (url, init) => {
+      if (String(url).includes("linkedin.com")) linkedinCalls += 1;
+      return fetchStub()(url, init);
+    };
+    const outcomes = await sendServerConversion(db, baseInput(t, { facts: noIdentifier, email: null }), { now: NOW, config: FULL_CONFIG, fetchFn: counting });
+    expect(outcomes.find((o) => o.platform === "linkedin")).toEqual({ platform: "linkedin", status: "skipped", skipReason: "no-identifier" });
+    const rows = await db.select().from((await import("../schema.js")).analyticsAdConversions);
+    expect(rows.find((r) => r.platform === "linkedin")).toMatchObject({ status: "skipped", skipReason: "no-identifier" });
+    // Past the lease, nothing is retried: the skip is final.
+    await sendServerConversion(db, baseInput(t, { facts: noIdentifier, email: null }), { now: new Date(NOW.getTime() + 60_000), config: FULL_CONFIG, fetchFn: counting });
+    expect(linkedinCalls).toBe(0);
     await close();
   });
 

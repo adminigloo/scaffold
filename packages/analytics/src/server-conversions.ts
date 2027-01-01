@@ -52,8 +52,10 @@ import { AD_TAG_FIELDS, adTagFieldErrors, NO_AD_TAG_IDS, toAdPrivacySettings, to
  * "no-secret" (the platform's access token or API secret isn't set — most
  * often because it's only in the hosting provider's env, correctly never on
  * this machine), "internal-or-test" (the caller marked this conversion as
- * staff, a sample or a test order), "too-old" (`CONVERSION_MAX_AGE_MS`,
- * matching Meta's own 7-day acceptance window), "no-source-url" (0.9.3:
+ * staff, a sample or a test order), "too-old" (`conversionMaxAgeMs`: 7 days,
+ * Meta's own acceptance window, for Meta/TikTok/GA4; 90 days for LinkedIn,
+ * 0.10.1), "no-identifier" (0.10.1: LinkedIn only, nothing to match the
+ * visitor on — no li_fat_id, and email/IP matching off), "no-source-url" (0.9.3:
  * Meta only, no `sourceUrl` given — Meta requires `event_source_url` for a
  * "website" event and would reject one with none), "ga4-double-count"
  * (0.9.3: GA4 only, a "sign_up"/"lead" with no `webhookOnly` — GA4 dedupes a
@@ -96,7 +98,7 @@ import { AD_TAG_FIELDS, adTagFieldErrors, NO_AD_TAG_IDS, toAdPrivacySettings, to
 export type ServerConversionPlatform = "meta" | "tiktok" | "ga4" | "linkedin";
 export const SERVER_CONVERSION_PLATFORMS: readonly ServerConversionPlatform[] = ["meta", "tiktok", "ga4", "linkedin"];
 
-export type SkipReason = "no-consent" | "no-public-id" | "no-secret" | "internal-or-test" | "too-old" | "no-source-url" | "ga4-double-count";
+export type SkipReason = "no-consent" | "no-public-id" | "no-secret" | "internal-or-test" | "too-old" | "no-source-url" | "ga4-double-count" | "no-identifier";
 
 export type AdConsent = "allowed" | "refused" | "pending";
 
@@ -259,15 +261,21 @@ export const SEND_LEASE_MS = 30 * 1000;
 export const FETCH_TIMEOUT_MS = 5 * 1000;
 /**
  * Meta accepts `event_time` up to 7 days old; past that it is rejected, so
- * it is never even attempted. Applied the SAME for every platform, though
- * LinkedIn's own documented window is longer (90 days,
- * `conversionHappenedAt must be... within the past 90 days` per its
- * Conversions API error table) — a late/retried LinkedIn send between day 8
- * and day 90 is skipped here as "too-old" even though LinkedIn would accept
- * it. Conservative, not a correctness bug: not worth a per-platform
- * max-age until that gap actually costs a real conversion.
+ * it is never even attempted. The window for Meta, TikTok and GA4.
  */
 export const CONVERSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * LinkedIn's own window (0.10.1): `conversionHappenedAt` must be within the
+ * past 90 days (its Conversions API error table), so a late LinkedIn send
+ * between day 8 and day 90 still goes out instead of being skipped as
+ * "too-old" under Meta's 7.
+ */
+export const LINKEDIN_CONVERSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** How old a conversion each platform still accepts. */
+export function conversionMaxAgeMs(platform: ServerConversionPlatform): number {
+  return platform === "linkedin" ? LINKEDIN_CONVERSION_MAX_AGE_MS : CONVERSION_MAX_AGE_MS;
+}
 /** The error a row holds while its send is under way, same trick as TrailDek's SENDING_NOTE. */
 export const SENDING_NOTE = "Sending (not finished yet)";
 
@@ -557,11 +565,11 @@ function extraSkipReason(platform: ServerConversionPlatform, input: Pick<ServerC
   return null;
 }
 
-/** The gate that applies before any platform is even considered. */
-export function conversionGateReason(input: { internalOrTest?: boolean; occurredAt?: Date; now: Date }): SkipReason | null {
+/** The gate that applies before a platform's own checks. `maxAgeMs` defaults to `CONVERSION_MAX_AGE_MS`; `sendServerConversion` passes each platform's own (`conversionMaxAgeMs`). */
+export function conversionGateReason(input: { internalOrTest?: boolean; occurredAt?: Date; now: Date; maxAgeMs?: number }): SkipReason | null {
   if (input.internalOrTest) return "internal-or-test";
   const occurredAt = input.occurredAt ?? input.now;
-  if (input.now.getTime() - occurredAt.getTime() > CONVERSION_MAX_AGE_MS) return "too-old";
+  if (input.now.getTime() - occurredAt.getTime() > (input.maxAgeMs ?? CONVERSION_MAX_AGE_MS)) return "too-old";
   return null;
 }
 
@@ -945,7 +953,6 @@ export async function sendServerConversion(db: AnalyticsDb, input: ServerConvers
   const config = deps.config ?? serverConversionConfig();
   const fetchFn = deps.fetchFn ?? fetch;
   try {
-    const gateReason = conversionGateReason({ internalOrTest: input.internalOrTest, occurredAt: input.occurredAt, now });
     const consentAllowed = input.facts.consent === "allowed";
     return await Promise.all(
       SERVER_CONVERSION_PLATFORMS.map(async (platform): Promise<ServerConversionOutcome> => {
@@ -956,8 +963,19 @@ export async function sendServerConversion(db: AnalyticsDb, input: ServerConvers
           // every other platform has one id for every kind.
           const publicId = platform === "linkedin" ? (input.ids.linkedin?.[input.kind] ?? null) : (input.ids[platform] ?? null);
           const secret = secretFor(platform, config);
-          const reason = gateReason ?? (consentAllowed ? extraSkipReason(platform, input) : null) ?? platformSkipReason({ consentAllowed, publicId, secret });
+          const gateReason = conversionGateReason({ internalOrTest: input.internalOrTest, occurredAt: input.occurredAt, now, maxAgeMs: conversionMaxAgeMs(platform) });
+          const reason =
+            gateReason ??
+            (consentAllowed ? extraSkipReason(platform, input) : null) ??
+            platformSkipReason({ consentAllowed, publicId, secret }) ??
+            // LinkedIn rejects a conversion with no user identifier at all (0.10.1):
+            // that's a final skip with its own reason, never a failed send to retry.
+            (platform === "linkedin" && buildLinkedInPayload(input, publicId as string, { now }) === null ? "no-identifier" : null);
           if (reason) {
+            // A platform this app doesn't use at all (no public id AND no secret)
+            // leaves no row (0.10.1): one conversion shouldn't log a "skipped"
+            // line for every platform the kit knows about. The outcome still says why.
+            if (reason === "no-public-id" && !secret) return { platform, status: "skipped", skipReason: reason };
             await recordSkip(db, tables, { tenantId: input.tenantId, conversionKey: input.conversionKey, platform, eventName, eventId: input.eventId, kind: input.kind, reason });
             return { platform, status: "skipped", skipReason: reason };
           }
