@@ -289,7 +289,11 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // profile, which checks and asks exactly as 0.3.0 did without them; pinned
   // so a new project can set them without a bump.
   provider: "0.1.1",
-  "site-assistant": "0.4.0",
+  // 0.4.1: the visitor's own "N grand" said back in a refusal stays, the
+  // starting prices after a colon start, and "starting price sheet" isn't a
+  // starting price; all three read only with published figures, which the
+  // emitted profile doesn't set. Not in 0.4.0.
+  "site-assistant": "0.4.1",
   // 0.6.0 for the onEvent producer hook (optional, so the emitted route
   // needs no change); 0.5.0 was the column editor and unread marks. The emitted router imports
   // `createStatus`, `deleteStatus`, `markTicketRead` and friends; none exist

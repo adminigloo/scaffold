@@ -125,7 +125,11 @@ export interface SitePhrases {
 export interface SiteWords {
   /** The site's name as the prompt writes it (the business's name, capitalized). */
   readonly displayName: string;
-  /** Never in a reply, beyond the model and vendor names every site bans: package names, other projects, the people behind the site. */
+  /**
+   * Never in a reply, beyond the model and vendor names every site bans: package names, other projects, the people behind the site.
+   * Known issue: naming another AI product as a search engine ("an assistant like ChatGPT") still drops the sentence and adds the
+   * self line, as a model name always has.
+   */
   readonly forbidden: readonly string[];
   /** Names an answer may start with right after an acknowledgement opener comes off ("Fair, <a build> runs…"). */
   readonly namesAfterOpener: readonly string[];
@@ -247,15 +251,21 @@ export interface SiteProfile<Pre = unknown> {
      *     around there", "two or three times that", "rarely cost more") as `price`; the price line comes in its
      *     place. A "whether", an "if" or a denial before the tie in its own part keeps it;
      *   - a figure said where the site's own price starts now ("start(s) at", "starting at", "from" or "at least"
-     *     after a price's verb, "and up"), with one of its own `of` words nearest it and no other figure's words among
-     *     those it starts the price of, reads as no figure to every rule after it (the site's verdict rules included:
-     *     they see "¤" in its place), so the sentence stays unless something else in it drops it;
+     *     after a price's verb, "and up", and (0.4.1) after "the starting ones:" or "starting prices:"), with one of
+     *     its own `of` words nearest it and no other figure's words among those it starts the price of, reads as no
+     *     figure to every rule after it (the site's verdict rules included: they see "¤" in its place), so the
+     *     sentence stays unless something else in it drops it;
      *   - every other figure still drops the sentence: a look-alike ("$2,500.00", "$2.5k", "$2,499", "about $2,500",
      *     "$2,500 per page", "$2,500 at most", "$2,500, all-in", "$2,500 plus tax"), a range ("$2,500 to $4,000"), a
      *     flat price ("a repipe is $2,500"), a start that was, will be or isn't ("used to start at", "will start at",
      *     "no longer start at"), money saved or earned ("saves you at least $2,500"), someone else's price or one job's
      *     ("competitors' repipes", "a recent client's build", words.rivals), another figure beside it, and, with
-     *     figures published, "5 grand" and a figure without its sign where a price starts ("start at 2,500");
+     *     figures published, "5 grand" and a figure without its sign where a price starts ("start at 2,500"); the
+     *     visitor's own "N grand" said back stays (0.4.1): after a refusal to say or know or a "whether" in its own
+     *     part, as a refusal's tail ("under three grand or otherwise"), or as one side of a gap ("the difference
+     *     between four grand and what the shop builds") with no price, fit, estimate or guess word in its clause; never past a
+     *     carve-out ("more than that", "other than", "apart from"), as where a price lands ("lower than three
+     *     grand") or as what the visitor would pay ("pay three grand for it");
      *   - a kept sentence that says one of them where its price starts covers the price line, which then isn't added.
      * Absent or empty, the check is 0.3's, byte for byte.
      */
@@ -265,7 +275,8 @@ export interface SiteProfile<Pre = unknown> {
      * by the tie and promise guard beside the generic "the starting price" and "the starter price". Read only when
      * publishedFigures holds a figure. Use a name only a price is called: every sentence holding one is read by the
      * guard, so a common phrase over-drops ("the minimum" would take "At the minimum, you'd pay for your own domain."
-     * out as `figure_tied`).
+     * out as `figure_tied`). A name, this one or the generic, followed by "sheet", "list", "table", "page", "file", "tab"
+     * or "column" isn't read (0.4.1): "your starting price sheet" holds prices, it isn't one.
      */
     readonly startingPriceNames?: readonly string[];
     /**
