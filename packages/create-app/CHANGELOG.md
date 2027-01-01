@@ -1,5 +1,12 @@
 # create-adminigloo-app
 
+## 0.55.1
+
+### Patch Changes
+
+- bc7b410: Pins `@adminigloo/booking-widget` 0.8.0, whose `timeZones="north-america"` names Manitoba, Alberta and British Columbia Time. Those provinces keep one clock all year from November 2026.
+- 38e78a4: Pins scheduling 0.7.5, invoicing 0.8.1 and comms-widget 0.2.3, the releases whose comms peer moved to `^0.7.0` beside comms 0.7. Pins analytics 0.10.1.
+
 ## 0.55.0
 
 ### Minor Changes
