@@ -19,6 +19,12 @@
  * thank-you with the next step when they accept; a note when it expires; and
  * an office notice when a customer accepts or declines, or a quote lapses.
  *
+ * THE QUOTE'S TERMS GO OUT WITH A QUOTE (0.11.0). The customer's copy of a
+ * lead is unreviewed: it says the starter in the public words the price card
+ * showed (`publicStarter`), never the quote's wording and the change rate it
+ * names. The office's notice, and every email about a quote that was sent,
+ * keep the quote's wording (`starter`) as before.
+ *
  * THE COMMS TENANT IS THE ESTIMATOR TENANT: templates, sends and the queue all
  * use `event.tenantId`.
  *
@@ -51,16 +57,19 @@ import {
   // through it when `officeRecipients` is given (10.2, review BO-02).
   deliverNow,
   enqueueMessage,
+  renderTemplate,
   sendNow,
   type BeforeSendResult,
   type CommsSenders,
+  type EmailHtmlRenderer,
   type ScheduledRow,
 } from "@adminigloo/comms";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { estimatorOfficeNotice } from "./alerts.js";
+import { estimatorEmailHtml, isQuoteEmail, type EstimateLeadWords, type EstimatorOwnerWords, type EstimatorStaffNoticeKind } from "./email-html.js";
 import { getEstimateDetail, getEstimateRow, staffDetailOf, type EstimateStaffDetail } from "./estimates.js";
 import { loadSnapshots, type EstimatorEvent, type EstimatorEventListener } from "./events.js";
-import { insertQuoteToken, issueQuoteToken } from "./quotes.js";
+import { insertQuoteToken, issueQuoteToken, peekQuote } from "./quotes.js";
 import { resolveEstimatorSettings, type EstimatorCompany } from "./company.js";
 import { formatMoney, type EstimatorSettings } from "./settings.js";
 import { pct } from "./build.js";
@@ -68,9 +77,11 @@ import { assumptionForEmail } from "./recipes.js";
 import { forEmail, greetingName } from "./text.js";
 import type { EstimatorDb } from "./types.js";
 import { firstTermWords } from "./estimate-rules.js";
-import type { EstimateRecurringWire, EstimateSnapshot } from "./wire.js";
+import type { EstimateRecurringWire, EstimateSnapshot, PublicQuote } from "./wire.js";
 
 export type { EstimateStaffDetail } from "./estimates.js";
+export { estimatorEmailHtml, isQuoteEmail, quoteFromSnapshot } from "./email-html.js";
+export type { EstimateLeadWords, EstimatorEmailHtmlInput, EstimatorOwnerWords, EstimatorStaffNoticeKind } from "./email-html.js";
 
 /**
  * What an office email is the copy of (Tenancy 2b-1, contract 3.4): handed to
@@ -345,6 +356,19 @@ export function estimatorEmailVars(
   settings: EstimatorSettings,
   options: EstimatorEmailVarsOptions,
 ): Record<string, string> {
+  return estimatorEmailParts(event, settings, options).vars;
+}
+
+/**
+ * `estimatorEmailVars`, plus what the designed HTML part shows that a
+ * variable can't carry (0.11): a lead's lines, its range and the notes under
+ * it, worded exactly as the text email words them. Pure.
+ */
+export function estimatorEmailParts(
+  event: EstimatorEvent,
+  settings: EstimatorSettings,
+  options: EstimatorEmailVarsOptions,
+): { vars: Record<string, string>; lead: EstimateLeadWords } {
   const locale = options.locale ?? settings.locale;
   const money = { currency: event.data.estimate.currency || settings.currency, locale };
   const audience = options.audience === "staff" ? "staff" : "customer";
@@ -379,6 +403,12 @@ export function estimatorEmailVars(
   // A monthly line that waits for a price (`pending`: nothing priced here
   // yet) names no amount: on an estimate priced on the call, the upkeep
   // "follows the price agreed on the call"; otherwise it isn't said.
+  // 0.11.0: the starter in the QUOTE's words names the change rate, which is
+  // for the office and for a quote a customer was sent (decision 6). A
+  // customer's email about an estimate no quote has gone out for (the lead's
+  // copy, unreviewed) says the starter in the public words the price card
+  // showed them, or nothing when the snapshot has none.
+  const starterSentence = staff || estimate.sentAt !== null ? estimate.starter : estimate.publicStarter;
   const termSentences = [
     ...(estimate.recurring ?? []).flatMap((line) =>
       estimate.onCall === "all" || line.pending === true
@@ -387,28 +417,29 @@ export function estimatorEmailVars(
           : []
         : [recurringSentence(line, estimate.warrantyDays ?? null, whole, estimate.onCall === "part")],
     ),
-    ...(estimate.starter ? [estimate.starter] : []),
+    ...(starterSentence ? [starterSentence] : []),
   ];
   const estimateLine = termSentences.length > 0 ? [baseEstimateLine, ...termSentences].join(" ") : baseEstimateLine;
   const totalText = taxed ? `${exact(estimate.total)}, including ${exact(estimate.taxAmount)} sales tax` : exact(estimate.total);
 
-  const lineSummary = estimate.lines
-    // 0.10: the minimum is in the range itself, not a line of work.
-    .filter((line) => line.kind !== "minimum")
+  // 0.10: the minimum is in the range itself, not a line of work.
+  const workLines = estimate.lines.filter((line) => line.kind !== "minimum");
+  const lineAmount = (line: (typeof workLines)[number]): string =>
+    line.included
+      ? "no charge"
+      : line.onCall
+        ? "priced on the call"
+        : line.total === 0 && line.lowTotal === 0 && line.highTotal === 0
+          ? "priced after a look"
+          : line.lowTotal === line.highTotal
+            ? whole(line.total)
+            : `${whole(line.lowTotal)} – ${whole(line.highTotal)}`;
+  const lineSummary = workLines
     .map((line) => {
       let text = `• ${typed(line.description)}`;
       if (line.inputsSummary) text += `: ${line.inputsSummary}`;
       if (line.options.length > 0) text += ` (${line.options.join(", ")})`;
-      const amount = line.included
-        ? "no charge"
-        : line.onCall
-          ? "priced on the call"
-          : line.total === 0 && line.lowTotal === 0 && line.highTotal === 0
-            ? "priced after a look"
-            : line.lowTotal === line.highTotal
-              ? whole(line.total)
-              : `${whole(line.lowTotal)} – ${whole(line.highTotal)}`;
-      return `${text}, ${amount}`;
+      return `${text}, ${lineAmount(line)}`;
     })
     .join("\n");
   const assumptions: string[] = [];
@@ -448,7 +479,30 @@ export function estimatorEmailVars(
           : `Quote ${estimate.number} for ${who} has changed.`;
   const note = event.data.note?.trim();
 
-  return {
+  // The designed email's lead card (0.11): the same lines, amounts and
+  // sentences as `lineSummary` and `estimateLine`, split into a card's parts.
+  const onCallVerb = onCallNames.length === 1 ? "is" : "are";
+  const lead: EstimateLeadWords = {
+    lines: workLines.map((line) => ({
+      name: typed(line.description),
+      details: [...(line.inputsSummary ? [typed(line.inputsSummary)] : []), ...line.options.map(typed)],
+      amount: lineAmount(line).replace(/^./, (first) => first.toUpperCase()),
+    })),
+    range: estimate.onCall === "all" ? "Priced on the call" : rangeText,
+    rangeNote:
+      estimate.onCall === "all"
+        ? onCallList
+          ? `${onCallList} ${onCallVerb} priced on the call.`
+          : null
+        : estimate.onCall === "part"
+          ? `For the parts priced here${taxed ? `, plus ${pct(estimate.taxRateBp)} sales tax` : ""}; ${onCallList} ${onCallVerb} extra, priced on the call.`
+          : taxed
+            ? `Plus ${pct(estimate.taxRateBp)} sales tax.`
+            : null,
+    notes: [...termSentences, ...(assumptions.length > 0 ? [assumptions.join(" ")] : [])],
+  };
+
+  const vars: Record<string, string> = {
     firstName: greetingName(estimate.customerName),
     customerName: customerName || unknown,
     customerEmail: estimate.customerEmail?.trim() || unknown,
@@ -485,6 +539,78 @@ export function estimatorEmailVars(
     headline,
     responseNoteLine: note ? `Their note: "${typed(note)}"` : "",
   };
+  return { vars, lead };
+}
+
+/** A template body as compared: LF line ends, no trailing spaces, no blank edges. */
+function comparableBody(body: string): string {
+  return body
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .trim();
+}
+
+const DEFAULT_BODIES: ReadonlyMap<string, string> = new Map(ESTIMATOR_EMAIL_TEMPLATES.map((template) => [template.key, comparableBody(template.body)]));
+
+/** A template line that carries a raw link: where the designed email's button goes. */
+const LINK_PLACEHOLDER = /\{\{\s*(?:quoteLine|quoteUrl|adminLine)\s*\}\}/;
+/** The same, counting the accepted email's next step when it carries the booking link. */
+const LINK_OR_BOOKING_PLACEHOLDER = /\{\{\s*(?:quoteLine|quoteUrl|adminLine|nextStepLine)\s*\}\}/;
+
+/**
+ * The owner's own words for the designed email (0.11), or null when the
+ * template is still the default this package inserted (`ensureTemplates`).
+ * An owner who edited an estimate email in Messages sees their words in the
+ * HTML part too: the template rendered with the lines that carry a raw link
+ * taken out (`quoteLine`, `adminLine`, `quoteUrl`, and the next step when it
+ * is the booking link), because the designed email's button carries the
+ * link. Split at the first of those lines: the words before it open the
+ * email, the words after it (a sign-off) close it, under the quote and the
+ * button. A template with no link line opens with all of it. Pure.
+ */
+export function estimatorOwnerWords(
+  key: EstimatorTemplateKey,
+  templateBody: string,
+  vars: Readonly<Record<string, string>>,
+  links: { readonly book: string | null },
+): EstimatorOwnerWords | null {
+  if (DEFAULT_BODIES.get(key) === comparableBody(templateBody)) return null;
+  const linkFree: Record<string, string> = {
+    ...vars,
+    quoteUrl: "",
+    quoteLine: "",
+    adminLine: "",
+    // The booking link is the button ("Pick a time for the work").
+    nextStepLine: links.book ? "" : (vars.nextStepLine ?? ""),
+  };
+  const body = templateBody.replace(/\r\n?/g, "\n");
+  const at = body.search(links.book ? LINK_OR_BOOKING_PLACEHOLDER : LINK_PLACEHOLDER);
+  const words = (part: string) =>
+    renderTemplate(part, linkFree)
+      .replace(/[ \t]+$/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  return at < 0 ? { opening: words(body), closing: "" } : { opening: words(body.slice(0, at)), closing: words(body.slice(at)) };
+}
+
+/**
+ * The variables a send's subject and text were finally rendered with (comms
+ * 0.7's `EmailHtmlContext.vars`), over the ones this listener built: a queued
+ * follow-up's are merged by comms, and a host may map them in its own
+ * `beforeSend` wrapper (a dealer's "Q-" numbers). The HTML part reads these,
+ * so it says what the text says. Numbers become text; null and undefined, "".
+ */
+function varsAsSent(built: Readonly<Record<string, string>>, sent: Readonly<Record<string, unknown>> | undefined): Record<string, string> {
+  const out: Record<string, string> = { ...built };
+  if (!sent || typeof sent !== "object") return out;
+  for (const [key, value] of Object.entries(sent)) {
+    if (typeof value === "string") out[key] = value;
+    else if (typeof value === "number" && Number.isFinite(value)) out[key] = String(value);
+    else if (value === null || value === undefined) out[key] = "";
+  }
+  return out;
 }
 
 /**
@@ -784,17 +910,72 @@ export function createEstimatorCommsListener(options: EstimatorCommsOptions): Es
     return hostStaffEmails(event);
   };
 
+  /**
+   * The customer's quote as its page shows it, for the designed email (0.11).
+   * A failure is reported (step "quote-view") and the email's HTML falls back
+   * to the event's snapshot of the quote.
+   */
+  const quoteViewFor = async (tenantId: string, estimateId: string, settings: EstimatorSettings, context: { estimateId: string; eventId?: string }) => {
+    try {
+      return await peekQuote(db, tenantId, estimateId, clock(), settings);
+    } catch (error) {
+      report(error, { ...context, step: "quote-view" });
+      return null;
+    }
+  };
+
+  /**
+   * The designed HTML part (0.11), as the renderer comms calls once the
+   * template is rendered (`SendInput.html`). A throw is reported (step
+   * "html:<template>") and comms sends the text as escaped paragraphs.
+   */
+  const htmlFor = (
+    templateKey: EstimatorTemplateKey,
+    estimate: EstimateSnapshot,
+    settings: EstimatorSettings,
+    parts: { vars: Record<string, string>; lead: EstimateLeadWords },
+    extra: {
+      quote: PublicQuote | null;
+      links: { quote: string | null; admin: string | null; book: string | null };
+      notice: EstimatorStaffNoticeKind | null;
+      responseNote: string | null;
+    },
+    context: { estimateId: string; eventId?: string },
+  ): EmailHtmlRenderer => (sent) => {
+    try {
+      // The variables as the text went (a host's mapped number included), not this listener's copy.
+      const vars = varsAsSent(parts.vars, sent.vars);
+      return estimatorEmailHtml({
+        key: templateKey,
+        subject: sent.subject,
+        settings,
+        locale: options.locale ?? settings.locale,
+        vars,
+        estimate,
+        quote: extra.quote,
+        lead: parts.lead,
+        links: extra.links,
+        notice: extra.notice,
+        responseNote: extra.responseNote,
+        ownerWords: estimatorOwnerWords(templateKey, sent.template.body, vars, extra.links),
+      });
+    } catch (error) {
+      report(error, { ...context, step: `html:${templateKey}` });
+      return null;
+    }
+  };
+
   async function sendCustomer(event: EstimatorEvent, settings: EstimatorSettings, templateKey: EstimatorTemplateKey, withLink: boolean) {
     const estimate = event.data.estimate;
     if (!event.data.notify || !estimate.customerEmail) return;
     await step(`send:${templateKey}`, estimate.id, event.id, async () => {
       let token: string | null = null;
       if (withLink) token = await issueQuoteToken(db, event.tenantId, estimate.id);
-      const vars = estimatorEmailVars(event, settings, {
-        quoteUrl: token ? await quoteLinkFor(token, event.tenantId, estimate.id, event.id) : null,
-        bookUrl: await bookUrlFor(estimate, event.tenantId, event.id),
-        locale: options.locale,
-      });
+      const quoteUrl = token ? await quoteLinkFor(token, event.tenantId, estimate.id, event.id) : null;
+      const bookUrl = await bookUrlFor(estimate, event.tenantId, event.id);
+      const parts = estimatorEmailParts(event, settings, { quoteUrl, bookUrl, locale: options.locale });
+      const context = { estimateId: estimate.id, eventId: event.id };
+      const quote = isQuoteEmail(templateKey) ? await quoteViewFor(event.tenantId, estimate.id, settings, context) : null;
       const message = await bounded(
         sendNow(
           db,
@@ -802,8 +983,16 @@ export function createEstimatorCommsListener(options: EstimatorCommsOptions): Es
             tenantId: event.tenantId,
             to: estimate.customerEmail as string,
             templateKey,
-            vars,
+            vars: parts.vars,
             idempotencyKey: `estimate:${estimate.id}:${event.id}:customer`,
+            html: htmlFor(
+              templateKey,
+              estimate,
+              settings,
+              parts,
+              { quote, links: { quote: quoteUrl, admin: null, book: bookUrl }, notice: null, responseNote: null },
+              context,
+            ),
           },
           options.senders,
         ),
@@ -853,18 +1042,30 @@ export function createEstimatorCommsListener(options: EstimatorCommsOptions): Es
       recipients = await staffRecipients(event, settings);
     }
     if (recipients.length === 0) return;
-    const vars = estimatorEmailVars(event, settings, {
+    const adminUrl = await adminUrlFor(event);
+    const parts = estimatorEmailParts(event, settings, {
       quoteUrl: null,
-      adminUrl: await adminUrlFor(event),
+      adminUrl,
       locale: options.locale,
       audience: "staff",
       staffDetail: await staffDetail(event),
     });
+    const vars = parts.vars;
+    const quote = isQuoteEmail(templateKey) ? await quoteViewFor(event.tenantId, event.estimateId, settings, context) : null;
+    const html = htmlFor(
+      templateKey,
+      event.data.estimate,
+      settings,
+      parts,
+      { quote, links: { quote: null, admin: adminUrl ?? null, book: null }, notice: staffNoticeKind(event), responseNote: event.data.note ?? null },
+      context,
+    );
     const input = (to: string, index: number) => ({
       tenantId: event.tenantId,
       to,
       templateKey,
       vars,
+      html,
       idempotencyKey: `estimate:${event.estimateId}:${event.id}:staff:${index}`,
       // Reply on a lead notice reaches the CUSTOMER, not the office's own
       // address (review T2A-BO-12). No address: the business's.
@@ -1028,7 +1229,8 @@ export function createEstimatorCommsListener(options: EstimatorCommsOptions): Es
     if (!snapshot) return { skip: true, reason: "the estimate no longer exists" };
     const token = await insertQuoteToken(db, row.tenantId, estimate.id, estimate.quoteSequence);
     minted.push({ tenantId: row.tenantId, scheduledId: row.id, token });
-    const vars = estimatorEmailVars(
+    const quoteUrl = await quoteLinkFor(token, row.tenantId, estimate.id);
+    const parts = estimatorEmailParts(
       {
         id: row.id,
         type: "quote.sent",
@@ -1039,9 +1241,19 @@ export function createEstimatorCommsListener(options: EstimatorCommsOptions): Es
         data: { estimate: snapshot, notify: true },
       },
       settings,
-      { quoteUrl: await quoteLinkFor(token, row.tenantId, estimate.id), locale: options.locale },
+      { quoteUrl, locale: options.locale },
     );
-    return { to: estimate.customerEmail, vars };
+    const context = { estimateId: estimate.id };
+    const quote = await quoteViewFor(row.tenantId, estimate.id, settings, context);
+    const html = htmlFor(
+      "quote_follow_up",
+      snapshot,
+      settings,
+      parts,
+      { quote, links: { quote: quoteUrl, admin: null, book: null }, notice: null, responseNote: null },
+      context,
+    );
+    return { to: estimate.customerEmail, vars: parts.vars, html };
   }
 
   /**

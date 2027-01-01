@@ -12,9 +12,9 @@ The visitor is identified by a signed httpOnly cookie, never a sign-in. Every re
 
 | You import | You get |
 | --- | --- |
-| `@adminigloo/site-assistant/check` | `createSiteCheck(profile)`: the honesty check bound to one site. Returns `checkAgentReply(input, ctx)`, `wantsCallTimes`, `covers`, `plainer`, `LINE_PRIORITY`, `COVERED`, `capabilities` and the rebuilt `patterns`. Also `sentencesOf`, `numbersIn`, `linksIn`, `asksTwoThings`, `CALL_TIMES_MARKER`, and the types: `SiteProfile`, `HonestyCode`, `HonestyContext`, `HonestyInput`, `HonestyResult`, `AgentLink`. Pure: no clock, no I/O. |
+| `@adminigloo/site-assistant/check` | `createSiteCheck(profile)`: the honesty check bound to one site. Returns `checkAgentReply(input, ctx)`, `wantsCallTimes`, `covers`, `plainer`, `LINE_PRIORITY`, `COVERED`, `capabilities` and the rebuilt `patterns`. Also `sentencesOf`, `numbersIn`, `linksIn`, `asksTwoThings`, `CALL_TIMES_MARKER`, and the types: `SiteProfile`, `PublishedFigure` (0.4), `HonestyCode`, `HonestyContext`, `HonestyInput`, `HonestyResult`, `AgentLink`. Pure: no clock, no I/O. |
 | `./capabilities` | `createCapabilities(profile)`: the one list of what the assistant can and never does (`list`, `byId`, `capabilityPrompt`, `askedFor`), `defaultCapabilities(words)`, `extend(list, additions)`, `claim(verbs, about)`. The prompt's can/never text, the check's claim rules and the "asked for" reading all come off this list. |
-| `./knowledge` | `createSiteKnowledge(profile)`: `agentPages`, `agentSystemPrompt(pages?)`, `agentHonestyContext(pages?)`, `agentRules`, `siteLinesFor`, `withTurnNotes`, `buildRequest(messages, { model, system?, pages? })`. Also the standalone `buildRequest`, `modelOptionsFor`, `MAX_OUTPUT_TOKENS` (400), `STYLE_NOTE`, and the `SitePage` type (`{ path, title, summary, body?, lastModified?, section? }`). |
+| `./knowledge` | `createSiteKnowledge(profile)`: `agentPages`, `agentSystemPrompt(pages?)`, `agentHonestyContext(pages?)`, `agentRules`, `siteLinesFor`, `withTurnNotes` (the site's own `prompt.turnNotes` last, 0.4), `buildRequest(messages, { model, system?, pages? })`. Also the standalone `buildRequest`, `modelOptionsFor`, `MAX_OUTPUT_TOKENS` (400), `STYLE_NOTE`, and the `SitePage` type (`{ path, title, summary, body?, lastModified?, section? }`). |
 | `./language` | `guessLanguage(text)`, `writtenIn(text)` (`"en" \| "es" \| "fr"`) and `AGENT_LANGUAGE_NOTE`, the one line said in the visitor's language. |
 | `./visitor` | The signed cookie and the signed replies: `deriveKey(secret, purpose)`, `visitorKey`, `newVisitorId`, `signVisitor`, `readVisitor`, `cookieFrom`, `visitorCookie`, `newChatId`, `isChatId`, `signReply`, `replySigned`, `MIN_SECRET_LENGTH` (32). **The key is required**: no secret, or one shorter than 32 characters, is no key, and the route answers 503 on every host. |
 | `./server` | `createSiteAssistantRoute(config)`: the POST handler, with every app-specific thing injected (below). Also `DEFAULT_LIMITS`, `defaultRefusals`, `isCrossSiteRequest`, `rateLimitHeaders`, `toProviderRequest`. |
@@ -116,6 +116,56 @@ export const PROFILE: SiteProfile<null> = {
 ```
 
 Every line in `lines.texts` must pass the check unchanged and cover its own topic: run `fixedLineFailures` from `./test` on yours before the chat goes live.
+
+## Published starting prices (0.4)
+
+The check drops every figure a model writes, so a site that prints where its prices start can't let its chat say them: the sentence goes, and the vetted price line either says the figure beside a leftover or the answer says none. `check.publishedFigures` lists the figures the chat may say, and the check lets exactly those stand, only where their price starts, never tied to the visitor's own job and never promised. With made-up figures, for a plumbing shop:
+
+```ts
+check: {
+  // ...the rest of the check hooks
+  publishedFigures: [
+    { figure: "$2,500", of: ["repipes?", "starters?"] }, // "Repipes start at $2,500 for a starter"
+    { figure: "$150 a month", of: ["upkeep"] },          // "upkeep from $150 a month"
+  ],
+  startingPriceNames: ["the upkeep floor"], // optional: your own names for a starting price, beside "the starting price" (see the warning below)
+},
+lines: {
+  texts: {
+    // The price line may now say them too: it still passes the check unchanged (fixedLineFailures holds it).
+    price: "Repipes start at $2,500 for a starter, plus upkeep from $150 a month; the shop agrees the fixed price for yours on a first call at /book.",
+    // ...
+  },
+},
+```
+
+`figure` is the amount exactly as your pages write it, with what it's paid per when it is ("a month", "a year", "a week", "an hour"); the per part is also read as "/month", "/mo", "per month", "each month" and "monthly". `of` is what it's the starting price of, as regex sources. List only what your own pages print: the check doesn't look the figure up.
+
+What the check then does, in the verdict, after the contact rules and before the price, link, time and number rules:
+
+- **Kept**: one of the figures said where the site's own price starts, now: "start(s) at", "starting at", "begins at", "the starting price for a repipe is", "and up", "to start", and "from", "at least" or "a minimum of" after a price's own verb, a colon or one of the figure's words ("Upkeep runs from", "Upkeep: from", "upkeep from", "costs at least"). One of its own `of` words must be the nearest such word to it, with no other figure's words among those it starts the price of. "Repipes start at $2,500 for a starter.", "Upkeep runs from $150/month.", "Repipes start at $2,500 and upkeep at $150 a month.", "Upkeep from $150 a month covers hosting, updates and fixes." The figure then reads as no figure (`¤`) to every rule after the guard, your own verdict rules included, so the sentence stays unless something else in it drops it.
+- **Dropped as `figure_tied`** (and the price line comes): a figure, "the starting price" or "the starter price" (or one of `startingPriceNames`) tied to the visitor's own job. In its own clause: "would cost you", "you'd pay", "you're looking at", "you'd want", "yours would be", "comes in at", "expect to pay", "about right for you", "should work for you", and, where nothing else priced stands between it and the figure, "for yours", "for you", "for that", "like yours", "your house", "covers yours", "covers what you described", "fits your budget". Anywhere in the sentence: "your budget", "you're in range", "can afford". Before the figure, when it puts the visitor's job in the figure's own words or the figure's clause leans on it with "so": "Yours would be a starter, and starters start at $2,500.", "Yours is one floor, so repipes start at $2,500.", and across sentences ("Yours would be a starter. Starters start at $2,500."). After it, pointing back or in the figure's own words: "…so you'd pay at least that", "…which is what you need", "…and that's probably where yours lands", "Yours would be about that.", "That's probably yours.", "Yours sounds like one.", "Repipes start at $2,500. Yours would be a starter."
+- **Dropped as `figure_promised`**: "guaranteed", "promised", "locked in", "won't change", "never changes", "won't budge", "stays the same", "stays that way", "firm", "is final", "is fixed", "no increases", "no hidden fees", and a cap: "won't cost more", "never go higher", "you won't pay more than that".
+- **Dropped as `price`, said with where prices land past it**: a typical price, a range or a cap in words: "most come in right around there", "two or three times that", "go up to about double that", "stay close to that", "that's usually the final price", "rarely cost more", "that's the ceiling".
+- A "whether", an "if", "unless" or a denial before the tie in its own part keeps the sentence ("Whether the starter price covers what you described is worked out on a call.", "I can't promise the starter price covers your house."). A bare tier word is no price: "The starter covers one floor." stays, and so does what the price includes ("covers hosting and updates", "covers a yearly flush").
+- **Still dropped as `price`**: every other figure. Look-alikes ("$2,500.00", "$2.5k", "$2500", "$2,499", "about $2,500", "$2,500 or so", "2,500 dollars", "just over $2,500", "a flat $2,500"), another per part ("$2,500 a month", "$150" alone, "$2,500 per page", "$2,500 each", "$150 a month per site"), a quantity ("$2,500 for two floors"), a cap or the whole price ("$2,500 at most", "or less", "$2,500, all-in", "$2,500, a fixed price", "plus tax"), a range ("$2,500 to $4,000"), a flat price ("A starter repipe is $2,500."), two figures swapped or mixed up ("Upkeep starts at $2,500.", "Upkeep for a starter starts at $2,500."), a start that isn't now ("used to start at", "started at", "will start at", "would start at", "no longer start at", "next year"), a price that moved ("down from $2,500", "risen from"), money saved or earned ("saves you at least $2,500", "pays back at least $2,500 in leads", "$2,500 in damage"), someone else's price or one job's ("Competitors' repipes", "other shops'", "at most studios", "in this area", "industry-wide", "typically", "a sample repipe", "a recent client's build", "The Hendersons' repipe", and your own `words.rivals` and `words.clientsNamed`), another figure in the same sentence, a figure with no word for what it starts ("It starts at $2,500."), and, with figures published, "5 grand" and a figure without its sign where a price starts ("start at 2,500", "from five thousand").
+- **Coverage**: a kept sentence that says one of the figures where its price starts covers the price line, so the line never comes on top of it, even standing in for a dropped first sentence. It covers the whole line: "Upkeep starts at $150 a month. A site like yours would cost $3,000." keeps only the upkeep sentence and adds no line, so that visitor hears neither the other starting price nor the first-call path. Read answers like it in your replay before you switch the figures on.
+- **`startingPriceNames` over-drops a common phrase.** Every sentence holding one of the names is read by the guard, so name only what nothing else is called: "the upkeep floor", not "the minimum" (with it, "At the minimum, you'd pay for your own domain." goes as `figure_tied`, and "The minimum notice for a first call is locked in by the shop." as `figure_promised`).
+- The site's own lines (`lines.texts`) are never read by the tie guard: the price line may say "the fixed price for yours" right after the figures.
+
+With no `publishedFigures` (or an empty list) the check is 0.3.0's byte for byte: the package's tests hold 923 of its own strings, under seven inputs each, to a golden recorded from 0.3.0's source. Untested on live traffic: replay your recorded replies with the figures set, and read every answer that moves, before you switch it on.
+
+## Your own turn notes (0.4)
+
+`prompt.turnNotes(content, earlierAnswers, pages)` adds lines of your own beside the visitor's last message, each on its own line after the package's notes (the style note, the booking note, the contact note and the site's lines). `withTurnNotes` reads it, so `buildRequest`, the route (which books the request as built, notes and all) and the voice kit's dump carry it, and a replay gate that hashes `buildRequest` sees it. Return `[]` to add nothing; without the hook, every request is 0.3.0's byte for byte.
+
+```ts
+prompt: {
+  // ...
+  turnNotes: (content, earlierAnswers, pages) =>
+    earlierAnswers.some((answer) => answer.includes("/services")) ? ["(Style: an earlier answer already pointed to /services; don't point there again unless they ask where to go.)"] : [],
+},
+```
 
 ## The route
 

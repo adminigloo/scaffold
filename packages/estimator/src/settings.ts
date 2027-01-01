@@ -53,6 +53,21 @@ export interface EstimatorSettings extends EstimatorSettingsValues {
   updatedAt: Date | null;
   /** The company's logo when a company seam supplied the basics (Tenancy 2a); null otherwise. */
   logoUrl: string | null;
+  /**
+   * 0.11: the company's address on one line, when a company seam supplied one
+   * (`EstimatorCompany.address`): the footer of the designed emails. Absent
+   * otherwise. Never stored, never on the settings wire.
+   */
+  businessAddress?: string;
+  /**
+   * 0.11: the company logo file's own width and height in pixels, when the
+   * company seam supplied them (`EstimatorCompany.logoWidth`/`logoHeight`;
+   * Tenancy records them on upload): the designed emails write the size they
+   * draw the logo at, which Outlook for Windows needs. Absent otherwise.
+   * Never stored, never on the settings wire.
+   */
+  logoWidth?: number;
+  logoHeight?: number;
   /** True when a `company` seam supplied the name, contact, zone and colour (D5). */
   managedByCompany: boolean;
   /** The ceiling that applied to aiDailyBudgetCents, when one did (D14). */

@@ -379,7 +379,8 @@ describe("answers, packages and the CLI", () => {
     // The release lines: estimator 0.8 (visitor keys under a daily salt, publicConfigFor, the photo log),
     // estimator-widget 0.10 (0.9: ready from a passed-in config, headingLevel; 0.10: the estimate sheet).
     // 0.9 / 0.11: instant estimates start off for a new business, and the widget's first run says so.
-    expect(versionRangeFor("@adminigloo/estimator")).toMatch(/^\^0\.10\.\d+$/);
+    // Estimator 0.11: the designed quote emails (comms 0.7).
+    expect(versionRangeFor("@adminigloo/estimator")).toMatch(/^\^0\.11\.\d+$/);
     expect(versionRangeFor("@adminigloo/estimator-widget")).toMatch(/^\^0\.12\.\d+$/);
   });
 

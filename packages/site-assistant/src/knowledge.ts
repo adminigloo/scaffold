@@ -198,7 +198,11 @@ export function createSiteKnowledge(profile: Pick<SiteProfile, "prompt" | "knowl
   );
   const CONTACT_NOTE = prompt.contactNote;
 
-  /** The visitor's last message as the model reads it: the style note always, the booking note once an earlier answer linked the booking page, the contact note when asked where to write, then the site's own lines. */
+  /**
+   * The visitor's last message as the model reads it: the style note always, the booking note once an earlier answer
+   * linked the booking page, the contact note when asked where to write, then the site's own lines, then the site's
+   * own notes (profile.prompt.turnNotes, 0.4), each on a line of its own.
+   */
   function withTurnNotes(content: string, earlierAnswers: readonly string[], pages?: readonly SitePage[]): string {
     const lines = siteLinesNote(content, pages);
     const notes = [
@@ -206,6 +210,8 @@ export function createSiteKnowledge(profile: Pick<SiteProfile, "prompt" | "knowl
       ...(earlierAnswers.some((answer) => BOOK_LINKED.test(answer)) ? [BOOK_NOTE] : []),
       ...(CONTACT_ASK.test(content) ? [CONTACT_NOTE] : []),
       ...(lines ? [lines] : []),
+      // An empty note adds nothing (no blank line).
+      ...(prompt.turnNotes ? prompt.turnNotes(content, earlierAnswers, pages ?? (livePages ??= agentPages())).filter((note) => note !== "") : []),
     ];
     return `${content}\n\n${notes.join("\n")}`;
   }

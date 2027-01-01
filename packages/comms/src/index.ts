@@ -10,6 +10,7 @@ import type { CommsFailure } from "./alerts.js";
 export * from "./render.js";
 export * from "./sms.js";
 export * from "./html.js";
+export * from "./layout.js";
 export { commsMessages, commsScheduled, commsTemplates } from "./schema.js";
 export { commsPermissions } from "./permissions.js";
 export type { CommsPermission, CommsPermissionDefinition } from "./permissions.js";
@@ -64,7 +65,11 @@ export interface OutboundEmail {
   subject: string;
   /** The rendered plain text — send it as the `text` part. */
   body: string;
-  /** `body` as escaped HTML (see plainTextToEmailHtml) — send it as the `html` part. */
+  /**
+   * The HTML part — send it as the `html` part: the sender's design when the
+   * send had one (`SendInput.html`, 0.7), else `body` as escaped HTML (see
+   * plainTextToEmailHtml). Either way escaped by construction.
+   */
   html: string;
   /**
    * Stable for one message across every retry and reclaim: the queue row's id
@@ -481,6 +486,56 @@ export interface SendInput {
    * records what was used.
    */
   replyTo?: string | null;
+  /**
+   * Builds THIS email's HTML part (0.7), from what a plain-text template
+   * can't carry: a quote's line items, a button where the text has a raw
+   * link, the business's logo and color (`renderEmailDocument`). Called once,
+   * after the template is rendered, with the template as stored (an owner may
+   * have edited it) and the subject and plain text exactly as they go.
+   * Without it, or when it returns null or "" or throws, the HTML part is the
+   * text as escaped paragraphs (`plainTextToEmailHtml`), as before 0.7: a
+   * broken layout never stops the email. The plain text stays the template's,
+   * and only the text and subject are logged; the HTML is never stored.
+   * Email only (a text message ignores it). A queued message can't carry a
+   * function: its `beforeSend` hands one back instead.
+   */
+  html?: EmailHtmlRenderer;
+}
+
+/** What an `EmailHtmlRenderer` is told about the email it builds the HTML part for. */
+export interface EmailHtmlContext {
+  readonly tenantId: string;
+  readonly templateKey: string;
+  /** The template as stored now: compare it with your default to tell whether the owner edited it. */
+  readonly template: { readonly subject: string | null; readonly body: string };
+  /** The rendered subject, as sent. */
+  readonly subject: string;
+  /** The rendered plain text, as sent (the `text` part). */
+  readonly text: string;
+  /**
+   * The variables the subject and text were rendered with, as they finally
+   * went: a send's own `vars`, or for a queued message the queued ones with
+   * `beforeSend`'s merged over them, after any wrapper a host put around
+   * `beforeSend`. Build the HTML from these (not from a copy taken earlier),
+   * so the HTML part never says something the text part doesn't.
+   */
+  readonly vars: Readonly<TemplateVars>;
+}
+
+/** See `SendInput.html`. Synchronous: load what it needs before the send. */
+export type EmailHtmlRenderer = (context: EmailHtmlContext) => string | null | undefined;
+
+/** The HTML part: the caller's, when it built one, else the text as escaped paragraphs. */
+function emailHtmlPart(renderer: EmailHtmlRenderer | undefined, context: EmailHtmlContext): string {
+  if (typeof renderer === "function") {
+    try {
+      const built = renderer(context);
+      if (typeof built === "string" && built.trim() !== "") return built;
+    } catch {
+      // The caller's own reporter is the place to hear about it; the email still goes.
+    }
+  }
+  return plainTextToEmailHtml(context.text);
 }
 
 /** 400 days — a longer "don't repeat" window than any business message needs. */
@@ -780,7 +835,14 @@ async function deliver(
             to,
             subject: subject ?? DEFAULT_EMAIL_SUBJECT,
             body,
-            html: plainTextToEmailHtml(body),
+            html: emailHtmlPart(input.html, {
+              tenantId: parsed.tenantId,
+              templateKey: parsed.templateKey,
+              template: { subject: template.subject ?? null, body: template.body },
+              subject: subject ?? DEFAULT_EMAIL_SUBJECT,
+              text: body,
+              vars,
+            }),
             ...key,
           }),
     );
@@ -1087,15 +1149,16 @@ export async function cancelScheduled(db: CommsDb, input: CancelScheduledInput):
  * - "send": send it as queued.
  * - "skip" / { skip: true, reason }: don't — the row ends `cancelled` and the
  *   log says why ("invoice already paid").
- * - { to?, vars? }: send with fresh values — `to` replaces the recipient and
- *   `vars` are merged over the queued ones (the visit moved, the customer
- *   changed their number since it was queued).
+ * - { to?, vars?, html? }: send with fresh values — `to` replaces the
+ *   recipient and `vars` are merged over the queued ones (the visit moved, the
+ *   customer changed their number since it was queued); `html` (0.7) builds
+ *   the email's HTML part, as `SendInput.html` does for a send now.
  */
 export type BeforeSendResult =
   | "send"
   | "skip"
   | { skip: true; reason?: string }
-  | { to?: string; vars?: TemplateVars };
+  | { to?: string; vars?: TemplateVars; html?: EmailHtmlRenderer };
 
 export interface RunDueOptions {
   /** The run's clock. Default: now. */
@@ -1553,6 +1616,7 @@ async function handleClaimed(
 
     let to = row.toAddress;
     let vars: TemplateVars = row.vars ?? {};
+    let html: EmailHtmlRenderer | undefined;
     if (options.beforeSend) {
       // `?? "send"`: a hook returning null (plain JS, a cast, a forgotten
       // return) made `"skip" in decision` throw a TypeError — retried to
@@ -1569,6 +1633,7 @@ async function handleClaimed(
       if (typeof decision === "object" && !("skip" in decision)) {
         if (decision.to !== undefined) to = decision.to;
         if (decision.vars) vars = { ...vars, ...decision.vars };
+        if (typeof decision.html === "function") html = decision.html;
       }
     }
 
@@ -1584,6 +1649,7 @@ async function handleClaimed(
         // The same key on every retry and reclaim of this row, so a provider
         // that deduplicates (Resend) drops a repeat the queue could not see.
         idempotencyKey: row.id,
+        ...(html ? { html } : {}),
       },
       senders,
       clock(),

@@ -54,6 +54,13 @@ export interface TenantBranding {
   readonly logoUrl?: string;
   /** The storage key, so a replaced logo can be deleted. */
   readonly logoKey?: string;
+  /**
+   * The logo file's own width and height in pixels, read from its header on
+   * upload (0.9.3), so an email can write the size it draws it at. Absent for
+   * a logo uploaded before 0.9.3, or one whose header couldn't be read.
+   */
+  readonly logoWidth?: number;
+  readonly logoHeight?: number;
   /** Normalised "#rrggbb". */
   readonly brandColor?: string;
   /** The text colour that reads on brandColor (brandColorReport().textOnColor). */

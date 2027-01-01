@@ -1,6 +1,6 @@
 import { AGENT_LANGUAGE_NOTE, guessLanguage, writtenIn } from "./language.js";
 import { createCapabilities, phrasesOf, type AgentCapabilityId, type AgentLineKey } from "./capabilities.js";
-import type { GenericLineKey, SiteProfile, StockWordRule } from "./profile.js";
+import type { GenericLineKey, PublishedFigure, SiteProfile, StockWordRule } from "./profile.js";
 
 /**
  * THE PUBLIC ASSISTANT'S WORDS ARE CHECKED BEFORE ANYONE READS THEM.
@@ -15,7 +15,9 @@ import type { GenericLineKey, SiteProfile, StockWordRule } from "./profile.js";
  *     or the assistant's own instructions (`forbidden_word`, `self_leak`);
  *   - carries an email address or a phone number (`contact_detail`);
  *   - states a price, an amount of money or a rate, or calls anything cheap
- *     (`price`);
+ *     (`price`); a site's published starting prices (0.4, profile.check.
+ *     publishedFigures) may stand where their price starts, never tied to
+ *     the visitor's job or promised (`figure_tied`, `figure_promised`);
  *   - states a timeline, a reply time, a day or a clock time (`timeline`,
  *     `time_stated`);
  *   - promises or guarantees anything, or claims an outcome or a count of
@@ -110,6 +112,13 @@ export type HonestyCode =
   | "page_again"
   /** A closer that only defers (to a call, to another site), after the answer before closed on one too. */
   | "defer_again"
+  /**
+   * (0.4, with profile.check.publishedFigures) A published figure, or "the starting price", tied to the visitor's
+   * own job ("would cost you", "for yours", "covers it"): dropped, and the price line comes.
+   */
+  | "figure_tied"
+  /** (0.4, with profile.check.publishedFigures) A published figure, or "the starting price", promised ("locked in", "won't change"). */
+  | "figure_promised"
   /**
    * A code one of the site's own rules logs (the profile's rewrites and verdict rules: a detail the pages don't
    * state, a claim about who owns what, an opinion no page holds).
@@ -914,6 +923,319 @@ export function linksIn(text: string, ctx: HonestyContext): AgentLink[] {
 }
 
 // ---------------------------------------------------------------------------
+// Published figures (0.4): the starting prices a site lets its chat say
+// ---------------------------------------------------------------------------
+
+/**
+ * THE FIGURES A SITE PUBLISHES AS WHERE ITS PRICES START (profile.check.publishedFigures). Without them every
+ * figure a model writes goes (PRICE), so a site that prints two starting prices can't let its chat say them: the
+ * sentence goes, and the vetted price line either says the figure beside a leftover of the model's answer or the
+ * answer says none. With them, exactly those amounts may stand, only where their price starts, never tied to the
+ * visitor's own job and never promised. Read only when the profile lists a figure: without one the check is 0.3's,
+ * byte for byte (published-figures-030.test.ts holds it to a golden recorded from 0.3.0).
+ */
+
+/** What a figure is paid per, by every way a reply may write it after the amount. */
+const PER: Readonly<Record<string, string>> = {
+  month: String.raw`\s+(?:a|per|each|every)\s+month|\s*\/\s*(?:month|mo)\b|\s+monthly`,
+  year: String.raw`\s+(?:a|per|each|every)\s+year|\s*\/\s*(?:year|yr)\b|\s+(?:yearly|annually)`,
+  week: String.raw`\s+(?:a|per|each|every)\s+week|\s*\/\s*(?:week|wk)\b|\s+weekly`,
+  hour: String.raw`\s+(?:an|per|each|every)\s+hour|\s*\/\s*(?:hour|hr)\b|\s+hourly`,
+};
+const PER_WORD: Readonly<Record<string, string>> = {
+  month: "month", mo: "month", monthly: "month", year: "year", yr: "year", yearly: "year", annually: "year",
+  week: "week", wk: "week", weekly: "week", hour: "hour", hr: "hour", hourly: "hour",
+};
+/** Any per part after an amount: "$2,500 a month" is not "$2,500". */
+const ANY_PER = String.raw`\s+(?:a|an|per|each|every)\s+(?:month|year|week|hour|day)\b|\s*\/\s*(?:month|mo|year|yr|week|wk|hour|hr|day)\b|\s+(?:monthly|yearly|annually|weekly|hourly|daily)\b`;
+/** One amount (a sign and digits, either way round), then what it's paid per, if anything. */
+const FIGURE_SHAPE = /^([$€£¥]\s?\d(?:[\d,.]*\d)?|\d(?:[\d,.]*\d)?\s?[$€£¥])(?:\s*(?:(?:a|an|per|each|every)\s+|\/\s*)(month|mo|year|yr|week|wk|hour|hr)|\s+(monthly|yearly|annually|weekly|hourly))?$/i;
+/** Where an amount ends: not before more digits, a "k", "grand", a plus or a percent ("$2,500.00", "$2,500k"). */
+const AMOUNT_END = String.raw`(?![.,]?\d|\s?(?:k|m|grand|thousand|million)\b|\s?[+%])`;
+/** Where an amount starts: not inside a longer one ("$12,500" doesn't hold "$2,500"; "$2,500" doesn't hold "2,500 €"). */
+const AMOUNT_START = String.raw`(?<![\w$€£¥.,])`;
+/** What a published figure said where its price starts reads as, to every rule after the guard: no digit, no sign, no word. */
+const FIGURE_MARK = "¤";
+
+/** One published figure, as the check reads it. */
+interface FigureRule {
+  /** Every place it's said, its per part in any of its ways (g). */
+  readonly said: RegExp;
+  /** Its amount alone, with any per part or none: what the tie guard holds on to ("that $2,500", "the $150") (g). */
+  readonly amount: RegExp;
+  /** One of its own `of` words, the whole word. */
+  readonly own: RegExp;
+  /** One of its `of` words right before "at": "...start at $2,500, and upkeep at $150 a month". */
+  readonly ofAt: RegExp;
+}
+function figureRule(figure: PublishedFigure, i: number): FigureRule {
+  const shape = FIGURE_SHAPE.exec(figure.figure.trim());
+  if (!shape) throw new Error(`publishedFigures[${i}]: "${figure.figure}" isn't one amount, with or without what it's paid per ("$2,500", "$150 a month")`);
+  if (figure.of.length === 0) throw new Error(`publishedFigures[${i}]: "${figure.figure}" needs at least one word for what it's the starting price of`);
+  const amount = `${AMOUNT_START}${escapeRegExp(shape[1]!)}`;
+  const per = PER_WORD[(shape[2] ?? shape[3] ?? "").toLowerCase()];
+  const of = figure.of.join("|");
+  return {
+    said: new RegExp(per ? String.raw`${amount}(?:${PER[per]})(?![\w/])` : `${amount}(?!${ANY_PER})${AMOUNT_END}`, "gi"),
+    amount: new RegExp(`${amount}${AMOUNT_END}`, "gi"),
+    own: new RegExp(`^(?:${of})$`, "i"),
+    ofAt: new RegExp(String.raw`\b(?:${of})\s+at\s+$`, "i"),
+  };
+}
+
+/** Where one clause ends and the next starts: a semicolon, a colon, a dash, a comma before a conjunction, "but". */
+const CLAUSE_BREAK = /[;:]|\s[-–—]\s|[–—]|,\s*(?=(?:and|but|so|plus|while|though|although|yet|whereas|or|because|since)\b)|\s(?=(?:but|whereas|although|though)\s)/gi;
+interface Span {
+  readonly from: number;
+  readonly to: number;
+}
+function clausesOf(text: string): Span[] {
+  const out: Span[] = [];
+  let from = 0;
+  for (const match of text.matchAll(CLAUSE_BREAK)) {
+    out.push({ from, to: match.index });
+    from = match.index + match[0].length;
+  }
+  out.push({ from, to: text.length });
+  return out;
+}
+
+/**
+ * WHERE A PRICE STARTS, right before a figure and said now: "start(s) at", "starting at", "begins at", "the starting
+ * price for a repipe is". A start that was ("started at", "used to start at"), will be ("will start at"), might be
+ * ("would start at") or isn't ("no longer start at", "don't start at") is another price: the words before the verb
+ * are read by NOT_NOW.
+ */
+const START_BEFORE =
+  /\b(?:(?:start|starts|starting|begin|begins|beginning)(?:\s+(?:out|off))?\s+(?:at|from)|starting|(?:starting|starter)\s+(?:price|figure|rate|cost)s?(?:\s+(?:for|of|on)(?:\s+[\w-]+){1,3})?\s+(?:is|are|of|sits\s+at|at))(?:\s+(?:just|only))?\s+$/i;
+/** "At least" and "a minimum of" only after a price's own verb ("costs at least", "Upkeep is at least"): "saves you at least $2,500" starts no price. */
+const AT_LEAST_BEFORE = /(?:\b(?:is|are|costs?|runs?|be|priced\s+at|charges?)|:)\s+(?:at\s+least|a\s+minimum\s+of)(?:\s+(?:just|only))?\s+$/i;
+/** Right before the verb that starts a price: not now ("will", "would", "used to", "no longer", "don't", "tend to"). */
+const NOT_NOW = /(?:\b(?:will|would|could|might|may|should|shall|used\s+to|no\s+longer|not|never|once|had|have|has|did|do|does|to|going\s+to|gonna)|n't|'ll|'d)\s+(?:[\w-]+\s+)?$/i;
+/** Anywhere in the figure's clause: a price that was, will be, or holds until some time ("anymore", "started", "next year", "until March"). */
+const NOT_NOW_WORDS =
+  /\b(?:anymore|any\s+more|previously|formerly|originally|back\s+then|at\s+one\s+point|these\s+days|nowadays|no\s+longer|used\s+to|was|were|started|began|begun|(?:next|last|this|coming)\s+(?:year|month|week|season|quarter|spring|summer|fall|autumn|winter)|until|till|(?:in|by|from|since|as\s+of)\s+(?:20\d\d|january|february|march|april|june|july|august|september|october|november|december))\b/i;
+/** Right after it: "$2,500 and up", "$2,500 to start", "a $2,500 starting price". */
+const STARTS_AFTER = /^\s*(?:and\s+up(?:wards?)?|or\s+more|to\s+start(?:\s+with)?|at\s+(?:the\s+)?(?:minimum|least)|minimum|starting\s+(?:price|figure|cost))\b/i;
+/** A price already started earlier in the sentence, for "...and upkeep at $150 a month". */
+const STARTS = /\b(?:start|starts|starting|begin|begins|beginning)\b/i;
+/** Not the figure itself: near it ("about $2,500", "up to $2,500", "no more than $2,500"), between two ("between..."), a flat price. */
+const NEAR_BEFORE =
+  /(?:\b(?:about|around|roughly|approximately|nearly|almost|under|over|below|above|close\s+to|upwards\s+of|between|up\s+to|as\s+(?:much|high|little|low)\s+as|(?:no|not)\s+more\s+than|more\s+than|less\s+than|at\s+most|(?:a\s+)?max(?:imum)?\s+of|capped\s+at|exactly|precisely|(?:a\s+)?flat)\s+|~\s*)$/i;
+/** ...or after it: a range ("$2,500 to $4,000"), "or so", a cap ("at most", "tops", "or less"), the whole price ("flat", "total", "all-in", "a fixed price"), tax. */
+const NEAR_AFTER =
+  /^[\s,]*(?:(?:-|–|—|to|through|thru)\s*(?:about\s+|around\s+)?(?:[$€£¥]\s?)?\d|or\s+so\b|-?ish\b|give\s+or\s+take\b|at\s+(?:the\s+)?most\b|(?:at\s+the\s+)?max(?:imum)?\b|tops\b|(?:or|and)\s+(?:less|under|below|lower|down)\b|flat\b|(?:in\s+)?total\b|all[-\s]in(?:clusive)?\b|all\s+included\b|period\b|(?:a|as\s+a|for\s+a)\s+(?:fixed|final|flat|firm|set|guaranteed|locked(?:-in)?)\b|(?:plus|\+|before|after|including|incl\.?|excluding|excl\.?|with|without)\s+(?:sales\s+)?(?:tax|taxes|vat|gst|hst)\b|(?:tax|vat)\s+(?:included|extra)\b)/i;
+/** ...or paid per something more than its own per part: "$2,500 per page", "$2,500 a floor", "$2,500 each", "$150 a month per site". */
+const OTHER_PER_AFTER = /^\s*(?:(?:a|an|per|each|every)\s+[a-z]|\/\s*[a-z]|each\b|apiece\b|per\b)/i;
+/** ...or money saved, earned or added, not paid: "$2,500 in damage", "$2,500 to a home's value", "$2,500 back", "$2,500 less". */
+const OUTCOME_AFTER =
+  /^\s+(?:(?:in|of)\s+(?:[\w-]+\s+){0,2}(?:damage|savings|value|leads|revenue|profits?|sales|business|income|returns?|losses|repairs|credits?|rebates?|refunds?)\b|(?:back|saved|off|cheaper|less|more|over|under|above|below|higher|lower)\b|(?:to|onto)\s+(?:[\w'-]+\s+){0,3}(?:value|worth)\b)/i;
+/** Before it in its clause: money saved, earned, returned or lost, or a price that moved ("Repipes save you at least", "Savings start at", "Prices rose"). */
+const MONEY_OUTCOME =
+  /\b(?:sav(?:e|es|ed|ing|ings)|earn(?:s|ed|ing|ings)?|pa(?:ys?|id|ying)\s+(?:back|for\s+itself|off)|payback|returns?|recoup\w*|recover\w*|worth|value|revenue|profits?|income|leads|sales|damages?|roi|generat\w*|brings?\s+in|brought\s+in|makes?\s+back|made\s+back|los(?:e|es|t|ing)|refund\w*|discount\w*|rebates?|credits?|increase[sd]?|decrease[sd]?|raised?|dropped|fell|rose|risen)\b/i;
+/**
+ * Someone else's price, or one job's, in the figure's clause: a competitor, other shops, the market or the area, a
+ * typical price, a sample, a recent or a named client ("Competitors' repipes start at", "Repipes in this area
+ * typically start at", "A recent client's build started at"). The site's own rivals and named clients (words.rivals,
+ * words.clientsNamed) are read beside these.
+ */
+const SOMEONE_ELSE =
+  /\b(?:competitors?|competition|rivals?|others?|another|elsewhere|industry(?:-wide)?|market(?:-wide)?|nationally|nationwide|regionally|locally|area|region|city|town|county|state|country|neighborhood|sample|(?<!for\s)example|demo|hypothetical|mock|agency|agencies|shops|studios|firms|companies|contractors|businesses|vendors|freelancers|providers|outfits|clients?|customers?|someone|somebody|everyone|everybody|anyone|anybody|people)\b/i;
+/** ...and before the figure only: a typical price, or one job's from before ("Repipes typically start at", "Our last repipe started at"). */
+const TYPICAL_OR_PAST_BEFORE = /\b(?:on\s+average|average|typical(?:ly)?|usually|generally|normally|commonly|often|recent|recently|previous|past|former|prior|last)\b/i;
+/** A possessive (straight apostrophes): whose the thing priced is. */
+const POSSESSIVE = /\b([a-z][\w-]*)(?:'s|')(?=\s)/gi;
+/** "It's", "that's", "here's": a verb, not whose. */
+const NOT_WHOSE = /^(?:it|that|what|here|there|let|he|she|who|where|how|when|why|everyone|everything|nothing|something|someone|one|this|which|today|now)$/i;
+/** A quantity the published figure doesn't price: "for two floors", "for each floor", "with three visits", "for up to five pages". */
+const QUANTITY =
+  /\b(?:for|per|with|covering)\s+(?:up\s+to\s+)?(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|fifty|hundred|both|all|each|every|multiple|several|many|a\s+(?:couple|few|pair|dozen))\b/i;
+/** Where the words a figure starts the price of stop, going back from it: a part break, another amount, "with", "plus" ("...for a starter, with upkeep from $150 a month"). */
+const SEGMENT_BREAK = /[,;:()[\]–—]|\s-\s|[$€£¥]\s?\d[\d,.]*|\d[\d,.]*\s?[$€£¥]|\b(?:with|plus)\b/g;
+
+/**
+ * WITH FIGURES PUBLISHED, MONEY WITHOUT A SIGN: a model that may say "$2,500" also writes "5 grand" and "start at
+ * 2,500", which PRICE never read as money (no sign, no "dollars"). Read only when the profile lists a figure, on the
+ * sentence with its allowed figures taken out.
+ */
+const NUMBER_WORD = "half|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
+const FIGURE_IN_WORDS: readonly RegExp[] = [
+  new RegExp(String.raw`\b(?:\d[\d,.]*|a|${NUMBER_WORD}|a\s+few|a\s+couple(?:\s+of)?|several)\s+grand\b`, "i"),
+  new RegExp(
+    String.raw`\b(?:(?:start|starts|started|starting|begin|begins|began|beginning)(?:\s+(?:out|off))?\s+(?:at|from)|starting|from|at\s+least|a\s+minimum\s+of)\s+(?:(?:about|around|roughly|just|only|under|over)\s+)*(?:\d{1,3}(?:,\d{3})+(?!\d|[.,]\d)|(?!(?:19|20)\d\d\b)\d{4,}(?!\d|[.,]\d)|\d+(?:\.\d+)?\s*(?:thousand|hundred|grand|k)\b|(?:a|${NUMBER_WORD}|a\s+few|several)\s+(?:thousand|hundred)\b)`,
+    "i",
+  ),
+];
+
+/** A generic name for a published starting price: "the starting price", "the starter price". */
+const STARTING_PRICE_NAME = String.raw`\b(?:starting|starter)\s+(?:price|figure|rate|cost)s?\b`;
+/** Another price between a figure and a tie: "the fixed price for yours" holds on to the fixed price, not the figure before it. */
+const PRICE_NOUN = /\b(?:price|prices|pricing|cost|costs|quote|quotes|quoted|fee|fees|figure|figures|number|total|estimate|budget|rate|rates)\b/i;
+/** Before a tie in its own part: a doubt or a denial keeps the sentence ("Whether $2,500 covers yours...", "I can't promise..."). */
+const DOUBT = /\b(?:whether|if|unless)\b|\bno\s+(?:guarantee|promise|way|telling|saying|one)\b/i;
+/** A later clause pointing back at the figure: "...so you'd pay at least that", "...and that's locked in". */
+const BACK_BEFORE = /\b(?:that|it|this)(?:'s|\s+is|\s+would|\s+will|'d|'ll)?(?:\s+[\w']+){0,2}\s*$/i;
+const BACK_AFTER = /^(?:\s+[\w']+){0,2}\s+(?:that|it|this|the\s+same)\b/i;
+/** The figure's clause leaning on a tie in the clause before it: "Yours is one floor, so repipes start at $2,500." */
+const LEANS_ON_TIE = /^\s*(?:so|then|which\s+means|meaning|that\s+means|in\s+which\s+case|and\s+so)\b/i;
+
+/**
+ * WHAT TIES A FIGURE TO THE VISITOR'S JOB, OR PROMISES IT. A strong tie says so by its own words wherever the figure
+ * sits in the clause ("would cost you", "you'd pay", "yours would be", "comes in at"); a weak one only where it holds
+ * on to the figure, with no other price between them ("$2,500 for yours" ties; "builds start at $2,500, and the fixed
+ * price for yours is set on a first call" doesn't). Across clauses and sentences (createSiteCheck's figureTied): a
+ * strong tie after a figure ties when it points back ("...so you'd pay at least that") or puts the visitor's job in
+ * that figure's own words ("Repipes start at $2,500. Yours would be a starter."); one before it, when it puts the job
+ * in the figure's own words ("Yours would be a starter, and starters start at $2,500.") or the figure's clause leans
+ * on it with "so".
+ */
+interface FigureTie {
+  readonly pattern: RegExp;
+  readonly code: "figure_tied" | "figure_promised" | "price";
+  readonly weak: boolean;
+  /** It points back at a figure said before it by its own words ("yours would too", "that covers yours"): no pronoun needed. */
+  readonly back?: true;
+  /** It ties wherever it sits in a sentence holding a figure, before the figure or after it ("...so your budget works"). */
+  readonly anywhere?: true;
+  /** Weak, and after the figure only right after it, two words at most between ("$2,500 for you"; "...which the shop handles for you" isn't). */
+  readonly close?: true;
+}
+const FIGURE_TIES: readonly FigureTie[] = [
+  // A promise first: "locked in for yours" is promised before it's tied.
+  {
+    code: "figure_promised",
+    weak: false,
+    pattern:
+      /\b(?:guarantee[sd]?|guaranteeing|promise[sd]?|promising|assure[sd]?|lock(?:ed|s)?(?:\s+in)?|(?:won't|will\s+not|can't|cannot|doesn't|does\s+not|don't|do\s+not|wouldn't)\s+(?:ever\s+)?(?:change|go\s+up|move|rise|increase|budge|climb|grow)|never\s+(?:changes?|goes\s+up|rises|increases|moves|budges|climbs)|stays?\s+(?:the\s+same|fixed|locked|put|that\s+way|there|flat|steady|level|firm)|remains?\s+(?:the\s+same|fixed|locked|that\s+way|flat|steady|firm)|set\s+in\s+stone|firm|no\s+(?:price\s+)?(?:increases?|hikes?|raises?|surprises?|hidden\s+(?:fees?|costs?|charges?|extras?)|extra\s+(?:fees?|costs?|charges?))|(?:is|are|'s|'re)\s+(?:(?:always|also|fully|completely|totally|then)\s+)?(?:final|fixed|certain|firm|flat|binding|capped|guaranteed))\b/gi,
+  },
+  // A cap is a promise, and it points back by itself: "...and a starter never costs more", "...so you won't pay more than that".
+  {
+    code: "figure_promised",
+    weak: false,
+    back: true,
+    pattern:
+      /\b(?:won't|will\s+not|wouldn't|doesn't|does\s+not|don't|do\s+not|never|can't|cannot)\s+(?:ever\s+)?(?:(?:have\s+to\s+)?(?:pay|spend)|cost|costs|go|goes|run|runs|be|get|come|end\s+up)\s+(?:a\s+(?:penny|cent|dime|dollar)\s+)?(?:more|higher|over|above|beyond|extra|pricier|past)\b/gi,
+  },
+  { code: "figure_tied", weak: false, pattern: /\b(?:would|will|could|might|should)\s+(?:likely\s+|probably\s+|roughly\s+|easily\s+|only\s+)?(?:cost|run|set)\s+(?:you|yours)\b|(?:'d|'ll)\s+(?:likely\s+|probably\s+|only\s+)?(?:cost|run|set)\s+(?:you|yours)\b|\bcosts?\s+(?:you|yours)\b|\bsets?\s+you\s+back\b/gi },
+  { code: "figure_tied", weak: false, pattern: /\byou(?:'d|'ll|'re|\s+would|\s+will|\s+are|\s+could|\s+can|\s+should|\s+might)?\s+(?:(?:be|likely|probably|only|just)\s+)*(?:pay|paying|spend|spending|looking\s+at)\b/gi },
+  { code: "figure_tied", weak: false, pattern: /\b(?:yours|your\s+(?:own\s+)?[\w-]+)(?:\s+(?:would|will|could|might|should)|'d|'ll)\s+(?:likely\s+|probably\s+|roughly\s+)?(?:cost|run|be|come|start|land|sit|fall)\b/gi },
+  { code: "figure_tied", weak: false, pattern: /\b(?:comes?|came|coming)\s+in\s+(?:(?:right|just|somewhere)\s+)?(?:at|around|under|below|about|near)\b|\bwould\s+come\s+(?:to|in)\b|\b(?:expect|plan)\s+to\s+(?:pay|spend)\b|\bbudget\s+(?:for|on)\b/gi },
+  // What the visitor would want or need, said as a prediction ("You'd want a starter", "you'll need a repipe"), and a
+  // fit for them ("about right for you", "should work for yours").
+  { code: "figure_tied", weak: false, pattern: /\byou(?:'d|'ll|\s+would|\s+will|'re\s+going\s+to)\s+(?:(?:probably|likely|just|only|really|most\s+likely)\s+)*(?:want|need|get|go\s+with|go\s+for|pick|choose|end\s+up\s+with)\b/gi },
+  {
+    code: "figure_tied",
+    weak: false,
+    pattern:
+      /\b(?:about\s+)?right\s+for\s+(?:you|yours|your\s+[\w-]+)\b|\b(?:enough|plenty|doable|reasonable|affordable|manageable|ideal|perfect|a\s+(?:good\s+)?fit)\s+for\s+(?:you|yours|your\s+[\w-]+)\b|\bworks?\s+for\s+(?:you|yours|your\s+[\w-]+)\b|\b(?:should|would|will|could|might)\s+work\s+(?:for\s+(?:you|yours|your\s+[\w-]+)|fine|out|well)\b/gi,
+  },
+  // A thing that's what the visitor needs, whatever it is ("A starter is probably what you need"): ties beside the figure, or in its own words.
+  {
+    code: "figure_tied",
+    weak: false,
+    pattern:
+      /\b(?:is|'s|are|sounds?\s+like|would\s+be|'d\s+be|will\s+be|'ll\s+be)\s+(?:(?:probably|likely|exactly|just|about|roughly|pretty\s+much|most\s+likely|right)\s+)*(?:what|all)\s+you(?:'d|'ll|'ve|\s+would|\s+will|\s+have)?\s+(?:need|needs|want|wants|described|mentioned|asked\s+for|are\s+after)\b/gi,
+  },
+  // The visitor's job is one, pointing back: "...and yours sounds like one", "Yours is one."
+  {
+    code: "figure_tied",
+    weak: false,
+    back: true,
+    pattern:
+      /\b(?:yours|your(?:\s+(?:own\s+)?[\w-]+){1,2})(?:'s|\s+(?:is|sounds?\s+like|looks?\s+like|seems?\s+like|counts\s+as|qualifies\s+as|would\s+be|'d\s+be|will\s+be))\s+(?:(?:probably|likely|clearly|definitely|just|really|basically)\s+)*(?:one|that\s+one)\b/gi,
+  },
+  // The visitor's money, wherever it sits: "...so your budget works", "...so you're in range", "...if it's in reach".
+  {
+    code: "figure_tied",
+    weak: false,
+    anywhere: true,
+    back: true,
+    pattern:
+      /\byour\s+(?:budget|price\s+range|range|spend|money|wallet)\b|\b(?:you're|you\s+are|you'd\s+be|you'll\s+be|you\s+would\s+be|you\s+will\s+be)\s+(?:well\s+|right\s+|comfortably\s+)?(?:in|within|inside|under|over|above|below)\s+(?:range|budget|that|it|the\s+range)\b|\b(?:in|within)\s+(?:your\s+)?(?:range|budget|reach)\b|\bcan\s+afford\b|\baffordable\s+for\s+you\b/gi,
+  },
+  // Pointing back by its own words: "...that's probably where yours lands", "...which is what you need", "That's probably yours."
+  { code: "figure_tied", weak: false, back: true, pattern: /\bwhere\s+(?:yours|your\s+(?:own\s+)?[\w-]+|you)(?:\s+(?:would|will|should|might|could)|'d|'ll)?\s+(?:(?:probably|likely)\s+)?(?:lands?|sits?|falls?|ends?\s+up|comes?\s+in|starts?|begins?|is|are|be)\b/gi },
+  {
+    code: "figure_tied",
+    weak: false,
+    back: true,
+    pattern:
+      /\b(?:which|that|it|this)(?:'s|\s+is|'d\s+be|\s+would\s+be|'ll\s+be|\s+will\s+be|\s+sounds\s+like|\s+matches|\s+fits)\s+(?:(?:probably|likely|exactly|just|about|roughly|pretty\s+much|most\s+likely|right)\s+)*(?:what|all)\s+you(?:'d|'ll|'ve|\s+would|\s+will|\s+have)?\s+(?:need|needs|want|wants|described|mentioned|asked|have|get|pay|are\s+after)\b/gi,
+  },
+  {
+    code: "figure_tied",
+    weak: false,
+    back: true,
+    pattern:
+      /\b(?:that|it|this|which)(?:'s|\s+is|'d\s+be|\s+would\s+be|'ll\s+be|\s+will\s+be)\s+(?:(?:probably|likely|most\s+likely|exactly|just|about|roughly|pretty\s+much|right|also)\s+)*(?:yours|your\s+(?:price|number|figure|cost|tier|plan|bill|quote|range|budget|starting\s+point))\b/gi,
+  },
+  { code: "figure_tied", weak: true, pattern: /\bfor\s+(?:yours|that|this|it|your\s+(?:own\s+)?[\w-]+|something\s+like\s+(?:that|this|yours|it)|what\s+you(?:'ve|\s+have)?\s+(?:described|need|want|mentioned|have\s+in\s+mind)|(?:a|an|the)\s+(?:[\w-]+\s+){0,2}like\s+(?:yours|that|this))\b/gi },
+  { code: "figure_tied", weak: true, close: true, pattern: /\bfor\s+you\b(?!\s+to\b)/gi },
+  { code: "figure_tied", weak: true, pattern: /\blike\s+(?:yours|that|this|what\s+you(?:'ve)?\s+(?:described|need|want|mentioned))\b|\byours\b|\byour\s+(?:own\s+)?[\w-]+/gi },
+  // Covering or fitting the visitor's job, not a list of what the price includes ("covers hosting and updates" stays).
+  {
+    code: "figure_tied",
+    weak: true,
+    pattern:
+      /\b(?:covers?|covering|covered|fits?|fitting)\s+(?:(?:all|most|much)\s+(?:of\s+)?)?(?:yours|your\b|you\b|it\b|that\b|this\b|what\s+you|whatever\s+you|everything|anything|(?:in|into|within)\s+(?:your|the|a)\b)/gi,
+  },
+  // Pointing back at a figure said before, in an earlier clause or sentence: "...and yours would too", "That covers yours."
+  {
+    code: "figure_tied",
+    weak: false,
+    back: true,
+    pattern:
+      /\b(?:yours|your\s+(?:own\s+)?[\w-]+)(?:\s+(?:would|will|could|might|should)|'d|'ll)\s+(?:too|as\s+well)\b|\b(?:that|it|this)(?:'d|'ll|\s+(?:would|will|should|could|might))?\s+(?:likely\s+|probably\s+)?(?:covers?|fits?)\s+(?:yours|your\s+[\w-]+|what\s+you)\b|\b(?:yours|your\s+(?:own\s+)?[\w-]+)\s+(?:would\s+|will\s+|should\s+)?(?:lands?|sits?|falls?)\s+(?:right\s+)?(?:about\s+|around\s+|near\s+)?there\b/gi,
+  },
+];
+/**
+ * WHERE PRICES LAND PAST WHERE THEY START, in words: a typical price, a range or a cap ("most come in right around
+ * there", "two or three times that", "rarely cost more"). Beside a published figure it's no starting price, and the
+ * sentence goes as `price`. Read after the ties, so a tie keeps its own code.
+ */
+const FIGURE_BEYOND: readonly FigureTie[] = [
+  {
+    code: "price",
+    weak: false,
+    anywhere: true,
+    pattern:
+      /\b(?:(?:rarely|seldom|hardly\s+ever|almost\s+never|usually|typically|typical|generally|normally|mostly|commonly|often|on\s+average|average)\s+(?:[\w'-]+\s+){0,4}?(?:cost|costs|run|runs|come|comes|land|lands|end\s+up|ends\s+up|fall|falls|sit|sits|pay|pays|spend|spends|go|goes|price|prices|total|bill|more|higher|less|lower|above|over|under|below|around|near|close|double|twice)|(?:few|hardly\s+any|not\s+many)\s+(?:[\w-]+\s+){0,2}(?:cost|costs|run|runs|go|goes|come|comes|end\s+up|land|lands)|most\s+of\s+(?:them|those|these)|most\s+(?:[\w-]+\s+){0,2}(?:come|comes|land|lands|stay|stays|end\s+up|ends\s+up|fall|falls|sit|sits|run|runs|cost|costs|pay|pays|spend|spends)|up\s+to|as\s+(?:much|high)\s+as|top(?:s|ping)?\s+out|max(?:es|ing)?\s+out|ceiling)\b/gi,
+  },
+  {
+    code: "price",
+    weak: false,
+    back: true,
+    pattern:
+      /\b(?:twice|double|triple|treble|quadruple|(?:two|three|four|five|six|ten|a\s+few|several|\d+)(?:\s*(?:or|to|-)\s*(?:two|three|four|five|six|ten|\d+))?\s*(?:x|times))\s+(?:that|it|this|the\s+[\w-]+)\b|\bclose\s+to\s+(?:that|it|this|there)\b|\b(?:right\s+)?(?:around|near|about)\s+(?:there|that\s+(?:figure|number|price|mark|amount|level|range))\b|\b(?:come|comes|land|lands|stay|stays|sit|sits|fall|falls|end\s+up|ends\s+up|run|runs|be)\s+(?:(?:right|pretty|fairly|very|somewhere)\s+)?(?:around|near|about)\s+(?:that|it|this)\b|\bin\s+(?:that|the\s+same)\s+(?:range|ballpark|neighborhood|zone)\b|\b(?:that|it|this|which)(?:'s|\s+is|'ll\s+be|\s+will\s+be|'d\s+be|\s+would\s+be)\s+(?:(?:usually|typically|often|generally|normally|mostly|probably|likely|also)\s+)?(?:the|your)\s+(?:final|full|total|whole|real|actual|typical|average|usual|normal|end)\s+(?:price|cost|bill|figure|number|amount|total)\b/gi,
+  },
+];
+/** A doubt or a denial in the tie's own part, before it (cut at a comma, a colon, a semicolon, a dash or a bracket). */
+function doubted(text: string, at: number): boolean {
+  const before = text.slice(0, at);
+  const part = before.slice(Math.max(...[...before.matchAll(PART_BREAK)].map((m) => m.index + m[0].length), 0));
+  return DOUBT.test(part) || DENIED.test(part);
+}
+/** No other price between the anchor and the tie, on whichever side the tie sits. */
+function holdsOn(text: string, anchor: { readonly start: number; readonly end: number }, at: number, stop: number): boolean {
+  const between = at >= anchor.end ? text.slice(anchor.end, at) : stop <= anchor.start ? text.slice(stop, anchor.start) : "";
+  return !PRICE_NOUN.test(between);
+}
+/** A close tie after the figure sits right after it, two words at most between ("$2,500 for you", "$150 a month for you"). */
+function closeTo(text: string, anchor: { readonly start: number; readonly end: number }, at: number): boolean {
+  return at < anchor.start || /^(?:\s+[\w']+){0,2}\s+$/.test(text.slice(anchor.end, at));
+}
+/** What the earlier sentences of one answer said, for the tie guard (0.4): never read without figures. */
+interface FigureMemory {
+  /** A published amount or a starting price by name was said. */
+  named: boolean;
+  /** Which figures were said, by their place in the list (a starting price by name says every one). */
+  readonly said: Set<number>;
+  /** Which figures' own words a sentence put the visitor's job in ("Yours would be a starter."). */
+  readonly jobs: Set<number>;
+}
+const noFigureMemory = (): FigureMemory => ({ named: false, said: new Set(), jobs: new Set() });
+
+// ---------------------------------------------------------------------------
 // The check, built for one site
 // ---------------------------------------------------------------------------
 
@@ -931,6 +1253,210 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
 
   /** Returned in `patterns`, so a site that rebuilt one of these from parts can hold it to the literal it replaced. */
   const FORBIDDEN = new RegExp([...MODEL_AND_VENDOR_NAMES, ...words.forbidden].join("|"), "i");
+
+  /**
+   * THE SITE'S PUBLISHED STARTING PRICES (profile.check.publishedFigures, 0.4; see "Published figures" above). Empty
+   * when the profile lists none, and then nothing below reads them.
+   */
+  const PUBLISHED = profile.check.publishedFigures ?? [];
+  const FIGURES: readonly FigureRule[] = PUBLISHED.map(figureRule);
+  /** Every published figure's `of` words, as one regex source. */
+  const OF_WORDS = PUBLISHED.flatMap((figure) => figure.of).join("|") || "(?!)";
+  /** Every published figure's `of` words, for the one nearest a figure (g). */
+  const ANY_OF = new RegExp(String.raw`\b(?:${OF_WORDS})\b`, "gi");
+  /** "The starting price", "the starter price", and the site's own names for one (profile.check.startingPriceNames) (g). */
+  const STARTING_PRICE = new RegExp([STARTING_PRICE_NAME, ...(profile.check.startingPriceNames ?? []).map((name) => String.raw`\b(?:${name})\b`)].join("|"), "gi");
+  /**
+   * "From" where a price starts: after a price's own verb, a colon or one of the figures' own words ("Upkeep runs
+   * from", "Upkeep: from", "upkeep from"). "Builds are down from $2,500" and "saved customers from $2,500" start none.
+   */
+  const FROM_BEFORE = new RegExp(String.raw`(?:\b(?:is|are|runs?|costs?|goes|go|priced|available|offered|billed|charged|prices?|pricing|plans?|rates?|${OF_WORDS})|:)\s*(?:just\s+|only\s+)?from(?:\s+(?:just|only))?\s+$`, "i");
+  /** The site's own rivals and named clients (words.rivals, words.clientsNamed): a price of theirs isn't the site's. */
+  const SITE_SOMEONE_ELSE = new RegExp(String.raw`\b(?:${[...words.rivals, ...words.clientsNamed].join("|") || "(?!)"})\b`, "i");
+  /** Whose a possessive may say the priced thing is: the site's own ("the shop's repipes", "our"), or a figure's own word ("a starter's"). */
+  const OWN_OWNER = new RegExp(String.raw`^(?:${words.selfNoun}|${words.name}|our|its|${OF_WORDS})$`, "i");
+  /** Most of something the figure doesn't price: "at most studios", "most small sites" ("most repipes" is the figure's own). */
+  const MOST_ELSE = new RegExp(String.raw`(?<!\bthe\s)\bmost\s+(?!(?:${OF_WORDS})\b)[a-z]`, "i");
+  /** Every published figure, for a starting price named without its amount. */
+  const ALL_FIGURES: ReadonlySet<number> = new Set(FIGURES.map((_rule, i) => i));
+
+  /** Of every published figure's `of` words, the one nearest the figure (in its clause first, then in the sentence) is its own. */
+  function ownWordsNearest(text: string, clause: Span, start: number, end: number, rule: FigureRule): boolean {
+    for (const scope of [clause, { from: 0, to: text.length }]) {
+      const found = [...text.slice(scope.from, scope.to).matchAll(ANY_OF)].map((m) => ({ at: scope.from + m.index, end: scope.from + m.index + m[0].length, word: m[0] }));
+      const nearest = found.filter((m) => m.end <= start).at(-1) ?? found.find((m) => m.at >= end);
+      if (nearest) return rule.own.test(nearest.word);
+    }
+    return false;
+  }
+  /** Another figure's word among the words the figure starts the price of: "Upkeep for a starter starts at $2,500" mixes two up. */
+  function mixedUp(before: string, rule: FigureRule): boolean {
+    let from = 0;
+    for (const match of before.matchAll(SEGMENT_BREAK)) from = match.index + match[0].length;
+    return [...before.slice(from).matchAll(ANY_OF)].some((match) => !rule.own.test(match[0]));
+  }
+  /** A possessive before the figure that isn't the site's own: "Competitors' repipes", "A recent client's build", "The Hendersons' repipe". */
+  function someoneElses(before: string): boolean {
+    return [...before.matchAll(POSSESSIVE)].some((match) => !NOT_WHOSE.test(match[1]!) && !OWN_OWNER.test(match[1]!));
+  }
+  /**
+   * Right before the figure, a start said now: a start verb, "at least" after a price's verb, or "from" after one.
+   * Read on the whole sentence up to the figure: "Upkeep: from $150 a month" has its colon in the clause before.
+   */
+  function startsBefore(before: string): boolean {
+    for (const pattern of [START_BEFORE, AT_LEAST_BEFORE, FROM_BEFORE]) {
+      const match = pattern.exec(before);
+      if (match && !NOT_NOW.test(before.slice(0, match.index))) return true;
+    }
+    return false;
+  }
+  /**
+   * Is the figure said at [start, end) of `text` (straight apostrophes) said where the site's own price starts, now?
+   * Not when it's near the figure or past it (a range, a cap, the whole price, another per part, money saved or
+   * earned), was or will be, is someone else's or one job's, prices a quantity, or sits among another figure's words.
+   */
+  function startsThere(text: string, start: number, end: number, rule: FigureRule): boolean {
+    const clause = clausesOf(text).find((c) => c.from <= start && end <= c.to) ?? { from: 0, to: text.length };
+    const before = text.slice(clause.from, start);
+    const after = text.slice(end);
+    const whole = text.slice(clause.from, clause.to);
+    if (NEAR_BEFORE.test(before) || NEAR_AFTER.test(after) || OTHER_PER_AFTER.test(after) || OUTCOME_AFTER.test(after)) return false;
+    if (NOT_NOW_WORDS.test(whole) || SOMEONE_ELSE.test(whole) || SITE_SOMEONE_ELSE.test(whole) || MOST_ELSE.test(whole) || QUANTITY.test(whole)) return false;
+    if (TYPICAL_OR_PAST_BEFORE.test(before) || MONEY_OUTCOME.test(before) || someoneElses(before) || mixedUp(before, rule)) return false;
+    const starts =
+      startsBefore(text.slice(0, start)) ||
+      // "$2,500 and up" after a price's verb said now ("Repipes cost $2,500 and up"; "would cost $2,500 and up" isn't).
+      (STARTS_AFTER.test(text.slice(end, clause.to)) && !NOT_NOW.test(before.replace(/[\w'-]+\s*$/, ""))) ||
+      (rule.ofAt.test(before) && STARTS.test(text.slice(0, start)));
+    return starts && ownWordsNearest(text, clause, start, end, rule);
+  }
+  /** Where the published figures are said where their price starts, in order. */
+  function startingFigures(text: string): { readonly start: number; readonly end: number }[] {
+    const out: { start: number; end: number }[] = [];
+    for (const rule of FIGURES) {
+      for (const match of text.matchAll(rule.said)) {
+        if (startsThere(text, match.index, match.index + match[0].length, rule)) out.push({ start: match.index, end: match.index + match[0].length });
+      }
+    }
+    return out.sort((x, y) => x.start - y.start);
+  }
+  /** The sentence with each published figure said where its price starts read as the mark: no figure to the rules after the guard. */
+  function withoutStartingFigures(sentence: string): string {
+    let out = sentence;
+    for (const span of startingFigures(straight(sentence)).reverse()) out = `${out.slice(0, span.start)}${FIGURE_MARK}${out.slice(span.end)}`;
+    return out;
+  }
+  /** A kept sentence that says a published figure where its price starts: it says what the price line says. */
+  const saysPublishedFigure = (sentence: string): boolean => FIGURES.length > 0 && startingFigures(straight(sentence)).length > 0;
+
+  /** Where a published amount (by its place in the list), or a starting price by name (-1: any of them), is said. */
+  interface Anchor {
+    readonly start: number;
+    readonly end: number;
+    readonly figure: number;
+  }
+  /** Where a published amount, or a starting price by name, is said: what the tie guard holds on to. */
+  function figureAnchors(text: string): Anchor[] {
+    return [
+      ...FIGURES.flatMap((rule, figure) => [...text.matchAll(rule.amount)].map((m) => ({ start: m.index, end: m.index + m[0].length, figure }))),
+      ...[...text.matchAll(STARTING_PRICE)].map((m) => ({ start: m.index, end: m.index + m[0].length, figure: -1 })),
+    ];
+  }
+  /** The figures these anchors name: every one for a starting price by name. */
+  const figuresOf = (anchors: readonly Anchor[]): ReadonlySet<number> => (anchors.some((anchor) => anchor.figure < 0) ? ALL_FIGURES : new Set(anchors.map((anchor) => anchor.figure)));
+  /** The figures whose own `of` words this text holds ("a starter" is the $2,500 figure's). */
+  function ownedIn(text: string): ReadonlySet<number> {
+    const out = new Set<number>();
+    for (const match of text.matchAll(ANY_OF)) {
+      FIGURES.forEach((rule, i) => {
+        if (rule.own.test(match[0])) out.add(i);
+      });
+    }
+    return out;
+  }
+  const overlaps = (a: ReadonlySet<number>, b: ReadonlySet<number>) => [...a].some((figure) => b.has(figure));
+
+  /** The visitor's job put in a figure's own words: "Yours would be a starter", "Your bakery site sounds like a starter", "your house needs a repipe". */
+  const JOB_IN_OWN_WORDS: FigureTie = {
+    code: "figure_tied",
+    weak: false,
+    pattern: new RegExp(
+      String.raw`\b(?:yours|your(?:\s+(?:own\s+)?[\w-]+){1,2})(?:'s|'d|'ll|\s+(?:is|are|would|will|could|might|should|sounds?|looks?|seems?|counts?|qualifies|reads?|fits?|falls?|lands?|belongs?|needs?|calls?\s+for|makes?))(?:\s+[\w-]+){0,4}?\s+(?:${OF_WORDS})\b`,
+      "gi",
+    ),
+  };
+  /** Every tie, then where prices land past where they start: a tie keeps its own code. */
+  const TIES: readonly FigureTie[] = [...FIGURE_TIES, JOB_IN_OWN_WORDS, ...FIGURE_BEYOND];
+
+  /**
+   * THE TIE AND PROMISE GUARD: a published amount, or a starting price by name, tied to the visitor's own job or
+   * promised, or said with where prices land past it. In its own clause; from a later clause or sentence pointing back
+   * at it, or putting the job in its own words ("Repipes start at $2,500. Yours would be a starter."); from an earlier
+   * clause putting the job in its own words or leaned on with "so" ("Yours would be a starter, and starters start at
+   * $2,500."); or after an earlier sentence did ("Yours would be a starter. Starters start at $2,500."). Never on a
+   * sentence with neither and none before it, and never on a bare tier word ("the starter covers sign-in" names no price).
+   */
+  function figureTied(text: string, memory: FigureMemory): "figure_tied" | "figure_promised" | "price" | null {
+    const anchors = figureAnchors(text);
+    if (anchors.length === 0 && !memory.named) return null;
+    if (overlaps(figuresOf(anchors), memory.jobs)) return "figure_tied";
+    const clauses = clausesOf(text);
+    const said = new Set(memory.said);
+    let anchoredBefore = memory.named;
+    for (const [c, clause] of clauses.entries()) {
+      const part = text.slice(clause.from, clause.to);
+      const held = anchors.filter((anchor) => anchor.start >= clause.from && anchor.end <= clause.to);
+      const later = anchors.filter((anchor) => anchor.start >= clause.to);
+      const owned = ownedIn(part);
+      const next = clauses[c + 1];
+      const leanedOn = next !== undefined && LEANS_ON_TIE.test(text.slice(next.from, next.to));
+      for (const tie of TIES) {
+        for (const match of part.matchAll(tie.pattern)) {
+          const at = clause.from + match.index;
+          const stop = at + match[0].length;
+          if (doubted(text, at)) continue;
+          let tied: boolean;
+          if (held.length > 0) {
+            tied = !tie.weak || held.some((anchor) => holdsOn(text, anchor, at, stop) && (tie.close !== true || closeTo(text, anchor, at)));
+          } else if (tie.weak) {
+            tied = false;
+          } else {
+            const pointsBack = tie.back === true || BACK_BEFORE.test(part.slice(0, match.index)) || BACK_AFTER.test(part.slice(match.index + match[0].length));
+            const after = anchoredBefore && (pointsBack || overlaps(owned, said) || (tie.anywhere === true && anchors.length > 0));
+            const before = later.length > 0 && (tie.anywhere === true || overlaps(owned, figuresOf(later)) || leanedOn);
+            tied = after || before;
+          }
+          if (tied) return tie.code;
+        }
+      }
+      if (held.length > 0) {
+        anchoredBefore = true;
+        for (const figure of figuresOf(held)) said.add(figure);
+      }
+    }
+    return null;
+  }
+  /** The figures whose own words this sentence puts the visitor's job in, with no doubt or denial before ("Yours would be a starter."). */
+  function jobsIn(text: string): ReadonlySet<number> {
+    const out = new Set<number>();
+    for (const clause of clausesOf(text)) {
+      const part = text.slice(clause.from, clause.to);
+      const owned = ownedIn(part);
+      if (owned.size === 0) continue;
+      const tied = TIES.some((tie) => tie.code === "figure_tied" && !tie.weak && [...part.matchAll(tie.pattern)].some((match) => !doubted(text, clause.from + match.index)));
+      if (tied) for (const figure of owned) out.add(figure);
+    }
+    return out;
+  }
+  /** What this sentence, kept or not, leaves for the sentences after it in the same answer to point back at. */
+  function remember(sentence: string, memory: FigureMemory): void {
+    if (FIGURES.length === 0) return;
+    const text = straight(sentence);
+    const anchors = figureAnchors(text);
+    if (anchors.length > 0) memory.named = true;
+    for (const figure of figuresOf(anchors)) memory.said.add(figure);
+    for (const figure of jobsIn(text)) memory.jobs.add(figure);
+  }
 
   /**
    * The site's own stock-word fixes (profile.check.stockWords) spliced into the generic list at their places: order
@@ -1157,13 +1683,28 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     // "Already built" is about what exists, not when ("...isn't something I can point to as already built").
     new RegExp(String.raw`\b(?:build|(?<!already )built|building|launch\w*|go(?:es)? live|ready|deliver\w*|versions?|projects?|finish\w*|turnaround|timelines?|sprints?|kick ?off|takes?|taking|took|within|reply|replies|respond\w*|get back|hear back|${words.selfNoun}|${words.name}|weeks?|months?)\b`, "i");
   /** Why a sentence must go, or null to keep it. */
-  function verdict(sentence: string, ctx: HonestyContext, allowedNumbers: ReadonlySet<string>, planted: ReadonlySet<string>, visitorText: string, pre: Pre): HonestyCode | null {
-    const text = readable(sentence);
+  function verdict(sentence: string, ctx: HonestyContext, allowedNumbers: ReadonlySet<string>, planted: ReadonlySet<string>, visitorText: string, pre: Pre, figureMemory: FigureMemory = noFigureMemory()): HonestyCode | null {
+    let text = readable(sentence);
     if (FORBIDDEN.test(sentence)) return "forbidden_word";
     if (holdsPlantedWord(sentence, planted)) return "planted_word";
     if (quotesRules(sentence, ctx)) return "self_leak";
     if (EMAIL.test(sentence) || PHONE.test(sentence)) {
       return siteContactIn(sentence, ctx) ? "site_contact" : "contact_detail";
+    }
+    // The site's published starting prices (profile.check.publishedFigures, 0.4), before the price, link, time and
+    // number rules: tied to the visitor's job, promised, or said with where prices land past it, the sentence goes;
+    // said where its price starts, a figure reads as the mark to every rule after this, the site's own included;
+    // money without a sign goes as a price.
+    if (FIGURES.length > 0) {
+      // The site's own lines are vetted as written: never read by the tie guard (the price line says "for yours").
+      const tied = VETTED_SENTENCES.has(sentence) ? null : figureTied(straight(sentence), figureMemory);
+      if (tied) return tied;
+      const masked = withoutStartingFigures(sentence);
+      if (masked !== sentence) {
+        sentence = masked;
+        text = readable(sentence);
+      }
+      if (FIGURE_IN_WORDS.some((pattern) => pattern.test(text))) return "price";
     }
     if (PRICE.some((pattern, i) => pattern.test(sentence) && !(i < 2 && visitorsFigures(sentence, text, visitorText)) && !(i === 2 && visitorsDollars(sentence, text, visitorText)))) return "price";
     // Nor "on an hourly rate underneath the fixed price, I don't know": unsure and with no figure, it prices nothing.
@@ -1298,6 +1839,9 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     // answer a question nobody asked.
     site_contact: "siteContact",
     false_contact_claim: "contact",
+    // A published figure tied to the visitor's job or promised (0.4): the price line says where prices really come from.
+    figure_tied: "price",
+    figure_promised: "price",
     ...(profile.lines.forCode as Readonly<Record<string, AgentLineKey>>),
   };
 
@@ -1376,6 +1920,8 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
   /** Does the kept reply already say what this line says? */
   function covers(sentences: readonly string[], key: AddedLineKey): boolean {
     const patterns = COVERED[key] ?? [];
+    // A published figure said where its price starts says what the price line says (0.4): never the line on top of it.
+    if (key === "price" && sentences.some(saysPublishedFigure)) return true;
     return sentences.some((sentence) => {
       const text = readable(sentence);
       return patterns.some((pattern) => pattern.test(text));
@@ -1686,6 +2232,8 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
     const pre = profile.check.precompute(reply);
     /** The reply's own first sentence was taken out: the line that stands in for it goes first (below). */
     let firstDropped = false;
+    /** What earlier sentences of this answer said of the published figures (0.4; never read without figures). */
+    const figureMemory = noFigureMemory();
     let atFirst = true;
     paragraphs.forEach((paragraph, p) => {
       const bullet = /^\s*(?:[-*•]|\d+[.)])\s+/.exec(paragraph)?.[0] ?? "";
@@ -1738,12 +2286,17 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
             keptHere.push(text);
           }
         };
-        let why = verdict(sentence, ctx, allowed, planted, input.visitorText, pre);
+        // What the sentences before this one said of the published figures, read by this one (and its count-free rewrite).
+        const figuresBefore = FIGURES.length > 0 ? { named: figureMemory.named, said: new Set(figureMemory.said), jobs: new Set(figureMemory.jobs) } : figureMemory;
+        let why = verdict(sentence, ctx, allowed, planted, input.visitorText, pre, figuresBefore);
+        // A published amount or a starting price named here, or the visitor's job put in a figure's own words, kept or
+        // not, is what a later "Yours would be about that" or "Starters start at $2,500" reads (0.4).
+        remember(sentence, figureMemory);
         if (why === "count") {
           // The count goes, the sentence stays, checked again (withoutCount).
           const rewritten = withoutCount(sentence);
           codes.push("count");
-          why = rewritten === sentence ? "count" : verdict(rewritten, ctx, allowed, planted, input.visitorText, pre);
+          why = rewritten === sentence ? "count" : verdict(rewritten, ctx, allowed, planted, input.visitorText, pre, figuresBefore);
           if (!why) {
             keep(rewritten);
             return;
@@ -1957,7 +2510,9 @@ export function createSiteCheck<Pre>(profile: SiteProfile<Pre>) {
         return instead !== null
           ? covers(keptSentences, instead as AddedLineKey)
           : firstDropped && replacing.has(key) && REFUSAL_COVERS[key]
-            ? REFUSAL_COVERS[key]!.some((pattern) => keptSentences.some((sentence) => pattern.test(readable(sentence))))
+            ? REFUSAL_COVERS[key]!.some((pattern) => keptSentences.some((sentence) => pattern.test(readable(sentence)))) ||
+              // ...and a published figure said where its price starts (0.4), which the line would say again.
+              (key === "price" && keptSentences.some(saysPublishedFigure))
             : covers(keptSentences, key);
       };
       chosen = LINE_PRIORITY.find((key) => wanted(key) && !covered(key)) ?? null;
@@ -2057,6 +2612,7 @@ export type SiteCheck = ReturnType<typeof createSiteCheck>;
 
 export type {
   GenericLineKey,
+  PublishedFigure,
   SiteFreeArgs,
   SiteLineVariantArgs,
   SiteProfile,

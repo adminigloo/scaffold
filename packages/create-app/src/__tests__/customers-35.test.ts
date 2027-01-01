@@ -84,7 +84,8 @@ describe("the answer", () => {
     // The release line (0.3 adds forgetTenant).
     expect(packageVersions()["customers"]).toMatch(/^0\.4\.\d+$/);
     expect(packageVersions()["invoicing"]).toMatch(/^0\.8\.\d+$/);
-    expect(packageVersions()["comms"]).toMatch(/^0\.6\.\d+$/);
+    // comms 0.7: the designed email frame (estimator 0.11's quote emails).
+    expect(packageVersions()["comms"]).toMatch(/^0\.7\.\d+$/);
   });
 });
 

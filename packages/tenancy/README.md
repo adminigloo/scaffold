@@ -230,10 +230,11 @@ already decided whom it serves (a handler after `authorize`, a public page
 after `resolveTenant`, a cron).
 
 - **`companyProfile(id)`**: name, web address and `publicPath`, kind, status,
-  time zone, contact email and phone, address, logo, colour and the text colour
-  on it, `replyTo` (the contact email, else the owner's sign-in address),
-  `inbox` (where the company's own notices go), and every settings section's
-  values. One query. It's structurally a `SchedulingCompany`, an
+  time zone, contact email and phone, address, logo (and, from 0.9.3, its own
+  `logoWidth` / `logoHeight` in pixels, read from the file on upload; null for
+  a logo uploaded earlier), color and the text color on it, `replyTo` (the
+  contact email, else the owner's sign-in address), `inbox` (where the
+  company's own notices go), and every settings section's values. One query. It's structurally a `SchedulingCompany`, an
   `EstimatorCompany` and an `InvoicingBusiness`'s base, so you pass
   `(id) => tenancy.companyProfile(id)` straight in.
 - **`resolvePublicCompany(slug)`**: the company at a web address (current or

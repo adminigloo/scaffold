@@ -69,6 +69,30 @@ export interface SiteFreeArgs {
   readonly freeBuild: boolean;
 }
 
+/**
+ * A FIGURE THE SITE PUBLISHES AS WHERE A PRICE STARTS (0.4), which the check lets a reply say in that sense and no
+ * other (profile.check.publishedFigures). Made-up examples: `{ figure: "$2,500", of: ["repipes?", "starters?"] }` and
+ * `{ figure: "$150 a month", of: ["upkeep"] }`.
+ */
+export interface PublishedFigure {
+  /**
+   * The amount exactly as the site's own pages write it, sign and grouping included ("$2,500"), with what it's paid
+   * per when it's paid per something ("$150 a month": a, an, per, each or every month, year, week or hour, or
+   * "/month"). The per part is also read as "/month", "/mo", "per month", "each month", "every month" and "monthly"
+   * (and their year, week and hour kin); the amount only as written: "$2,500.00", "$2.5k", "$2500", "2,500 dollars"
+   * and "5 grand" are other figures, and so is "$2,500 a month". A string that isn't one amount, with or without a
+   * per part, throws when the check is built.
+   */
+  readonly figure: string;
+  /**
+   * What the figure is the starting price of, in the site's own words: regex sources, matched whole and case-blind
+   * (["repipes?", "starters?"] for a job's, ["upkeep"] for upkeep's). One of them must stand in the figure's own
+   * clause, and of every published figure's words there, the one nearest the figure must be its own: "Upkeep starts
+   * at $2,500" swaps two figures and is still dropped. At least one.
+   */
+  readonly of: readonly string[];
+}
+
 /** The lines every site has: one for each generic family that brings one, and the fallback. */
 export type GenericLineKey = "price" | "timeline" | "outcome" | "guarantee" | "callTimes" | "book" | "contact" | "ai" | "self" | "personal" | "siteContact" | "fallback";
 
@@ -151,6 +175,14 @@ export interface SiteProfile<Pre = unknown> {
     readonly layoutLines: readonly (readonly [path: string, line: string])[];
     /** The note beside a message that asks where to write or call. */
     readonly contactNote: string;
+    /**
+     * (0.4, optional) The site's own notes beside the visitor's last message, each on a line of its own after the
+     * package's (the style note, the booking note, the contact note and the site's lines). Read by withTurnNotes, so
+     * by buildRequest, the route (which books the request as built, notes and all) and the voice kit's dump. Given
+     * the message as the model will read it, the chat's earlier answers (oldest first) and the pages the notes are
+     * read against (a replay gate's frozen copy, or the site's live ones). Absent, or an empty list, adds nothing.
+     */
+    readonly turnNotes?: (content: string, earlierAnswers: readonly string[], pages: readonly SitePage[]) => readonly string[];
   };
   /** What the assistant reads and may name. */
   readonly knowledge: {
@@ -203,6 +235,39 @@ export interface SiteProfile<Pre = unknown> {
     readonly timelineExempt: readonly RegExp[];
     /** The exact sentences, the pages' own, that may say "businesses like …" without being an invented client list. */
     readonly clientCountAllowed: ReadonlySet<string>;
+    /**
+     * (0.4, optional) THE FIGURES THE SITE PUBLISHES AS WHERE ITS PRICES START, which a reply may say in that sense
+     * and no other. Read in the verdict after the contact rules and before the price, link, time and number rules:
+     *   - a sentence where one of these amounts, or "the starting price" / "the starter price" (or a name in
+     *     `startingPriceNames`), is tied to the visitor's own job ("would cost you", "you'd pay", "for yours", "for
+     *     you", "covers yours", "fits your budget", "comes in at", "so you're in range", "which is what you need"),
+     *     before the figure as well as after it ("Yours would be a starter, and starters start at $2,500.", and across
+     *     sentences), goes as `figure_tied`; promised ("guaranteed", "locked", "won't change", "won't cost more",
+     *     "no increases", "is final") as `figure_promised`; said with where prices land past it ("most come in right
+     *     around there", "two or three times that", "rarely cost more") as `price`; the price line comes in its
+     *     place. A "whether", an "if" or a denial before the tie in its own part keeps it;
+     *   - a figure said where the site's own price starts now ("start(s) at", "starting at", "from" or "at least"
+     *     after a price's verb, "and up"), with one of its own `of` words nearest it and no other figure's words among
+     *     those it starts the price of, reads as no figure to every rule after it (the site's verdict rules included:
+     *     they see "¤" in its place), so the sentence stays unless something else in it drops it;
+     *   - every other figure still drops the sentence: a look-alike ("$2,500.00", "$2.5k", "$2,499", "about $2,500",
+     *     "$2,500 per page", "$2,500 at most", "$2,500, all-in", "$2,500 plus tax"), a range ("$2,500 to $4,000"), a
+     *     flat price ("a repipe is $2,500"), a start that was, will be or isn't ("used to start at", "will start at",
+     *     "no longer start at"), money saved or earned ("saves you at least $2,500"), someone else's price or one job's
+     *     ("competitors' repipes", "a recent client's build", words.rivals), another figure beside it, and, with
+     *     figures published, "5 grand" and a figure without its sign where a price starts ("start at 2,500");
+     *   - a kept sentence that says one of them where its price starts covers the price line, which then isn't added.
+     * Absent or empty, the check is 0.3's, byte for byte.
+     */
+    readonly publishedFigures?: readonly PublishedFigure[];
+    /**
+     * (0.4, optional) The site's own names for a published starting price ("the upkeep floor"), regex sources, read
+     * by the tie and promise guard beside the generic "the starting price" and "the starter price". Read only when
+     * publishedFigures holds a figure. Use a name only a price is called: every sentence holding one is read by the
+     * guard, so a common phrase over-drops ("the minimum" would take "At the minimum, you'd pay for your own domain."
+     * out as `figure_tied`).
+     */
+    readonly startingPriceNames?: readonly string[];
     /**
      * Read once per answer, after the plainer and the opener cut, with the markdown still in it, and handed to every
      * verdict rule of this answer (whether a product is named anywhere in it, say).

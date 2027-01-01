@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Ctx } from "./context.js";
 import { asRoleKey, COMPANY_COLUMNS, companyRow, q, str, strOrNull } from "./db.js";
 import { publicPathOf } from "./views.js";
+import type { TenantBranding } from "../schema.js";
 import type { CompanyProfile, MemberPerson } from "./types.js";
 
 /**
@@ -15,6 +16,14 @@ import type { CompanyProfile, MemberPerson } from "./types.js";
  * never take a caller's word for a company id; the caller's seam did that.
  * Nothing here is reachable from a request without one of those in front.
  */
+
+/** The logo's own size, when the logo has one recorded (0.9.3); nulls otherwise. */
+function logoSizeOf(branding: TenantBranding): { logoWidth: number | null; logoHeight: number | null } {
+  const { logoUrl, logoWidth, logoHeight } = branding;
+  return logoUrl && typeof logoWidth === "number" && typeof logoHeight === "number"
+    ? { logoWidth, logoHeight }
+    : { logoWidth: null, logoHeight: null };
+}
 
 /** A saved text value, or null for missing or blank (a cleared field is stored as ""). */
 function textOrNull(value: unknown): string | null {
@@ -73,6 +82,8 @@ export async function companyProfile(ctx: Ctx, tenantId: string): Promise<Compan
       country: textOrNull(details["country"]),
     },
     logoUrl: company.branding.logoUrl ?? null,
+    // Both or neither, and only with a logo.
+    ...logoSizeOf(company.branding),
     brandColor: company.branding.brandColor ?? null,
     onBrandColor: company.branding.onBrandColor ?? null,
     replyTo,

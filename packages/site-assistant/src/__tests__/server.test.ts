@@ -23,6 +23,7 @@ import { worstCaseCents } from "../test.js";
 import { VISITOR_COOKIE, deriveKey, readVisitor, signReply, visitorKey } from "../visitor.js";
 import type { CallTimesCardWire } from "../wire.js";
 import { LINES, knowledge } from "./harness.js";
+import { FIGURES_PROFILE, PRICE_LINE } from "./published-figures-site.js";
 import { PROFILE } from "./synthetic-site.js";
 
 /**
@@ -860,5 +861,36 @@ ${CALL_TIMES_MARKER}`), says("Glad to help.")] });
       expect(sent.json.error).toBe("bad_request");
     }
     expect(f.provider.calls()).toBe(1);
+  });
+});
+
+describe("the route with a site's own turn notes and published figures (0.4)", () => {
+  const NOTE = "(Style: answer in two sentences.)";
+
+  it("sends the site's own note on the last message, and books the request as built, note and all", async () => {
+    const plain = fakes();
+    await ask(createSiteAssistantRoute(plain.config), q("What do you fix?"));
+    const f = fakes();
+    const route = createSiteAssistantRoute({ ...f.config, profile: { ...PROFILE, prompt: { ...PROFILE.prompt, turnNotes: () => [NOTE] } } });
+    const res = await ask(route, q("What do you fix?"));
+    expect(res.status).toBe(200);
+    expect(f.provider.requests[0]!.messages[0]!.blocks[0]).toEqual({ kind: "text", text: `${knowledge.withTurnNotes("What do you fix?", [])}\n${NOTE}` });
+    expect(f.reserved[0]!.reserveMicros).toBeGreaterThan(plain.reserved[0]!.reserveMicros);
+  });
+
+  it("without turnNotes the model is asked exactly what 0.3 asked", async () => {
+    const f = fakes();
+    await ask(createSiteAssistantRoute(f.config), q("What do you fix?"));
+    expect(f.provider.requests[0]!.messages[0]!.blocks[0]).toEqual({ kind: "text", text: knowledge.withTurnNotes("What do you fix?", []) });
+  });
+
+  it("shows a published figure where its price starts, and drops one tied to the visitor's job", async () => {
+    const said = "Repipes start at $2,500 for a starter.";
+    const f = fakes({ scripts: [says(said), says("Yours would come in at $2,500.")] });
+    const route = createSiteAssistantRoute({ ...f.config, profile: FIGURES_PROFILE });
+    const first = await ask(route, q("How much is a repipe?"));
+    expect(first.json.reply.text).toBe(said);
+    const second = await ask(route, q("How much would mine be?"));
+    expect(second.json.reply.text).toBe(PRICE_LINE);
   });
 });
