@@ -469,7 +469,9 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // file record. The alerts and files glue imports all of them.
   // 0.6.1 (the customer list): its comms range moves to ^0.5.0 with comms 0.5.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and past records with their real dates.
-  scheduling: "0.7.4",
+  // 0.7.5: its comms peer is ^0.7.0 (comms 0.7, the designed email frame); pinned
+  // beside comms so a new project's peers resolve.
+  scheduling: "0.7.5",
   // First release. The booking page, the manage page and the three staff
   // pages render its components; it speaks 0.4's wire, so it moves with
   // scheduling 0.4 and never with 0.3.
@@ -513,7 +515,8 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // 0.6.0 (the customer list): `invoice.created` and the phone on an event —
   // the customers glue links a staff-made invoice to its customer from it.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company, and past records with their real dates.
-  invoicing: "0.8.0",
+  // 0.8.1: its comms peer is ^0.7.0, pinned beside comms for the same reason.
+  invoicing: "0.8.1",
   // First release (Tenancy 2a): the ledger, one invoice's editor and the
   // customer's invoice page, over invoicing 0.3's wire. 0.1.1 (Tenancy 2b-1):
   // its invoicing peer is ^0.4.0 — pinned for the same lockfile reason.
@@ -544,7 +547,8 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // alert email — pinned for the same lockfile reason.
   // 0.1.2 (the customer list): its comms range moves to ^0.5.0 with comms 0.5.
   // 0.2.0: showTechnical on the messages console (create-app 0.36).
-  "comms-widget": "0.2.2",
+  // 0.2.3: its comms peer is ^0.7.0, pinned beside comms.
+  "comms-widget": "0.2.3",
   // 0.2.0 (Tenancy 2b-4b): AI mentions per company — the handlers and route
   // table, the metered runner, the Anthropic engine (./anthropic), the screen.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
@@ -599,7 +603,10 @@ const PACKAGE_VERSIONS: Readonly<Record<string, string>> = {
   // own deduplication doc requires a separate rule per data source, paired
   // only by eventId, never by sharing one rule id between browser and
   // server. Three more nullable columns on analytics_ad_tags.
-  analytics: "0.10.0",
+  // 0.10.1: LinkedIn skips a conversion it can't match ("no-identifier"),
+  // keeps its 90-day window, and its spend import reads campaign/creative
+  // names; no row for a platform with neither id nor secret.
+  analytics: "0.10.1",
   // 0.2.0: one audience per company (createAudiences), its company handlers
   // and route table, and the drop-in "leave these people out" panel.
   // 0.37 (history and housekeeping): `forgetTenant` for deleting a company.
