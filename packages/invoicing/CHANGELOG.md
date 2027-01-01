@@ -1,5 +1,13 @@
 # @adminigloo/invoicing
 
+## 0.8.1
+
+### Patch Changes
+
+- 688c82e: A test no longer assumes the current year is 2026. `listOverdueInvoices`' test checked the invoice number against `INV-2026-`, but the number takes the year the invoice was created in, so it failed once the UTC clock reached 2027. No change to the package's code.
+- Updated dependencies [688c82e]
+  - @adminigloo/comms@0.7.0
+
 ## 0.8.0
 
 ### Minor Changes

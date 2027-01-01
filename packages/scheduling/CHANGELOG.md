@@ -1,5 +1,12 @@
 # @adminigloo/scheduling
 
+## 0.7.5
+
+### Patch Changes
+
+- Updated dependencies [688c82e]
+  - @adminigloo/comms@0.7.0
+
 ## 0.7.4
 
 ### Patch Changes
