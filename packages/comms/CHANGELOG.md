@@ -1,5 +1,19 @@
 # @adminigloo/comms
 
+## 0.7.0
+
+### Minor Changes
+
+- 688c82e: A designed email frame every feature can share, and a send that builds its own HTML part.
+  
+  - **`renderEmailDocument({ title, preheader, brand, blocks, footer })`** (new, pure): the business's logo and name under a bar of its color, then blocks (`text`, `summary`, `details`, `items` with totals, `note`, `button`, `divider`), then a footer with the address, the phone as a `tel:` link and the email as a `mailto:` link. Email-client safe: tables, inline styles, 600 px at most and one column (reads the same at 390 px), explicit backgrounds plus a dark theme for clients that honor `prefers-color-scheme` and Outlook.com's dark mode, a VML button for Outlook on Windows, the system's own fonts, no tracking pixel, and no image but an https logo with alt text. Every value is HTML-escaped; an href is only ever an http(s), `mailto:` or `tel:` URL it checked (`emailHref`), and a button shows its label, never its URL. Helpers: `emailHref`, `telHref`, `mailtoHref`, `emailBrandColors`, `contrastRatio`, `normalizeHexColor`, `emailLogoSize`.
+  - **The logo**: give `brand.logoWidth` and `brand.logoHeight` (the file's own pixels; Tenancy 0.9.3 records them on upload) and it is written with the `width` and `height` it is drawn at: 40 px high, or 240 px wide and as high as its shape allows for a wide wordmark (`emailLogoSize`). Never stretched, and Outlook for Windows draws it too. Without a size, CSS keeps it within 40 by 240 px in its own shape, and Outlook for Windows (which ignores that CSS and would draw a big upload at full size) shows the name alone. A WebP logo is never shown to Outlook for Windows, which can't draw one.
+  - **Line items**: `unitAmount` (the price of one) turns "Qty 2" into "2 × $200.00", so the reader knows the amount is for both. A hyphenated number in a card's title ("Q-2027-0001") never breaks at its hyphen on a narrow phone.
+  - **`SendInput.html`**: a function that builds THIS email's HTML part, called once the template is rendered with the template as stored, the subject, the plain text and the variables (`vars`) exactly as they went. For a queued message the variables are the queued ones with `beforeSend`'s merged over them, after any wrapper a host put around `beforeSend`, so the HTML part never has to say something the text part doesn't. Without it, or when it returns nothing or throws, the HTML part is the text as escaped paragraphs, exactly as before. The plain text stays the template's, and only the text is logged. A queued message gets one from `beforeSend` (`{ to?, vars?, html? }`).
+  - **`@adminigloo/comms/layout`** (new entry): the frame and `escapeHtml` on their own, with no database code and no peers, so a package that sends its own emails (booking, invoicing, the email package) can adopt it without comms' database layer.
+  
+  Nothing changes for a send that doesn't pass `html`.
+
 ## 0.6.1
 
 ### Patch Changes

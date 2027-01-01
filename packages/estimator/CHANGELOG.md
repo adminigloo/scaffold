@@ -1,5 +1,30 @@
 # @adminigloo/estimator
 
+## 0.11.0
+
+### Minor Changes
+
+- 688c82e: The estimate emails look like the business that sends them, and carry the quote itself.
+  
+  Every email the comms listener sends (the customer's copy of an estimate and the office's new-lead notice; the quote, its follow-up, the thank-you on accepting and the note when it expires; the office's notice when a quote is accepted, declined or lapses) now has a designed HTML part, built on comms 0.7's `renderEmailDocument`: the company's logo and name under a bar of its brand color, a greeting and one plain line, then the quote: its number, date and good-until date, every line with what it rests on and its quantity ("2 × $200.00" when one costs a whole number of cents) and amount, the discount, subtotal, sales tax and a bold total, the monthly lines in a card of their own, and the business's terms. One button ("Review and accept", "Pick a time for the work", "Open the quote") where the text email has a raw link, and a footer with the company's address, phone (`tel:`) and email (`mailto:`). The office's emails open with a summary card (who, what happened, the total), then the customer's details, the lines and a button into the app, with the business's name alone in the footer. The quote shown is the one the customer's page shows (`peekQuote`); if it can't be read, the event's snapshot stands in.
+  
+  - **The number is the one the subject shows.** The quote card's title, the office's summary and the preview line take the number from the variables the text was rendered with (comms 0.7's `EmailHtmlContext.vars`), not from the stored row. A host that shows its numbers differently from how they are stored (a dealer's "Q-2026-0001" over the stored "EST-2026-0001") and maps them in the event and in its `beforeSend` wrapper gets the mapped number in the HTML too, the queued follow-up included.
+  - **The plain-text part is unchanged**: still the template the owner edits in Messages, with the link in full. When an owner has edited a template, the HTML keeps their words, with the link lines taken out (the button carries the link): what they wrote before the link opens the email, and what they wrote after it (a sign-off) closes it, under the quote and the button (`estimatorOwnerWords` returns `{ opening, closing }`).
+  - **Nothing a customer typed becomes markup or a link**: every value is HTML-escaped, and names, addresses, notes and line details are broken where they look like a web address, as in the text.
+  - **`EstimatorCompany.address`** (optional): the company's address, one line or Tenancy's parts, for the footer (`companyAddressLine`). **`EstimatorCompany.logoWidth` / `logoHeight`** (optional): the logo file's own size, which Tenancy 0.9.3's `companyProfile` returns, so the emails write the size they draw the logo at and Outlook for Windows shows it. `company: (id) => tenancy.companyProfile(id)` passes both as they are.
+  - New exports from `./comms`: `estimatorEmailHtml`, `estimatorEmailParts`, `estimatorOwnerWords`, `quoteFromSnapshot`, `isQuoteEmail`, and the type `EstimatorOwnerWords`.
+  - Needs comms 0.7 (the designed emails import its frame): the version step moves the comms peer to `^0.7.0`.
+
+### Patch Changes
+
+- 688c82e: **The customer's copy of a lead no longer carries the quote's terms.** A starter's quote wording may name the change rate (`{rate}`), which is for the office and for a quote staff send. Since 0.10 the automatic copy a visitor gets on submitting an estimate (`estimate_lead_customer`) put that wording, rate included, in its estimate line, and 0.11's designed HTML showed it in the estimate card too.
+  
+  - **estimator**: the event snapshot carries the starter's public wording beside the quote's (`EstimateSnapshot.publicStarter`, filled from the estimate's own kept terms, only when `starter` is set). For a customer, about an estimate no quote has gone out for, `estimatorEmailVars` / `estimatorEmailParts` say the starter in those public words (what the price card showed), or say no starter sentence when the snapshot has none; the text part and the designed card follow. The office's new-lead notice, the quote page, the quote email and every later quote email keep the quote's wording, unchanged. `estimateStarter(…, "public")` is null for a stored public wording that names `{rate}` (the rules already refuse one). A host that writes its own customer emails from the snapshot should use `publicStarter` before a quote is sent.
+  - **estimator**: the inbox's preview line (the designed email's hidden preheader) of the quote, its follow-up, the thank-you and the office's quote notice writes the total with the same formatter, from the same quote, as the card's bold total ("Quote EST-2026-0001 for $5,000.00."), never from the text's `totalText` / `headline` variables, which had shown "$5000.00" in Gmail's preview while the card said "$5,000.00". The amount is the total alone (the card shows the tax).
+  - **create-app**: pins `@adminigloo/estimator` 0.11.0.
+- Updated dependencies [688c82e]
+  - @adminigloo/comms@0.7.0
+
 ## 0.10.0
 
 ### Minor Changes

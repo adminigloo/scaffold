@@ -1,5 +1,12 @@
 # @adminigloo/comms-widget
 
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [688c82e]
+  - @adminigloo/comms@0.7.0
+
 ## 0.2.2
 
 ### Patch Changes
