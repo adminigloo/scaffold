@@ -41,7 +41,8 @@ import type { AdPlatform } from "./ad-platforms.js";
  * `LINKEDIN_AD_SPEND_ENV_VARS`): META_AD_ACCOUNT_ID (with or without "act_")
  * and META_MARKETING_ACCESS_TOKEN (an `ads_read` system-user token) for Meta;
  * LINKEDIN_AD_ACCOUNT_ID and LINKEDIN_MARKETING_ACCESS_TOKEN (an
- * `r_ads_reporting` token) for LinkedIn. With either of a platform's two
+ * `r_ads_reporting` + `r_ads` token; `r_ads` reads campaign/creative names)
+ * for LinkedIn. With either of a platform's two
  * unset, that platform's import does nothing and says so ({ status:
  * "skipped", reason: "not_configured" }) — an unconfigured project shows a
  * clean cron, not a nightly failure. Neither secret belongs on this machine:
@@ -407,7 +408,8 @@ export async function runMetaAdSpendImport(
 /**
  * NEEDS TWO ENV VARS, both optional: LINKEDIN_AD_ACCOUNT_ID (the plain
  * numeric id Campaign Manager shows, no "urn:li:sponsoredAccount:" wrapper)
- * and LINKEDIN_MARKETING_ACCESS_TOKEN (a token scoped `r_ads_reporting`).
+ * and LINKEDIN_MARKETING_ACCESS_TOKEN (a token scoped `r_ads_reporting`, plus
+ * `r_ads` so the import can read campaign and creative names, 0.10.1).
  * With either unset the import does nothing and says so, same contract as
  * Meta's own import above.
  *
@@ -479,18 +481,27 @@ function linkedinDate(parts: LinkedInAnalyticsRow["dateRange"]): string | null {
   return `${start.year}-${String(start.month).padStart(2, "0")}-${String(start.day).padStart(2, "0")}`;
 }
 
+/** Display names for the ids an analytics pull returned: campaign id -> `name`, creative id -> `name` (a creative's name is optional, set by the advertiser). */
+export interface LinkedInEntityNames {
+  readonly campaigns: ReadonlyMap<string, string>;
+  readonly creatives: ReadonlyMap<string, string>;
+}
+
+const NO_LINKEDIN_NAMES: LinkedInEntityNames = { campaigns: new Map(), creatives: new Map() };
+
 /**
  * Map Statistics Finder rows to `analytics_ad_spend_daily` rows (platform
  * linkedin, level "ad" — a creative is LinkedIn's equivalent of Meta's ad —
- * source api). `campaignName`/`adName` are left null: this endpoint returns
- * only URNs/ids for the CAMPAIGN and CREATIVE pivots, never their display
- * names (resolving those would need a separate `adCampaigns`/`creatives`
- * lookup per id, not done here — not verified beyond what this endpoint's
- * own docs show). A row missing a creative id or a usable day, or whose cost
- * isn't a number, is dropped rather than poisoning the run, same as Meta's
- * own mapping above.
+ * source api). The analytics endpoint returns only URNs for the CAMPAIGN and
+ * CREATIVE pivots, so `campaignName`/`adName` come from `names`
+ * (`fetchLinkedInEntityNames`, 0.10.1), null when a name isn't known. The
+ * Paid Campaigns report joins spend to visits BY NAME, so without them
+ * LinkedIn spend could never meet its visits. A row missing a creative id or
+ * a usable day, or whose cost isn't a number, is dropped rather than
+ * poisoning the run, same as Meta's own mapping above.
  */
-export function mapLinkedInAnalyticsRows(rows: readonly LinkedInAnalyticsRow[], opts: { tenantId: string; accountId: string; syncedAt: Date }): AdSpendDailyInsert[] {
+export function mapLinkedInAnalyticsRows(rows: readonly LinkedInAnalyticsRow[], opts: { tenantId: string; accountId: string; syncedAt: Date; names?: LinkedInEntityNames }): AdSpendDailyInsert[] {
+  const names = opts.names ?? NO_LINKEDIN_NAMES;
   const byKey = new Map<string, AdSpendDailyInsert>();
   for (const row of rows) {
     const [campaignUrn, creativeUrn] = row.pivotValues ?? [];
@@ -499,6 +510,7 @@ export function mapLinkedInAnalyticsRows(rows: readonly LinkedInAnalyticsRow[], 
     if (!creativeId || !date || !DAY_PATTERN.test(date)) continue;
     const spendCents = spendToCents(row.costInLocalCurrency);
     if (spendCents == null) continue;
+    const campaignId = linkedinUrnId(campaignUrn);
     byKey.set(`${date}|${creativeId}`, {
       tenantId: opts.tenantId,
       platform: "linkedin",
@@ -506,12 +518,12 @@ export function mapLinkedInAnalyticsRows(rows: readonly LinkedInAnalyticsRow[], 
       level: "ad",
       entityId: creativeId,
       accountId: opts.accountId,
-      campaignId: linkedinUrnId(campaignUrn),
-      campaignName: null,
+      campaignId,
+      campaignName: (campaignId && names.campaigns.get(campaignId)) || null,
       adsetId: null,
       adsetName: null,
       adId: creativeId,
-      adName: null,
+      adName: names.creatives.get(creativeId) || null,
       spendCents,
       impressions: toCount(row.impressions),
       clicks: toCount(row.clicks),
@@ -524,6 +536,68 @@ export function mapLinkedInAnalyticsRows(rows: readonly LinkedInAnalyticsRow[], 
     });
   }
   return [...byKey.values()];
+}
+
+const LINKEDIN_NAME_BATCH = 50;
+
+function linkedinHeaders(accessToken: string, extra: Record<string, string> = {}): Record<string, string> {
+  return { Authorization: `Bearer ${accessToken}`, "Linkedin-Version": LINKEDIN_MARKETING_API_VERSION, "X-Restli-Protocol-Version": "2.0.0", Accept: "application/json", ...extra };
+}
+
+/** `ids=List(...)` for a REST.li batch get; a creative's URN is percent-encoded inside it, per LinkedIn's own sample. */
+export function buildLinkedInBatchUrl(input: { accountId: string; kind: "adCampaigns" | "creatives"; ids: readonly string[] }): string {
+  const list = input.kind === "creatives" ? input.ids.map((id) => encodeURIComponent(`urn:li:sponsoredCreative:${id}`)) : input.ids;
+  return `https://api.linkedin.com/rest/adAccounts/${input.accountId}/${input.kind}?ids=List(${list.join(",")})`;
+}
+
+/**
+ * The display names behind an analytics pull's ids (0.10.1): campaigns by
+ * batch get on `adCampaigns` (each result's `name`), creatives by batch get
+ * on `creatives` with `X-RestLi-Method: BATCH_GET` (the optional
+ * advertiser-set `name`), per LinkedIn's "Create and Manage Campaigns" and
+ * "Create and Manage Creatives" docs. Both need the `r_ads` scope as well as
+ * the reporting scope. A failed lookup never fails the import: the spend is
+ * still stored, the names stay null, and `error` says why (shown in the
+ * import summary) — not verified against a live account.
+ */
+export async function fetchLinkedInEntityNames(input: {
+  accountId: string;
+  accessToken: string;
+  campaignIds: readonly string[];
+  creativeIds: readonly string[];
+  fetchFn?: typeof fetch;
+}): Promise<LinkedInEntityNames & { error: string | null }> {
+  const fetchFn = input.fetchFn ?? fetch;
+  const campaigns = new Map<string, string>();
+  const creatives = new Map<string, string>();
+  const errors: string[] = [];
+  const lookups: Array<{ kind: "adCampaigns" | "creatives"; ids: readonly string[]; into: Map<string, string> }> = [
+    { kind: "adCampaigns", ids: input.campaignIds, into: campaigns },
+    { kind: "creatives", ids: input.creativeIds, into: creatives },
+  ];
+  for (const { kind, ids, into } of lookups) {
+    for (let i = 0; i < ids.length; i += LINKEDIN_NAME_BATCH) {
+      const chunk = ids.slice(i, i + LINKEDIN_NAME_BATCH);
+      try {
+        const res = await fetchFn(buildLinkedInBatchUrl({ accountId: input.accountId, kind, ids: chunk }), {
+          headers: linkedinHeaders(input.accessToken, kind === "creatives" ? { "X-RestLi-Method": "BATCH_GET" } : {}),
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          errors.push(`${kind} (${res.status}): ${linkedinErrorMessage(await res.text().catch(() => ""))}`);
+          continue;
+        }
+        const json = (await res.json()) as { results?: Record<string, { name?: unknown }> };
+        for (const [key, value] of Object.entries(json.results ?? {})) {
+          const id = kind === "creatives" ? linkedinUrnId(key) : key;
+          if (id && typeof value?.name === "string" && value.name.trim()) into.set(id, value.name.trim());
+        }
+      } catch (error) {
+        errors.push(`${kind}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+  return { campaigns, creatives, error: errors.length > 0 ? redactToken(`LinkedIn name lookup: ${errors.join("; ")}`, input.accessToken).slice(0, 500) : null };
 }
 
 /** LinkedIn's REST.li error body is `{ message, serviceErrorCode, status }`; fall back to raw text. */
@@ -548,6 +622,8 @@ export type LinkedInAdSpendImportSummary =
       staleRowsRemoved: number;
       spendCents: number;
       durationMs: number;
+      /** Why campaign/creative names couldn't be read (0.10.1) — most often the token lacks `r_ads`. The spend is stored either way; null when every lookup answered. */
+      nameLookupError: string | null;
     };
 
 /**
@@ -602,9 +678,25 @@ export async function runLinkedInAdSpendImport(
     throw new Error(redactToken(`LinkedIn ad analytics request failed (${res.status}): ${linkedinErrorMessage(body)}`, config.accessToken));
   }
   const json = (await res.json()) as { elements?: LinkedInAnalyticsRow[] };
+  const elements = json.elements ?? [];
+
+  // The analytics rows carry only ids; the report joins by name (0.10.1).
+  const campaignIds = new Set<string>();
+  const creativeIds = new Set<string>();
+  for (const row of elements) {
+    const [campaignUrn, creativeUrn] = row.pivotValues ?? [];
+    const campaignId = linkedinUrnId(campaignUrn);
+    const creativeId = linkedinUrnId(creativeUrn);
+    if (campaignId) campaignIds.add(campaignId);
+    if (creativeId) creativeIds.add(creativeId);
+  }
+  const names =
+    campaignIds.size + creativeIds.size > 0
+      ? await fetchLinkedInEntityNames({ accountId: config.accountId, accessToken: config.accessToken, campaignIds: [...campaignIds], creativeIds: [...creativeIds], fetchFn })
+      : { ...NO_LINKEDIN_NAMES, error: null };
 
   const syncedAt = new Date(now.getTime());
-  const rows = mapLinkedInAnalyticsRows(json.elements ?? [], { tenantId, accountId: config.accountId, syncedAt });
+  const rows = mapLinkedInAnalyticsRows(elements, { tenantId, accountId: config.accountId, syncedAt, names });
 
   for (let i = 0; i < rows.length; i += UPSERT_CHUNK_SIZE) {
     await db
@@ -615,8 +707,10 @@ export async function runLinkedInAdSpendImport(
         set: {
           accountId: sql`excluded.account_id`,
           campaignId: sql`excluded.campaign_id`,
-          campaignName: sql`excluded.campaign_name`,
+          // A failed name lookup keeps the name an earlier run stored.
+          campaignName: sql`coalesce(excluded.campaign_name, ${t.campaignName})`,
           adId: sql`excluded.ad_id`,
+          adName: sql`coalesce(excluded.ad_name, ${t.adName})`,
           spendCents: sql`excluded.spend_cents`,
           impressions: sql`excluded.impressions`,
           clicks: sql`excluded.clicks`,
@@ -635,11 +729,12 @@ export async function runLinkedInAdSpendImport(
     status: "ok",
     since,
     until,
-    rowsFetched: (json.elements ?? []).length,
+    rowsFetched: elements.length,
     rowsUpserted: rows.length,
     staleRowsRemoved: removed.length,
     spendCents: rows.reduce((sum, r) => sum + r.spendCents, 0),
     durationMs: Date.now() - startedMs,
+    nameLookupError: names.error,
   };
 }
 
